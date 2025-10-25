@@ -71,9 +71,14 @@ class Database:
             for pid in to_remove:
                 data["players"].pop(pid, None)
             # Remove trades referencing the country
-            to_purge = [tid for tid, trade in data["trades"].items() if name in trade.get("countries", [])]
+            to_purge = [
+                tid
+                for tid, trade in data["trades"].items()
+                if trade.get("from_country") == name or trade.get("to_country") == name
+            ]
             for tid in to_purge:
                 data["trades"].pop(tid, None)
+            # TODO: Notify affected players about cancelled trades if UX requires it.
 
         self.update(mutator)
 
