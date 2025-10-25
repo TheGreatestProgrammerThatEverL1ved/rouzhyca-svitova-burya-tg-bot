@@ -189,6 +189,21 @@ def _sorted_countries(snapshot: Dict[str, Dict]) -> List[Dict]:
     return sorted(snapshot.get("countries", {}).values(), key=lambda item: item.get("name", ""))
 
 
+def _collect_country_flags(snapshot: Dict) -> Dict[str, str]:
+    return {
+        name: info.get("flag", "🏳️")
+        for name, info in snapshot.get("countries", {}).items()
+    }
+
+
+def _collect_player_names(snapshot: Dict) -> Dict[int, str]:
+    players_lookup: Dict[int, str] = {}
+    for pid, info in snapshot.get("players", {}).items():
+        pid_int = int(pid)
+        players_lookup[pid_int] = info.get("name") or info.get("username") or pid
+    return players_lookup
+
+
 def _country_label_builder(info: Dict) -> Tuple[str, str]:
     name = info.get("name", "Unnamed")
     flag = info.get("flag", "🏳️")
@@ -550,7 +565,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             "chat_id": query.message.chat_id,
             "message_id": query.message.message_id,
         }
-        await query.answer("Send the amount as a message.", show_alert=True)
+        await query.edit_message_text("Input the amount", parse_mode=ParseMode.HTML, reply_markup=None)
         return
 
     if action == "send":
@@ -586,15 +601,30 @@ def _trade_send_enabled(draft: Optional[Dict]) -> bool:
     return bool(draft.get("offer_from")) or bool(draft.get("offer_to"))
 
 
-async def show_trade_creation(query, context, draft: Dict) -> None:
-    target = draft.get("target")
-    origin = draft.get("origin")
-    offer_from = draft.get("offer_from", {})
-    offer_to = draft.get("offer_to", {})
-    description = (
-        f"Trade between <b>{origin}</b> and <b>{target}</b>\n\n"
-        f"{format_trade_offer(offer_from, offer_to)}"
+def _trade_draft_description(context, draft: Dict) -> str:
+    origin = draft.get("origin") or "Unknown"
+    target = draft.get("target") or "Unknown"
+    flags: Dict[str, str] = {}
+    db: Optional[Database] = context.application.bot_data.get("db") if context.application else None
+    if db:
+        snapshot = db.snapshot()
+        flags = _collect_country_flags(snapshot)
+    header = (
+        "🤝 Trade Draft\n"
+        f"{flags.get(origin, '🏳️')} <b>{origin}</b> ⇄ {flags.get(target, '🏳️')} <b>{target}</b>"
     )
+    offer_text = format_trade_offer(
+        draft.get("offer_from", {}),
+        draft.get("offer_to", {}),
+        from_country=origin,
+        to_country=target,
+        country_flags=flags,
+    )
+    return f"{header}\n\n{offer_text}"
+
+
+async def show_trade_creation(query, context, draft: Dict) -> None:
+    description = _trade_draft_description(context, draft)
     await query.edit_message_text(
         description,
         parse_mode=ParseMode.HTML,
@@ -664,10 +694,8 @@ async def finalize_trade(query, context, config: BotConfig, db: Database, draft:
 
 async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
     db: Database = context.application.bot_data["db"]
-    players_lookup: Dict[int, str] = {}
-    for pid, info in snapshot.get("players", {}).items():
-        pid_int = int(pid)
-        players_lookup[pid_int] = info.get("name") or info.get("username") or pid
+    players_lookup = _collect_player_names(snapshot)
+    country_flags = _collect_country_flags(snapshot)
 
     for country, players in trade.signatures.items():
         player_buttons = signature_buttons(
@@ -682,7 +710,10 @@ async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
             try:
                 message = await context.bot.send_message(
                     chat_id=player_id,
-                    text=trade.summary(),
+                    text=trade.summary(
+                        country_flags=country_flags,
+                        player_names=players_lookup,
+                    ),
                     reply_markup=trade_notification_keyboard(
                         trade.trade_id,
                         players[player_id],
@@ -716,12 +747,19 @@ async def trade_timeout_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def notify_trade_state(context, trade: Trade, message: str) -> None:
+    db: Database = context.application.bot_data["db"]
+    snapshot = db.snapshot()
+    players_lookup = _collect_player_names(snapshot)
+    country_flags = _collect_country_flags(snapshot)
     for notification in trade.notifications:
         try:
             await context.bot.edit_message_text(
                 chat_id=notification["chat_id"],
                 message_id=notification["message_id"],
-                text=f"{trade.summary()}\n\n{message}",
+                text=(
+                    f"{trade.summary(country_flags=country_flags, player_names=players_lookup)}"
+                    f"\n\n{message}"
+                ),
             )
         except Exception as exc:  # pragma: no cover
             logger.warning("Failed to edit message for trade %s: %s", trade.trade_id, exc)
@@ -735,10 +773,17 @@ async def show_current_trades(query, snapshot: Dict, origin_country: Optional[st
         return
 
     relevant = []
+    country_flags = _collect_country_flags(snapshot)
+    player_names = _collect_player_names(snapshot)
     for trade_record in snapshot.get("trades", {}).values():
         if origin_country in trade_record.get("signatures", {}):
             trade = trade_from_record(trade_record)
-            relevant.append(trade.summary())
+            relevant.append(
+                trade.summary(
+                    country_flags=country_flags,
+                    player_names=player_names,
+                )
+            )
     if not relevant:
         text = "📭 No active trades for your country."
     else:
@@ -775,10 +820,8 @@ async def toggle_trade_signature(query, context, config: BotConfig, db: Database
 async def update_trade_notifications(context, trade: Trade) -> None:
     db: Database = context.application.bot_data["db"]
     snapshot = db.snapshot()
-    players_lookup: Dict[int, str] = {}
-    for pid, info in snapshot.get("players", {}).items():
-        pid_int = int(pid)
-        players_lookup[pid_int] = info.get("name") or info.get("username") or pid
+    players_lookup = _collect_player_names(snapshot)
+    country_flags = _collect_country_flags(snapshot)
     for notification in trade.notifications:
         try:
             player_buttons = signature_buttons(
@@ -797,7 +840,10 @@ async def update_trade_notifications(context, trade: Trade) -> None:
             await context.bot.edit_message_text(
                 chat_id=notification["chat_id"],
                 message_id=notification["message_id"],
-                text=trade.summary(),
+                text=trade.summary(
+                    country_flags=country_flags,
+                    player_names=players_lookup,
+                ),
                 reply_markup=trade_notification_keyboard(trade.trade_id, has_signed, player_buttons),
             )
         except Exception as exc:  # pragma: no cover
@@ -896,10 +942,7 @@ async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAUL
 
     message_info = context.user_data.get("trade_message")
     if message_info:
-        description = (
-            f"Trade between <b>{draft.get('origin')}</b> and <b>{draft.get('target')}</b>\n\n"
-            f"{format_trade_offer(draft.get('offer_from', {}), draft.get('offer_to', {}))}"
-        )
+        description = _trade_draft_description(context, draft)
         try:
             await context.bot.edit_message_text(
                 chat_id=message_info["chat_id"],

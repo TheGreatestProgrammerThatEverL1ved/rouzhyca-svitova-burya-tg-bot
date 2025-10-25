@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Dict, Optional, Tuple
 
-from .models import BASE_RESOURCES, Country, Trade
+from .models import BASE_RESOURCES, Country, Trade, RESOURCE_EMOJIS
 
 
 def build_country(data: Dict) -> Country:
@@ -18,14 +18,34 @@ def build_country(data: Dict) -> Country:
     )
 
 
-def format_trade_offer(offer_from: Dict[str, int], offer_to: Dict[str, int]) -> str:
-    def fmt(title: str, resources: Dict[str, int]) -> str:
-        if not resources:
-            return f"{title}: Nothing"
-        res_lines = ", ".join(f"{amount} {name.replace('_', ' ')}" for name, amount in resources.items())
-        return f"{title}: {res_lines}"
+def format_trade_offer(
+    offer_from: Dict[str, int],
+    offer_to: Dict[str, int],
+    *,
+    from_country: str,
+    to_country: str,
+    country_flags: Optional[Dict[str, str]] = None,
+) -> str:
+    country_flags = country_flags or {}
 
-    return fmt("Side 1", offer_from) + "\n" + fmt("Side 2", offer_to)
+    def format_block(country: str, resources: Dict[str, int]) -> str:
+        flag = country_flags.get(country, "🏳️")
+        lines = [f"==== {flag} {country} ====", "➡️ Sends:"]
+        if resources:
+            for resource, amount in resources.items():
+                emoji = RESOURCE_EMOJIS.get(resource, "▫️")
+                label = resource.replace("_", " ").title()
+                lines.append(f"{emoji} {label}: {amount}")
+        else:
+            lines.append("🚫 Nothing offered")
+        return "\n".join(lines)
+
+    return "\n\n".join(
+        [
+            format_block(from_country, offer_from),
+            format_block(to_country, offer_to),
+        ]
+    )
 
 
 def calculate_production(country: Country, rules: Dict[str, bool]) -> Tuple[int, int, int]:
