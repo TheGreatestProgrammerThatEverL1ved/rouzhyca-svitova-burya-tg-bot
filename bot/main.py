@@ -22,9 +22,9 @@ from telegram.ext import (
     filters,
 )
 
-from .config import BotConfig, load_config
-from .database import Database
-from .keyboards import (
+from config import BotConfig, load_config
+from database import Database
+from keyboards import (
     admin_panel_keyboard,
     countries_keyboard,
     main_menu,
@@ -34,8 +34,8 @@ from .keyboards import (
     tradable_resource_keyboard,
     trades_menu,
 )
-from .models import TRADABLE_RESOURCES, Trade
-from .utils import (
+from models import TRADABLE_RESOURCES, Trade
+from utils import (
     build_country,
     calculate_production,
     enforce_caps,

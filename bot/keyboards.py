@@ -5,7 +5,7 @@ from typing import Iterable, List
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from .models import TRADABLE_RESOURCES
+from models import TRADABLE_RESOURCES
 
 
 def main_menu(is_admin: bool) -> InlineKeyboardMarkup:
@@ -125,6 +125,7 @@ def admin_panel_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="🆕 Create Country", callback_data="admin:create_country"),
                 InlineKeyboardButton(text="🗑️ Remove Country", callback_data="admin:remove_country"),
             ],
+            [
                 InlineKeyboardButton(text="👥 Add Player", callback_data="admin:add_player"),
                 InlineKeyboardButton(text="🚫 Remove Player", callback_data="admin:remove_player"),
             ],

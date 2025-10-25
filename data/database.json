@@ -22,10 +22,18 @@
         "division_cap_multiplier": 1.1,
         "ship_cap_multiplier": 1.0
       },
-      "players": []
+      "players": [
+        934702427
+      ]
     }
   },
-  "players": {},
+  "players": {
+    "934702427": {
+      "user_id": 934702427,
+      "country": "Exampleland",
+      "name": "Сусаня"
+    }
+  },
   "trades": {},
   "global_variables": {
     "tension": 0
