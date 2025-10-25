@@ -5,6 +5,13 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 TRADABLE_RESOURCES = ["money", "steel", "oil", "divisions", "ships"]
+RESOURCE_EMOJIS = {
+    "money": "💰",
+    "steel": "🔩",
+    "oil": "🛢️",
+    "divisions": "🪖",
+    "ships": "🚢",
+}
 BASE_RESOURCES = [
     "money",
     "happiness",
@@ -75,25 +82,56 @@ class Trade:
     def is_fully_signed(self) -> bool:
         return all(all(status for status in players.values()) for players in self.signatures.values())
 
-    def summary(self) -> str:
-        def fmt(resources: Dict[str, int]) -> str:
-            if not resources:
-                return "Nothing"
-            return ", ".join(f"{amount} {name.replace('_', ' ')}" for name, amount in resources.items())
+    def summary(
+        self,
+        *,
+        country_flags: Optional[Dict[str, str]] = None,
+        player_names: Optional[Dict[int, str]] = None,
+    ) -> str:
+        country_flags = country_flags or {}
+        player_names = player_names or {}
 
-        signature_lines = []
+        def format_block(country: str, resources: Dict[str, int]) -> str:
+            flag = country_flags.get(country, "🏳️")
+            header = f"==== {flag} {country} ===="
+            lines = [header, "➡️ Sends:"]
+            if resources:
+                for resource, amount in resources.items():
+                    emoji = RESOURCE_EMOJIS.get(resource, "▫️")
+                    label = resource.replace("_", " ").title()
+                    lines.append(f"{emoji} {label}: {amount}")
+            else:
+                lines.append("🚫 Nothing offered")
+            return "\n".join(lines)
+
+        offer_sections = [
+            format_block(self.from_country, self.offer_from),
+            format_block(self.to_country, self.offer_to),
+        ]
+
+        signature_lines: List[str] = []
         for country, players in self.signatures.items():
-            player_text = ", ".join(
-                f"{'✅' if signed else '❌'} {player_id}" for player_id, signed in players.items()
-            )
-            signature_lines.append(f"{country}: {player_text}")
+            flag = country_flags.get(country, "🏳️")
+            entries = []
+            for player_id, signed in players.items():
+                name = player_names.get(player_id, str(player_id))
+                status = "✅" if signed else "❌"
+                entries.append(f"{status} {name}")
+            if not entries:
+                entries.append("No players")
+            signature_lines.append(f"{flag} {country}: " + ", ".join(entries))
 
-        return (
+        header = (
             f"Trade #{self.trade_id}\n"
-            f"{self.from_country} offers: {fmt(self.offer_from)}\n"
-            f"{self.to_country} offers: {fmt(self.offer_to)}\n\n"
-            + "\n".join(signature_lines)
+            f"{country_flags.get(self.from_country, '🏳️')} {self.from_country} ⇄ "
+            f"{country_flags.get(self.to_country, '🏳️')} {self.to_country}"
         )
+
+        body = "\n\n".join(offer_sections)
+        signature_text = "\n".join(signature_lines)
+        if signature_text:
+            return f"{header}\n\n{body}\n\nSignatures:\n{signature_text}"
+        return f"{header}\n\n{body}"
 
 
 __all__ = [
@@ -102,4 +140,5 @@ __all__ = [
     "Trade",
     "TRADABLE_RESOURCES",
     "BASE_RESOURCES",
+    "RESOURCE_EMOJIS",
 ]
