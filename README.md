@@ -1,0 +1,74 @@
+# Telegram Strategy Bot
+
+A feature-rich Telegram bot for running a multiplayer grand-strategy economy game. The bot is implemented with the [`python-telegram-bot`](https://python-telegram-bot.org/) framework and stores its state in a human-friendly JSON database.
+
+## Features
+
+- **Country management** – Track national resources, unique modifiers, and global variables via inline menus.
+- **Player assignments** – Multiple players can cooperate on the same country; admins can reassign them on the fly.
+- **Inline trade workflow** – Build trade offers with inline buttons, collect signatures from both countries, and automatically enforce resource limits. Offers expire automatically if not fully signed in five minutes.
+- **Admin control panel** – Create/remove countries, manage players, tweak global variables, adjust resources (including give/take to all), configure country modifiers, and trigger the global "next move" production tick.
+- **Configurable rules** – A single `config.json` file controls rules, optional modifiers, default resources, and admin IDs.
+- **Durable storage** – Game state lives in `data/database.json`. Writes are atomic to guard against corruption.
+
+## Project layout
+
+```
+.
+├── bot/
+│   ├── __init__.py
+│   ├── config.py           # Pydantic-powered configuration loader
+│   ├── database.py         # Atomic JSON persistence layer
+│   ├── keyboards.py        # Inline keyboard builders
+│   ├── main.py             # Telegram bot entrypoint and handlers
+│   ├── models.py           # Domain models (countries, trades, etc.)
+│   └── utils.py            # Helper functions and calculations
+├── config.json             # Main configuration (token, rules, modifiers)
+├── data/
+│   └── database.json       # Human-readable database
+├── requirements.txt        # Python dependencies
+└── README.md               # This file
+```
+
+## Getting started
+
+1. **Create the virtual environment**
+
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate  # On Windows use .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
+
+   > ⚠️ If dependency installation fails in restricted environments, try again on a machine with direct internet access.
+
+2. **Configure the bot**
+
+   - Edit `config.json` to set the Telegram bot token, admin IDs, registration password, default resource values, purchase pricing/modifiers, resource emojis, and any country-specific modifiers or unique resources you need.
+   - Optional rules (e.g., double income at 100% happiness) can be toggled in the same file. All of these defaults are copied into `data/database.json` on first launch so in-game changes never mutate the config file.
+
+3. **Seed the database (optional)**
+
+   - `data/database.json` ships with an `Exampleland` entry. Adjust or replace it with your campaign's starting state. The structure mirrors what the bot expects, so it can be edited by hand.
+
+4. **Run the bot**
+
+   ```bash
+   python -m bot.main
+   ```
+
+   The bot will launch a polling loop, load configuration, and start serving inline menus in Telegram. Players can register themselves with `/password <value>` using the password from `config.json`.
+
+## Game loop highlights
+
+- Every "Next move" adds production based on factory counts and enforces division/ship caps derived from steel/oil (and configurable modifiers).
+- Trades only transfer `money`, `steel`, `oil`, `divisions`, and `ships`. Non-tradable resources remain untouched.
+- All trade participants receive real-time notifications listing signatures, with the ability to sign or revoke directly from the inline buttons.
+
+## Extending the bot
+
+- Add new optional rules by expanding `config.json` and checking flags inside `bot/utils.py`.
+- Extend the admin panel by creating new callback handlers in `bot/main.py` and adding buttons via `bot/keyboards.py`.
+- Consider integrating a richer UI (e.g., web dashboards) by building atop the JSON database.
+
+Happy strategizing!

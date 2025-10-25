@@ -1,0 +1,122 @@
+"""Utility helpers for the Telegram strategy bot."""
+from __future__ import annotations
+
+import time
+from typing import Dict, Optional, Tuple
+
+from .models import BASE_RESOURCES, Country, Trade
+
+
+def build_country(data: Dict) -> Country:
+    return Country(
+        name=data["name"],
+        flag=data.get("flag", ""),
+        resources={key: int(data.get("resources", {}).get(key, 0)) for key in BASE_RESOURCES},
+        extra_resources=data.get("extra_resources", {}),
+        modifiers=data.get("modifiers", {}),
+        players=list(data.get("players", [])),
+        disabled_resources=list(data.get("disabled_resources", [])),
+    )
+
+
+def format_trade_offer(
+    offer_from: Dict[str, int],
+    offer_to: Dict[str, int],
+    emojis: Optional[Dict[str, str]] = None,
+    country_flags: Optional[Tuple[str, str]] = None,
+) -> str:
+    emojis = emojis or {}
+    from_flag, to_flag = country_flags or ("", "")
+
+    def fmt(title: str, resources: Dict[str, int]) -> str:
+        if not resources:
+            return f"{title}: Nothing"
+        res_lines = "\n".join(
+            f"{emojis.get(name, '📦')} {name.replace('_', ' ').title()}: {amount}"
+            for name, amount in resources.items()
+        )
+        return f"{title}:\n{res_lines}"
+
+    separator = "=" * 12
+    return (
+        f"{separator}\n"
+        f"{from_flag} Side 1\n{fmt('Offer', offer_from)}\n"
+        f"{separator}\n"
+        f"{to_flag} Side 2\n{fmt('Offer', offer_to)}"
+    )
+
+
+def calculate_production(country: Country, rules: Dict[str, bool]) -> Tuple[int, int, int]:
+    """Return (money_income, divisions_gain, ships_gain)."""
+
+    income_multiplier = country.modifiers.get("income_multiplier", 1.0)
+    double_money = (
+        rules.get("double_money_on_full_happiness", False)
+        and country.resources.get("happiness", 0) >= 100
+    )
+    money_income = int(country.resources.get("factories", 0) * 50 * income_multiplier)
+    if double_money:
+        money_income *= 2
+
+    divisions_gain = int(country.resources.get("military_factories", 0) * 10)
+    ships_gain = int(country.resources.get("shipyards", 0) * 10)
+    return money_income, divisions_gain, ships_gain
+
+
+def enforce_caps(country: Country, resource_caps: Dict[str, float]) -> None:
+    """Enforce division and ship caps based on steel and oil availability."""
+
+    ratio_divisions = float(resource_caps.get("divisions_per_steel", 1.0))
+    ratio_ships = float(resource_caps.get("ships_per_oil", 1.0))
+    division_cap = int(country.resources.get("steel", 0) * ratio_divisions * country.modifiers.get("division_cap_multiplier", 1.0))
+    ship_cap = int(country.resources.get("oil", 0) * ratio_ships * country.modifiers.get("ship_cap_multiplier", 1.0))
+    if country.resources.get("divisions", 0) > division_cap:
+        country.resources["divisions"] = division_cap
+    if country.resources.get("ships", 0) > ship_cap:
+        country.resources["ships"] = ship_cap
+
+
+def trade_from_record(record: Dict) -> Trade:
+    return Trade(
+        trade_id=record["trade_id"],
+        from_country=record["from_country"],
+        to_country=record["to_country"],
+        offer_from=dict(record.get("offer_from", {})),
+        offer_to=dict(record.get("offer_to", {})),
+        signatures={country: {int(pid): bool(signed) for pid, signed in players.items()} for country, players in record.get("signatures", {}).items()},
+        created_at=float(record.get("created_at", time.time())),
+        expires_at=float(record.get("expires_at", time.time())),
+        notifications=list(record.get("notifications", [])),
+    )
+
+
+def trade_to_record(trade: Trade) -> Dict:
+    return {
+        "trade_id": trade.trade_id,
+        "from_country": trade.from_country,
+        "to_country": trade.to_country,
+        "offer_from": trade.offer_from,
+        "offer_to": trade.offer_to,
+        "signatures": {country: {str(pid): signed for pid, signed in players.items()} for country, players in trade.signatures.items()},
+        "created_at": trade.created_at,
+        "expires_at": trade.expires_at,
+        "notifications": trade.notifications,
+    }
+
+
+def player_country(snapshot: Dict, user_id: int) -> Optional[str]:
+    info = snapshot.get("players", {}).get(str(user_id))
+    if not info:
+        return None
+    return info.get("country")
+
+
+__all__ = [
+    "build_country",
+    "format_trade_offer",
+    "calculate_production",
+    "enforce_caps",
+    "trade_from_record",
+    "trade_to_record",
+    "player_country",
+]
