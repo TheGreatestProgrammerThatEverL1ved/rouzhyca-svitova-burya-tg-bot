@@ -29,9 +29,9 @@
     "shipyard_cost_multiplier": 1.0
   },
   "purchase_prices": {
-    "factories": 500,
-    "military_factories": 750,
-    "shipyards": 900
+    "factories": 200,
+    "military_factories": 250,
+    "shipyards": 250
   },
   "purchase_price_modifiers": {
     "factories": 1.0,

@@ -84,6 +84,9 @@ class Database:
 
     def assign_player(self, user_id: int, country: str, name: Optional[str] = None) -> None:
         def mutator(data: Dict[str, Any]) -> None:
+            # Ensure 'players' key exists
+            if "players" not in data:
+                data["players"] = {}
             info = data["players"].setdefault(str(user_id), {"user_id": user_id})
             info["country"] = country
             if name:

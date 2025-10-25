@@ -24,10 +24,9 @@ class CountryModifiers(BaseModel):
 class PurchasePrices(BaseModel):
     """Base purchase costs for production buildings."""
 
-    factories: int = 500
-    military_factories: int = 750
-    shipyards: int = 900
-
+    factories: int = 200
+    military_factories: int = 250
+    shipyards: int = 250
 
 class PurchasePriceModifiers(BaseModel):
     """Global multipliers applied to purchase prices."""
