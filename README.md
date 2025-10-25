@@ -8,6 +8,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 - **Player assignments** – Multiple players can cooperate on the same country; admins can reassign them on the fly.
 - **Inline trade workflow** – Build trade offers with inline buttons, collect signatures from both countries, and automatically enforce resource limits. Offers expire automatically if not fully signed in five minutes.
 - **Admin control panel** – Create/remove countries, manage players, adjust resources, tweak modifiers, and trigger the global "next move" production tick.
+- **Inline admin workflows** – Paginated selectors, numeric keypads, and quick mass actions keep country management fast and entirely button-driven.
 - **Configurable rules** – A single `config.json` file controls rules, optional modifiers, default resources, and admin IDs.
 - **Durable storage** – Game state lives in `data/database.json`. Writes are atomic to guard against corruption.
 

@@ -125,7 +125,6 @@ def admin_panel_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="🆕 Create Country", callback_data="admin:create_country"),
                 InlineKeyboardButton(text="🗑️ Remove Country", callback_data="admin:remove_country"),
             ],
-            [
                 InlineKeyboardButton(text="👥 Add Player", callback_data="admin:add_player"),
                 InlineKeyboardButton(text="🚫 Remove Player", callback_data="admin:remove_player"),
             ],
@@ -134,9 +133,20 @@ def admin_panel_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="📉 Take Resources", callback_data="admin:take_resources"),
             ],
             [
-                InlineKeyboardButton(text="⏭️ Next Move", callback_data="admin:next_move"),
-                InlineKeyboardButton(text="🛡️ Modifiers", callback_data="admin:modifiers"),
+                InlineKeyboardButton(text="🌍 Give to all", callback_data="admin:give_all"),
+                InlineKeyboardButton(text="🧮 Take from all", callback_data="admin:take_all"),
             ],
-            [InlineKeyboardButton(text="⬅️ Back", callback_data="menu:main")],
+            [
+                InlineKeyboardButton(text="📊 Countries Table", callback_data="admin:countries_table"),
+                InlineKeyboardButton(text="🔍 Check country", callback_data="admin:check_country"),
+            ],
+            [
+                InlineKeyboardButton(text="🛠️ Country modifiers", callback_data="admin:modifiers"),
+                InlineKeyboardButton(text="🛡️ Add admin", callback_data="admin:add_admin"),
+            ],
+            [
+                InlineKeyboardButton(text="⏭️ Next move", callback_data="admin:next_move"),
+                InlineKeyboardButton(text="⬅️ Back", callback_data="menu:main"),
+            ]
         ]
     )
