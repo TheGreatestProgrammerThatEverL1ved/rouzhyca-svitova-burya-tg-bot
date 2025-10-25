@@ -34,7 +34,7 @@ from keyboards import (
     tradable_resource_keyboard,
     trades_menu,
 )
-from models import TRADABLE_RESOURCES, Trade
+from models import Country, TRADABLE_RESOURCES, Trade
 from utils import (
     build_country,
     calculate_production,
@@ -52,6 +52,25 @@ WELCOME_TEXT = (
 )
 
 ADMIN_PAGE_SIZE = 10
+
+
+PURCHASABLE_BUILDINGS = {
+    "factories": {
+        "emoji": "🏭",
+        "label": "Factory",
+        "modifier_key": "factory_cost_multiplier",
+    },
+    "military_factories": {
+        "emoji": "⚙️",
+        "label": "Military Factory",
+        "modifier_key": "military_factory_cost_multiplier",
+    },
+    "shipyards": {
+        "emoji": "⚓",
+        "label": "Shipyard",
+        "modifier_key": "shipyard_cost_multiplier",
+    },
+}
 
 
 def _encode(value: str) -> str:
@@ -421,6 +440,10 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_menu_actions(query, data.split(":", 1)[1], context, config, db)
         return
 
+    if data.startswith("country:"):
+        await handle_country_actions(query, data.split(":")[1:], context, config, db)
+        return
+
     if data.startswith("trade:"):
         await handle_trade_actions(query, data.split(":")[1:], context, config, db)
         return
@@ -474,11 +497,130 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
     country_record = snapshot["countries"][country_name]
     country = build_country(country_record)
     text = country.describe(snapshot.get("global_variables", {}))
+    keyboard = _build_country_view_keyboard(config, country)
     await query.edit_message_text(
         text,
         parse_mode=ParseMode.HTML,
-        reply_markup=main_menu(is_admin(user_id, config, db)),
+        reply_markup=keyboard,
     )
+
+
+def _build_country_view_keyboard(config: BotConfig, country: Country) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    for resource, meta in PURCHASABLE_BUILDINGS.items():
+        cost = _calculate_purchase_cost(config, country, resource)
+        if cost is None:
+            continue
+        label = f"{meta['emoji']} Buy {meta['label']} (-{cost}💰)"
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=label,
+                    callback_data=f"country:buy:{resource}",
+                )
+            ]
+        )
+    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="country:back")])
+    rows.append([InlineKeyboardButton(text="🏠 Main Menu", callback_data="menu:main")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _calculate_purchase_cost(config: BotConfig, country: Country, resource: str) -> Optional[int]:
+    base_prices = config.purchase_prices.dict()
+    if resource not in base_prices:
+        return None
+    base_cost = base_prices[resource]
+    global_modifiers = config.purchase_price_modifiers.dict()
+    modifier = float(global_modifiers.get(resource, 1.0))
+    meta = PURCHASABLE_BUILDINGS.get(resource, {})
+    modifier_key = meta.get("modifier_key")
+    if modifier_key:
+        modifier *= float(country.modifiers.get(modifier_key, 1.0))
+    adjusted_cost = base_cost * modifier
+    if adjusted_cost <= 0:
+        return 0
+    return max(1, int(math.ceil(adjusted_cost)))
+
+
+async def handle_country_actions(
+    query,
+    parts: List[str],
+    context,
+    config: BotConfig,
+    db: Database,
+) -> None:
+    if not parts:
+        return
+    action = parts[0]
+    if action == "back":
+        await show_country_view(query, context, config, db)
+        return
+    if action == "buy" and len(parts) > 1:
+        await _handle_country_purchase(query, parts[1], context, config, db)
+        return
+    await query.answer()
+
+
+async def _handle_country_purchase(
+    query,
+    resource: str,
+    context,
+    config: BotConfig,
+    db: Database,
+) -> None:
+    if resource not in PURCHASABLE_BUILDINGS:
+        await query.answer("Unknown purchase option", show_alert=True)
+        return
+    user_id = query.from_user.id
+    snapshot = db.snapshot()
+    country_name = player_country(snapshot, user_id)
+    if not country_name:
+        await query.answer("You are not assigned to any country.", show_alert=True)
+        await show_country_view(query, context, config, db)
+        return
+    country_record = snapshot.get("countries", {}).get(country_name)
+    if not country_record:
+        await query.answer("Country not found.", show_alert=True)
+        await show_country_view(query, context, config, db)
+        return
+    country = build_country(country_record)
+    cost = _calculate_purchase_cost(config, country, resource)
+    if cost is None:
+        await query.answer("Purchasing not available.", show_alert=True)
+        return
+
+    result: Dict[str, str] = {"status": "pending"}
+
+    def mutator(data: Dict[str, Dict]) -> None:
+        countries = data.setdefault("countries", {})
+        country_data = countries.get(country_name)
+        if not country_data:
+            result["status"] = "missing"
+            return
+        resources = country_data.setdefault("resources", {})
+        current_money = int(resources.get("money", 0))
+        if current_money < cost:
+            result["status"] = "insufficient"
+            return
+        resources["money"] = current_money - cost
+        resources[resource] = int(resources.get(resource, 0)) + 1
+        result["status"] = "success"
+
+    db.update(mutator)
+    status = result.get("status")
+    meta = PURCHASABLE_BUILDINGS[resource]
+    label = meta["label"]
+    if status == "insufficient":
+        await query.answer(
+            f"Not enough money to buy a {label}. Need {cost} 💰.", show_alert=True
+        )
+    elif status == "missing":
+        await query.answer("Country not available.", show_alert=True)
+    elif status == "success":
+        await query.answer(f"Purchased {label} for {cost} 💰.")
+    else:
+        await query.answer("Unable to process purchase.", show_alert=True)
+    await show_country_view(query, context, config, db)
 
 
 def ensure_trade_draft(context, user_id: int, origin_country: Optional[str]) -> Optional[Dict]:

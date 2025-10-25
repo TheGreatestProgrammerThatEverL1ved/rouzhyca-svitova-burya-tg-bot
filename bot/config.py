@@ -16,6 +16,25 @@ class CountryModifiers(BaseModel):
     income_multiplier: float = 1.0
     division_cap_multiplier: float = 1.0
     ship_cap_multiplier: float = 1.0
+    factory_cost_multiplier: float = 1.0
+    military_factory_cost_multiplier: float = 1.0
+    shipyard_cost_multiplier: float = 1.0
+
+
+class PurchasePrices(BaseModel):
+    """Base purchase costs for production buildings."""
+
+    factories: int = 500
+    military_factories: int = 750
+    shipyards: int = 900
+
+
+class PurchasePriceModifiers(BaseModel):
+    """Global multipliers applied to purchase prices."""
+
+    factories: float = 1.0
+    military_factories: float = 1.0
+    shipyards: float = 1.0
 
 
 class CountryConfig(BaseModel):
@@ -38,6 +57,10 @@ class BotConfig(BaseModel):
     resource_caps: Dict[str, float] = Field(default_factory=dict)
     default_country: Dict[str, int] = Field(default_factory=dict)
     default_modifiers: CountryModifiers = Field(default_factory=CountryModifiers)
+    purchase_prices: PurchasePrices = Field(default_factory=PurchasePrices)
+    purchase_price_modifiers: PurchasePriceModifiers = Field(
+        default_factory=PurchasePriceModifiers
+    )
     countries: List[CountryConfig] = Field(default_factory=list)
     global_variables: Dict[str, int] = Field(default_factory=dict)
 
@@ -50,4 +73,11 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
     return BotConfig.parse_raw(data)
 
 
-__all__ = ["BotConfig", "CountryConfig", "CountryModifiers", "load_config"]
+__all__ = [
+    "BotConfig",
+    "CountryConfig",
+    "CountryModifiers",
+    "PurchasePrices",
+    "PurchasePriceModifiers",
+    "load_config",
+]
