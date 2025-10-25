@@ -5,7 +5,7 @@ from typing import Iterable, List
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from .models import TRADABLE_RESOURCES
+from models import TRADABLE_RESOURCES
 
 
 def main_menu(is_admin: bool) -> InlineKeyboardMarkup:
