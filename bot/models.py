@@ -31,12 +31,18 @@ class Country:
     flag: str
     resources: Dict[str, int]
     extra_resources: Dict[str, int] = field(default_factory=dict)
+    disabled_resources: List[str] = field(default_factory=list)
     modifiers: Dict[str, float] = field(default_factory=dict)
     players: List[int] = field(default_factory=list)
 
-    def all_resources(self) -> Dict[str, int]:
+    def all_resources(self, *, include_disabled: bool = False) -> Dict[str, int]:
         merged = dict(self.resources)
-        merged.update(self.extra_resources)
+        if include_disabled:
+            extras = self.extra_resources
+        else:
+            disabled = set(self.disabled_resources)
+            extras = {key: value for key, value in self.extra_resources.items() if key not in disabled}
+        merged.update(extras)
         return merged
 
     def describe(self, global_vars: Dict[str, int]) -> str:

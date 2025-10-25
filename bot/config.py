@@ -43,6 +43,7 @@ class CountryConfig(BaseModel):
     flag: str
     resources: Dict[str, int]
     extra_resources: Dict[str, int] = Field(default_factory=dict)
+    disabled_resources: List[str] = Field(default_factory=list)
     modifiers: Optional[CountryModifiers] = None
 
 
