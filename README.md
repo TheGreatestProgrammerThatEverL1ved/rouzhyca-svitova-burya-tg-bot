@@ -46,6 +46,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 2. **Configure the bot**
 
    - Edit `config.json` to set the Telegram bot token, admin IDs, default resource values, and any country-specific modifiers or unique resources you need.
+   - Building purchases are configured through `purchase_prices` (base costs of 500 for civilian factories, 750 for military factories, and 900 for shipyards) and `purchase_price_modifiers` (global multipliers, defaulting to `1.0`). Per-country cost tweaks live beside other modifiers using keys such as `factory_cost_multiplier`, `military_factory_cost_multiplier`, and `shipyard_cost_multiplier` (all defaulting to `1.0`).
    - Optional rules (e.g., double income at 100% happiness) can be toggled in the same file.
 
 3. **Seed the database (optional)**
