@@ -11,12 +11,12 @@ from .models import TRADABLE_RESOURCES
 def main_menu(is_admin: bool) -> InlineKeyboardMarkup:
     buttons: List[List[InlineKeyboardButton]] = [
         [
-            InlineKeyboardButton(text="My country", callback_data="menu:my_country"),
-            InlineKeyboardButton(text="Trades", callback_data="menu:trades"),
+            InlineKeyboardButton(text="🏰 My Country", callback_data="menu:my_country"),
+            InlineKeyboardButton(text="🔁 Trades", callback_data="menu:trades"),
         ]
     ]
     if is_admin:
-        buttons.append([InlineKeyboardButton(text="Admin panel", callback_data="menu:admin")])
+        buttons.append([InlineKeyboardButton(text="🛠️ Admin Panel", callback_data="menu:admin")])
     return InlineKeyboardMarkup(buttons)
 
 
@@ -24,17 +24,32 @@ def trades_menu() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton(text="Send trade", callback_data="trade:start"),
-                InlineKeyboardButton(text="Current trades", callback_data="trade:list"),
-            ]
+                InlineKeyboardButton(text="📨 Send Trade", callback_data="trade:start"),
+                InlineKeyboardButton(text="📃 Current Trades", callback_data="trade:list"),
+            ],
+            [InlineKeyboardButton(text="⬅️ Back", callback_data="menu:main")],
         ]
     )
 
 
 def countries_keyboard(countries: Iterable[str], prefix: str) -> InlineKeyboardMarkup:
-    rows = []
+    rows: List[List[InlineKeyboardButton]] = []
+    current_row: List[InlineKeyboardButton] = []
     for name in countries:
-        rows.append([InlineKeyboardButton(text=name, callback_data=f"{prefix}:{name}")])
+        button_text = f"🤝 {name}"
+        button = InlineKeyboardButton(text=button_text, callback_data=f"{prefix}:{name}")
+        if len(button_text) > 16:
+            if current_row:
+                rows.append(current_row)
+                current_row = []
+            rows.append([button])
+            continue
+        current_row.append(button)
+        if len(current_row) == 2:
+            rows.append(current_row)
+            current_row = []
+    if current_row:
+        rows.append(current_row)
     rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="menu:trades")])
     return InlineKeyboardMarkup(rows)
 
@@ -43,27 +58,52 @@ def trade_creation_keyboard(send_enabled: bool) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton(text="Add to side 1", callback_data="trade:add:from"),
-                InlineKeyboardButton(text="Add to side 2", callback_data="trade:add:to"),
+                InlineKeyboardButton(text="➕ Side 1", callback_data="trade:add:from"),
+                InlineKeyboardButton(text="➕ Side 2", callback_data="trade:add:to"),
             ],
             [
-                InlineKeyboardButton(text="Send trade" if send_enabled else "Send trade ✖", callback_data="trade:send"),
-                InlineKeyboardButton(text="Cancel", callback_data="trade:cancel"),
+                InlineKeyboardButton(
+                    text="📨 Send Trade" if send_enabled else "📨 Send Trade ✖",
+                    callback_data="trade:send",
+                ),
+                InlineKeyboardButton(text="❌ Cancel", callback_data="trade:cancel"),
             ],
         ]
     )
 
 
 def tradable_resource_keyboard(side: str) -> InlineKeyboardMarkup:
-    rows = []
+    resource_emojis = {
+        "money": "💰",
+        "steel": "🔩",
+        "oil": "🛢️",
+        "divisions": "🪖",
+        "ships": "🚢",
+    }
+    rows: List[List[InlineKeyboardButton]] = []
+    current_row: List[InlineKeyboardButton] = []
     for resource in TRADABLE_RESOURCES:
-        rows.append([InlineKeyboardButton(text=resource.title(), callback_data=f"trade:resource:{side}:{resource}")])
+        emoji = resource_emojis.get(resource, "▫️")
+        text = f"{emoji} {resource.title()}"
+        button = InlineKeyboardButton(text=text, callback_data=f"trade:resource:{side}:{resource}")
+        if len(text) > 16:
+            if current_row:
+                rows.append(current_row)
+                current_row = []
+            rows.append([button])
+            continue
+        current_row.append(button)
+        if len(current_row) == 2:
+            rows.append(current_row)
+            current_row = []
+    if current_row:
+        rows.append(current_row)
     rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="trade:creation")])
     return InlineKeyboardMarkup(rows)
 
 
 def trade_notification_keyboard(trade_id: str, has_signed: bool, player_buttons: List[InlineKeyboardButton]) -> InlineKeyboardMarkup:
-    action_label = "Cancel" if has_signed else "Sign"
+    action_label = "↩️ Retract Signature" if has_signed else "✍️ Sign Trade"
     keyboard_rows = [player_buttons]
     keyboard_rows.append([InlineKeyboardButton(text=action_label, callback_data=f"trade:sign:{trade_id}")])
     return InlineKeyboardMarkup(keyboard_rows)
@@ -82,16 +122,15 @@ def admin_panel_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton(text="🏳️ Create country", callback_data="admin:create_country"),
-                InlineKeyboardButton(text="🏴 Remove country", callback_data="admin:remove_country"),
+                InlineKeyboardButton(text="🆕 Create Country", callback_data="admin:create_country"),
+                InlineKeyboardButton(text="🗑️ Remove Country", callback_data="admin:remove_country"),
+            ],
+                InlineKeyboardButton(text="👥 Add Player", callback_data="admin:add_player"),
+                InlineKeyboardButton(text="🚫 Remove Player", callback_data="admin:remove_player"),
             ],
             [
-                InlineKeyboardButton(text="➕ Add player", callback_data="admin:add_player"),
-                InlineKeyboardButton(text="➖ Remove player", callback_data="admin:remove_player"),
-            ],
-            [
-                InlineKeyboardButton(text="🎁 Give resources", callback_data="admin:give_resources"),
-                InlineKeyboardButton(text="🛑 Take resources", callback_data="admin:take_resources"),
+                InlineKeyboardButton(text="🎁 Give Resources", callback_data="admin:give_resources"),
+                InlineKeyboardButton(text="📉 Take Resources", callback_data="admin:take_resources"),
             ],
             [
                 InlineKeyboardButton(text="🌍 Give to all", callback_data="admin:give_all"),
@@ -108,6 +147,6 @@ def admin_panel_keyboard() -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(text="⏭️ Next move", callback_data="admin:next_move"),
                 InlineKeyboardButton(text="⬅️ Back", callback_data="menu:main"),
-            ],
+            ]
         ]
     )

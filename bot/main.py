@@ -431,7 +431,7 @@ async def handle_menu_actions(query, action: str, context, config: BotConfig, db
 
     if action == "trades":
         await query.edit_message_text(
-            "Trade hub", reply_markup=trades_menu(), parse_mode=ParseMode.HTML
+            "🔁 Trade Hub", reply_markup=trades_menu(), parse_mode=ParseMode.HTML
         )
         return
 
@@ -440,7 +440,7 @@ async def handle_menu_actions(query, action: str, context, config: BotConfig, db
             await query.edit_message_text("You are not an administrator.")
             return
         await query.edit_message_text(
-            "Admin panel", reply_markup=admin_panel_keyboard(), parse_mode=ParseMode.HTML
+            "🛠️ Admin Panel", reply_markup=admin_panel_keyboard(), parse_mode=ParseMode.HTML
         )
         return
 
@@ -498,11 +498,11 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         countries = [name for name in snapshot.get("countries", {}).keys() if name != origin_country]
         if not countries:
             await query.edit_message_text(
-                "No other countries available for trading.", reply_markup=trades_menu()
+                "📭 No other countries available for trading.", reply_markup=trades_menu()
             )
             return
         await query.edit_message_text(
-            "Select a country to trade with:",
+            "🤝 Select a Country to Trade With:",
             reply_markup=countries_keyboard(countries, "trade:target"),
         )
         return
@@ -535,7 +535,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             "message_id": query.message.message_id,
         }
         await query.edit_message_text(
-            f"Select resource for side {'1' if side == 'from' else '2'}:",
+            f"📦 Select Resource for Side {'1' if side == 'from' else '2'}:",
             reply_markup=tradable_resource_keyboard(side),
         )
         return
@@ -562,7 +562,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         context.user_data.pop("awaiting_amount", None)
         context.user_data.pop("trade_message", None)
         await query.edit_message_text(
-            "Trade creation cancelled.", reply_markup=trades_menu(), parse_mode=ParseMode.HTML
+            "❌ Trade creation cancelled.", reply_markup=trades_menu(), parse_mode=ParseMode.HTML
         )
         return
 
@@ -653,7 +653,7 @@ async def finalize_trade(query, context, config: BotConfig, db: Database, draft:
     context.user_data.pop("trade_message", None)
 
     await query.edit_message_text(
-        f"Trade #{trade_id} sent to {target_country}.",
+        f"📨 Trade #{trade_id} sent to {target_country}.",
         parse_mode=ParseMode.HTML,
         reply_markup=trades_menu(),
     )
@@ -730,7 +730,7 @@ async def notify_trade_state(context, trade: Trade, message: str) -> None:
 async def show_current_trades(query, snapshot: Dict, origin_country: Optional[str]) -> None:
     if not origin_country:
         await query.edit_message_text(
-            "You are not part of any country.", reply_markup=trades_menu()
+            "🚫 You are not part of any country.", reply_markup=trades_menu()
         )
         return
 
@@ -740,7 +740,7 @@ async def show_current_trades(query, snapshot: Dict, origin_country: Optional[st
             trade = trade_from_record(trade_record)
             relevant.append(trade.summary())
     if not relevant:
-        text = "No active trades for your country."
+        text = "📭 No active trades for your country."
     else:
         text = "\n\n".join(relevant)
     await query.edit_message_text(text, reply_markup=trades_menu())
