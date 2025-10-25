@@ -1,0 +1,56 @@
+{
+  "bot_token": "REPLACE_WITH_TELEGRAM_BOT_TOKEN",
+  "admins": [123456789],
+  "trade_timeout_seconds": 300,
+  "rules": {
+    "double_money_on_full_happiness": true
+  },
+  "resource_caps": {
+    "divisions_per_steel": 1.0,
+    "ships_per_oil": 1.0
+  },
+  "default_country": {
+    "money": 1000,
+    "happiness": 85,
+    "factories": 5,
+    "military_factories": 2,
+    "shipyards": 1,
+    "divisions": 10,
+    "ships": 2,
+    "steel": 20,
+    "oil": 10
+  },
+  "default_modifiers": {
+    "income_multiplier": 1.0,
+    "division_cap_multiplier": 1.0,
+    "ship_cap_multiplier": 1.0
+  },
+  "countries": [
+    {
+      "name": "Exampleland",
+      "flag": "🇺🇳",
+      "resources": {
+        "money": 1500,
+        "happiness": 90,
+        "factories": 6,
+        "military_factories": 3,
+        "shipyards": 2,
+        "divisions": 12,
+        "ships": 4,
+        "steel": 25,
+        "oil": 15
+      },
+      "extra_resources": {
+        "aluminium": 30
+      },
+      "modifiers": {
+        "income_multiplier": 1.2,
+        "division_cap_multiplier": 1.1,
+        "ship_cap_multiplier": 1.0
+      }
+    }
+  ],
+  "global_variables": {
+    "tension": 0
+  }
+}
