@@ -22,9 +22,9 @@ from telegram.ext import (
     filters,
 )
 
-from config import BotConfig, load_config
-from database import Database
-from keyboards import (
+from .config import BotConfig, load_config
+from .database import Database
+from .keyboards import (
     admin_panel_keyboard,
     countries_keyboard,
     main_menu,
@@ -34,8 +34,8 @@ from keyboards import (
     tradable_resource_keyboard,
     trades_menu,
 )
-from models import Country, TRADABLE_RESOURCES, Trade
-from utils import (
+from .models import Country, TRADABLE_RESOURCES, Trade
+from .utils import (
     build_country,
     calculate_production,
     enforce_caps,
@@ -292,10 +292,12 @@ def _build_player_keyboard(
     return InlineKeyboardMarkup(rows)
 
 
-def _resources_for_country(snapshot: Dict[str, Dict], country: str) -> List[str]:
+def resource_list_for_country(snapshot: Dict[str, Dict], country: str) -> List[str]:
     info = snapshot.get("countries", {}).get(country, {})
     resources = set(info.get("resources", {}).keys())
-    resources.update(info.get("extra_resources", {}).keys())
+    disabled = set(info.get("disabled_resources", []))
+    extra_resources = info.get("extra_resources", {})
+    resources.update(name for name in extra_resources.keys() if name not in disabled)
     return sorted(resources)
 
 
@@ -303,7 +305,8 @@ def _all_resource_names(snapshot: Dict[str, Dict]) -> List[str]:
     resources: set = set()
     for info in snapshot.get("countries", {}).values():
         resources.update(info.get("resources", {}).keys())
-        resources.update(info.get("extra_resources", {}).keys())
+        disabled = set(info.get("disabled_resources", []))
+        resources.update(name for name in info.get("extra_resources", {}).keys() if name not in disabled)
     return sorted(resources)
 
 
@@ -1185,6 +1188,7 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
             "flag": template.flag,
             "resources": dict(template_data.get("resources", {})),
             "extra_resources": dict(template_data.get("extra_resources", {})),
+            "disabled_resources": list(template_data.get("disabled_resources", [])),
             "modifiers": (
                 template.modifiers.dict()
                 if template.modifiers is not None
@@ -1214,6 +1218,7 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
             "flag": "🏳️",
             "resources": dict(config.default_country),
             "extra_resources": {},
+            "disabled_resources": [],
             "modifiers": config.default_modifiers.dict(),
             "players": [],
         }
@@ -1541,7 +1546,7 @@ async def _admin_resource_adjust(
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
             country = _decode(params[2])
             snapshot = db.snapshot()
-            resources = _resources_for_country(snapshot, country)
+            resources = resource_list_for_country(snapshot, country)
             state.update(
                 {
                     "country": country,
@@ -1786,7 +1791,12 @@ async def _admin_countries_table(query, config: BotConfig, db: Database) -> None
             f"Oil: {resources.get('oil', 0)}",
         ]
         lines.append(" • ".join(summary_parts))
-        extra = info.get("extra_resources", {})
+        disabled = set(info.get("disabled_resources", []))
+        extra = {
+            key: value
+            for key, value in info.get("extra_resources", {}).items()
+            if key not in disabled
+        }
         if extra:
             extras = ", ".join(f"{key}: {value}" for key, value in sorted(extra.items()))
             lines.append(f"Extra: {extras}")

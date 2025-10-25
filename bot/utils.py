@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Dict, Optional, Tuple
 
-from models import BASE_RESOURCES, Country, Trade, RESOURCE_EMOJIS
+from .models import BASE_RESOURCES, Country, Trade, RESOURCE_EMOJIS
 
 
 def build_country(data: Dict) -> Country:
@@ -13,6 +13,7 @@ def build_country(data: Dict) -> Country:
         flag=data.get("flag", ""),
         resources={key: int(data.get("resources", {}).get(key, 0)) for key in BASE_RESOURCES},
         extra_resources=data.get("extra_resources", {}),
+        disabled_resources=list(data.get("disabled_resources", [])),
         modifiers=data.get("modifiers", {}),
         players=list(data.get("players", [])),
     )
