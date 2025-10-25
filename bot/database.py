@@ -16,6 +16,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "trades": {},
     "global_variables": {"tension": 0},
     "sequence": {"trade_id": 1},
+    "admins": [],
 }
 
 
@@ -132,6 +133,28 @@ class Database:
     def update_global(self, updates: Dict[str, Any]) -> None:
         def mutator(data: Dict[str, Any]) -> None:
             data.setdefault("global_variables", {}).update(updates)
+
+        self.update(mutator)
+
+    # Admin helpers ----------------------------------------------------
+    def list_admins(self) -> List[int]:
+        snapshot = self.snapshot()
+        return list(snapshot.get("admins", []))
+
+    def add_admin(self, user_id: int) -> None:
+        def mutator(data: Dict[str, Any]) -> None:
+            admins = set(data.setdefault("admins", []))
+            admins.add(int(user_id))
+            data["admins"] = sorted(admins)
+
+        self.update(mutator)
+
+    def remove_admin(self, user_id: int) -> None:
+        def mutator(data: Dict[str, Any]) -> None:
+            admins = data.setdefault("admins", [])
+            if int(user_id) in admins:
+                admins.remove(int(user_id))
+                data["admins"] = admins
 
         self.update(mutator)
 

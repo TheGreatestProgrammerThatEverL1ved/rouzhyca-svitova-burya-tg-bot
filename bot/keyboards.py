@@ -81,14 +81,33 @@ def signature_buttons(signatures: dict, players_lookup: dict) -> List[InlineKeyb
 def admin_panel_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
-            [InlineKeyboardButton(text="Create country", callback_data="admin:create_country")],
-            [InlineKeyboardButton(text="Remove country", callback_data="admin:remove_country")],
-            [InlineKeyboardButton(text="Add player", callback_data="admin:add_player")],
-            [InlineKeyboardButton(text="Remove player", callback_data="admin:remove_player")],
-            [InlineKeyboardButton(text="Give resources", callback_data="admin:give_resources")],
-            [InlineKeyboardButton(text="Take resources", callback_data="admin:take_resources")],
-            [InlineKeyboardButton(text="Next move", callback_data="admin:next_move")],
-            [InlineKeyboardButton(text="Country modifiers", callback_data="admin:modifiers")],
-            [InlineKeyboardButton(text="⬅️ Back", callback_data="menu:main")],
+            [
+                InlineKeyboardButton(text="🏳️ Create country", callback_data="admin:create_country"),
+                InlineKeyboardButton(text="🏴 Remove country", callback_data="admin:remove_country"),
+            ],
+            [
+                InlineKeyboardButton(text="➕ Add player", callback_data="admin:add_player"),
+                InlineKeyboardButton(text="➖ Remove player", callback_data="admin:remove_player"),
+            ],
+            [
+                InlineKeyboardButton(text="🎁 Give resources", callback_data="admin:give_resources"),
+                InlineKeyboardButton(text="🛑 Take resources", callback_data="admin:take_resources"),
+            ],
+            [
+                InlineKeyboardButton(text="🌍 Give to all", callback_data="admin:give_all"),
+                InlineKeyboardButton(text="🧮 Take from all", callback_data="admin:take_all"),
+            ],
+            [
+                InlineKeyboardButton(text="📊 Countries Table", callback_data="admin:countries_table"),
+                InlineKeyboardButton(text="🔍 Check country", callback_data="admin:check_country"),
+            ],
+            [
+                InlineKeyboardButton(text="🛠️ Country modifiers", callback_data="admin:modifiers"),
+                InlineKeyboardButton(text="🛡️ Add admin", callback_data="admin:add_admin"),
+            ],
+            [
+                InlineKeyboardButton(text="⏭️ Next move", callback_data="admin:next_move"),
+                InlineKeyboardButton(text="⬅️ Back", callback_data="menu:main"),
+            ],
         ]
     )
