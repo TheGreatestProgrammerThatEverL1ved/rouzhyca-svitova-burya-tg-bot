@@ -2,6 +2,7 @@ import importlib.util
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -42,8 +43,9 @@ BotConfig = config_module.BotConfig
 
 
 class DummyMessage:
-    def __init__(self) -> None:
+    def __init__(self, text: str = "") -> None:
         self.replies = []
+        self.text = text
 
     async def reply_text(self, text: str, **kwargs):
         self.replies.append({"text": text, "kwargs": kwargs})
@@ -107,7 +109,7 @@ async def test_password_rejects_incorrect_token(db, config):
 
     snapshot = db.snapshot()
     assert str(update.effective_user.id) not in snapshot.get("players", {})
-    stored = snapshot.get("global_variables", {}).get("registration_password")
+    stored = snapshot.get("settings", {}).get("registration_password")
     assert stored == "Secret"
     assert "Incorrect" in message.replies[-1]["text"]
 
@@ -129,7 +131,7 @@ async def test_password_registers_on_correct_token(db, config):
 @pytest.mark.anyio("asyncio")
 async def test_password_handles_already_registered_user(db, config):
     db.register_player(1, name="Existing")
-    db.update_global({"registration_password": "Secret"})
+    db.set_registration_password("Secret")
 
     message = DummyMessage()
     update = _make_update(full_name="Updated", message=message)
@@ -141,3 +143,38 @@ async def test_password_handles_already_registered_user(db, config):
     player = snapshot.get("players", {}).get(str(update.effective_user.id))
     assert player and player.get("name") == "Updated"
     assert "already registered" in message.replies[-1]["text"].lower()
+
+
+@pytest.mark.anyio("asyncio")
+async def test_admin_change_password_updates_database(tmp_path, config):
+    db = Database(path=tmp_path / "database.json")
+    db.set_registration_password("Secret")
+
+    admin_id = 123
+    config.admins = [admin_id]
+    context = _make_context(config, db)
+    context.application.bot_data["registration_password"] = "Secret"
+
+    query = SimpleNamespace(
+        from_user=SimpleNamespace(id=admin_id),
+        message=SimpleNamespace(chat_id=1, message_id=99),
+        edit_message_text=AsyncMock(),
+        answer=AsyncMock(),
+    )
+
+    await main.handle_admin_actions(  # type: ignore[attr-defined]
+        query, "change_password", context, config, db
+    )
+
+    awaiting = context.user_data.get("awaiting_input")
+    assert awaiting and awaiting["handler"] == "registration_password"
+
+    message = DummyMessage(text="NewSecret")
+    update = _make_update(user_id=admin_id, message=message)
+    await main.handle_text_message(update, context)  # type: ignore[attr-defined]
+
+    snapshot = db.snapshot()
+    assert snapshot.get("settings", {}).get("registration_password") == "NewSecret"
+    assert context.application.bot_data.get("registration_password") == "NewSecret"
+    assert config.registration_password == "NewSecret"
+    assert any("updated" in reply["text"].lower() for reply in message.replies)
