@@ -32,6 +32,7 @@ def trades_menu() -> InlineKeyboardMarkup:
     )
 
 
+
 def countries_keyboard(countries: Iterable[str], prefix: str) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     current_row: List[InlineKeyboardButton] = []
@@ -150,7 +151,10 @@ def admin_panel_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="🛡️ Add admin", callback_data="admin:add_admin"),
             ],
             [
+                InlineKeyboardButton(text="🌐 Global variables", callback_data="admin:globals"),
                 InlineKeyboardButton(text="⏭️ Next move", callback_data="admin:next_move"),
+            ],
+            [
                 InlineKeyboardButton(text="⬅️ Back", callback_data="menu:main"),
             ]
         ]
