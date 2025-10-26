@@ -2,12 +2,18 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from config import BotConfig, CountryConfig, CountryModifiers, PlayerSeed
+
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "database.json"
+
+
+logger = logging.getLogger(__name__)
 
 
 DEFAULT_DB: Dict[str, Any] = {
@@ -178,4 +184,142 @@ class Database:
         self.update(mutator)
 
 
-__all__ = ["Database", "DATA_PATH"]
+def country_record_from_template(
+    template: CountryConfig, default_modifiers: CountryModifiers
+) -> Dict[str, Any]:
+    """Transform a country template into a persistent database record."""
+
+    template_data = template.dict()
+    modifiers = (
+        template.modifiers.dict()
+        if template.modifiers is not None
+        else default_modifiers.dict()
+    )
+    return {
+        "name": template.name,
+        "flag": template.flag,
+        "resources": dict(template_data.get("resources", {})),
+        "extra_resources": dict(template_data.get("extra_resources", {})),
+        "disabled_resources": list(template_data.get("disabled_resources", [])),
+        "modifiers": modifiers,
+        "players": [],
+    }
+
+
+def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> bool:
+    templates = {template.name: template for template in config.countries}
+    countries = snapshot.get("countries", {})
+    players = snapshot.get("players", {})
+    globals_data = snapshot.get("global_variables", {})
+    seed_meta = snapshot.get("seed_metadata", {})
+    seeded_globals = seed_meta.get("global_variables", {})
+    default_globals = DEFAULT_DB.get("global_variables", {})
+
+    for name in config.seed_countries:
+        if name not in templates:
+            continue
+        if name not in countries:
+            return True
+
+    for player_seed in config.seed_players:
+        entry = players.get(str(player_seed.user_id))
+        if entry is None:
+            return True
+        if player_seed.name and not entry.get("name"):
+            return True
+        if player_seed.country:
+            if not entry.get("country"):
+                return True
+            country_entry = countries.get(player_seed.country)
+            if country_entry and player_seed.user_id not in country_entry.get("players", []):
+                return True
+
+    for key, value in config.seed_global_variables.items():
+        current = globals_data.get(key)
+        if current is None:
+            return True
+        seeded_value = seeded_globals.get(key)
+        if seeded_value == value:
+            continue
+        default_value = default_globals.get(key)
+        if default_value is None or current == default_value:
+            return True
+
+    return False
+
+
+def initialise_from_config(config: BotConfig, database: Database) -> None:
+    """Populate *database* with seed data defined in *config*."""
+
+    has_seeds = bool(
+        config.seed_countries or config.seed_players or config.seed_global_variables
+    )
+    if not has_seeds:
+        return
+
+    snapshot = database.snapshot()
+    if not _requires_initialisation(snapshot, config):
+        return
+
+    templates = {template.name: template for template in config.countries}
+
+    def mutator(data: Dict[str, Any]) -> None:
+        countries = data.setdefault("countries", {})
+        players = data.setdefault("players", {})
+
+        for name in config.seed_countries:
+            template = templates.get(name)
+            if template is None:
+                logger.warning("Seed country '%s' is missing from templates", name)
+                continue
+            if name not in countries:
+                countries[name] = country_record_from_template(
+                    template, config.default_modifiers
+                )
+
+        for player_seed in config.seed_players:
+            entry = players.setdefault(
+                str(player_seed.user_id), {"user_id": player_seed.user_id}
+            )
+            if player_seed.name and not entry.get("name"):
+                entry["name"] = player_seed.name
+            if player_seed.country:
+                if not entry.get("country"):
+                    entry["country"] = player_seed.country
+                country_entry = countries.get(player_seed.country)
+                if country_entry is None:
+                    template = templates.get(player_seed.country)
+                    if template is None:
+                        logger.warning(
+                            "Player seed %s references unknown country '%s'",
+                            player_seed.user_id,
+                            player_seed.country,
+                        )
+                        continue
+                    country_entry = country_record_from_template(
+                        template, config.default_modifiers
+                    )
+                    countries[player_seed.country] = country_entry
+                players_list = set(country_entry.setdefault("players", []))
+                if player_seed.user_id not in players_list:
+                    players_list.add(player_seed.user_id)
+                    country_entry["players"] = sorted(players_list)
+
+        globals_data = data.setdefault("global_variables", {})
+        seed_meta = data.setdefault("seed_metadata", {})
+        seeded_globals = seed_meta.setdefault("global_variables", {})
+        default_globals = DEFAULT_DB.get("global_variables", {})
+        for key, value in config.seed_global_variables.items():
+            current = globals_data.get(key)
+            seeded_value = seeded_globals.get(key)
+            default_value = default_globals.get(key)
+            if seeded_value == value:
+                continue
+            if current is None or default_value is None or current == default_value:
+                globals_data[key] = value
+            seeded_globals[key] = value
+
+    database.update(mutator)
+
+
+__all__ = ["Database", "DATA_PATH", "country_record_from_template", "initialise_from_config"]

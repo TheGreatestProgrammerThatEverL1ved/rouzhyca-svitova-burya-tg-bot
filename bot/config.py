@@ -47,6 +47,14 @@ class CountryConfig(BaseModel):
     modifiers: Optional[CountryModifiers] = None
 
 
+class PlayerSeed(BaseModel):
+    """Initial player data to populate the database with."""
+
+    user_id: int
+    name: Optional[str] = None
+    country: Optional[str] = None
+
+
 class BotConfig(BaseModel):
     """Top-level configuration model."""
 
@@ -64,7 +72,9 @@ class BotConfig(BaseModel):
     )
     resource_emojis: Dict[str, str] = Field(default_factory=dict)
     countries: List[CountryConfig] = Field(default_factory=list)
-    global_variables: Dict[str, int] = Field(default_factory=dict)
+    seed_countries: List[str] = Field(default_factory=list)
+    seed_players: List[PlayerSeed] = Field(default_factory=list)
+    seed_global_variables: Dict[str, int] = Field(default_factory=dict)
 
 
 def load_config(path: Optional[Path] = None) -> BotConfig:
@@ -79,6 +89,7 @@ __all__ = [
     "BotConfig",
     "CountryConfig",
     "CountryModifiers",
+    "PlayerSeed",
     "PurchasePrices",
     "PurchasePriceModifiers",
     "load_config",

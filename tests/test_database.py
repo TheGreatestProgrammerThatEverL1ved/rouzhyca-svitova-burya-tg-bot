@@ -1,17 +1,32 @@
+import sys
 from importlib import util
 from pathlib import Path
 
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
 DATABASE_PATH = PROJECT_ROOT / "bot" / "database.py"
+CONFIG_PATH = PROJECT_ROOT / "bot" / "config.py"
 
-spec = util.spec_from_file_location("bot.database", DATABASE_PATH)
-assert spec and spec.loader
-database_module = util.module_from_spec(spec)
-spec.loader.exec_module(database_module)
+config_spec = util.spec_from_file_location("config", CONFIG_PATH)
+assert config_spec and config_spec.loader
+config_module = util.module_from_spec(config_spec)
+sys.modules["config"] = config_module
+config_spec.loader.exec_module(config_module)
+
+db_spec = util.spec_from_file_location("bot.database", DATABASE_PATH)
+assert db_spec and db_spec.loader
+database_module = util.module_from_spec(db_spec)
+db_spec.loader.exec_module(database_module)
 
 Database = database_module.Database
+initialise_from_config = database_module.initialise_from_config
+
+BotConfig = config_module.BotConfig
+CountryConfig = config_module.CountryConfig
+CountryModifiers = config_module.CountryModifiers
+PlayerSeed = config_module.PlayerSeed
 
 
 @pytest.fixture()
@@ -76,3 +91,82 @@ def test_register_player_preserves_existing_country(db: Database) -> None:
     assert snapshot["players"]["10"]["country"] == "Example"
     assert snapshot["players"]["10"]["name"] == "New Name"
     assert 10 in snapshot["countries"]["Example"].get("players", [])
+
+
+def test_initialise_database_seeds_missing_entries(tmp_path: Path) -> None:
+    db_path = tmp_path / "database.json"
+    db = Database(path=db_path)
+
+    config = BotConfig(
+        bot_token="token",
+        admins=[],
+        countries=[
+            CountryConfig(
+                name="Seedland",
+                flag="🏳️",
+                resources={"money": 100},
+                modifiers=CountryModifiers(income_multiplier=1.1),
+            )
+        ],
+        seed_countries=["Seedland"],
+        seed_players=[PlayerSeed(user_id=1, name="Alice", country="Seedland")],
+        seed_global_variables={"tension": 5},
+    )
+
+    initialise_from_config(config, db)
+
+    snapshot = db.snapshot()
+    assert "Seedland" in snapshot["countries"]
+    assert snapshot["countries"]["Seedland"]["flag"] == "🏳️"
+    assert snapshot["countries"]["Seedland"]["players"] == [1]
+    assert snapshot["players"]["1"]["country"] == "Seedland"
+    assert snapshot["players"]["1"]["name"] == "Alice"
+    assert snapshot["global_variables"]["tension"] == 5
+
+
+def test_initialise_database_preserves_existing_values(tmp_path: Path) -> None:
+    db_path = tmp_path / "database.json"
+    db = Database(path=db_path)
+
+    def seed(data):
+        data["countries"]["Seedland"] = {
+            "name": "Seedland",
+            "flag": "🏴",
+            "resources": {"money": 500},
+            "extra_resources": {},
+            "disabled_resources": [],
+            "modifiers": {"income_multiplier": 2.0},
+            "players": [1],
+        }
+        data["players"]["1"] = {
+            "user_id": 1,
+            "country": "Seedland",
+            "name": "Custom",
+        }
+        data["global_variables"]["tension"] = 3
+
+    db.update(seed)
+
+    config = BotConfig(
+        bot_token="token",
+        admins=[],
+        countries=[
+            CountryConfig(
+                name="Seedland",
+                flag="🏳️",
+                resources={"money": 100},
+            )
+        ],
+        seed_countries=["Seedland"],
+        seed_players=[PlayerSeed(user_id=1, name="Alice", country="Seedland")],
+        seed_global_variables={"tension": 5},
+    )
+
+    initialise_from_config(config, db)
+
+    snapshot = db.snapshot()
+    assert snapshot["countries"]["Seedland"]["flag"] == "🏴"
+    assert snapshot["countries"]["Seedland"]["players"] == [1]
+    assert snapshot["players"]["1"]["name"] == "Custom"
+    assert snapshot["players"]["1"]["country"] == "Seedland"
+    assert snapshot["global_variables"]["tension"] == 3
