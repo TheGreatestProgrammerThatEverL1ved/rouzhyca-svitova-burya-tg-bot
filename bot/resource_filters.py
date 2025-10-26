@@ -12,8 +12,8 @@ except ImportError:  # pragma: no cover - fallback for standalone usage
 
 def resource_list_for_country(snapshot: Dict[str, Dict], country: str) -> List[str]:
     info = snapshot.get("countries", {}).get(country, {})
-    resources = set(info.get("resources", {}).keys())
     disabled = set(info.get("disabled_resources", []))
+    resources = {name for name in info.get("resources", {}).keys() if name not in disabled}
     extra_resources = info.get("extra_resources", {})
     resources.update(name for name in extra_resources.keys() if name not in disabled)
     return sorted(resources)
@@ -22,8 +22,8 @@ def resource_list_for_country(snapshot: Dict[str, Dict], country: str) -> List[s
 def all_resource_names(snapshot: Dict[str, Dict]) -> List[str]:
     resources: set = set()
     for info in snapshot.get("countries", {}).values():
-        resources.update(info.get("resources", {}).keys())
         disabled = set(info.get("disabled_resources", []))
+        resources.update(name for name in info.get("resources", {}).keys() if name not in disabled)
         resources.update(name for name in info.get("extra_resources", {}).keys() if name not in disabled)
     return sorted(resources)
 

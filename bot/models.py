@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from html import escape
 from typing import Dict, List, Optional
 
 TRADABLE_RESOURCES = ["money", "steel", "oil", "divisions", "ships"]
@@ -36,25 +37,33 @@ class Country:
     players: List[int] = field(default_factory=list)
 
     def all_resources(self, *, include_disabled: bool = False) -> Dict[str, int]:
-        merged = dict(self.resources)
+        disabled = set(self.disabled_resources)
         if include_disabled:
-            extras = self.extra_resources
+            base = dict(self.resources)
+            extras = dict(self.extra_resources)
         else:
-            disabled = set(self.disabled_resources)
-            extras = {key: value for key, value in self.extra_resources.items() if key not in disabled}
-        merged.update(extras)
-        return merged
+            base = {key: value for key, value in self.resources.items() if key not in disabled}
+            extras = {
+                key: value for key, value in self.extra_resources.items() if key not in disabled
+            }
+        base.update(extras)
+        return base
 
     def describe(self, global_vars: Dict[str, int]) -> str:
         resource_lines = [
             f"{key.replace('_', ' ').title()}: {value}"
             for key, value in self.all_resources().items()
         ]
+        disabled_text = (
+            ", ".join(f"<code>{escape(name)}</code>" for name in sorted(self.disabled_resources))
+            or "None"
+        )
         modifiers = ", ".join(f"{k}: x{v}" for k, v in self.modifiers.items()) or "None"
         globals_text = "\n".join(f"{k.replace('_', ' ').title()}: {v}" for k, v in global_vars.items())
         return (
             f"{self.flag} <b>{self.name}</b>\n\n"
             f"<b>Resources</b>:\n" + "\n".join(resource_lines) + "\n\n"
+            f"<b>Disabled Resources</b>: {disabled_text}\n\n"
             f"<b>Modifiers</b>: {modifiers}\n\n"
             f"<b>Global Variables</b>:\n{globals_text}"
         )
