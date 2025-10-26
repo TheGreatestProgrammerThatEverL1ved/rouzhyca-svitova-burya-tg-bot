@@ -35,7 +35,18 @@ from keyboards import (
     tradable_resource_keyboard,
     trades_menu,
 )
-from models import Country, TRADABLE_RESOURCES, Trade, DEFAULT_RESOURCE_EMOJIS
+from models import (
+    BASE_RESOURCES,
+    Country,
+    TRADABLE_RESOURCES,
+    Trade,
+    DEFAULT_RESOURCE_EMOJIS,
+)
+from resource_filters import (
+    all_resource_names as _all_resource_names,
+    resource_list_for_country,
+    shared_base_resources as _shared_base_resources,
+)
 from utils import (
     build_country,
     calculate_production,
@@ -437,26 +448,6 @@ def _build_player_keyboard(
         rows.append([InlineKeyboardButton(text="✍️ Enter ID", callback_data=f"{prefix}:manual")])
     rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data=back_callback)])
     return InlineKeyboardMarkup(rows)
-
-
-def resource_list_for_country(snapshot: Dict[str, Dict], country: str) -> List[str]:
-    info = snapshot.get("countries", {}).get(country, {})
-    resources = set(info.get("resources", {}).keys())
-    disabled = set(info.get("disabled_resources", []))
-    extra_resources = info.get("extra_resources", {})
-    resources.update(name for name in extra_resources.keys() if name not in disabled)
-    return sorted(resources)
-
-
-def _all_resource_names(snapshot: Dict[str, Dict]) -> List[str]:
-    resources: set = set()
-    for info in snapshot.get("countries", {}).values():
-        resources.update(info.get("resources", {}).keys())
-        disabled = set(info.get("disabled_resources", []))
-        resources.update(name for name in info.get("extra_resources", {}).keys() if name not in disabled)
-    return sorted(resources)
-
-
 def _build_resource_keyboard(
     resources: List[str], prefix: str, back_callback: str, page: int = 0
 ) -> InlineKeyboardMarkup:
@@ -1927,18 +1918,30 @@ async def _admin_resource_adjust(
                 page=0,
                 prefix="admin:resource_adjust:country",
                 back_callback="admin:panel:back",
-                prompt=f"Select a country to {verb} resources:",
+                prompt=(
+                    f"Select a country to {verb} resources (extras can only be adjusted per country):"
+                ),
             )
         else:
             snapshot = db.snapshot()
-            resources = _all_resource_names(snapshot)
-            state.update({"stage": "resource", "resource_page": 0, "resources": resources})
+            resources = _shared_base_resources(snapshot)
+            state.update(
+                {
+                    "stage": "resource",
+                    "resource_page": 0,
+                    "resources": resources,
+                    "skip_disabled": True,
+                }
+            )
             await _show_resource_list(
                 query,
                 resources,
                 prefix="admin:resource_adjust:resource",
                 back_callback="admin:panel:back",
-                prompt=f"Select a resource to {verb} for all countries:",
+                prompt=(
+                    "Select a base resource to "
+                    f"{verb} across eligible countries (disabled entries are skipped):"
+                ),
                 page=0,
             )
         return
@@ -1978,7 +1981,10 @@ async def _admin_resource_adjust(
                 resources,
                 prefix="admin:resource_adjust:resource",
                 back_callback="admin:resource_adjust:country:back",
-                prompt=f"Select a resource to {verb} for <b>{country}</b>:",
+                prompt=(
+                    "Select a resource (base or extra) to "
+                    f"{verb} for <b>{country}</b>:"
+                ),
                 page=0,
             )
             return
@@ -2014,9 +2020,13 @@ async def _admin_resource_adjust(
                 else "admin:panel:back"
             )
             prompt = (
-                f"Select a resource to {verb} for <b>{state.get('country')}</b>:"
+                "Select a resource (base or extra) to "
+                f"{verb} for <b>{state.get('country')}</b>:"
                 if scope == "single"
-                else f"Select a resource to {verb} for all countries:"
+                else (
+                    "Select a base resource to "
+                    f"{verb} across eligible countries (disabled entries are skipped):"
+                )
             )
             await _show_resource_list(
                 query,
@@ -2031,9 +2041,15 @@ async def _admin_resource_adjust(
             resource = _decode(params[2])
             state.update({"resource": resource, "stage": "amount"})
             header = (
-                f"Enter the amount to {verb} for <b>{state.get('country')}</b> (<code>{resource}</code>)."
+                "Enter the amount to "
+                f"{verb} for <b>{state.get('country')}</b> (<code>{resource}</code>)."
+                " Extras are managed per country."
                 if scope == "single"
-                else f"Enter the amount to {verb} for all countries (<code>{resource}</code>)."
+                else (
+                    "Enter the amount to "
+                    f"{verb} across eligible countries (<code>{resource}</code>)."
+                    " Disabled countries will be skipped."
+                )
             )
             state.update(
                 {
@@ -2059,9 +2075,13 @@ async def _admin_resource_adjust(
                 else "admin:panel:back"
             )
             prompt = (
-                f"Select a resource to {verb} for <b>{state.get('country')}</b>:"
+                "Select a resource (base or extra) to "
+                f"{verb} for <b>{state.get('country')}</b>:"
                 if scope == "single"
-                else f"Select a resource to {verb} for all countries:"
+                else (
+                    "Select a base resource to "
+                    f"{verb} across eligible countries (disabled entries are skipped):"
+                )
             )
             page = state.get("resource_page", 0)
             state.pop("resource", None)
@@ -2566,16 +2586,49 @@ async def _apply_resource_adjustment(
             f"{abs(delta)} {resource} {'added to' if delta > 0 else 'removed from'} <b>{country}</b>."
         )
     else:
+        skip_disabled = state.get("skip_disabled", True)
+        if resource not in BASE_RESOURCES:
+            warning = (
+                "Global adjustments are limited to base resources. "
+                "Please start over and pick a base resource."
+            )
+            if user_message is not None:
+                await user_message.reply_text(warning, parse_mode=ParseMode.HTML)
+            await _display_input_prompt(context, state, state.get("input_header", "Enter value"))
+            return
+
+        applied = 0
+        total_countries = 0
 
         def mutator(data: Dict[str, Dict]) -> None:
+            nonlocal applied, total_countries
             for country_data in data.get("countries", {}).values():
+                total_countries += 1
+                disabled = set(country_data.get("disabled_resources", []))
+                if skip_disabled and resource in disabled:
+                    continue
                 resources = country_data.setdefault("resources", {})
                 resources[resource] = resources.get(resource, 0) + delta
+                applied += 1
 
         db.update(mutator)
-        result_text = (
-            f"{abs(delta)} {resource} {'added to' if delta > 0 else 'removed from'} all countries."
-        )
+        if skip_disabled:
+            if total_countries == 0:
+                result_text = "No countries registered to adjust."
+            elif applied:
+                noun = "country" if applied == 1 else "countries"
+                result_text = (
+                    f"{abs(delta)} {resource} {'added to' if delta > 0 else 'removed from'} "
+                    f"{applied} eligible {noun}."
+                )
+            else:
+                result_text = (
+                    f"No eligible countries to adjust — <b>{resource}</b> is disabled everywhere."
+                )
+        else:
+            result_text = (
+                f"{abs(delta)} {resource} {'added to' if delta > 0 else 'removed from'} all countries."
+            )
 
     message_context = state.get("message_context")
     _clear_admin_state(context)
