@@ -134,6 +134,10 @@ def admin_panel_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="📉 Take Resources", callback_data="admin:take_resources"),
             ],
             [
+                InlineKeyboardButton(text="➕ Extra resources", callback_data="admin:extra_resources"),
+                InlineKeyboardButton(text="🚫 Disable resources", callback_data="admin:disabled_resources"),
+            ],
+            [
                 InlineKeyboardButton(text="🌍 Give to all", callback_data="admin:give_all"),
                 InlineKeyboardButton(text="🧮 Take from all", callback_data="admin:take_all"),
             ],

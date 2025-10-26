@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import re
 import time
 from collections import defaultdict
 from html import escape
@@ -474,6 +475,49 @@ async def _show_resource_list(
 ) -> None:
     keyboard = _build_resource_keyboard(resources, prefix=prefix, back_callback=back_callback, page=page)
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+
+
+def _format_resource_names(names: Iterable[str]) -> str:
+    values = [f"<code>{escape(name)}</code>" for name in sorted(set(names))]
+    return ", ".join(values) if values else "None"
+
+
+def _format_extra_mapping(values: Dict[str, int]) -> str:
+    entries = [f"<code>{escape(name)}</code>: {amount}" for name, amount in sorted(values.items())]
+    return ", ".join(entries) if entries else "None"
+
+
+def _extra_resource_prompt(country: str, snapshot: Dict[str, Dict]) -> str:
+    info = snapshot.get("countries", {}).get(country, {})
+    extras = info.get("extra_resources", {})
+    disabled = info.get("disabled_resources", [])
+    active = resource_list_for_country(snapshot, country)
+    extras_text = _format_extra_mapping(extras)
+    disabled_text = _format_resource_names(disabled)
+    active_text = _format_resource_names(active)
+    return (
+        f"<b>{escape(country)}</b> – extra resources.\n"
+        f"Current extras: {extras_text}.\n"
+        f"Disabled resources: {disabled_text}.\n"
+        f"Active resources: {active_text}.\n\n"
+        "Send updates as <code>resource amount</code> pairs separated by commas or new lines. "
+        "You can also use <code>resource:amount</code>. Use zero or negative values to remove an entry."
+    )
+
+
+def _disabled_resource_prompt(country: str, snapshot: Dict[str, Dict]) -> str:
+    info = snapshot.get("countries", {}).get(country, {})
+    disabled = info.get("disabled_resources", [])
+    active = resource_list_for_country(snapshot, country)
+    disabled_text = _format_resource_names(disabled)
+    active_text = _format_resource_names(active)
+    return (
+        f"<b>{escape(country)}</b> – disabled resources.\n"
+        f"Currently disabled: {disabled_text}.\n"
+        f"Active resources: {active_text}.\n\n"
+        "Send resource names separated by commas or new lines to toggle their disabled state. "
+        "Prefix with '-' to re-enable a resource or '+' to disable explicitly. Send 'clear' to remove all disabled entries."
+    )
 
 
 def _modifier_names(snapshot: Dict[str, Dict], country: str, config: BotConfig) -> List[str]:
@@ -1386,6 +1430,12 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             )
             await _display_input_prompt(context, admin_state, header)
             return
+        if handler == "extra_resources":
+            await _apply_extra_resource_updates(context, config, db, text_value, message)
+            return
+        if handler == "disabled_resources":
+            await _apply_disabled_resource_updates(context, config, db, text_value, message)
+            return
         if handler == "add_player_manual":
             await _apply_player_assignment(context, config, db, int(parsed_value), message)
             return
@@ -1501,6 +1551,14 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "modifiers":
         await _admin_modifiers(query, parts[1:], context, config, db)
+        return
+
+    if command == "extra_resources":
+        await _admin_extra_resources(query, parts[1:], context, config, db)
+        return
+
+    if command == "disabled_resources":
+        await _admin_disabled_resources(query, parts[1:], context, config, db)
         return
 
     if command == "countries_table":
@@ -2283,6 +2341,180 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
     await query.answer()
 
 
+async def _admin_extra_resources(query, params: List[str], context, config: BotConfig, db: Database) -> None:
+    state = _admin_state(context)
+    if not params or not params[0]:
+        state.clear()
+        state.update({"flow": "extra_resources", "stage": "country", "country_page": 0})
+        await _show_country_list(
+            query,
+            context,
+            db,
+            page=0,
+            prefix="admin:extra_resources:country",
+            back_callback="admin:panel:back",
+            prompt="Select a country to manage extra resources:",
+        )
+        return
+
+    stage = params[0]
+    if stage == "country":
+        if len(params) > 1 and params[1] == "page" and len(params) > 2:
+            try:
+                page = int(params[2])
+            except ValueError:
+                page = 0
+            state["country_page"] = page
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:extra_resources:country",
+                back_callback="admin:panel:back",
+                prompt="Select a country to manage extra resources:",
+            )
+            return
+        if len(params) > 1 and params[1] == "select" and len(params) > 2:
+            country = _decode(params[2])
+            snapshot = db.snapshot()
+            if country not in snapshot.get("countries", {}):
+                await query.answer("Country not found", show_alert=True)
+                return
+            header = _extra_resource_prompt(country, snapshot)
+            state.update(
+                {
+                    "country": country,
+                    "stage": "input",
+                    "input_header": header,
+                    "input_back_callback": "admin:extra_resources:country:back",
+                    "input_cancel_callback": "admin:panel:back",
+                }
+            )
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "extra_resources",
+                    "input_type": "string",
+                    "error_message": "Provide entries like 'uranium 5' or 'aluminium:3'.",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
+            return
+        if len(params) > 1 and params[1] == "back":
+            state.pop("country", None)
+            state.pop("input_header", None)
+            state["stage"] = "country"
+            _clear_awaiting_input(context)
+            page = state.get("country_page", 0)
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:extra_resources:country",
+                back_callback="admin:panel:back",
+                prompt="Select a country to manage extra resources:",
+            )
+            return
+        return
+
+    if stage == "input":
+        header = state.get("input_header", "Enter resource updates")
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    await query.answer()
+
+
+async def _admin_disabled_resources(query, params: List[str], context, config: BotConfig, db: Database) -> None:
+    state = _admin_state(context)
+    if not params or not params[0]:
+        state.clear()
+        state.update({"flow": "disabled_resources", "stage": "country", "country_page": 0})
+        await _show_country_list(
+            query,
+            context,
+            db,
+            page=0,
+            prefix="admin:disabled_resources:country",
+            back_callback="admin:panel:back",
+            prompt="Select a country to manage disabled resources:",
+        )
+        return
+
+    stage = params[0]
+    if stage == "country":
+        if len(params) > 1 and params[1] == "page" and len(params) > 2:
+            try:
+                page = int(params[2])
+            except ValueError:
+                page = 0
+            state["country_page"] = page
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:disabled_resources:country",
+                back_callback="admin:panel:back",
+                prompt="Select a country to manage disabled resources:",
+            )
+            return
+        if len(params) > 1 and params[1] == "select" and len(params) > 2:
+            country = _decode(params[2])
+            snapshot = db.snapshot()
+            if country not in snapshot.get("countries", {}):
+                await query.answer("Country not found", show_alert=True)
+                return
+            header = _disabled_resource_prompt(country, snapshot)
+            state.update(
+                {
+                    "country": country,
+                    "stage": "input",
+                    "input_header": header,
+                    "input_back_callback": "admin:disabled_resources:country:back",
+                    "input_cancel_callback": "admin:panel:back",
+                }
+            )
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "disabled_resources",
+                    "input_type": "string",
+                    "error_message": "List resources separated by commas (use '-' prefix to enable).",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
+            return
+        if len(params) > 1 and params[1] == "back":
+            state.pop("country", None)
+            state.pop("input_header", None)
+            state["stage"] = "country"
+            _clear_awaiting_input(context)
+            page = state.get("country_page", 0)
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:disabled_resources:country",
+                back_callback="admin:panel:back",
+                prompt="Select a country to manage disabled resources:",
+            )
+            return
+        return
+
+    if stage == "input":
+        header = state.get("input_header", "Enter resource names")
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    await query.answer()
+
+
 async def _admin_countries_table(query, config: BotConfig, db: Database) -> None:
     snapshot = db.snapshot()
     countries = _sorted_countries(snapshot)
@@ -2316,8 +2548,13 @@ async def _admin_countries_table(query, config: BotConfig, db: Database) -> None
             if key not in disabled
         }
         if extra:
-            extras = ", ".join(f"{key}: {value}" for key, value in sorted(extra.items()))
+            extras = ", ".join(
+                f"<code>{escape(key)}</code>: {value}" for key, value in sorted(extra.items())
+            )
             lines.append(f"Extra: {extras}")
+        if disabled:
+            disabled_text = ", ".join(f"<code>{escape(name)}</code>" for name in sorted(disabled))
+            lines.append(f"Disabled: {disabled_text}")
     text = "\n".join(lines)
     await query.edit_message_text(
         text,
@@ -2642,6 +2879,194 @@ async def _apply_resource_adjustment(
         )
     elif user_message is not None:
         await user_message.reply_text(result_text, parse_mode=ParseMode.HTML)
+
+
+async def _apply_extra_resource_updates(
+    context, config: BotConfig, db: Database, text_value: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    country = state.get("country")
+    if not country:
+        _clear_admin_state(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                "Country selection is no longer valid. Please reopen the admin panel.",
+                parse_mode=ParseMode.HTML,
+            )
+        return
+
+    tokens = [chunk.strip() for chunk in re.split(r"[\n,]+", text_value) if chunk.strip()]
+    if not tokens:
+        if user_message is not None:
+            await user_message.reply_text(
+                "Provide at least one resource and amount, e.g. <code>uranium 5</code>.",
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(context, state, state.get("input_header", "Enter resource updates"))
+        return
+
+    updates: List[Tuple[str, int]] = []
+    for token in tokens:
+        normalized = re.sub(r"[:=]", " ", token)
+        parts = [segment for segment in normalized.split() if segment]
+        if len(parts) != 2:
+            if user_message is not None:
+                await user_message.reply_text(
+                    "Couldn't parse entry <code>{escape(token)}</code>. Use 'resource amount'.",
+                    parse_mode=ParseMode.HTML,
+                )
+            await _display_input_prompt(context, state, state.get("input_header", "Enter resource updates"))
+            return
+        resource_name = parts[0].strip().lower().replace(" ", "_")
+        try:
+            amount = int(parts[1])
+        except ValueError:
+            if user_message is not None:
+                await user_message.reply_text(
+                    "Amounts must be integers. Example: <code>aluminium 3</code>.",
+                    parse_mode=ParseMode.HTML,
+                )
+            await _display_input_prompt(context, state, state.get("input_header", "Enter resource updates"))
+            return
+        updates.append((resource_name, amount))
+
+    def mutator(data: Dict[str, Dict]) -> None:
+        country_data = data.get("countries", {}).get(country)
+        if not country_data:
+            return
+        extras = country_data.setdefault("extra_resources", {})
+        for resource_name, amount in updates:
+            if amount <= 0:
+                extras.pop(resource_name, None)
+            else:
+                extras[resource_name] = int(amount)
+        cleaned: Dict[str, int] = {}
+        for key, value in extras.items():
+            try:
+                amount_int = int(value)
+            except (TypeError, ValueError):
+                continue
+            if amount_int > 0:
+                cleaned[key] = amount_int
+        country_data["extra_resources"] = cleaned
+
+    db.update(mutator)
+    snapshot = db.snapshot()
+    info = snapshot.get("countries", {}).get(country)
+    if not info:
+        _clear_admin_state(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                "Country no longer exists. Returning to the admin panel.",
+                parse_mode=ParseMode.HTML,
+            )
+        return
+
+    header = _extra_resource_prompt(country, snapshot)
+    state["input_header"] = header
+    extras_text = _format_extra_mapping(info.get("extra_resources", {}))
+    if user_message is not None:
+        await user_message.reply_text(
+            f"Extra resources for <b>{escape(country)}</b> updated. Current extras: {extras_text}.",
+            parse_mode=ParseMode.HTML,
+        )
+    await _display_input_prompt(context, state, header)
+
+
+async def _apply_disabled_resource_updates(
+    context, config: BotConfig, db: Database, text_value: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    country = state.get("country")
+    if not country:
+        _clear_admin_state(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                "Country selection is no longer valid. Please reopen the admin panel.",
+                parse_mode=ParseMode.HTML,
+            )
+        return
+
+    tokens = [chunk.strip() for chunk in re.split(r"[\n,]+", text_value) if chunk.strip()]
+    clear_requested = False
+    actions: List[Tuple[str, str]] = []
+    for token in tokens:
+        lowered = token.lower()
+        if lowered in {"clear", "reset", "none"}:
+            clear_requested = True
+            continue
+        action = "add"
+        name_token = token
+        if name_token[0] in "+-":
+            action = "remove" if name_token[0] == "-" else "add"
+            name_token = name_token[1:]
+        resource_name = name_token.strip().lower().replace(" ", "_")
+        if not resource_name:
+            if user_message is not None:
+                await user_message.reply_text(
+                    "Please specify resource names to disable or enable.",
+                    parse_mode=ParseMode.HTML,
+                )
+            await _display_input_prompt(context, state, state.get("input_header", "Enter resource names"))
+            return
+        actions.append((action, resource_name))
+
+    if not actions and not clear_requested:
+        if user_message is not None:
+            await user_message.reply_text(
+                "Provide resource names separated by commas or use 'clear' to remove all.",
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(context, state, state.get("input_header", "Enter resource names"))
+        return
+
+    snapshot = db.snapshot()
+    info = snapshot.get("countries", {}).get(country)
+    if not info:
+        _clear_admin_state(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                "Country no longer exists. Returning to the admin panel.",
+                parse_mode=ParseMode.HTML,
+            )
+        return
+
+    disabled_set = set(info.get("disabled_resources", []))
+    if clear_requested:
+        disabled_set.clear()
+    for action, resource_name in actions:
+        if action == "add":
+            disabled_set.add(resource_name)
+        else:
+            disabled_set.discard(resource_name)
+
+    def mutator(data: Dict[str, Dict]) -> None:
+        country_data = data.get("countries", {}).get(country)
+        if not country_data:
+            return
+        country_data["disabled_resources"] = sorted(disabled_set)
+
+    db.update(mutator)
+    snapshot = db.snapshot()
+    info = snapshot.get("countries", {}).get(country)
+    if not info:
+        _clear_admin_state(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                "Country no longer exists. Returning to the admin panel.",
+                parse_mode=ParseMode.HTML,
+            )
+        return
+
+    header = _disabled_resource_prompt(country, snapshot)
+    state["input_header"] = header
+    disabled_text = _format_resource_names(info.get("disabled_resources", []))
+    if user_message is not None:
+        await user_message.reply_text(
+            f"Disabled resources for <b>{escape(country)}</b> updated: {disabled_text}.",
+            parse_mode=ParseMode.HTML,
+        )
+    await _display_input_prompt(context, state, header)
 
 
 async def _apply_modifier_update(

@@ -44,6 +44,20 @@ def test_resource_list_for_country_filters_disabled_extras():
     assert resource_list_for_country(snapshot, "Testland") == ["steel", "uranium"]
 
 
+def test_resource_list_for_country_excludes_disabled_base():
+    snapshot = {
+        "countries": {
+            "Demo": {
+                "resources": {"steel": 12, "oil": 5},
+                "extra_resources": {},
+                "disabled_resources": ["oil"],
+            }
+        }
+    }
+
+    assert resource_list_for_country(snapshot, "Demo") == ["steel"]
+
+
 def test_all_resource_names_omits_disabled_extras():
     snapshot = {
         "countries": {
@@ -61,6 +75,25 @@ def test_all_resource_names_omits_disabled_extras():
     }
 
     assert _all_resource_names(snapshot) == ["copper", "oil", "steel", "uranium"]
+
+
+def test_all_resource_names_skips_disabled_base():
+    snapshot = {
+        "countries": {
+            "Testland": {
+                "resources": {"steel": 10, "oil": 7},
+                "extra_resources": {},
+                "disabled_resources": ["oil"],
+            },
+            "Ally": {
+                "resources": {"money": 5},
+                "extra_resources": {},
+                "disabled_resources": [],
+            },
+        }
+    }
+
+    assert _all_resource_names(snapshot) == ["money", "steel"]
 
 
 def test_shared_base_resources_excludes_disabled_flags():
@@ -94,10 +127,10 @@ def test_country_all_resources_respects_disabled_flag():
         flag="🏳️",
         resources={"steel": 10},
         extra_resources={"uranium": 5, "aluminium": 3},
-        disabled_resources=["uranium"],
+        disabled_resources=["uranium", "steel"],
     )
 
-    assert country.all_resources() == {"steel": 10, "aluminium": 3}
+    assert country.all_resources() == {"aluminium": 3}
     assert country.all_resources(include_disabled=True) == {
         "steel": 10,
         "uranium": 5,
