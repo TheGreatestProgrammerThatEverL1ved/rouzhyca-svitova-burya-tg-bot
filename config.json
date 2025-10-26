@@ -10,6 +10,13 @@
     "divisions_per_steel": 1.0,
     "ships_per_oil": 1.0
   },
+  "resource_emojis": {
+    "money": "💰",
+    "steel": "🔩",
+    "oil": "🛢️",
+    "divisions": "🪖",
+    "ships": "🚢"
+  },
   "default_country": {
     "money": 1000,
     "happiness": 85,

@@ -1,11 +1,11 @@
 """Inline keyboards used across the bot."""
 from __future__ import annotations
 
-from typing import Iterable, List
+from typing import Dict, Iterable, List, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from models import TRADABLE_RESOURCES
+from models import DEFAULT_RESOURCE_EMOJIS, TRADABLE_RESOURCES
 
 
 def main_menu(is_admin: bool) -> InlineKeyboardMarkup:
@@ -72,18 +72,18 @@ def trade_creation_keyboard(send_enabled: bool) -> InlineKeyboardMarkup:
     )
 
 
-def tradable_resource_keyboard(side: str) -> InlineKeyboardMarkup:
-    resource_emojis = {
-        "money": "💰",
-        "steel": "🔩",
-        "oil": "🛢️",
-        "divisions": "🪖",
-        "ships": "🚢",
-    }
+def tradable_resource_keyboard(
+    side: str, resource_emojis: Optional[Dict[str, str]] = None
+) -> InlineKeyboardMarkup:
+    emoji_map = (
+        DEFAULT_RESOURCE_EMOJIS
+        if not resource_emojis
+        else {**DEFAULT_RESOURCE_EMOJIS, **resource_emojis}
+    )
     rows: List[List[InlineKeyboardButton]] = []
     current_row: List[InlineKeyboardButton] = []
     for resource in TRADABLE_RESOURCES:
-        emoji = resource_emojis.get(resource, "▫️")
+        emoji = emoji_map.get(resource, "▫️")
         text = f"{emoji} {resource.title()}"
         button = InlineKeyboardButton(text=text, callback_data=f"trade:resource:{side}:{resource}")
         if len(text) > 16:
