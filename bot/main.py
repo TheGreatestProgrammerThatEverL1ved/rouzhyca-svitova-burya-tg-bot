@@ -1760,6 +1760,16 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         await _admin_resource_adjust(query, parts[1:], context, config, db, mode=mode, scope="all")
         return
 
+    if command == "resource_adjust":
+        state = _admin_state(context)
+        mode = state.get("mode")
+        scope = state.get("scope")
+        if not mode or not scope:
+            await query.answer("Resource adjustment session expired", show_alert=True)
+            return
+        await _admin_resource_adjust(query, parts[1:], context, config, db, mode=mode, scope=scope)
+        return
+
     if command == "modifiers":
         await _admin_modifiers(query, parts[1:], context, config, db)
         return
@@ -2183,10 +2193,12 @@ async def _admin_resource_adjust(
     scope: str,
 ) -> None:
     state = _admin_state(context)
+    _store_message_context(state, query)
     verb = "give" if mode == "give" else "take"
 
     if not params or not params[0]:
         state.clear()
+        _store_message_context(state, query)
         state.update({"flow": "resource_adjust", "mode": mode, "scope": scope})
         if scope == "single":
             state.update({"stage": "country", "country_page": 0})
