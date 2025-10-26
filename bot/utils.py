@@ -7,6 +7,34 @@ from typing import Dict, Optional, Tuple
 from models import BASE_RESOURCES, Country, Trade, DEFAULT_RESOURCE_EMOJIS
 
 
+def _resolved_resource_emojis(
+    resource_emojis: Optional[Dict[str, str]] = None,
+) -> Dict[str, str]:
+    if not resource_emojis:
+        return DEFAULT_RESOURCE_EMOJIS
+    if all(key in resource_emojis for key in DEFAULT_RESOURCE_EMOJIS):
+        return resource_emojis
+    combined = dict(DEFAULT_RESOURCE_EMOJIS)
+    combined.update(resource_emojis)
+    return combined
+
+
+def _humanize_resource_name(resource: str) -> str:
+    normalized = resource.replace("_", " ").strip()
+    if not normalized:
+        return ""
+    return normalized.title() if normalized.islower() else normalized
+
+
+def format_resource_label(
+    resource: str, resource_emojis: Optional[Dict[str, str]] = None
+) -> str:
+    emoji_map = _resolved_resource_emojis(resource_emojis)
+    emoji = emoji_map.get(resource, "⚙️")
+    label = _humanize_resource_name(resource)
+    return f"{emoji} {label}".strip()
+
+
 def build_country(data: Dict) -> Country:
     return Country(
         name=data["name"],
@@ -29,20 +57,15 @@ def format_trade_offer(
     resource_emojis: Optional[Dict[str, str]] = None,
 ) -> str:
     country_flags = country_flags or {}
-    emoji_map = (
-        DEFAULT_RESOURCE_EMOJIS
-        if not resource_emojis
-        else {**DEFAULT_RESOURCE_EMOJIS, **resource_emojis}
-    )
+    emoji_map = _resolved_resource_emojis(resource_emojis)
 
     def format_block(country: str, resources: Dict[str, int]) -> str:
         flag = country_flags.get(country, "🏳️")
         lines = [f"==== {flag} {country} ====", "➡️ Sends:"]
         if resources:
             for resource, amount in resources.items():
-                emoji = emoji_map.get(resource, "▫️")
-                label = resource.replace("_", " ").title()
-                lines.append(f"{emoji} {label}: {amount}")
+                label = format_resource_label(resource, emoji_map)
+                lines.append(f"{label}: {amount}")
         else:
             lines.append("🚫 Nothing offered")
         return "\n".join(lines)
@@ -123,6 +146,7 @@ def player_country(snapshot: Dict, user_id: int) -> Optional[str]:
 __all__ = [
     "build_country",
     "format_trade_offer",
+    "format_resource_label",
     "calculate_production",
     "enforce_caps",
     "trade_from_record",

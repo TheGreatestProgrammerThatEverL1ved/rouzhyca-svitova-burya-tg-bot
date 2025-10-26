@@ -6,6 +6,7 @@ from typing import Dict, Iterable, List, Optional
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from models import DEFAULT_RESOURCE_EMOJIS, TRADABLE_RESOURCES
+from utils import format_resource_label
 
 
 def main_menu(is_admin: bool) -> InlineKeyboardMarkup:
@@ -84,8 +85,7 @@ def tradable_resource_keyboard(
     rows: List[List[InlineKeyboardButton]] = []
     current_row: List[InlineKeyboardButton] = []
     for resource in TRADABLE_RESOURCES:
-        emoji = emoji_map.get(resource, "▫️")
-        text = f"{emoji} {resource.title()}"
+        text = format_resource_label(resource, emoji_map)
         button = InlineKeyboardButton(text=text, callback_data=f"trade:resource:{side}:{resource}")
         if len(text) > 16:
             if current_row:

@@ -49,15 +49,23 @@ class Country:
         base.update(extras)
         return base
 
-    def describe(self, global_vars: Dict[str, int]) -> str:
+    def describe(
+        self,
+        global_vars: Dict[str, int],
+        *,
+        resource_emojis: Optional[Dict[str, str]] = None,
+    ) -> str:
+        from utils import format_resource_label  # local import to avoid circular dependency
+
         resource_lines = [
-            f"{key.replace('_', ' ').title()}: {value}"
+            f"{escape(format_resource_label(key, resource_emojis))}: {value}"
             for key, value in self.all_resources().items()
         ]
-        disabled_text = (
-            ", ".join(f"<code>{escape(name)}</code>" for name in sorted(self.disabled_resources))
-            or "None"
-        )
+        disabled_entries = [
+            f"{escape(format_resource_label(name, resource_emojis))} (<code>{escape(name)}</code>)"
+            for name in sorted(self.disabled_resources)
+        ]
+        disabled_text = ", ".join(disabled_entries) if disabled_entries else "None"
         modifiers = ", ".join(f"{k}: x{v}" for k, v in self.modifiers.items()) or "None"
         globals_text = "\n".join(f"{k.replace('_', ' ').title()}: {v}" for k, v in global_vars.items())
         return (
@@ -104,6 +112,8 @@ class Trade:
         player_names: Optional[Dict[int, str]] = None,
         resource_emojis: Optional[Dict[str, str]] = None,
     ) -> str:
+        from utils import format_resource_label  # local import to avoid circular dependency
+
         country_flags = country_flags or {}
         player_names = player_names or {}
         emoji_map = (
@@ -118,9 +128,8 @@ class Trade:
             lines = [header, "➡️ Sends:"]
             if resources:
                 for resource, amount in resources.items():
-                    emoji = emoji_map.get(resource, "▫️")
-                    label = resource.replace("_", " ").title()
-                    lines.append(f"{emoji} {label}: {amount}")
+                    label = format_resource_label(resource, emoji_map)
+                    lines.append(f"{label}: {amount}")
             else:
                 lines.append("🚫 Nothing offered")
             return "\n".join(lines)
