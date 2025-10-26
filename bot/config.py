@@ -52,6 +52,7 @@ class BotConfig(BaseModel):
 
     bot_token: str
     admins: List[int]
+    registration_password: Optional[str] = None
     trade_timeout_seconds: int = 300
     rules: Dict[str, bool] = Field(default_factory=dict)
     resource_caps: Dict[str, float] = Field(default_factory=dict)

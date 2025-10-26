@@ -98,6 +98,16 @@ class Database:
 
         self.update(mutator)
 
+    def register_player(self, user_id: int, name: Optional[str] = None) -> None:
+        def mutator(data: Dict[str, Any]) -> None:
+            players = data.setdefault("players", {})
+            info = players.setdefault(str(user_id), {"user_id": user_id})
+            info["user_id"] = user_id
+            if name:
+                info["name"] = name
+
+        self.update(mutator)
+
     def unassign_player(self, user_id: int) -> None:
         def mutator(data: Dict[str, Any]) -> None:
             info = data["players"].get(str(user_id))
