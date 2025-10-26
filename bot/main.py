@@ -167,7 +167,7 @@ def _build_number_input_keyboard(
     rows.append(
         [
             InlineKeyboardButton(text="✅ Confirm" if has_value else "✅ Confirm", callback_data=f"{prefix}:confirm"),
-            InlineKeyboardButton(text="🚫 Cancel", callback_data="admin:panel"),
+            InlineKeyboardButton(text="🚫 Cancel", callback_data="admin:panel:back"),
         ]
     )
     rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data=back_callback)])
@@ -376,6 +376,19 @@ def _build_modifier_keyboard(
 logger = logging.getLogger(__name__)
 
 
+def _menu_history(context) -> List[str]:
+    return context.user_data.setdefault("menu_history", [])
+
+
+def _record_menu_action(context, action: str) -> None:
+    history = _menu_history(context)
+    if history and history[-1] == action:
+        return
+    history.append(action)
+    if len(history) > 20:
+        del history[:-20]
+
+
 def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # type: ignore[name-defined]
     database = Database()
     application = (
@@ -421,6 +434,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         db.assign_player(user.id, player_entry["country"], name=user.full_name)
 
     reply_markup = main_menu(is_admin(user.id, config, db))
+    context.user_data["menu_history"] = ["main"]
     if update.message:
         await update.message.reply_text(WELCOME_TEXT, parse_mode=ParseMode.HTML, reply_markup=reply_markup)
     elif update.callback_query and update.callback_query.message:
@@ -456,15 +470,30 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
 
 
-async def handle_menu_actions(query, action: str, context, config: BotConfig, db: Database) -> None:
+async def handle_menu_actions(
+    query,
+    action: str,
+    context,
+    config: BotConfig,
+    db: Database,
+    *,
+    record_history: bool = True,
+) -> None:
     user_id = query.from_user.id
     if action in {"main", ""}:
+        context.user_data["menu_history"] = ["main"]
         await query.edit_message_text(
             WELCOME_TEXT,
             parse_mode=ParseMode.HTML,
             reply_markup=main_menu(is_admin(user_id, config, db)),
         )
         return
+
+    if record_history:
+        history = _menu_history(context)
+        if not history:
+            history.append("main")
+        _record_menu_action(context, action)
 
     if action == "my_country":
         await show_country_view(query, context, config, db)
@@ -556,7 +585,18 @@ async def handle_country_actions(
         return
     action = parts[0]
     if action == "back":
-        await show_country_view(query, context, config, db)
+        history = context.user_data.get("menu_history", [])
+        while history and history[-1] == "my_country":
+            history.pop()
+        target = history[-1] if history else "main"
+        await handle_menu_actions(
+            query,
+            target,
+            context,
+            config,
+            db,
+            record_history=False,
+        )
         return
     if action == "buy" and len(parts) > 1:
         await _handle_country_purchase(query, parts[1], context, config, db)
@@ -1257,7 +1297,7 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
     else:
         rows.append([InlineKeyboardButton(text="All templates created", callback_data="admin:noop")])
     rows.append([InlineKeyboardButton(text="🆕 Default country", callback_data="admin:create_country:blank")])
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel")])
+    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")])
     _admin_state(context).update({"flow": "create_country"})
     await query.edit_message_text(
         "Select a configured template to create a country or use the default setup:",
@@ -1296,7 +1336,7 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
         countries,
         page,
         prefix="admin:remove_country",
-        back_callback="admin:panel",
+        back_callback="admin:panel:back",
         label_builder=label_builder,
         empty_label="No countries available",
     )
@@ -1312,14 +1352,14 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
     state = _admin_state(context)
     if not params or not params[0]:
         state.clear()
-        state.update({"flow": "add_player", "stage": "country"})
+        state.update({"flow": "add_player", "stage": "country", "country_page": 0})
         await _show_country_list(
             query,
             context,
             db,
             page=0,
             prefix="admin:add_player:country",
-            back_callback="admin:panel",
+            back_callback="admin:panel:back",
             prompt="Select a country to assign a player to:",
         )
         return
@@ -1331,33 +1371,55 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 page = int(params[2])
             except ValueError:
                 page = 0
-            state.update({"flow": "add_player", "stage": "country"})
+            state.update({"flow": "add_player", "stage": "country", "country_page": page})
             await _show_country_list(
                 query,
                 context,
                 db,
                 page=page,
                 prefix="admin:add_player:country",
-                back_callback="admin:panel",
+                back_callback="admin:panel:back",
                 prompt="Select a country to assign a player to:",
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
             country = _decode(params[2])
-            state.update({"flow": "add_player", "stage": "player", "country": country})
+            state.update(
+                {
+                    "flow": "add_player",
+                    "stage": "player",
+                    "country": country,
+                    "player_page": 0,
+                }
+            )
             snapshot = db.snapshot()
             players = _sorted_players(snapshot)
             keyboard = _build_player_keyboard(
                 players,
                 page=0,
                 prefix="admin:add_player:player",
-                back_callback="admin:add_player:country",
+                back_callback="admin:add_player:country:back",
                 include_manual=True,
             )
             await query.edit_message_text(
                 f"Assign a player to <b>{country}</b>:",
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
+            )
+            return
+        if len(params) > 1 and params[1] == "back":
+            state.pop("country", None)
+            state.pop("player_page", None)
+            state["stage"] = "country"
+            page = state.get("country_page", 0)
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:add_player:country",
+                back_callback="admin:panel:back",
+                prompt="Select a country to assign a player to:",
             )
             return
 
@@ -1376,11 +1438,12 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 page = 0
             snapshot = db.snapshot()
             players = _sorted_players(snapshot)
+            state["player_page"] = page
             keyboard = _build_player_keyboard(
                 players,
                 page=page,
                 prefix="admin:add_player:player",
-                back_callback="admin:add_player:country",
+                back_callback="admin:add_player:country:back",
                 include_manual=True,
             )
             await query.edit_message_text(
@@ -1427,14 +1490,17 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             await _render_number_input(query, context, header)
             return
         if len(params) > 1 and params[1] == "back":
-            state.update({"flow": "add_player", "stage": "country"})
+            state.pop("country", None)
+            state.pop("player_page", None)
+            state["stage"] = "country"
+            page = state.get("country_page", 0)
             await _show_country_list(
                 query,
                 context,
                 db,
-                page=0,
+                page=page,
                 prefix="admin:add_player:country",
-                back_callback="admin:panel",
+                back_callback="admin:panel:back",
                 prompt="Select a country to assign a player to:",
             )
             return
@@ -1475,7 +1541,7 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
         players,
         page=page,
         prefix="admin:remove_player",
-        back_callback="admin:panel",
+        back_callback="admin:panel:back",
         include_manual=False,
     )
     _admin_state(context).update({"flow": "remove_player"})
@@ -1502,14 +1568,14 @@ async def _admin_resource_adjust(
         state.clear()
         state.update({"flow": "resource_adjust", "mode": mode, "scope": scope})
         if scope == "single":
-            state["stage"] = "country"
+            state.update({"stage": "country", "country_page": 0})
             await _show_country_list(
                 query,
                 context,
                 db,
                 page=0,
                 prefix="admin:resource_adjust:country",
-                back_callback="admin:panel",
+                back_callback="admin:panel:back",
                 prompt=f"Select a country to {verb} resources:",
             )
         else:
@@ -1520,7 +1586,7 @@ async def _admin_resource_adjust(
                 query,
                 resources,
                 prefix="admin:resource_adjust:resource",
-                back_callback="admin:panel",
+                back_callback="admin:panel:back",
                 prompt=f"Select a resource to {verb} for all countries:",
                 page=0,
             )
@@ -1533,13 +1599,14 @@ async def _admin_resource_adjust(
                 page = int(params[2])
             except ValueError:
                 page = 0
+            state["country_page"] = page
             await _show_country_list(
                 query,
                 context,
                 db,
                 page=page,
                 prefix="admin:resource_adjust:country",
-                back_callback="admin:panel",
+                back_callback="admin:panel:back",
                 prompt=f"Select a country to {verb} resources:",
             )
             return
@@ -1559,9 +1626,25 @@ async def _admin_resource_adjust(
                 query,
                 resources,
                 prefix="admin:resource_adjust:resource",
-                back_callback="admin:resource_adjust:country",
+                back_callback="admin:resource_adjust:country:back",
                 prompt=f"Select a resource to {verb} for <b>{country}</b>:",
                 page=0,
+            )
+            return
+        if len(params) > 1 and params[1] == "back":
+            state.pop("country", None)
+            state.pop("resources", None)
+            state.pop("resource", None)
+            state["stage"] = "country"
+            page = state.get("country_page", 0)
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:resource_adjust:country",
+                back_callback="admin:panel:back",
+                prompt=f"Select a country to {verb} resources:",
             )
             return
         return
@@ -1574,7 +1657,11 @@ async def _admin_resource_adjust(
             except ValueError:
                 page = 0
             state["resource_page"] = page
-            back_target = "admin:resource_adjust:country" if scope == "single" else "admin:panel"
+            back_target = (
+                "admin:resource_adjust:country:back"
+                if scope == "single"
+                else "admin:panel:back"
+            )
             prompt = (
                 f"Select a resource to {verb} for <b>{state.get('country')}</b>:"
                 if scope == "single"
@@ -1611,13 +1698,19 @@ async def _admin_resource_adjust(
             await _render_number_input(query, context, header)
             return
         if len(params) > 1 and params[1] == "back":
-            back_target = "admin:resource_adjust:country" if scope == "single" else "admin:panel"
+            back_target = (
+                "admin:resource_adjust:country:back"
+                if scope == "single"
+                else "admin:panel:back"
+            )
             prompt = (
                 f"Select a resource to {verb} for <b>{state.get('country')}</b>:"
                 if scope == "single"
                 else f"Select a resource to {verb} for all countries:"
             )
             page = state.get("resource_page", 0)
+            state.pop("resource", None)
+            state["stage"] = "resource"
             await _show_resource_list(
                 query,
                 resources,
@@ -1641,14 +1734,14 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
     state = _admin_state(context)
     if not params or not params[0]:
         state.clear()
-        state.update({"flow": "modifiers", "stage": "country"})
+        state.update({"flow": "modifiers", "stage": "country", "country_page": 0})
         await _show_country_list(
             query,
             context,
             db,
             page=0,
             prefix="admin:modifiers:country",
-            back_callback="admin:panel",
+            back_callback="admin:panel:back",
             prompt="Select a country to adjust modifiers:",
         )
         return
@@ -1660,13 +1753,14 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 page = int(params[2])
             except ValueError:
                 page = 0
+            state["country_page"] = page
             await _show_country_list(
                 query,
                 context,
                 db,
                 page=page,
                 prefix="admin:modifiers:country",
-                back_callback="admin:panel",
+                back_callback="admin:panel:back",
                 prompt="Select a country to adjust modifiers:",
             )
             return
@@ -1688,13 +1782,29 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 names,
                 values,
                 prefix="admin:modifiers:modifier",
-                back_callback="admin:modifiers:country",
+                back_callback="admin:modifiers:country:back",
                 page=0,
             )
             await query.edit_message_text(
                 f"Select a modifier for <b>{country}</b>:",
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
+            )
+            return
+        if len(params) > 1 and params[1] == "back":
+            state.pop("country", None)
+            state.pop("modifiers", None)
+            state.pop("modifier_values", None)
+            state["stage"] = "country"
+            page = state.get("country_page", 0)
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:modifiers:country",
+                back_callback="admin:panel:back",
+                prompt="Select a country to adjust modifiers:",
             )
             return
         return
@@ -1713,7 +1823,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 modifiers,
                 values,
                 prefix="admin:modifiers:modifier",
-                back_callback="admin:modifiers:country",
+                back_callback="admin:modifiers:country:back",
                 page=page,
             )
             await query.edit_message_text(
@@ -1746,7 +1856,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 modifiers,
                 values,
                 prefix="admin:modifiers:modifier",
-                back_callback="admin:modifiers:country",
+                back_callback="admin:modifiers:country:back",
                 page=state.get("modifier_page", 0),
             )
             await query.edit_message_text(
@@ -1772,7 +1882,7 @@ async def _admin_countries_table(query, config: BotConfig, db: Database) -> None
         await query.edit_message_text(
             "No countries are currently registered.",
             reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel")]]
+                [[InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")]]
             ),
         )
         return
@@ -1805,7 +1915,7 @@ async def _admin_countries_table(query, config: BotConfig, db: Database) -> None
         text,
         parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel")]]
+            [[InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")]]
         ),
     )
 
@@ -1821,7 +1931,7 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
             db,
             page=0,
             prefix="admin:check_country:list",
-            back_callback="admin:panel",
+            back_callback="admin:panel:back",
             prompt="Choose a country to inspect:",
         )
         return
@@ -1836,7 +1946,7 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 db,
                 page=page,
                 prefix="admin:check_country:list",
-                back_callback="admin:panel",
+                back_callback="admin:panel:back",
                 prompt="Choose a country to inspect:",
             )
             return
@@ -1852,7 +1962,19 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 db,
                 page=page,
                 prefix="admin:check_country:list",
-                back_callback="admin:panel",
+                back_callback="admin:panel:back",
+                prompt="Choose a country to inspect:",
+            )
+            return
+        if len(params) > 1 and params[1] == "back":
+            page = state.get("page", 0)
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:check_country:list",
+                back_callback="admin:panel:back",
                 prompt="Choose a country to inspect:",
             )
             return
@@ -1868,8 +1990,8 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
             state.update({"stage": "detail", "country": country_name})
             reply_markup = InlineKeyboardMarkup(
                 [
-                    [InlineKeyboardButton(text="⬅️ Back", callback_data="admin:check_country:list")],
-                    [InlineKeyboardButton(text="🏠 Admin", callback_data="admin:panel")],
+                    [InlineKeyboardButton(text="⬅️ Back", callback_data="admin:check_country:list:back")],
+                    [InlineKeyboardButton(text="🏠 Admin", callback_data="admin:panel:back")],
                 ]
             )
             await query.edit_message_text(
@@ -1882,13 +2004,14 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
 
     if stage == "detail":
         state.update({"stage": "list"})
+        page = state.get("page", 0)
         await _show_country_list(
             query,
             context,
             db,
-            page=0,
+            page=page,
             prefix="admin:check_country:list",
-            back_callback="admin:panel",
+            back_callback="admin:panel:back",
             prompt="Choose a country to inspect:",
         )
         return
@@ -1910,7 +2033,7 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
             players,
             page=0,
             prefix="admin:add_admin:list",
-            back_callback="admin:panel",
+            back_callback="admin:panel:back",
             include_manual=True,
             highlight_ids=existing_admins,
         )
@@ -1935,7 +2058,7 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
                 players,
                 page=page,
                 prefix="admin:add_admin:list",
-                back_callback="admin:panel",
+                back_callback="admin:panel:back",
                 include_manual=True,
                 highlight_ids=existing_admins,
             )
@@ -1978,7 +2101,7 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
                 players,
                 page=state.get("page", 0),
                 prefix="admin:add_admin:list",
-                back_callback="admin:panel",
+                back_callback="admin:panel:back",
                 include_manual=True,
                 highlight_ids=existing_admins,
             )
