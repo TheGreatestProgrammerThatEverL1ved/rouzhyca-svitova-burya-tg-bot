@@ -35,7 +35,7 @@ from keyboards import (
     tradable_resource_keyboard,
     trades_menu,
 )
-from models import Country, TRADABLE_RESOURCES, Trade
+from models import Country, TRADABLE_RESOURCES, Trade, DEFAULT_RESOURCE_EMOJIS
 from utils import (
     build_country,
     calculate_production,
@@ -146,6 +146,14 @@ def _store_message_context(state: Dict, query) -> None:
     message = getattr(query, "message", None)
     if message:
         state["message_context"] = {"chat_id": message.chat_id, "message_id": message.message_id}
+
+
+def _resource_emojis(context) -> Dict[str, str]:
+    if context.application:
+        mapping = context.application.bot_data.get("resource_emojis")
+        if isinstance(mapping, dict) and mapping:
+            return mapping
+    return DEFAULT_RESOURCE_EMOJIS
 
 
 def _build_text_input_markup(
@@ -540,6 +548,10 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     )
     application.bot_data["config"] = config
     application.bot_data["db"] = database
+    emoji_map = dict(DEFAULT_RESOURCE_EMOJIS)
+    if config.resource_emojis:
+        emoji_map.update(config.resource_emojis)
+    application.bot_data["resource_emojis"] = emoji_map
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("password", password))
     application.add_handler(CallbackQueryHandler(handle_callback))
@@ -918,7 +930,9 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         }
         await query.edit_message_text(
             f"📦 Select Resource for Side {'1' if side == 'from' else '2'}:",
-            reply_markup=tradable_resource_keyboard(side),
+            reply_markup=tradable_resource_keyboard(
+                side, resource_emojis=_resource_emojis(context)
+            ),
         )
         return
 
@@ -949,7 +963,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         return
 
     if action == "list":
-        await show_current_trades(query, snapshot, origin_country)
+        await show_current_trades(query, context, snapshot, origin_country)
         return
 
     if action == "sign" and len(parts) > 1:
@@ -986,6 +1000,7 @@ def _trade_draft_description(context, draft: Dict) -> str:
         from_country=origin,
         to_country=target,
         country_flags=flags,
+        resource_emojis=_resource_emojis(context),
     )
     return f"{header}\n\n{offer_text}"
 
@@ -1063,6 +1078,7 @@ async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
     db: Database = context.application.bot_data["db"]
     players_lookup = _collect_player_names(snapshot)
     country_flags = _collect_country_flags(snapshot)
+    emoji_map = _resource_emojis(context)
 
     for country, players in trade.signatures.items():
         player_buttons = signature_buttons(
@@ -1080,6 +1096,7 @@ async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
                     text=trade.summary(
                         country_flags=country_flags,
                         player_names=players_lookup,
+                        resource_emojis=emoji_map,
                     ),
                     reply_markup=trade_notification_keyboard(
                         trade.trade_id,
@@ -1118,21 +1135,24 @@ async def notify_trade_state(context, trade: Trade, message: str) -> None:
     snapshot = db.snapshot()
     players_lookup = _collect_player_names(snapshot)
     country_flags = _collect_country_flags(snapshot)
+    emoji_map = _resource_emojis(context)
     for notification in trade.notifications:
         try:
+            summary_text = trade.summary(
+                country_flags=country_flags,
+                player_names=players_lookup,
+                resource_emojis=emoji_map,
+            )
             await context.bot.edit_message_text(
                 chat_id=notification["chat_id"],
                 message_id=notification["message_id"],
-                text=(
-                    f"{trade.summary(country_flags=country_flags, player_names=players_lookup)}"
-                    f"\n\n{message}"
-                ),
+                text=f"{summary_text}\n\n{message}",
             )
         except Exception as exc:  # pragma: no cover
             logger.warning("Failed to edit message for trade %s: %s", trade.trade_id, exc)
 
 
-async def show_current_trades(query, snapshot: Dict, origin_country: Optional[str]) -> None:
+async def show_current_trades(query, context, snapshot: Dict, origin_country: Optional[str]) -> None:
     if not origin_country:
         await query.edit_message_text(
             "🚫 You are not part of any country.", reply_markup=trades_menu()
@@ -1142,6 +1162,7 @@ async def show_current_trades(query, snapshot: Dict, origin_country: Optional[st
     relevant = []
     country_flags = _collect_country_flags(snapshot)
     player_names = _collect_player_names(snapshot)
+    emoji_map = _resource_emojis(context)
     for trade_record in snapshot.get("trades", {}).values():
         if origin_country in trade_record.get("signatures", {}):
             trade = trade_from_record(trade_record)
@@ -1149,6 +1170,7 @@ async def show_current_trades(query, snapshot: Dict, origin_country: Optional[st
                 trade.summary(
                     country_flags=country_flags,
                     player_names=player_names,
+                    resource_emojis=emoji_map,
                 )
             )
     if not relevant:
@@ -1189,6 +1211,7 @@ async def update_trade_notifications(context, trade: Trade) -> None:
     snapshot = db.snapshot()
     players_lookup = _collect_player_names(snapshot)
     country_flags = _collect_country_flags(snapshot)
+    emoji_map = _resource_emojis(context)
     for notification in trade.notifications:
         try:
             player_buttons = signature_buttons(
@@ -1210,6 +1233,7 @@ async def update_trade_notifications(context, trade: Trade) -> None:
                 text=trade.summary(
                     country_flags=country_flags,
                     player_names=players_lookup,
+                    resource_emojis=emoji_map,
                 ),
                 reply_markup=trade_notification_keyboard(trade.trade_id, has_signed, player_buttons),
             )

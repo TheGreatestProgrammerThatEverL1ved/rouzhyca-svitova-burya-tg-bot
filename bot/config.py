@@ -62,6 +62,7 @@ class BotConfig(BaseModel):
     purchase_price_modifiers: PurchasePriceModifiers = Field(
         default_factory=PurchasePriceModifiers
     )
+    resource_emojis: Dict[str, str] = Field(default_factory=dict)
     countries: List[CountryConfig] = Field(default_factory=list)
     global_variables: Dict[str, int] = Field(default_factory=dict)
 

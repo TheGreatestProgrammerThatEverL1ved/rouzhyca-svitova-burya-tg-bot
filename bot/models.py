@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 TRADABLE_RESOURCES = ["money", "steel", "oil", "divisions", "ships"]
-RESOURCE_EMOJIS = {
+DEFAULT_RESOURCE_EMOJIS = {
     "money": "💰",
     "steel": "🔩",
     "oil": "🛢️",
@@ -93,9 +93,15 @@ class Trade:
         *,
         country_flags: Optional[Dict[str, str]] = None,
         player_names: Optional[Dict[int, str]] = None,
+        resource_emojis: Optional[Dict[str, str]] = None,
     ) -> str:
         country_flags = country_flags or {}
         player_names = player_names or {}
+        emoji_map = (
+            DEFAULT_RESOURCE_EMOJIS
+            if not resource_emojis
+            else {**DEFAULT_RESOURCE_EMOJIS, **resource_emojis}
+        )
 
         def format_block(country: str, resources: Dict[str, int]) -> str:
             flag = country_flags.get(country, "🏳️")
@@ -103,7 +109,7 @@ class Trade:
             lines = [header, "➡️ Sends:"]
             if resources:
                 for resource, amount in resources.items():
-                    emoji = RESOURCE_EMOJIS.get(resource, "▫️")
+                    emoji = emoji_map.get(resource, "▫️")
                     label = resource.replace("_", " ").title()
                     lines.append(f"{emoji} {label}: {amount}")
             else:
@@ -146,5 +152,5 @@ __all__ = [
     "Trade",
     "TRADABLE_RESOURCES",
     "BASE_RESOURCES",
-    "RESOURCE_EMOJIS",
+    "DEFAULT_RESOURCE_EMOJIS",
 ]

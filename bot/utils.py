@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Dict, Optional, Tuple
 
-from models import BASE_RESOURCES, Country, Trade, RESOURCE_EMOJIS
+from models import BASE_RESOURCES, Country, Trade, DEFAULT_RESOURCE_EMOJIS
 
 
 def build_country(data: Dict) -> Country:
@@ -26,15 +26,21 @@ def format_trade_offer(
     from_country: str,
     to_country: str,
     country_flags: Optional[Dict[str, str]] = None,
+    resource_emojis: Optional[Dict[str, str]] = None,
 ) -> str:
     country_flags = country_flags or {}
+    emoji_map = (
+        DEFAULT_RESOURCE_EMOJIS
+        if not resource_emojis
+        else {**DEFAULT_RESOURCE_EMOJIS, **resource_emojis}
+    )
 
     def format_block(country: str, resources: Dict[str, int]) -> str:
         flag = country_flags.get(country, "🏳️")
         lines = [f"==== {flag} {country} ====", "➡️ Sends:"]
         if resources:
             for resource, amount in resources.items():
-                emoji = RESOURCE_EMOJIS.get(resource, "▫️")
+                emoji = emoji_map.get(resource, "▫️")
                 label = resource.replace("_", " ").title()
                 lines.append(f"{emoji} {label}: {amount}")
         else:
