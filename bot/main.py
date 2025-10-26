@@ -52,6 +52,7 @@ from utils import (
     calculate_production,
     enforce_caps,
     format_trade_offer,
+    format_resource_label,
     player_country,
     trade_from_record,
     trade_to_record,
@@ -599,6 +600,7 @@ def _build_resource_keyboard(
     state = _admin_state(context)
     token_namespace = namespace or prefix
     _reset_keyboard_tokens(state, token_namespace)
+    emoji_map = _resource_emojis(context)
     if resources:
         visible, total_pages, current_page = _paginate(resources, page)
         for resource in visible:
@@ -608,7 +610,8 @@ def _build_resource_keyboard(
             rows.append(
                 [
                     InlineKeyboardButton(
-                        text=resource, callback_data=f"{prefix}:select:{token}"
+                        text=format_resource_label(resource, emoji_map),
+                        callback_data=f"{prefix}:select:{token}"
                     )
                 ]
             )
@@ -635,24 +638,38 @@ async def _show_resource_list(
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
 
-def _format_resource_names(names: Iterable[str]) -> str:
-    values = [f"<code>{escape(name)}</code>" for name in sorted(set(names))]
+def _format_resource_names(
+    names: Iterable[str], emoji_map: Optional[Dict[str, str]] = None
+) -> str:
+    values = [
+        f"{escape(format_resource_label(name, emoji_map))} (<code>{escape(name)}</code>)"
+        for name in sorted(set(names))
+    ]
     return ", ".join(values) if values else "None"
 
 
-def _format_extra_mapping(values: Dict[str, int]) -> str:
-    entries = [f"<code>{escape(name)}</code>: {amount}" for name, amount in sorted(values.items())]
+def _format_extra_mapping(
+    values: Dict[str, int], emoji_map: Optional[Dict[str, str]] = None
+) -> str:
+    entries = [
+        f"{escape(format_resource_label(name, emoji_map))}: {amount}"
+        for name, amount in sorted(values.items())
+    ]
     return ", ".join(entries) if entries else "None"
 
 
-def _extra_resource_prompt(country: str, snapshot: Dict[str, Dict]) -> str:
+def _extra_resource_prompt(
+    country: str,
+    snapshot: Dict[str, Dict],
+    emoji_map: Optional[Dict[str, str]] = None,
+) -> str:
     info = snapshot.get("countries", {}).get(country, {})
     extras = info.get("extra_resources", {})
     disabled = info.get("disabled_resources", [])
     active = resource_list_for_country(snapshot, country)
-    extras_text = _format_extra_mapping(extras)
-    disabled_text = _format_resource_names(disabled)
-    active_text = _format_resource_names(active)
+    extras_text = _format_extra_mapping(extras, emoji_map)
+    disabled_text = _format_resource_names(disabled, emoji_map)
+    active_text = _format_resource_names(active, emoji_map)
     return (
         f"<b>{escape(country)}</b> – extra resources.\n"
         f"Current extras: {extras_text}.\n"
@@ -663,12 +680,16 @@ def _extra_resource_prompt(country: str, snapshot: Dict[str, Dict]) -> str:
     )
 
 
-def _disabled_resource_prompt(country: str, snapshot: Dict[str, Dict]) -> str:
+def _disabled_resource_prompt(
+    country: str,
+    snapshot: Dict[str, Dict],
+    emoji_map: Optional[Dict[str, str]] = None,
+) -> str:
     info = snapshot.get("countries", {}).get(country, {})
     disabled = info.get("disabled_resources", [])
     active = resource_list_for_country(snapshot, country)
-    disabled_text = _format_resource_names(disabled)
-    active_text = _format_resource_names(active)
+    disabled_text = _format_resource_names(disabled, emoji_map)
+    active_text = _format_resource_names(active, emoji_map)
     return (
         f"<b>{escape(country)}</b> – disabled resources.\n"
         f"Currently disabled: {disabled_text}.\n"
@@ -958,7 +979,10 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
 
     country_record = snapshot["countries"][country_name]
     country = build_country(country_record)
-    text = country.describe(snapshot.get("global_variables", {}))
+    text = country.describe(
+        snapshot.get("global_variables", {}),
+        resource_emojis=_resource_emojis(context),
+    )
     keyboard = _build_country_view_keyboard(config, country)
     await query.edit_message_text(
         text,
@@ -1783,7 +1807,7 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         return
 
     if command == "countries_table":
-        await _admin_countries_table(query, config, db)
+        await _admin_countries_table(query, config, db, context)
         return
 
     if command == "check_country":
@@ -2749,7 +2773,8 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
             if country not in snapshot.get("countries", {}):
                 await query.answer("Country not found", show_alert=True)
                 return
-            header = _extra_resource_prompt(country, snapshot)
+            emoji_map = _resource_emojis(context)
+            header = _extra_resource_prompt(country, snapshot, emoji_map)
             state.update(
                 {
                     "country": country,
@@ -2842,7 +2867,8 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
             if country not in snapshot.get("countries", {}):
                 await query.answer("Country not found", show_alert=True)
                 return
-            header = _disabled_resource_prompt(country, snapshot)
+            emoji_map = _resource_emojis(context)
+            header = _disabled_resource_prompt(country, snapshot, emoji_map)
             state.update(
                 {
                     "country": country,
@@ -2889,7 +2915,9 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
     await query.answer()
 
 
-async def _admin_countries_table(query, config: BotConfig, db: Database) -> None:
+async def _admin_countries_table(
+    query, config: BotConfig, db: Database, context=None
+) -> None:
     snapshot = db.snapshot()
     countries = _sorted_countries(snapshot)
     if not countries:
@@ -2901,6 +2929,12 @@ async def _admin_countries_table(query, config: BotConfig, db: Database) -> None
         )
         return
 
+    if context is not None:
+        emoji_map = _resource_emojis(context)
+    else:
+        emoji_map = dict(DEFAULT_RESOURCE_EMOJIS)
+        emoji_map.update(config.resource_emojis)
+
     lines = ["<b>Countries overview</b>"]
     for info in countries:
         name = info.get("name", "Unknown")
@@ -2908,11 +2942,8 @@ async def _admin_countries_table(query, config: BotConfig, db: Database) -> None
         resources = info.get("resources", {})
         lines.append(f"{flag} <b>{name}</b>")
         summary_parts = [
-            f"Money: {resources.get('money', 0)}",
-            f"Divisions: {resources.get('divisions', 0)}",
-            f"Ships: {resources.get('ships', 0)}",
-            f"Steel: {resources.get('steel', 0)}",
-            f"Oil: {resources.get('oil', 0)}",
+            f"{escape(format_resource_label(res, emoji_map))}: {resources.get(res, 0)}"
+            for res in ["money", "divisions", "ships", "steel", "oil"]
         ]
         lines.append(" • ".join(summary_parts))
         disabled = set(info.get("disabled_resources", []))
@@ -2922,12 +2953,10 @@ async def _admin_countries_table(query, config: BotConfig, db: Database) -> None
             if key not in disabled
         }
         if extra:
-            extras = ", ".join(
-                f"<code>{escape(key)}</code>: {value}" for key, value in sorted(extra.items())
-            )
+            extras = _format_extra_mapping(extra, emoji_map)
             lines.append(f"Extra: {extras}")
         if disabled:
-            disabled_text = ", ".join(f"<code>{escape(name)}</code>" for name in sorted(disabled))
+            disabled_text = _format_resource_names(disabled, emoji_map)
             lines.append(f"Disabled: {disabled_text}")
     text = "\n".join(lines)
     await query.edit_message_text(
@@ -3011,7 +3040,10 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 await query.answer("Country not found", show_alert=True)
                 return
             country = build_country(record)
-            description = country.describe(snapshot.get("global_variables", {}))
+            description = country.describe(
+                snapshot.get("global_variables", {}),
+                resource_emojis=_resource_emojis(context),
+            )
             state.update({"stage": "detail", "country": country_name})
             reply_markup = InlineKeyboardMarkup(
                 [
@@ -3427,9 +3459,10 @@ async def _apply_extra_resource_updates(
             )
         return
 
-    header = _extra_resource_prompt(country, snapshot)
+    emoji_map = _resource_emojis(context)
+    header = _extra_resource_prompt(country, snapshot, emoji_map)
     state["input_header"] = header
-    extras_text = _format_extra_mapping(info.get("extra_resources", {}))
+    extras_text = _format_extra_mapping(info.get("extra_resources", {}), emoji_map)
     if user_message is not None:
         await user_message.reply_text(
             f"Extra resources for <b>{escape(country)}</b> updated. Current extras: {extras_text}.",
@@ -3523,9 +3556,12 @@ async def _apply_disabled_resource_updates(
             )
         return
 
-    header = _disabled_resource_prompt(country, snapshot)
+    emoji_map = _resource_emojis(context)
+    header = _disabled_resource_prompt(country, snapshot, emoji_map)
     state["input_header"] = header
-    disabled_text = _format_resource_names(info.get("disabled_resources", []))
+    disabled_text = _format_resource_names(
+        info.get("disabled_resources", []), emoji_map
+    )
     if user_message is not None:
         await user_message.reply_text(
             f"Disabled resources for <b>{escape(country)}</b> updated: {disabled_text}.",

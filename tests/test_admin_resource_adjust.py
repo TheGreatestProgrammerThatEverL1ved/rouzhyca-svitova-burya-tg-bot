@@ -55,7 +55,7 @@ def _config():
 
 
 def _context():
-    return SimpleNamespace(user_data={})
+    return SimpleNamespace(user_data={}, application=SimpleNamespace(bot_data={}))
 
 
 def _query():
