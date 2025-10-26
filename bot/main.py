@@ -125,62 +125,71 @@ def _build_list_keyboard(
     return InlineKeyboardMarkup(rows)
 
 
-def _build_number_input_keyboard(
-    prefix: str,
-    allow_decimal: bool,
-    allow_negative: bool,
-    has_value: bool,
-    back_callback: str,
-) -> InlineKeyboardMarkup:
-    rows: List[List[InlineKeyboardButton]] = []
-    rows.append(
-        [
-            InlineKeyboardButton(text="1", callback_data=f"{prefix}:digit:1"),
-            InlineKeyboardButton(text="2", callback_data=f"{prefix}:digit:2"),
-            InlineKeyboardButton(text="3", callback_data=f"{prefix}:digit:3"),
-        ]
-    )
-    rows.append(
-        [
-            InlineKeyboardButton(text="4", callback_data=f"{prefix}:digit:4"),
-            InlineKeyboardButton(text="5", callback_data=f"{prefix}:digit:5"),
-            InlineKeyboardButton(text="6", callback_data=f"{prefix}:digit:6"),
-        ]
-    )
-    rows.append(
-        [
-            InlineKeyboardButton(text="7", callback_data=f"{prefix}:digit:7"),
-            InlineKeyboardButton(text="8", callback_data=f"{prefix}:digit:8"),
-            InlineKeyboardButton(text="9", callback_data=f"{prefix}:digit:9"),
-        ]
-    )
-    extra_row: List[InlineKeyboardButton] = []
-    if allow_decimal:
-        extra_row.append(InlineKeyboardButton(text=".", callback_data=f"{prefix}:decimal"))
-    else:
-        extra_row.append(InlineKeyboardButton(text="0", callback_data=f"{prefix}:digit:0"))
-    if allow_decimal:
-        extra_row.append(InlineKeyboardButton(text="0", callback_data=f"{prefix}:digit:0"))
-    if allow_negative:
-        extra_row.append(InlineKeyboardButton(text="±", callback_data=f"{prefix}:toggle_sign"))
-    extra_row.append(InlineKeyboardButton(text="⌫", callback_data=f"{prefix}:backspace"))
-    rows.append(extra_row)
-    rows.append(
-        [
-            InlineKeyboardButton(text="✅ Confirm" if has_value else "✅ Confirm", callback_data=f"{prefix}:confirm"),
-            InlineKeyboardButton(text="🚫 Cancel", callback_data="admin:panel:back"),
-        ]
-    )
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data=back_callback)])
-    return InlineKeyboardMarkup(rows)
-
-
 def _admin_state(context) -> Dict:
     return context.user_data.setdefault("admin_state", {})
 
 
 def _clear_admin_state(context) -> None:
     context.user_data.pop("admin_state", None)
+    _clear_awaiting_input(context)
+
+
+def _set_awaiting_input(context, descriptor: Dict) -> None:
+    context.user_data["awaiting_input"] = descriptor
+
+
+def _clear_awaiting_input(context) -> None:
+    context.user_data.pop("awaiting_input", None)
+
+
+def _store_message_context(state: Dict, query) -> None:
+    message = getattr(query, "message", None)
+    if message:
+        state["message_context"] = {"chat_id": message.chat_id, "message_id": message.message_id}
+
+
+def _build_text_input_markup(
+    back_callback: Optional[str], cancel_callback: Optional[str]
+) -> Optional[InlineKeyboardMarkup]:
+    rows: List[List[InlineKeyboardButton]] = []
+    row: List[InlineKeyboardButton] = []
+    if back_callback:
+        row.append(InlineKeyboardButton(text="⬅️ Back", callback_data=back_callback))
+    if cancel_callback and cancel_callback != back_callback:
+        row.append(InlineKeyboardButton(text="🚫 Cancel", callback_data=cancel_callback))
+    if row:
+        rows.append(row)
+    return InlineKeyboardMarkup(rows) if rows else None
+
+
+async def _display_input_prompt(
+    context,
+    state: Dict,
+    header: str,
+    *,
+    query=None,
+) -> None:
+    back_callback = state.get("input_back_callback")
+    cancel_callback = state.get("input_cancel_callback", "admin:panel:back")
+    instructions = f"{header}\n\nSend the value as a message."
+    markup = _build_text_input_markup(back_callback, cancel_callback)
+    message_context = state.get("message_context")
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(
+            instructions,
+            parse_mode=ParseMode.HTML,
+            reply_markup=markup,
+        )
+        return
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=instructions,
+            parse_mode=ParseMode.HTML,
+            reply_markup=markup,
+        )
 
 
 def _clear_custom_country_state(state: Dict) -> None:
@@ -333,28 +342,6 @@ async def _handle_custom_country_input(
 
     await message.reply_text("Unexpected step. Please use the admin menu to start again.")
     _clear_custom_country_state(state)
-
-async def _render_number_input(query, context, header: str) -> None:
-    state = _admin_state(context)
-    raw_value = state.get("input_value", "")
-    allow_decimal = state.get("allow_decimal", False)
-    allow_negative = state.get("allow_negative", False)
-    back_callback = state.get("back_callback", "admin:panel")
-    prefix = state.get("input_prefix", "admin:input")
-    cleaned_value = raw_value if raw_value else "0"
-    markup = _build_number_input_keyboard(
-        prefix,
-        allow_decimal=allow_decimal,
-        allow_negative=allow_negative,
-        has_value=bool(raw_value) and raw_value not in {"-", ".", "-."},
-        back_callback=back_callback,
-    )
-    await query.edit_message_text(
-        f"{header}\n\n<code>{cleaned_value}</code>",
-        parse_mode=ParseMode.HTML,
-        reply_markup=markup,
-    )
-
 
 def _sorted_countries(snapshot: Dict[str, Dict]) -> List[Dict]:
     return sorted(snapshot.get("countries", {}).values(), key=lambda item: item.get("name", ""))
@@ -522,6 +509,7 @@ def _build_modifier_keyboard(
             rows.append(_build_pagination_row(prefix, current_page, total_pages))
     else:
         rows.append([InlineKeyboardButton(text="No modifiers", callback_data="admin:noop")])
+    rows.append([InlineKeyboardButton(text="⌨️ Enter modifier key", callback_data=f"{prefix}:manual")])
     rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data=back_callback)])
     return InlineKeyboardMarkup(rows)
 
@@ -1243,12 +1231,119 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
 
 
 async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if update.effective_user is None:
+    if update.effective_user is None or update.message is None:
         return
 
     config: BotConfig = context.application.bot_data["config"]
     db: Database = context.application.bot_data["db"]
+    message = update.message
     state = context.user_data.get("admin_state", {})
+    awaiting = context.user_data.get("awaiting_input")
+
+    if awaiting and awaiting.get("flow") == "admin":
+        if not is_admin(update.effective_user.id, config, db):
+            await message.reply_text("You are not an administrator.")
+            _clear_awaiting_input(context)
+            return
+
+        admin_state = _admin_state(context)
+        text_value = message.text.strip()
+        input_type = awaiting.get("input_type", "string")
+        parsed_value = text_value
+        error_prompt = awaiting.get("error_message")
+
+        if input_type == "int":
+            try:
+                parsed_value = int(text_value)
+            except ValueError:
+                await message.reply_text(error_prompt or "Please provide a valid integer.")
+                await _display_input_prompt(
+                    context,
+                    admin_state,
+                    admin_state.get("input_header", "Enter a value"),
+                )
+                return
+        elif input_type == "float":
+            try:
+                parsed_value = float(text_value.replace(",", "."))
+            except ValueError:
+                await message.reply_text(error_prompt or "Please provide a valid number.")
+                await _display_input_prompt(
+                    context,
+                    admin_state,
+                    admin_state.get("input_header", "Enter a value"),
+                )
+                return
+        else:
+            if not text_value:
+                await message.reply_text(error_prompt or "Value cannot be empty.")
+                await _display_input_prompt(
+                    context,
+                    admin_state,
+                    admin_state.get("input_header", "Enter a value"),
+                )
+                return
+
+        handler = awaiting.get("handler")
+        if handler == "resource_adjust":
+            await _apply_resource_adjustment(context, config, db, int(parsed_value), message)
+            return
+        if handler == "modifier_value":
+            await _apply_modifier_update(context, config, db, float(parsed_value), message)
+            return
+        if handler == "modifier_key":
+            modifier_key = text_value.strip()
+            if not modifier_key:
+                await message.reply_text("Please provide a modifier key.")
+                await _display_input_prompt(
+                    context,
+                    admin_state,
+                    admin_state.get("input_header", "Enter a value"),
+                )
+                return
+            admin_state["modifier"] = modifier_key
+            admin_state["stage"] = "value"
+            country = admin_state.get("country")
+            snapshot = db.snapshot()
+            current_value = (
+                snapshot.get("countries", {})
+                .get(country or "", {})
+                .get("modifiers", {})
+                .get(modifier_key, config.default_modifiers.dict().get(modifier_key, 1.0))
+            )
+            header = (
+                f"Set the value for <b>{modifier_key}</b> in <b>{country}</b> (current: {current_value})."
+                if country
+                else f"Set the value for <b>{modifier_key}</b>."
+            )
+            admin_state["input_header"] = header
+            admin_state["input_back_callback"] = "admin:modifiers:modifier:back"
+            admin_state["input_cancel_callback"] = "admin:panel:back"
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "modifier_value",
+                    "input_type": "float",
+                },
+            )
+            await _display_input_prompt(context, admin_state, header)
+            return
+        if handler == "add_player_manual":
+            await _apply_player_assignment(context, config, db, int(parsed_value), message)
+            return
+        if handler == "add_admin_manual":
+            await _apply_admin_promotion(
+                context,
+                config,
+                db,
+                int(parsed_value),
+                message=message,
+            )
+            return
+        _clear_awaiting_input(context)
+        return
+
     if (
         state.get("flow") == "create_country"
         and state.get("custom_stage") in {"name", "flag"}
@@ -1365,10 +1460,6 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "next_move":
         await _admin_next_move(query, context, config, db)
-        return
-
-    if command == "input":
-        await _admin_handle_number_input(query, parts[1:], context, config, db)
         return
 
     await query.answer()
@@ -1667,18 +1758,23 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             state.update(
                 {
                     "stage": "manual",
-                    "input_value": "",
-                    "input_prefix": "admin:input:add_player",
-                    "allow_decimal": False,
-                    "allow_negative": False,
-                    "input_type": "int",
                     "input_header": header,
-                    "back_callback": "admin:add_player:player:back",
+                    "input_back_callback": "admin:add_player:player:back",
+                    "input_cancel_callback": "admin:panel:back",
                 }
             )
-            await _render_number_input(query, context, header)
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "add_player_manual",
+                    "input_type": "int",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
             return
         if len(params) > 1 and params[1] == "back":
+            _clear_awaiting_input(context)
             state.pop("country", None)
             state.pop("player_page", None)
             state["stage"] = "country"
@@ -1696,7 +1792,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
 
     if stage == "manual":
         header = state.get("input_header", "Enter the user ID")
-        await _render_number_input(query, context, header)
+        await _display_input_prompt(context, state, header, query=query)
         return
 
     await query.answer()
@@ -1875,16 +1971,20 @@ async def _admin_resource_adjust(
             )
             state.update(
                 {
-                    "input_value": "",
-                    "input_prefix": "admin:input:resource_adjust",
-                    "input_type": "int",
-                    "allow_decimal": False,
-                    "allow_negative": False,
                     "input_header": header,
-                    "back_callback": "admin:resource_adjust:resource:back",
+                    "input_back_callback": "admin:resource_adjust:resource:back",
+                    "input_cancel_callback": "admin:panel:back",
                 }
             )
-            await _render_number_input(query, context, header)
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "resource_adjust",
+                    "input_type": "int",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
             return
         if len(params) > 1 and params[1] == "back":
             back_target = (
@@ -1900,6 +2000,7 @@ async def _admin_resource_adjust(
             page = state.get("resource_page", 0)
             state.pop("resource", None)
             state["stage"] = "resource"
+            _clear_awaiting_input(context)
             await _show_resource_list(
                 query,
                 resources,
@@ -1913,7 +2014,7 @@ async def _admin_resource_adjust(
 
     if stage == "amount":
         header = state.get("input_header", "Enter the amount")
-        await _render_number_input(query, context, header)
+        await _display_input_prompt(context, state, header, query=query)
         return
 
     await query.answer()
@@ -1985,6 +2086,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
             state.pop("modifiers", None)
             state.pop("modifier_values", None)
             state["stage"] = "country"
+            _clear_awaiting_input(context)
             page = state.get("country_page", 0)
             await _show_country_list(
                 query,
@@ -2029,18 +2131,44 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 {
                     "stage": "value",
                     "modifier": modifier,
-                    "input_value": "",
-                    "input_prefix": "admin:input:modifiers",
-                    "input_type": "float",
-                    "allow_decimal": True,
-                    "allow_negative": True,
                     "input_header": header,
-                    "back_callback": "admin:modifiers:modifier:back",
+                    "input_back_callback": "admin:modifiers:modifier:back",
+                    "input_cancel_callback": "admin:panel:back",
                 }
             )
-            await _render_number_input(query, context, header)
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "modifier_value",
+                    "input_type": "float",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
+            return
+        if len(params) > 1 and params[1] == "manual":
+            header = f"Type the modifier key to adjust for <b>{country}</b>."
+            state.update(
+                {
+                    "stage": "manual",
+                    "input_header": header,
+                    "input_back_callback": "admin:modifiers:modifier:back",
+                    "input_cancel_callback": "admin:panel:back",
+                }
+            )
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "modifier_key",
+                    "input_type": "string",
+                    "error_message": "Please enter a modifier key.",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
             return
         if len(params) > 1 and params[1] == "back":
+            _clear_awaiting_input(context)
             keyboard = _build_modifier_keyboard(
                 modifiers,
                 values,
@@ -2056,9 +2184,14 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
             return
         return
 
+    if stage == "manual":
+        header = state.get("input_header", "Enter the modifier key")
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
     if stage == "value":
         header = state.get("input_header", "Enter a value")
-        await _render_number_input(query, context, header)
+        await _display_input_prompt(context, state, header, query=query)
         return
 
     await query.answer()
@@ -2266,26 +2399,31 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
             if user_id in existing_admins:
                 await query.answer("Already an admin")
                 return
-            await _apply_admin_promotion(query, context, config, db, user_id)
+            await _apply_admin_promotion(context, config, db, user_id, query=query)
             return
         if len(params) > 1 and params[1] == "manual":
             header = "Enter the Telegram user ID to grant admin rights."
             state.update(
                 {
                     "stage": "manual",
-                    "input_value": "",
-                    "input_prefix": "admin:input:add_admin",
-                    "input_type": "int",
-                    "allow_decimal": False,
-                    "allow_negative": False,
                     "input_header": header,
-                    "back_callback": "admin:add_admin:list:back",
+                    "input_back_callback": "admin:add_admin:list:back",
+                    "input_cancel_callback": "admin:panel:back",
                 }
             )
-            await _render_number_input(query, context, header)
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "add_admin_manual",
+                    "input_type": "int",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
             return
         if len(params) > 1 and params[1] == "back":
             state["stage"] = "list"
+            _clear_awaiting_input(context)
             keyboard = _build_player_keyboard(
                 players,
                 page=state.get("page", 0),
@@ -2304,7 +2442,7 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
 
     if stage == "manual":
         header = state.get("input_header", "Enter the admin ID")
-        await _render_number_input(query, context, header)
+        await _display_input_prompt(context, state, header, query=query)
         return
 
     await query.answer()
@@ -2328,122 +2466,26 @@ async def _admin_next_move(query, context, config: BotConfig, db: Database) -> N
     )
 
 
-async def _admin_handle_number_input(
-    query,
-    params: List[str],
-    context,
-    config: BotConfig,
-    db: Database,
+async def _apply_resource_adjustment(
+    context, config: BotConfig, db: Database, amount: int, user_message=None
 ) -> None:
-    state = _admin_state(context)
-    if not params or not state:
-        await query.answer()
-        return
-
-    prefix = state.get("input_prefix")
-    target = params[0]
-    if prefix != f"admin:input:{target}":
-        await query.answer()
-        return
-
-    action = params[1] if len(params) > 1 else None
-    value = state.get("input_value", "")
-
-    if action == "digit" and len(params) > 2:
-        digit = params[2]
-        if value == "0":
-            value = digit
-        else:
-            value += digit
-        state["input_value"] = value
-        await _render_number_input(query, context, state.get("input_header", "Enter value"))
-        return
-
-    if action == "decimal":
-        if state.get("allow_decimal") and "." not in value:
-            state["input_value"] = value + ("0" if not value else "") + "."
-        await _render_number_input(query, context, state.get("input_header", "Enter value"))
-        return
-
-    if action == "toggle_sign":
-        if state.get("allow_negative"):
-            if value.startswith("-"):
-                state["input_value"] = value[1:]
-            else:
-                state["input_value"] = "-" + value
-        await _render_number_input(query, context, state.get("input_header", "Enter value"))
-        return
-
-    if action == "backspace":
-        state["input_value"] = value[:-1]
-        await _render_number_input(query, context, state.get("input_header", "Enter value"))
-        return
-
-    if action == "confirm":
-        await _finalise_number_input(query, context, config, db)
-        return
-
-    await query.answer()
-
-
-async def _finalise_number_input(query, context, config: BotConfig, db: Database) -> None:
-    state = _admin_state(context)
-    raw_value = state.get("input_value", "").strip()
-    if not raw_value or raw_value in {"-", ".", "-."}:
-        await query.answer("Provide a value", show_alert=True)
-        await _render_number_input(query, context, state.get("input_header", "Enter value"))
-        return
-
-    flow = state.get("flow")
-    input_type = state.get("input_type", "int")
-    try:
-        if input_type == "float":
-            value = float(raw_value)
-        else:
-            value = int(raw_value)
-    except ValueError:
-        await query.answer("Invalid number", show_alert=True)
-        await _render_number_input(query, context, state.get("input_header", "Enter value"))
-        return
-
-    if flow == "resource_adjust":
-        await _apply_resource_adjustment(query, context, config, db, value)
-        return
-
-    if flow == "modifiers":
-        await _apply_modifier_update(query, context, config, db, float(value))
-        return
-
-    if flow == "add_player":
-        await _apply_player_assignment(query, context, config, db, int(value))
-        return
-
-    if flow == "add_admin":
-        await _apply_admin_promotion(query, context, config, db, int(value))
-        return
-
-    await query.answer()
-
-
-async def _apply_resource_adjustment(query, context, config: BotConfig, db: Database, amount: int) -> None:
     state = _admin_state(context)
     resource = state.get("resource")
     scope = state.get("scope")
     mode = state.get("mode")
     if not resource or not scope or not mode:
-        await query.answer()
         return
     magnitude = abs(amount)
     delta = magnitude if mode == "give" else -magnitude
     if delta == 0:
-        await query.answer("Nothing to change", show_alert=True)
-        await _render_number_input(query, context, state.get("input_header", "Enter value"))
+        if user_message is not None:
+            await user_message.reply_text("Nothing to change.")
+        await _display_input_prompt(context, state, state.get("input_header", "Enter value"))
         return
 
     if scope == "single":
         country = state.get("country")
         if not country:
-            await query.answer()
             return
 
         def mutator(data: Dict[str, Dict]) -> None:
@@ -2454,7 +2496,7 @@ async def _apply_resource_adjustment(query, context, config: BotConfig, db: Data
             resources[resource] = resources.get(resource, 0) + delta
 
         db.update(mutator)
-        message = (
+        result_text = (
             f"{abs(delta)} {resource} {'added to' if delta > 0 else 'removed from'} <b>{country}</b>."
         )
     else:
@@ -2465,24 +2507,34 @@ async def _apply_resource_adjustment(query, context, config: BotConfig, db: Data
                 resources[resource] = resources.get(resource, 0) + delta
 
         db.update(mutator)
-        message = (
+        result_text = (
             f"{abs(delta)} {resource} {'added to' if delta > 0 else 'removed from'} all countries."
         )
 
+    message_context = state.get("message_context")
     _clear_admin_state(context)
-    await query.edit_message_text(
-        message,
-        parse_mode=ParseMode.HTML,
-        reply_markup=admin_panel_keyboard(),
-    )
+    if message_context:
+        await context.bot.edit_message_text(
+            result_text,
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            parse_mode=ParseMode.HTML,
+            reply_markup=admin_panel_keyboard(),
+        )
+    elif user_message is not None:
+        await user_message.reply_text(result_text, parse_mode=ParseMode.HTML)
 
 
-async def _apply_modifier_update(query, context, config: BotConfig, db: Database, value: float) -> None:
+async def _apply_modifier_update(
+    context, config: BotConfig, db: Database, value: float, user_message=None
+) -> None:
     state = _admin_state(context)
     country = state.get("country")
     modifier = state.get("modifier")
     if not country or not modifier:
-        await query.answer()
+        if user_message is not None:
+            await user_message.reply_text("Modifier selection is no longer valid. Please try again.")
+        _clear_admin_state(context)
         return
 
     def mutator(data: Dict[str, Dict]) -> None:
@@ -2493,19 +2545,29 @@ async def _apply_modifier_update(query, context, config: BotConfig, db: Database
         modifiers[modifier] = value
 
     db.update(mutator)
+    message_context = state.get("message_context")
+    text = f"Modifier <b>{modifier}</b> for <b>{country}</b> set to <b>{value:g}</b>."
     _clear_admin_state(context)
-    await query.edit_message_text(
-        f"Modifier <b>{modifier}</b> for <b>{country}</b> set to <b>{value:g}</b>.",
-        parse_mode=ParseMode.HTML,
-        reply_markup=admin_panel_keyboard(),
-    )
+    if message_context:
+        await context.bot.edit_message_text(
+            text,
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            parse_mode=ParseMode.HTML,
+            reply_markup=admin_panel_keyboard(),
+        )
+    elif user_message is not None:
+        await user_message.reply_text(text, parse_mode=ParseMode.HTML)
 
 
-async def _apply_player_assignment(query, context, config: BotConfig, db: Database, user_id: int) -> None:
+async def _apply_player_assignment(
+    context, config: BotConfig, db: Database, user_id: int, user_message=None
+) -> None:
     state = _admin_state(context)
     country = state.get("country")
     if not country:
-        await query.answer()
+        if user_message is not None:
+            await user_message.reply_text("Select a country before assigning a player.")
         return
     try:
         chat = await context.bot.get_chat(user_id)
@@ -2515,19 +2577,37 @@ async def _apply_player_assignment(query, context, config: BotConfig, db: Databa
         player_info = snapshot.get("players", {}).get(str(user_id))
         name = (player_info or {}).get("name") or str(user_id)
     db.assign_player(user_id, country, name=name)
+    message_context = state.get("message_context")
+    text = f"Player <b>{name}</b> assigned to <b>{country}</b>."
     _clear_admin_state(context)
-    await query.edit_message_text(
-        f"Player <b>{name}</b> assigned to <b>{country}</b>.",
-        parse_mode=ParseMode.HTML,
-        reply_markup=admin_panel_keyboard(),
-    )
+    if message_context:
+        await context.bot.edit_message_text(
+            text,
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            parse_mode=ParseMode.HTML,
+            reply_markup=admin_panel_keyboard(),
+        )
+    elif user_message is not None:
+        await user_message.reply_text(text, parse_mode=ParseMode.HTML)
 
 
-async def _apply_admin_promotion(query, context, config: BotConfig, db: Database, user_id: int) -> None:
+async def _apply_admin_promotion(
+    context,
+    config: BotConfig,
+    db: Database,
+    user_id: int,
+    *,
+    query=None,
+    message=None,
+) -> None:
     existing_admins = set(config.admins)
     existing_admins.update(db.list_admins())
     if user_id in existing_admins:
-        await query.answer("Already an admin")
+        if query is not None:
+            await query.answer("Already an admin")
+        elif message is not None:
+            await message.reply_text("User is already an admin.")
         return
     try:
         chat = await context.bot.get_chat(user_id)
@@ -2535,12 +2615,29 @@ async def _apply_admin_promotion(query, context, config: BotConfig, db: Database
     except Exception:
         display = str(user_id)
     db.add_admin(user_id)
+    text = f"User <b>{display}</b> added to the admin list."
+    if query is not None and query.message is not None:
+        await query.edit_message_text(
+            text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=admin_panel_keyboard(),
+        )
+        _clear_admin_state(context)
+        return
+
+    state = _admin_state(context)
+    message_context = state.get("message_context")
     _clear_admin_state(context)
-    await query.edit_message_text(
-        f"User <b>{display}</b> added to the admin list.",
-        parse_mode=ParseMode.HTML,
-        reply_markup=admin_panel_keyboard(),
-    )
+    if message_context:
+        await context.bot.edit_message_text(
+            text,
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            parse_mode=ParseMode.HTML,
+            reply_markup=admin_panel_keyboard(),
+        )
+    elif message is not None:
+        await message.reply_text(text, parse_mode=ParseMode.HTML)
 async def perform_next_move(context, config: BotConfig, db: Database) -> None:
     def mutator(data: Dict[str, Dict]) -> None:
         for name, info in data["countries"].items():
