@@ -778,20 +778,43 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     if not user:
         return
+
     config: BotConfig = context.application.bot_data["config"]
     db: Database = context.application.bot_data["db"]
 
-    # Persist player name for future reference
-    db.register_player(user.id, name=user.full_name)
     snapshot = db.snapshot()
     player_entry = snapshot.get("players", {}).get(str(user.id))
-    if player_entry and player_entry.get("country"):
+
+    if not player_entry:
+        message_target = update.message or (
+            update.callback_query.message if update.callback_query else None
+        )
+        if message_target:
+            await message_target.reply_text(
+                (
+                    f"{WELCOME_TEXT}\n\n"
+                    "To get started, please register using /password <password>."
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        return
+
+    if player_entry.get("country"):
         db.assign_player(user.id, player_entry["country"], name=user.full_name)
+    elif player_entry.get("name") != user.full_name:
+        def mutator(data: Dict[str, Any]) -> None:
+            players = data.setdefault("players", {})
+            info = players.setdefault(str(user.id), {"user_id": user.id})
+            info["name"] = user.full_name
+
+        db.update(mutator)
 
     reply_markup = main_menu(is_admin(user.id, config, db))
     context.user_data["menu_history"] = ["main"]
     if update.message:
-        await update.message.reply_text(WELCOME_TEXT, parse_mode=ParseMode.HTML, reply_markup=reply_markup)
+        await update.message.reply_text(
+            WELCOME_TEXT, parse_mode=ParseMode.HTML, reply_markup=reply_markup
+        )
     elif update.callback_query and update.callback_query.message:
         await update.callback_query.message.reply_text(
             WELCOME_TEXT, parse_mode=ParseMode.HTML, reply_markup=reply_markup
@@ -806,14 +829,27 @@ async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     config: BotConfig = context.application.bot_data["config"]
     db: Database = context.application.bot_data["db"]
-    expected = (config.registration_password or "").strip()
+    snapshot = db.snapshot()
+    stored_password = (
+        snapshot.get("global_variables", {}).get("registration_password") or ""
+    ).strip()
+    config_password = (config.registration_password or "").strip()
 
-    if not expected:
-        await message.reply_text("Registration is currently closed. Please contact an administrator for help.")
+    expected = stored_password or config_password
+
+    if expected:
+        if not stored_password:
+            db.update_global({"registration_password": expected})
+    else:
+        await message.reply_text(
+            "Registration is currently closed. Please contact an administrator for help."
+        )
         return
 
     if not context.args:
-        await message.reply_text("Please provide the registration password, e.g. /password <token>.")
+        await message.reply_text(
+            "Please provide the registration password, e.g. /password <token>."
+        )
         return
 
     supplied = context.args[0].strip()
@@ -823,7 +859,6 @@ async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
 
-    snapshot = db.snapshot()
     existing_entry = snapshot.get("players", {}).get(str(user.id))
     db.register_player(user.id, name=user.full_name)
 
