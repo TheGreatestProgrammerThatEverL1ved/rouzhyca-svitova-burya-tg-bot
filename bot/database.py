@@ -67,9 +67,9 @@ class Database:
     def delete_country(self, name: str) -> None:
         def mutator(data: Dict[str, Any]) -> None:
             data["countries"].pop(name, None)
-            to_remove = [pid for pid, info in data["players"].items() if info.get("country") == name]
-            for pid in to_remove:
-                data["players"].pop(pid, None)
+            for info in data.get("players", {}).values():
+                if info.get("country") == name:
+                    info["country"] = None
             # Remove trades referencing the country
             to_purge = [
                 tid
@@ -117,8 +117,9 @@ class Database:
             if country and country in data["countries"]:
                 players = data["countries"][country].setdefault("players", [])
                 if user_id in players:
-                    players.remove(user_id)
-            data["players"].pop(str(user_id), None)
+                    players = [pid for pid in players if pid != user_id]
+                    data["countries"][country]["players"] = players
+            info["country"] = None
 
         self.update(mutator)
 

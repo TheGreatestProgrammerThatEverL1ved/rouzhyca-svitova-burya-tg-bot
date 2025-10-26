@@ -1856,7 +1856,7 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
         db.unassign_player(user_id)
         _clear_admin_state(context)
         await query.edit_message_text(
-            f"Player <b>{user_id}</b> removed from their country.",
+            f"Player <b>{user_id}</b> unassigned from their country.",
             parse_mode=ParseMode.HTML,
             reply_markup=admin_panel_keyboard(),
         )
