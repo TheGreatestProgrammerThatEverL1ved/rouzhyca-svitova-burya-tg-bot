@@ -38,7 +38,7 @@ from keyboards import (
 from models import (
     BASE_RESOURCES,
     Country,
-    TRADABLE_RESOURCES,
+    DEFAULT_TRADABLE_RESOURCES,
     Trade,
     DEFAULT_RESOURCE_EMOJIS,
 )
@@ -204,6 +204,14 @@ def _resource_emojis(context) -> Dict[str, str]:
     return DEFAULT_RESOURCE_EMOJIS
 
 
+def _tradable_resources(context) -> List[str]:
+    if context.application:
+        resources = context.application.bot_data.get("tradable_resources")
+        if isinstance(resources, (list, tuple)):
+            return list(resources)
+    return list(DEFAULT_TRADABLE_RESOURCES)
+
+
 def _format_global_variable_value(value: Any) -> str:
     if isinstance(value, float):
         return f"{value:g}"
@@ -256,6 +264,99 @@ def _global_variable_overview(values: Dict[str, Any], *, highlight: Optional[Tup
     lines.append("")
     lines.append("Select a variable to update or add a new entry.")
     return "\n".join(lines)
+
+
+def _collect_tradable_resource_candidates(
+    config: BotConfig, snapshot: Dict[str, Any]
+) -> List[str]:
+    candidates: List[str] = []
+
+    def add_items(items: Iterable[str]) -> None:
+        for item in items:
+            if not item:
+                continue
+            if item not in candidates:
+                candidates.append(item)
+
+    add_items(DEFAULT_TRADABLE_RESOURCES)
+    add_items(config.tradable_resources)
+    add_items(config.default_country.keys())
+    add_items(config.resource_emojis.keys())
+    for template in config.countries:
+        add_items(template.resources.keys())
+        add_items(template.extra_resources.keys())
+
+    current = snapshot.get("tradable_resources", [])
+    if isinstance(current, list):
+        add_items(current)
+
+    for country in snapshot.get("countries", {}).values():
+        add_items(country.get("resources", {}).keys())
+        add_items(country.get("extra_resources", {}).keys())
+
+    return candidates
+
+
+def _tradable_resources_overview(
+    enabled: List[str],
+    *,
+    highlight: Optional[Tuple[str, bool]] = None,
+    resource_emojis: Optional[Dict[str, str]] = None,
+) -> str:
+    lines = ["<b>Tradable resources</b>"]
+    if highlight is not None:
+        name, enabled_state = highlight
+        label = format_resource_label(name, resource_emojis)
+        action = "enabled" if enabled_state else "disabled"
+        lines.append(f"<i>{escape(label)}</i> {action} for trading.")
+        lines.append("")
+
+    if enabled:
+        lines.append("Currently enabled:")
+        for resource in enabled:
+            lines.append(f"• {escape(format_resource_label(resource, resource_emojis))}")
+    else:
+        lines.append("No tradable resources are currently enabled.")
+
+    lines.append("")
+    lines.append("Select a resource below to toggle its tradable status.")
+    return "\n".join(lines)
+
+
+def _build_tradable_resource_keyboard(
+    context,
+    resources: Iterable[str],
+    enabled: Iterable[str],
+    *,
+    resource_emojis: Optional[Dict[str, str]] = None,
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    enabled_set = set(enabled)
+    state = _admin_state(context)
+    namespace = "admin:tradable_resources"
+    _reset_keyboard_tokens(state, namespace)
+    emoji_map = resource_emojis or _resource_emojis(context)
+
+    has_resources = False
+    for resource in resources:
+        has_resources = True
+        label = format_resource_label(resource, emoji_map)
+        prefix = "✅" if resource in enabled_set else "❌"
+        token = _register_keyboard_token(state, namespace, resource, prefix="r")
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{prefix} {label}",
+                    callback_data=f"admin:tradable_resources:toggle:{token}",
+                )
+            ]
+        )
+
+    if not has_resources:
+        rows.append([InlineKeyboardButton(text="No resources available", callback_data="admin:noop")])
+
+    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")])
+    return InlineKeyboardMarkup(rows)
 
 
 async def _render_global_variable_menu(
@@ -758,9 +859,17 @@ def _record_menu_action(context, action: str) -> None:
         del history[:-20]
 
 
+def _initialise_tradable_resources(database: Database, config: BotConfig) -> List[str]:
+    if database.has_tradable_resource_config():
+        return database.list_tradable_resources()
+    configured = list(config.tradable_resources or [])
+    return database.set_tradable_resources(configured)
+
+
 def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # type: ignore[name-defined]
     database = Database()
     initialise_from_config(config, database)
+    tradable_resources = _initialise_tradable_resources(database, config)
     application = (
         ApplicationBuilder()
         .token(config.bot_token)
@@ -770,6 +879,7 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     )
     application.bot_data["config"] = config
     application.bot_data["db"] = database
+    application.bot_data["tradable_resources"] = list(tradable_resources)
     emoji_map = dict(DEFAULT_RESOURCE_EMOJIS)
     if config.resource_emojis:
         emoji_map.update(config.resource_emojis)
@@ -1191,14 +1301,17 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         await query.edit_message_text(
             f"📦 Select Resource for Side {'1' if side == 'from' else '2'}:",
             reply_markup=tradable_resource_keyboard(
-                side, resource_emojis=_resource_emojis(context)
+                side,
+                resource_emojis=_resource_emojis(context),
+                resources=_tradable_resources(context),
             ),
         )
         return
 
     if action == "resource" and len(parts) > 2:
         side, resource = parts[1], parts[2]
-        if resource not in TRADABLE_RESOURCES:
+        allowed_resources = set(_tradable_resources(context))
+        if resource not in allowed_resources:
             await query.answer("Invalid resource")
             return
         context.user_data["awaiting_amount"] = {"side": side, "resource": resource}
@@ -1806,6 +1919,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         await _admin_disabled_resources(query, parts[1:], context, config, db)
         return
 
+    if command == "tradable_resources":
+        await _admin_tradable_resources(query, parts[1:], context, config, db)
+        return
+
     if command == "countries_table":
         await _admin_countries_table(query, config, db, context)
         return
@@ -2202,6 +2319,62 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
     _admin_state(context).update({"flow": "remove_player"})
     await query.edit_message_text(
         "Select a player to unassign from their country:",
+        parse_mode=ParseMode.HTML,
+        reply_markup=keyboard,
+    )
+
+
+async def _admin_tradable_resources(
+    query,
+    params: List[str],
+    context,
+    config: BotConfig,
+    db: Database,
+) -> None:
+    state = _admin_state(context)
+    _store_message_context(state, query)
+    state.update({"flow": "tradable_resources"})
+
+    snapshot = db.snapshot()
+    available = _collect_tradable_resource_candidates(config, snapshot)
+    current = db.list_tradable_resources()
+    highlight: Optional[Tuple[str, bool]] = None
+
+    if params and params[0] == "toggle" and len(params) > 1:
+        token = params[1]
+        resource = _resolve_keyboard_token(context, "admin:tradable_resources", token)
+        if not resource:
+            await query.answer("Resource not available", show_alert=True)
+            return
+        enabled_set = set(current)
+        toggled_on = resource not in enabled_set
+        if toggled_on:
+            enabled_set.add(resource)
+        else:
+            enabled_set.discard(resource)
+        ordered = [res for res in available if res in enabled_set]
+        for res in enabled_set:
+            if res not in ordered:
+                ordered.append(res)
+        current = db.set_tradable_resources(ordered)
+        if context.application:
+            context.application.bot_data["tradable_resources"] = list(current)
+        highlight = (resource, toggled_on)
+        snapshot = db.snapshot()
+        available = _collect_tradable_resource_candidates(config, snapshot)
+
+    resource_emojis = _resource_emojis(context)
+    overview = _tradable_resources_overview(
+        list(current), highlight=highlight, resource_emojis=resource_emojis
+    )
+    keyboard = _build_tradable_resource_keyboard(
+        context,
+        available,
+        current,
+        resource_emojis=resource_emojis,
+    )
+    await query.edit_message_text(
+        overview,
         parse_mode=ParseMode.HTML,
         reply_markup=keyboard,
     )

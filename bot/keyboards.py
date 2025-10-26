@@ -5,7 +5,7 @@ from typing import Dict, Iterable, List, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from models import DEFAULT_RESOURCE_EMOJIS, TRADABLE_RESOURCES
+from models import DEFAULT_RESOURCE_EMOJIS, DEFAULT_TRADABLE_RESOURCES
 from utils import format_resource_label
 
 
@@ -75,16 +75,20 @@ def trade_creation_keyboard(send_enabled: bool) -> InlineKeyboardMarkup:
 
 
 def tradable_resource_keyboard(
-    side: str, resource_emojis: Optional[Dict[str, str]] = None
+    side: str,
+    resource_emojis: Optional[Dict[str, str]] = None,
+    *,
+    resources: Optional[Iterable[str]] = None,
 ) -> InlineKeyboardMarkup:
     emoji_map = (
         DEFAULT_RESOURCE_EMOJIS
         if not resource_emojis
         else {**DEFAULT_RESOURCE_EMOJIS, **resource_emojis}
     )
+    resource_list = list(resources) if resources is not None else list(DEFAULT_TRADABLE_RESOURCES)
     rows: List[List[InlineKeyboardButton]] = []
     current_row: List[InlineKeyboardButton] = []
-    for resource in TRADABLE_RESOURCES:
+    for resource in resource_list:
         text = format_resource_label(resource, emoji_map)
         button = InlineKeyboardButton(text=text, callback_data=f"trade:resource:{side}:{resource}")
         if len(text) > 16:
@@ -137,6 +141,11 @@ def admin_panel_keyboard() -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(text="➕ Extra resources", callback_data="admin:extra_resources"),
                 InlineKeyboardButton(text="🚫 Disable resources", callback_data="admin:disabled_resources"),
+            ],
+            [
+                InlineKeyboardButton(
+                    text="💱 Tradable resources", callback_data="admin:tradable_resources"
+                ),
             ],
             [
                 InlineKeyboardButton(text="🌍 Give to all", callback_data="admin:give_all"),

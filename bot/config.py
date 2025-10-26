@@ -6,6 +6,7 @@ from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
+from models import DEFAULT_TRADABLE_RESOURCES
 
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
 
@@ -71,6 +72,9 @@ class BotConfig(BaseModel):
         default_factory=PurchasePriceModifiers
     )
     resource_emojis: Dict[str, str] = Field(default_factory=dict)
+    tradable_resources: List[str] = Field(
+        default_factory=lambda: list(DEFAULT_TRADABLE_RESOURCES)
+    )
     countries: List[CountryConfig] = Field(default_factory=list)
     seed_countries: List[str] = Field(default_factory=list)
     seed_players: List[PlayerSeed] = Field(default_factory=list)
@@ -92,5 +96,6 @@ __all__ = [
     "PlayerSeed",
     "PurchasePrices",
     "PurchasePriceModifiers",
+    "DEFAULT_TRADABLE_RESOURCES",
     "load_config",
 ]

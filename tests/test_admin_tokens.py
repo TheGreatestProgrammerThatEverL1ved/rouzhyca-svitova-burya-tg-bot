@@ -91,7 +91,9 @@ def test_resource_token_lookup_handles_emojis() -> None:
 
 def test_tradable_resource_keyboard_uses_custom_emojis() -> None:
     keyboard = main.tradable_resource_keyboard(  # type: ignore[attr-defined]
-        "from", resource_emojis={"oil": "💧"}
+        "from",
+        resource_emojis={"oil": "💧"},
+        resources=["oil", "steel"],
     )
 
     resource_rows = keyboard.inline_keyboard[:-1]

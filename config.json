@@ -17,6 +17,13 @@
     "divisions": "🪖",
     "ships": "🚢"
   },
+  "tradable_resources": [
+    "money",
+    "steel",
+    "oil",
+    "divisions",
+    "ships"
+  ],
   "default_country": {
     "money": 1000,
     "happiness": 85,
