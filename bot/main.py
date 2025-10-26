@@ -3151,7 +3151,7 @@ async def _admin_countries_table(
         lines.append(f"{flag} <b>{name}</b>")
         summary_parts = [
             f"{escape(format_resource_label(res, emoji_map))}: {resources.get(res, 0)}"
-            for res in ["money", "divisions", "ships", "steel", "oil"]
+            for res in resources
         ]
         lines.append(" • ".join(summary_parts))
         disabled = set(info.get("disabled_resources", []))

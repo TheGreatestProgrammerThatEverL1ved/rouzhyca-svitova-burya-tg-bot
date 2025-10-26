@@ -15,7 +15,11 @@
     "steel": "🔩",
     "oil": "🛢️",
     "divisions": "🪖",
-    "ships": "🚢"
+    "ships": "🚢",
+    "factories": "\uD83C\uDFE6",
+    "happiness": "\uD83D\uDE0A",
+    "military_factories": "\uD83C\uDFED",
+    "shipyards": "⚓\uFE0F"
   },
   "tradable_resources": [
     "money",
