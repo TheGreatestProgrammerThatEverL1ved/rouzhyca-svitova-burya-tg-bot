@@ -5,7 +5,13 @@ from dataclasses import dataclass, field
 from html import escape
 from typing import Dict, List, Optional
 
-TRADABLE_RESOURCES = ["money", "steel", "oil", "divisions", "ships"]
+DEFAULT_TRADABLE_RESOURCES = [
+    "money",
+    "steel",
+    "oil",
+    "divisions",
+    "ships",
+]
 DEFAULT_RESOURCE_EMOJIS = {
     "money": "💰",
     "steel": "🔩",
@@ -168,7 +174,7 @@ __all__ = [
     "Country",
     "Player",
     "Trade",
-    "TRADABLE_RESOURCES",
+    "DEFAULT_TRADABLE_RESOURCES",
     "BASE_RESOURCES",
     "DEFAULT_RESOURCE_EMOJIS",
 ]

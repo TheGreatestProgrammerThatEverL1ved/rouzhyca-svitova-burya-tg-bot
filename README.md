@@ -64,7 +64,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 ## Game loop highlights
 
 - Every "Next move" adds production based on factory counts and enforces division/ship caps derived from steel/oil (and configurable modifiers).
-- Trades only transfer `money`, `steel`, `oil`, `divisions`, and `ships`. Non-tradable resources remain untouched.
+- Trades only transfer resources from the configurable tradable resource list (by default `money`, `steel`, `oil`, `divisions`, and `ships`). Non-tradable resources remain untouched and can be toggled at runtime from the admin panel.
 - All trade participants receive real-time notifications listing signatures, with the ability to sign or revoke directly from the inline buttons.
 
 ## Extending the bot

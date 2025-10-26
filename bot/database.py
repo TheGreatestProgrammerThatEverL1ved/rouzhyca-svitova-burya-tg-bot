@@ -6,7 +6,7 @@ import logging
 import threading
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 from config import BotConfig, CountryConfig, CountryModifiers, PlayerSeed
 
@@ -23,6 +23,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "global_variables": {"tension": 0},
     "sequence": {"trade_id": 1},
     "admins": [],
+    "tradable_resources": [],
 }
 
 
@@ -33,15 +34,20 @@ class Database:
         self.path = path or DATA_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
+        self._had_tradable_resources_key = False
         self._data = self._load()
 
     # ------------------------------------------------------------------
     # Internal helpers
     def _load(self) -> Dict[str, Any]:
         if not self.path.exists():
+            self._had_tradable_resources_key = False
             return deepcopy(DEFAULT_DB)
         with self.path.open("r", encoding="utf-8") as fh:
-            return json.load(fh)
+            data = json.load(fh)
+            self._had_tradable_resources_key = "tradable_resources" in data
+            data.setdefault("tradable_resources", [])
+            return data
 
     def _write(self) -> None:
         tmp_path = self.path.with_suffix(".tmp")
@@ -182,6 +188,32 @@ class Database:
                 data["admins"] = admins
 
         self.update(mutator)
+
+    def list_tradable_resources(self) -> List[str]:
+        snapshot = self.snapshot()
+        resources = snapshot.get("tradable_resources", [])
+        if isinstance(resources, list):
+            return list(resources)
+        return []
+
+    def set_tradable_resources(self, resources: Iterable[str]) -> List[str]:
+        sequence: List[str] = []
+        seen = set()
+        for resource in resources:
+            if resource in seen:
+                continue
+            seen.add(resource)
+            sequence.append(resource)
+
+        def mutator(data: Dict[str, Any]) -> None:
+            data["tradable_resources"] = list(sequence)
+
+        self.update(mutator)
+        self._had_tradable_resources_key = True
+        return list(sequence)
+
+    def has_tradable_resource_config(self) -> bool:
+        return bool(self._had_tradable_resources_key)
 
 
 def country_record_from_template(
