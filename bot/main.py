@@ -10,7 +10,6 @@ from collections import defaultdict
 from html import escape
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
-from urllib.parse import quote_plus, unquote_plus
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
@@ -86,12 +85,32 @@ PURCHASABLE_BUILDINGS = {
 }
 
 
-def _encode(value: str) -> str:
-    return quote_plus(value)
+def _keyboard_token_store(state: Dict) -> Dict[str, Dict[str, Any]]:
+    return state.setdefault("keyboard_tokens", {})
 
 
-def _decode(value: str) -> str:
-    return unquote_plus(value)
+def _reset_keyboard_tokens(state: Dict, namespace: str) -> None:
+    _keyboard_token_store(state).pop(namespace, None)
+
+
+def _register_keyboard_token(
+    state: Dict, namespace: str, value: str, *, prefix: str = "t"
+) -> str:
+    store = _keyboard_token_store(state)
+    entry = store.setdefault(namespace, {"counter": 0, "values": {}})
+    entry["counter"] += 1
+    token = f"{prefix}{entry['counter']}"
+    entry["values"][token] = value
+    return token
+
+
+def _resolve_keyboard_token(context, namespace: str, token: str) -> Optional[str]:
+    state = context.user_data.get("admin_state", {}) if context else {}
+    store = state.get("keyboard_tokens", {})
+    entry = store.get(namespace)
+    if not entry:
+        return None
+    return entry["values"].get(token)
 
 
 def _paginate(items: Iterable, page: int, per_page: int = ADMIN_PAGE_SIZE) -> Tuple[List, int, int]:
@@ -116,19 +135,35 @@ def _build_pagination_row(prefix: str, current_page: int, total_pages: int) -> L
 
 
 def _build_list_keyboard(
+    context,
     items: Iterable,
     page: int,
     prefix: str,
     back_callback: str,
     label_builder,
     empty_label: str,
+    *,
+    token_prefix: str = "t",
+    namespace: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     visible, total_pages, current_page = _paginate(list(items), page)
+    state = _admin_state(context)
+    token_namespace = namespace or prefix
+    _reset_keyboard_tokens(state, token_namespace)
     if visible:
         for item in visible:
-            text, payload = label_builder(item)
-            rows.append([InlineKeyboardButton(text=text, callback_data=f"{prefix}:select:{payload}")])
+            text, value = label_builder(item)
+            token = _register_keyboard_token(
+                state, token_namespace, value, prefix=token_prefix
+            )
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=text, callback_data=f"{prefix}:select:{token}"
+                    )
+                ]
+            )
         if total_pages > 1:
             rows.append(_build_pagination_row(prefix, current_page, total_pages))
     else:
@@ -174,17 +209,23 @@ def _format_global_variable_value(value: Any) -> str:
     return str(value)
 
 
-def _build_global_variable_keyboard(values: Dict[str, Any]) -> InlineKeyboardMarkup:
+def _build_global_variable_keyboard(
+    context, values: Dict[str, Any]
+) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
+    state = _admin_state(context)
+    namespace = "admin:globals:select"
+    _reset_keyboard_tokens(state, namespace)
     if values:
         for name in sorted(values.keys()):
             value = values[name]
             display = _format_global_variable_value(value)
+            token = _register_keyboard_token(state, namespace, name, prefix="g")
             rows.append(
                 [
                     InlineKeyboardButton(
                         text=f"{name} ({display})",
-                        callback_data=f"admin:globals:select:{_encode(name)}",
+                        callback_data=f"admin:globals:select:{token}",
                     )
                 ]
             )
@@ -227,7 +268,7 @@ async def _render_global_variable_menu(
     snapshot = db.snapshot()
     values = snapshot.get("global_variables", {})
     text = _global_variable_overview(values, highlight=highlight)
-    keyboard = _build_global_variable_keyboard(values)
+    keyboard = _build_global_variable_keyboard(context, values)
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
@@ -479,7 +520,7 @@ def _collect_player_names(snapshot: Dict) -> Dict[int, str]:
 def _country_label_builder(info: Dict) -> Tuple[str, str]:
     name = info.get("name", "Unnamed")
     flag = info.get("flag", "🏳️")
-    return f"{flag} {name}", _encode(name)
+    return f"{flag} {name}", name
 
 
 async def _show_country_list(
@@ -494,12 +535,14 @@ async def _show_country_list(
     snapshot = db.snapshot()
     countries = _sorted_countries(snapshot)
     keyboard = _build_list_keyboard(
+        context,
         countries,
         page,
         prefix=prefix,
         back_callback=back_callback,
         label_builder=_country_label_builder,
         empty_label="No countries available",
+        token_prefix="c",
     )
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
@@ -544,13 +587,31 @@ def _build_player_keyboard(
     rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data=back_callback)])
     return InlineKeyboardMarkup(rows)
 def _build_resource_keyboard(
-    resources: List[str], prefix: str, back_callback: str, page: int = 0
+    context,
+    resources: List[str],
+    prefix: str,
+    back_callback: str,
+    page: int = 0,
+    *,
+    namespace: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
+    state = _admin_state(context)
+    token_namespace = namespace or prefix
+    _reset_keyboard_tokens(state, token_namespace)
     if resources:
         visible, total_pages, current_page = _paginate(resources, page)
         for resource in visible:
-            rows.append([InlineKeyboardButton(text=resource, callback_data=f"{prefix}:select:{_encode(resource)}")])
+            token = _register_keyboard_token(
+                state, token_namespace, resource, prefix="r"
+            )
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=resource, callback_data=f"{prefix}:select:{token}"
+                    )
+                ]
+            )
         if total_pages > 1:
             rows.append(_build_pagination_row(prefix, current_page, total_pages))
     else:
@@ -561,13 +622,16 @@ def _build_resource_keyboard(
 
 async def _show_resource_list(
     query,
+    context,
     resources: List[str],
     prefix: str,
     back_callback: str,
     prompt: str,
     page: int,
 ) -> None:
-    keyboard = _build_resource_keyboard(resources, prefix=prefix, back_callback=back_callback, page=page)
+    keyboard = _build_resource_keyboard(
+        context, resources, prefix=prefix, back_callback=back_callback, page=page
+    )
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
 
@@ -622,23 +686,30 @@ def _modifier_names(snapshot: Dict[str, Dict], country: str, config: BotConfig) 
 
 
 def _build_modifier_keyboard(
+    context,
     modifier_names: List[str],
     values: Dict[str, float],
     prefix: str,
     back_callback: str,
     page: int,
+    *,
+    namespace: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
+    state = _admin_state(context)
+    token_namespace = namespace or prefix
+    _reset_keyboard_tokens(state, token_namespace)
     if modifier_names:
         visible, total_pages, current_page = _paginate(modifier_names, page)
         for name in visible:
             value = values.get(name)
             display = f"{name} ({value:.2f})" if isinstance(value, (int, float)) else name
+            token = _register_keyboard_token(state, token_namespace, name, prefix="m")
             rows.append(
                 [
                     InlineKeyboardButton(
                         text=display,
-                        callback_data=f"{prefix}:select:{_encode(name)}",
+                        callback_data=f"{prefix}:select:{token}",
                     )
                 ]
             )
@@ -1689,7 +1760,13 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
     state = _admin_state(context)
 
     if params and params[0] == "template" and len(params) > 1:
-        country_name = _decode(params[1])
+        token = params[1]
+        country_name = _resolve_keyboard_token(
+            context, "admin:create_country:template", token
+        )
+        if not country_name:
+            await query.answer("Template not found", show_alert=True)
+            return
         template = next((c for c in config.countries if c.name == country_name), None)
         if not template:
             await query.answer("Template not found", show_alert=True)
@@ -1768,13 +1845,18 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
     templates = [c for c in config.countries if c.name not in existing]
     visible, total_pages, current_page = _paginate(templates, page)
     rows: List[List[InlineKeyboardButton]] = []
+    namespace = "admin:create_country:template"
+    _reset_keyboard_tokens(state, namespace)
     if visible:
         for template in visible:
+            token = _register_keyboard_token(
+                state, namespace, template.name, prefix="c"
+            )
             rows.append(
                 [
                     InlineKeyboardButton(
                         text=f"{template.flag} {template.name}",
-                        callback_data=f"admin:create_country:template:{_encode(template.name)}",
+                        callback_data=f"admin:create_country:template:{token}",
                     )
                 ]
             )
@@ -1795,7 +1877,11 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
 
 async def _admin_remove_country(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     if params and params[0] == "select" and len(params) > 1:
-        country_name = _decode(params[1])
+        token = params[1]
+        country_name = _resolve_keyboard_token(context, "admin:remove_country", token)
+        if not country_name:
+            await query.answer("Country not available", show_alert=True)
+            return
         db.delete_country(country_name)
         _clear_admin_state(context)
         await query.edit_message_text(
@@ -1817,15 +1903,17 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
     def label_builder(info: Dict) -> Tuple[str, str]:
         name = info.get("name") or next(iter(info.get("players", [])), "Unnamed")
         flag = info.get("flag", "🏳️")
-        return f"{flag} {name}", _encode(name)
+        return f"{flag} {name}", name
 
     keyboard = _build_list_keyboard(
+        context,
         countries,
         page,
         prefix="admin:remove_country",
         back_callback="admin:panel:back",
         label_builder=label_builder,
         empty_label="No countries available",
+        token_prefix="c",
     )
     _admin_state(context).update({"flow": "remove_country"})
     await query.edit_message_text(
@@ -1870,7 +1958,13 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
-            country = _decode(params[2])
+            token = params[2]
+            country = _resolve_keyboard_token(
+                context, "admin:add_player:country", token
+            )
+            if not country:
+                await query.answer("Country not available", show_alert=True)
+                return
             state.update(
                 {
                     "flow": "add_player",
@@ -2085,6 +2179,7 @@ async def _admin_resource_adjust(
             )
             await _show_resource_list(
                 query,
+                context,
                 resources,
                 prefix="admin:resource_adjust:resource",
                 back_callback="admin:panel:back",
@@ -2115,7 +2210,13 @@ async def _admin_resource_adjust(
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
-            country = _decode(params[2])
+            token = params[2]
+            country = _resolve_keyboard_token(
+                context, "admin:resource_adjust:country", token
+            )
+            if not country:
+                await query.answer("Country not available", show_alert=True)
+                return
             snapshot = db.snapshot()
             resources = resource_list_for_country(snapshot, country)
             state.update(
@@ -2128,6 +2229,7 @@ async def _admin_resource_adjust(
             )
             await _show_resource_list(
                 query,
+                context,
                 resources,
                 prefix="admin:resource_adjust:resource",
                 back_callback="admin:resource_adjust:country:back",
@@ -2180,6 +2282,7 @@ async def _admin_resource_adjust(
             )
             await _show_resource_list(
                 query,
+                context,
                 resources,
                 prefix="admin:resource_adjust:resource",
                 back_callback=back_target,
@@ -2188,7 +2291,13 @@ async def _admin_resource_adjust(
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
-            resource = _decode(params[2])
+            token = params[2]
+            resource = _resolve_keyboard_token(
+                context, "admin:resource_adjust:resource", token
+            )
+            if not resource:
+                await query.answer("Resource not available", show_alert=True)
+                return
             state.update({"resource": resource, "stage": "amount"})
             header = (
                 "Enter the amount to "
@@ -2279,7 +2388,11 @@ async def _admin_global_variables(
     stage = state.get("stage", "list")
 
     if params[0] == "select" and len(params) > 1:
-        variable = _decode(params[1])
+        token = params[1]
+        variable = _resolve_keyboard_token(context, "admin:globals:select", token)
+        if not variable:
+            await query.answer("Variable not available", show_alert=True)
+            return
         snapshot = db.snapshot()
         values = snapshot.get("global_variables", {})
         current_value = values.get(variable)
@@ -2387,7 +2500,13 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
-            country = _decode(params[2])
+            token = params[2]
+            country = _resolve_keyboard_token(
+                context, "admin:modifiers:country", token
+            )
+            if not country:
+                await query.answer("Country not available", show_alert=True)
+                return
             snapshot = db.snapshot()
             names = _modifier_names(snapshot, country, config)
             values = snapshot.get("countries", {}).get(country, {}).get("modifiers", {})
@@ -2401,6 +2520,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 }
             )
             keyboard = _build_modifier_keyboard(
+                context,
                 names,
                 values,
                 prefix="admin:modifiers:modifier",
@@ -2443,6 +2563,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 page = 0
             state["modifier_page"] = page
             keyboard = _build_modifier_keyboard(
+                context,
                 modifiers,
                 values,
                 prefix="admin:modifiers:modifier",
@@ -2456,7 +2577,13 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
-            modifier = _decode(params[2])
+            token = params[2]
+            modifier = _resolve_keyboard_token(
+                context, "admin:modifiers:modifier", token
+            )
+            if not modifier:
+                await query.answer("Modifier not available", show_alert=True)
+                return
             current_value = values.get(modifier, config.default_modifiers.dict().get(modifier, 1.0))
             header = f"Set the value for <b>{modifier}</b> in <b>{country}</b> (current: {current_value})."
             state.update(
@@ -2564,7 +2691,13 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
-            country = _decode(params[2])
+            token = params[2]
+            country = _resolve_keyboard_token(
+                context, "admin:extra_resources:country", token
+            )
+            if not country:
+                await query.answer("Country not available", show_alert=True)
+                return
             snapshot = db.snapshot()
             if country not in snapshot.get("countries", {}):
                 await query.answer("Country not found", show_alert=True)
@@ -2651,7 +2784,13 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
-            country = _decode(params[2])
+            token = params[2]
+            country = _resolve_keyboard_token(
+                context, "admin:disabled_resources:country", token
+            )
+            if not country:
+                await query.answer("Country not available", show_alert=True)
+                return
             snapshot = db.snapshot()
             if country not in snapshot.get("countries", {}):
                 await query.answer("Country not found", show_alert=True)
@@ -2812,7 +2951,13 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
-            country_name = _decode(params[2])
+            token = params[2]
+            country_name = _resolve_keyboard_token(
+                context, "admin:check_country:list", token
+            )
+            if not country_name:
+                await query.answer("Country not available", show_alert=True)
+                return
             snapshot = db.snapshot()
             record = snapshot.get("countries", {}).get(country_name)
             if not record:
