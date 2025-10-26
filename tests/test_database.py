@@ -41,3 +41,27 @@ def test_delete_country_purges_related_trades(db: Database) -> None:
     assert "A" not in snapshot["countries"]
     assert "1" not in snapshot["players"]
     assert set(snapshot["trades"].keys()) == {"t3"}
+
+
+def test_register_player_creates_entry(db: Database) -> None:
+    db.register_player(10, name="Test User")
+
+    snapshot = db.snapshot()
+    assert snapshot["players"]["10"]["user_id"] == 10
+    assert snapshot["players"]["10"].get("name") == "Test User"
+    assert "country" not in snapshot["players"]["10"]
+
+
+def test_register_player_preserves_existing_country(db: Database) -> None:
+    def seed(data):
+        data["countries"]["Example"] = {"players": [10]}
+        data["players"]["10"] = {"user_id": 10, "country": "Example", "name": "Old"}
+
+    db.update(seed)
+
+    db.register_player(10, name="New Name")
+
+    snapshot = db.snapshot()
+    assert snapshot["players"]["10"]["country"] == "Example"
+    assert snapshot["players"]["10"]["name"] == "New Name"
+    assert 10 in snapshot["countries"]["Example"].get("players", [])

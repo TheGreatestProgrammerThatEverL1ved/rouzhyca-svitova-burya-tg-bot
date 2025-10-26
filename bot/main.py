@@ -23,9 +23,9 @@ from telegram.ext import (
     filters,
 )
 
-from config import BotConfig, load_config
-from database import Database
-from keyboards import (
+from .config import BotConfig, load_config
+from .database import Database
+from .keyboards import (
     admin_panel_keyboard,
     countries_keyboard,
     main_menu,
@@ -35,8 +35,8 @@ from keyboards import (
     tradable_resource_keyboard,
     trades_menu,
 )
-from models import Country, TRADABLE_RESOURCES, Trade
-from utils import (
+from .models import Country, TRADABLE_RESOURCES, Trade
+from .utils import (
     build_country,
     calculate_production,
     enforce_caps,
@@ -541,6 +541,7 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     application.bot_data["config"] = config
     application.bot_data["db"] = database
     application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("password", password))
     application.add_handler(CallbackQueryHandler(handle_callback))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))
     return database, application
@@ -568,6 +569,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     db: Database = context.application.bot_data["db"]
 
     # Persist player name for future reference
+    db.register_player(user.id, name=user.full_name)
     snapshot = db.snapshot()
     player_entry = snapshot.get("players", {}).get(str(user.id))
     if player_entry and player_entry.get("country"):
@@ -581,6 +583,46 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.callback_query.message.reply_text(
             WELCOME_TEXT, parse_mode=ParseMode.HTML, reply_markup=reply_markup
         )
+
+
+async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    message = update.effective_message
+    if not user or message is None:
+        return
+
+    config: BotConfig = context.application.bot_data["config"]
+    db: Database = context.application.bot_data["db"]
+    expected = (config.registration_password or "").strip()
+
+    if not expected:
+        await message.reply_text("Registration is currently closed. Please contact an administrator for help.")
+        return
+
+    if not context.args:
+        await message.reply_text("Please provide the registration password, e.g. /password <token>.")
+        return
+
+    supplied = context.args[0].strip()
+    if supplied != expected:
+        await message.reply_text(
+            "Incorrect registration password. Please double-check or contact an administrator."
+        )
+        return
+
+    snapshot = db.snapshot()
+    existing_entry = snapshot.get("players", {}).get(str(user.id))
+    db.register_player(user.id, name=user.full_name)
+
+    if existing_entry:
+        await message.reply_text(
+            "You are already registered. We'll keep your details up to date for the admins."
+        )
+        return
+
+    await message.reply_text(
+        "Registration successful! An administrator will assign you a country soon."
+    )
 
 
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

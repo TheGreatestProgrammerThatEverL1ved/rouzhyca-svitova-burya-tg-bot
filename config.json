@@ -1,6 +1,7 @@
 {
   "bot_token": "REPLACE_WITH_TELEGRAM_BOT_TOKEN",
   "admins": [123456789],
+  "registration_password": "REPLACE_WITH_REGISTRATION_PASSWORD",
   "trade_timeout_seconds": 300,
   "rules": {
     "double_money_on_full_happiness": true

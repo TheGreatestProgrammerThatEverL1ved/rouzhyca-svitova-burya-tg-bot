@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Dict, Optional, Tuple
 
-from models import BASE_RESOURCES, Country, Trade, RESOURCE_EMOJIS
+from .models import BASE_RESOURCES, Country, Trade, RESOURCE_EMOJIS
 
 
 def build_country(data: Dict) -> Country:
