@@ -9,7 +9,7 @@ import time
 from collections import defaultdict
 from html import escape
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote_plus, unquote_plus
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -166,6 +166,100 @@ def _resource_emojis(context) -> Dict[str, str]:
         if isinstance(mapping, dict) and mapping:
             return mapping
     return DEFAULT_RESOURCE_EMOJIS
+
+
+def _format_global_variable_value(value: Any) -> str:
+    if isinstance(value, float):
+        return f"{value:g}"
+    return str(value)
+
+
+def _build_global_variable_keyboard(values: Dict[str, Any]) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    if values:
+        for name in sorted(values.keys()):
+            value = values[name]
+            display = _format_global_variable_value(value)
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=f"{name} ({display})",
+                        callback_data=f"admin:globals:select:{_encode(name)}",
+                    )
+                ]
+            )
+    else:
+        rows.append([InlineKeyboardButton(text="No variables yet", callback_data="admin:noop")])
+    rows.append([InlineKeyboardButton(text="➕ Add variable", callback_data="admin:globals:add")])
+    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _global_variable_overview(values: Dict[str, Any], *, highlight: Optional[Tuple[str, Any]] = None) -> str:
+    lines = ["<b>Global variables</b>"]
+    if highlight is not None:
+        name, value = highlight
+        lines.append(
+            f"<i>{escape(name)}</i> set to <code>{escape(_format_global_variable_value(value))}</code>."
+        )
+        lines.append("")
+    if values:
+        for name in sorted(values.keys()):
+            value = values[name]
+            lines.append(
+                f"• <code>{escape(name)}</code>: <code>{escape(_format_global_variable_value(value))}</code>"
+            )
+    else:
+        lines.append("No global variables defined.")
+    lines.append("")
+    lines.append("Select a variable to update or add a new entry.")
+    return "\n".join(lines)
+
+
+async def _render_global_variable_menu(
+    context,
+    state: Dict,
+    db: Database,
+    *,
+    query=None,
+    highlight: Optional[Tuple[str, Any]] = None,
+) -> None:
+    snapshot = db.snapshot()
+    values = snapshot.get("global_variables", {})
+    text = _global_variable_overview(values, highlight=highlight)
+    keyboard = _build_global_variable_keyboard(values)
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
+
+def _parse_global_value(text: str) -> Any:
+    normalized = text.strip()
+    lowered = normalized.lower()
+    if lowered == "true":
+        return True
+    if lowered == "false":
+        return False
+    if lowered in {"none", "null"}:
+        return None
+    try:
+        return int(normalized)
+    except ValueError:
+        pass
+    try:
+        return float(normalized.replace(",", "."))
+    except ValueError:
+        return normalized
 
 
 def _build_text_input_markup(
@@ -1437,6 +1531,12 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         if handler == "disabled_resources":
             await _apply_disabled_resource_updates(context, config, db, text_value, message)
             return
+        if handler == "global_variable_name":
+            await _handle_global_variable_name_input(context, db, text_value, message)
+            return
+        if handler == "global_variable_value":
+            await _apply_global_variable_value(context, db, text_value, message)
+            return
         if handler == "add_player_manual":
             await _apply_player_assignment(context, config, db, int(parsed_value), message)
             return
@@ -1522,6 +1622,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         await query.edit_message_text(
             "Admin panel", reply_markup=admin_panel_keyboard(), parse_mode=ParseMode.HTML
         )
+        return
+
+    if command == "globals":
+        await _admin_global_variables(query, parts[1:], context, config, db)
         return
 
     if command == "create_country":
@@ -2152,6 +2256,102 @@ async def _admin_resource_adjust(
     await query.answer()
 
 
+async def _admin_global_variables(
+    query, params: List[str], context, config: BotConfig, db: Database
+) -> None:
+    state = _admin_state(context)
+    if not params or not params[0]:
+        state.clear()
+        state.update({"flow": "global_variables", "stage": "list"})
+        await _render_global_variable_menu(context, state, db, query=query)
+        return
+
+    if params[0] == "back":
+        state.update({"flow": "global_variables", "stage": "list"})
+        state.pop("variable", None)
+        state.pop("input_header", None)
+        state.pop("input_back_callback", None)
+        state.pop("input_cancel_callback", None)
+        _clear_awaiting_input(context)
+        await _render_global_variable_menu(context, state, db, query=query)
+        return
+
+    stage = state.get("stage", "list")
+
+    if params[0] == "select" and len(params) > 1:
+        variable = _decode(params[1])
+        snapshot = db.snapshot()
+        values = snapshot.get("global_variables", {})
+        current_value = values.get(variable)
+        current_display = (
+            _format_global_variable_value(current_value)
+            if current_value is not None
+            else "unset"
+        )
+        header = (
+            f"Set the value for <b>{escape(variable)}</b> (current: {escape(current_display)})."
+            if current_value is not None
+            else f"Set the value for new variable <b>{escape(variable)}</b>."
+        )
+        state.update(
+            {
+                "flow": "global_variables",
+                "stage": "value",
+                "variable": variable,
+                "input_header": header,
+                "input_back_callback": "admin:globals:back",
+                "input_cancel_callback": "admin:panel:back",
+            }
+        )
+        _set_awaiting_input(
+            context,
+            {
+                "flow": "admin",
+                "handler": "global_variable_value",
+                "input_type": "string",
+                "error_message": "Value cannot be empty.",
+            },
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    if params[0] == "add":
+        header = "Enter the name for the global variable."
+        state.update(
+            {
+                "flow": "global_variables",
+                "stage": "name",
+                "variable": None,
+                "input_header": header,
+                "input_back_callback": "admin:globals:back",
+                "input_cancel_callback": "admin:panel:back",
+            }
+        )
+        _set_awaiting_input(
+            context,
+            {
+                "flow": "admin",
+                "handler": "global_variable_name",
+                "input_type": "string",
+                "error_message": "Please provide a variable name.",
+            },
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    if stage == "name":
+        header = state.get("input_header", "Enter the variable name")
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    if stage == "value":
+        header = state.get("input_header", "Enter the variable value")
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    await query.answer()
+
+
 async def _admin_modifiers(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
     if not params or not params[0]:
@@ -2775,6 +2975,91 @@ async def _admin_next_move(query, context, config: BotConfig, db: Database) -> N
         parse_mode=ParseMode.HTML,
         reply_markup=main_menu(is_admin(query.from_user.id, config, db)),
     )
+
+
+async def _handle_global_variable_name_input(
+    context, db: Database, name_text: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    name = name_text.strip()
+    if not name:
+        if user_message is not None:
+            await user_message.reply_text("Variable name cannot be empty.")
+        await _display_input_prompt(
+            context, state, state.get("input_header", "Enter the variable name")
+        )
+        return
+
+    snapshot = db.snapshot()
+    current_value = snapshot.get("global_variables", {}).get(name)
+    current_display = (
+        _format_global_variable_value(current_value) if current_value is not None else "unset"
+    )
+    header = (
+        f"Set the value for <b>{escape(name)}</b> (current: {escape(current_display)})."
+        if current_value is not None
+        else f"Set the value for new variable <b>{escape(name)}</b>."
+    )
+    state.update(
+        {
+            "flow": "global_variables",
+            "stage": "value",
+            "variable": name,
+            "input_header": header,
+            "input_back_callback": "admin:globals:back",
+            "input_cancel_callback": "admin:panel:back",
+        }
+    )
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "admin",
+            "handler": "global_variable_value",
+            "input_type": "string",
+            "error_message": "Value cannot be empty.",
+        },
+    )
+    await _display_input_prompt(context, state, header)
+
+
+async def _apply_global_variable_value(
+    context, db: Database, value_text: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    variable = state.get("variable")
+    if not variable:
+        if user_message is not None:
+            await user_message.reply_text(
+                "Global variable selection expired. Please reopen the admin menu.",
+                parse_mode=ParseMode.HTML,
+            )
+        _clear_admin_state(context)
+        return
+
+    if not value_text.strip():
+        if user_message is not None:
+            await user_message.reply_text("Value cannot be empty.")
+        await _display_input_prompt(
+            context, state, state.get("input_header", "Enter the variable value")
+        )
+        return
+
+    parsed_value = _parse_global_value(value_text)
+    db.update_global({variable: parsed_value})
+    highlight = (variable, parsed_value)
+    confirmation = (
+        f"Global variable <b>{escape(variable)}</b> set to "
+        f"<code>{escape(_format_global_variable_value(parsed_value))}</code>."
+    )
+    if user_message is not None:
+        await user_message.reply_text(confirmation, parse_mode=ParseMode.HTML)
+    state.update({"flow": "global_variables", "stage": "list"})
+    state.pop("input_header", None)
+    state.pop("input_back_callback", None)
+    state.pop("input_cancel_callback", None)
+    state.pop("variable", None)
+    _clear_awaiting_input(context)
+    await _render_global_variable_menu(context, state, db, highlight=highlight)
 
 
 async def _apply_resource_adjustment(
