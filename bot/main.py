@@ -25,7 +25,7 @@ from telegram.ext import (
 )
 
 from config import BotConfig, load_config
-from database import Database
+from database import Database, country_record_from_template, initialise_from_config
 from keyboards import (
     admin_panel_keyboard,
     countries_keyboard,
@@ -574,6 +574,7 @@ def _record_menu_action(context, action: str) -> None:
 
 def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # type: ignore[name-defined]
     database = Database()
+    initialise_from_config(config, database)
     application = (
         ApplicationBuilder()
         .token(config.bot_token)
@@ -1593,20 +1594,7 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
         if country_name in snapshot.get("countries", {}):
             await query.answer("Country already exists", show_alert=True)
             return
-        template_data = template.dict()
-        country_data = {
-            "name": template.name,
-            "flag": template.flag,
-            "resources": dict(template_data.get("resources", {})),
-            "extra_resources": dict(template_data.get("extra_resources", {})),
-            "disabled_resources": list(template_data.get("disabled_resources", [])),
-            "modifiers": (
-                template.modifiers.dict()
-                if template.modifiers is not None
-                else config.default_modifiers.dict()
-            ),
-            "players": [],
-        }
+        country_data = country_record_from_template(template, config.default_modifiers)
         db.create_country(template.name, country_data)
         _clear_admin_state(context)
         await query.edit_message_text(

@@ -1,38 +1,12 @@
 {
-  "countries": {
-    "Exampleland": {
-      "name": "Exampleland",
-      "flag": "🇺🇳",
-      "resources": {
-        "money": 1500,
-        "happiness": 90,
-        "factories": 6,
-        "military_factories": 3,
-        "shipyards": 2,
-        "divisions": 12,
-        "ships": 4,
-        "steel": 25,
-        "oil": 15
-      },
-      "extra_resources": {
-        "aluminium": 30
-      },
-      "disabled_resources": [],
-      "modifiers": {
-        "income_multiplier": 1.2,
-        "division_cap_multiplier": 1.1,
-        "ship_cap_multiplier": 1.0,
-        "factory_cost_multiplier": 0.9,
-        "military_factory_cost_multiplier": 1.0,
-        "shipyard_cost_multiplier": 1.1
-      }
-    }
-  },
+  "countries": {},
+  "players": {},
   "trades": {},
   "global_variables": {
     "tension": 0
   },
   "sequence": {
     "trade_id": 1
-  }
+  },
+  "admins": []
 }
