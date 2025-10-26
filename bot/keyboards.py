@@ -164,6 +164,9 @@ def admin_panel_keyboard() -> InlineKeyboardMarkup:
                 InlineKeyboardButton(text="⏭️ Next move", callback_data="admin:next_move"),
             ],
             [
+                InlineKeyboardButton(text="🔐 Change password", callback_data="admin:change_password"),
+            ],
+            [
                 InlineKeyboardButton(text="⬅️ Back", callback_data="menu:main"),
             ]
         ]

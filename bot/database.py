@@ -24,6 +24,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "sequence": {"trade_id": 1},
     "admins": [],
     "tradable_resources": [],
+    "settings": {"registration_password": ""},
 }
 
 
@@ -35,7 +36,11 @@ class Database:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._had_tradable_resources_key = False
+        self._pending_write_after_load = False
         self._data = self._load()
+        if self._pending_write_after_load:
+            self._write()
+            self._pending_write_after_load = False
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -46,7 +51,28 @@ class Database:
         with self.path.open("r", encoding="utf-8") as fh:
             data = json.load(fh)
             self._had_tradable_resources_key = "tradable_resources" in data
-            data.setdefault("tradable_resources", [])
+            if not isinstance(data.get("tradable_resources"), list):
+                data["tradable_resources"] = []
+
+            settings = data.get("settings")
+            if not isinstance(settings, dict):
+                settings = {}
+                self._pending_write_after_load = True
+            legacy_password = ""
+            global_vars = data.get("global_variables")
+            if isinstance(global_vars, dict) and "registration_password" in global_vars:
+                legacy_value = global_vars.pop("registration_password", "")
+                legacy_password = legacy_value if isinstance(legacy_value, str) else ""
+                self._pending_write_after_load = True
+            if legacy_password:
+                settings.setdefault("registration_password", legacy_password)
+            if "registration_password" not in settings:
+                settings["registration_password"] = DEFAULT_DB["settings"]["registration_password"]
+                self._pending_write_after_load = True
+            data["settings"] = settings
+            if legacy_password and not self._pending_write_after_load:
+                # Ensure we persist migration when password moved without prior flag
+                self._pending_write_after_load = True
             return data
 
     def _write(self) -> None:
@@ -68,6 +94,26 @@ class Database:
             mutator(self._data)
             self._write()
             return deepcopy(self._data)
+
+    def get_registration_password(self) -> str:
+        with self._lock:
+            settings = self._data.setdefault("settings", {})
+            password = settings.get("registration_password", "")
+            if not isinstance(password, str):
+                password = ""
+                settings["registration_password"] = password
+                self._write()
+            return password
+
+    def set_registration_password(self, password: Optional[str]) -> str:
+        normalized = (password or "").strip()
+
+        def mutator(data: Dict[str, Any]) -> None:
+            settings = data.setdefault("settings", {})
+            settings["registration_password"] = normalized
+
+        self.update(mutator)
+        return normalized
 
     # Country helpers --------------------------------------------------
     def create_country(self, name: str, country: Dict[str, Any]) -> None:
@@ -246,6 +292,9 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
     seed_meta = snapshot.get("seed_metadata", {})
     seeded_globals = seed_meta.get("global_variables", {})
     default_globals = DEFAULT_DB.get("global_variables", {})
+    settings = snapshot.get("settings", {})
+    seeded_settings = seed_meta.get("settings", {})
+    default_settings = DEFAULT_DB.get("settings", {})
 
     for name in config.seed_countries:
         if name not in templates:
@@ -277,6 +326,23 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
         if default_value is None or current == default_value:
             return True
 
+    config_password = (config.registration_password or "").strip()
+    if config_password:
+        current_password = ""
+        if isinstance(settings, dict):
+            current_value = settings.get("registration_password")
+            if isinstance(current_value, str):
+                current_password = current_value.strip()
+        seeded_password = seeded_settings.get("registration_password")
+        default_password = ""
+        if isinstance(default_settings, dict):
+            default_value = default_settings.get("registration_password")
+            if isinstance(default_value, str):
+                default_password = default_value.strip()
+        if seeded_password != config_password:
+            if not current_password or current_password == default_password:
+                return True
+
     return False
 
 
@@ -284,7 +350,10 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
     """Populate *database* with seed data defined in *config*."""
 
     has_seeds = bool(
-        config.seed_countries or config.seed_players or config.seed_global_variables
+        config.seed_countries
+        or config.seed_players
+        or config.seed_global_variables
+        or (config.registration_password or "").strip()
     )
     if not has_seeds:
         return
@@ -341,6 +410,8 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
         seed_meta = data.setdefault("seed_metadata", {})
         seeded_globals = seed_meta.setdefault("global_variables", {})
         default_globals = DEFAULT_DB.get("global_variables", {})
+        settings = data.setdefault("settings", {})
+        seeded_settings = seed_meta.setdefault("settings", {})
         for key, value in config.seed_global_variables.items():
             current = globals_data.get(key)
             seeded_value = seeded_globals.get(key)
@@ -350,6 +421,16 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
             if current is None or default_value is None or current == default_value:
                 globals_data[key] = value
             seeded_globals[key] = value
+
+        config_password = (config.registration_password or "").strip()
+        if config_password:
+            seeded_password = seeded_settings.get("registration_password")
+            current_password = settings.get("registration_password", "")
+            default_password = DEFAULT_DB["settings"]["registration_password"]
+            if seeded_password != config_password:
+                if not current_password or current_password == default_password:
+                    settings["registration_password"] = config_password
+                seeded_settings["registration_password"] = config_password
 
     database.update(mutator)
 

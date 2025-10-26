@@ -880,6 +880,7 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     application.bot_data["config"] = config
     application.bot_data["db"] = database
     application.bot_data["tradable_resources"] = list(tradable_resources)
+    application.bot_data["registration_password"] = database.get_registration_password()
     emoji_map = dict(DEFAULT_RESOURCE_EMOJIS)
     if config.resource_emojis:
         emoji_map.update(config.resource_emojis)
@@ -960,18 +961,18 @@ async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     config: BotConfig = context.application.bot_data["config"]
     db: Database = context.application.bot_data["db"]
-    snapshot = db.snapshot()
-    stored_password = (
-        snapshot.get("global_variables", {}).get("registration_password") or ""
-    ).strip()
-    config_password = (config.registration_password or "").strip()
+    stored_password = db.get_registration_password().strip()
+    if context.application:
+        context.application.bot_data["registration_password"] = stored_password
 
-    expected = stored_password or config_password
+    if not stored_password:
+        config_password = (config.registration_password or "").strip()
+        if config_password:
+            stored_password = db.set_registration_password(config_password)
+            if context.application:
+                context.application.bot_data["registration_password"] = stored_password
 
-    if expected:
-        if not stored_password:
-            db.update_global({"registration_password": expected})
-    else:
+    if not stored_password:
         await message.reply_text(
             "Registration is currently closed. Please contact an administrator for help."
         )
@@ -984,12 +985,13 @@ async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     supplied = context.args[0].strip()
-    if supplied != expected:
+    if supplied != stored_password:
         await message.reply_text(
             "Incorrect registration password. Please double-check or contact an administrator."
         )
         return
 
+    snapshot = db.snapshot()
     existing_entry = snapshot.get("players", {}).get(str(user.id))
     db.register_player(user.id, name=user.full_name)
 
@@ -1792,6 +1794,11 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 message=message,
             )
             return
+        if handler == "registration_password":
+            await _apply_registration_password(
+                context, config, db, text_value, message=message
+            )
+            return
         _clear_awaiting_input(context)
         return
 
@@ -1869,6 +1876,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "globals":
         await _admin_global_variables(query, parts[1:], context, config, db)
+        return
+
+    if command == "change_password":
+        await _admin_change_password(query, context, config, db)
         return
 
     if command == "create_country":
@@ -2709,6 +2720,30 @@ async def _admin_global_variables(
     await query.answer()
 
 
+async def _admin_change_password(query, context, config: BotConfig, db: Database) -> None:
+    state = _admin_state(context)
+    _store_message_context(state, query)
+    header = "Enter the new registration password."
+    state.update(
+        {
+            "flow": "change_password",
+            "input_header": header,
+            "input_back_callback": "admin:panel:back",
+            "input_cancel_callback": "admin:panel:back",
+        }
+    )
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "admin",
+            "handler": "registration_password",
+            "input_type": "string",
+            "error_message": "Password cannot be empty.",
+        },
+    )
+    await _display_input_prompt(context, state, header, query=query)
+
+
 async def _admin_modifiers(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
     if not params or not params[0]:
@@ -3457,6 +3492,40 @@ async def _apply_global_variable_value(
     state.pop("variable", None)
     _clear_awaiting_input(context)
     await _render_global_variable_menu(context, state, db, highlight=highlight)
+
+
+async def _apply_registration_password(
+    context, config: BotConfig, db: Database, password_text: str, *, message=None
+) -> None:
+    state = _admin_state(context)
+    new_password = password_text.strip()
+    if not new_password:
+        if message is not None:
+            await message.reply_text("Password cannot be empty.")
+        await _display_input_prompt(
+            context, state, state.get("input_header", "Enter the new password")
+        )
+        return
+
+    db.set_registration_password(new_password)
+    if context.application:
+        context.application.bot_data["registration_password"] = new_password
+        cfg = context.application.bot_data.get("config")
+        if isinstance(cfg, BotConfig):
+            cfg.registration_password = new_password
+    confirmation = "Registration password updated."
+    message_context = state.get("message_context")
+    _clear_admin_state(context)
+    if message is not None:
+        await message.reply_text(confirmation)
+        return
+    if message_context:
+        await context.bot.edit_message_text(
+            confirmation,
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            reply_markup=admin_panel_keyboard(),
+        )
 
 
 async def _apply_resource_adjustment(

@@ -1,3 +1,4 @@
+import json
 import sys
 from importlib import util
 from pathlib import Path
@@ -170,3 +171,53 @@ def test_initialise_database_preserves_existing_values(tmp_path: Path) -> None:
     assert snapshot["players"]["1"]["name"] == "Custom"
     assert snapshot["players"]["1"]["country"] == "Seedland"
     assert snapshot["global_variables"]["tension"] == 3
+
+
+def test_initialise_database_seeds_registration_password(tmp_path: Path) -> None:
+    db_path = tmp_path / "database.json"
+    db = Database(path=db_path)
+
+    config = BotConfig(
+        bot_token="token",
+        admins=[],
+        registration_password="Secret",
+        countries=[],
+        seed_countries=[],
+        seed_players=[],
+        seed_global_variables={},
+    )
+
+    initialise_from_config(config, db)
+
+    snapshot = db.snapshot()
+    assert snapshot.get("settings", {}).get("registration_password") == "Secret"
+
+
+def test_database_migrates_legacy_registration_password(tmp_path: Path) -> None:
+    db_path = tmp_path / "database.json"
+    legacy = {
+        "global_variables": {"registration_password": "Legacy"},
+        "countries": {},
+        "players": {},
+        "trades": {},
+        "sequence": {"trade_id": 1},
+        "admins": [],
+        "tradable_resources": [],
+    }
+    db_path.write_text(json.dumps(legacy))
+
+    db = Database(path=db_path)
+
+    snapshot = db.snapshot()
+    assert snapshot.get("settings", {}).get("registration_password") == "Legacy"
+    assert "registration_password" not in snapshot.get("global_variables", {})
+
+
+def test_registration_password_persists_between_instances(tmp_path: Path) -> None:
+    db_path = tmp_path / "database.json"
+    db = Database(path=db_path)
+    db.set_registration_password("Persisted")
+
+    db2 = Database(path=db_path)
+    snapshot = db2.snapshot()
+    assert snapshot.get("settings", {}).get("registration_password") == "Persisted"
