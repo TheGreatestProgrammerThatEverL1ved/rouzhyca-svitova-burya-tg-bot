@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, validator
 
 from models import DEFAULT_TRADABLE_RESOURCES
 
@@ -59,6 +59,13 @@ class PlayerSeed(BaseModel):
     country: Optional[str] = None
 
 
+class RuleConfig(BaseModel):
+    """Configuration for a single global rule."""
+
+    enabled: bool = True
+    modifiers: Dict[str, Any] = Field(default_factory=dict)
+
+
 class BotConfig(BaseModel):
     """Top-level configuration model."""
 
@@ -66,7 +73,7 @@ class BotConfig(BaseModel):
     admins: List[int]
     registration_password: Optional[str] = None
     trade_timeout_seconds: int = 300
-    rules: Dict[str, bool] = Field(default_factory=dict)
+    rules: Dict[str, RuleConfig] = Field(default_factory=dict)
     resource_caps: Dict[str, float] = Field(default_factory=dict)
     default_country: Dict[str, int] = Field(default_factory=dict)
     default_modifiers: CountryModifiers = Field(default_factory=CountryModifiers)
@@ -82,6 +89,32 @@ class BotConfig(BaseModel):
     seed_countries: List[str] = Field(default_factory=list)
     seed_players: List[PlayerSeed] = Field(default_factory=list)
     seed_global_variables: Dict[str, int] = Field(default_factory=dict)
+
+    @validator("rules", pre=True, allow_reuse=True)
+    def _coerce_rules(
+        cls, value: Optional[Dict[str, Any]]
+    ) -> Dict[str, Dict[str, Any]]:
+        if not value:
+            return {}
+        normalized: Dict[str, Dict[str, Any]] = {}
+        if not isinstance(value, dict):
+            raise ValueError("rules must be a mapping of rule names to configuration")
+        for name, entry in value.items():
+            if isinstance(entry, RuleConfig):
+                normalized[name] = entry.dict()
+                continue
+            if isinstance(entry, dict):
+                enabled = bool(entry.get("enabled", True))
+                modifiers = entry.get("modifiers", {})
+                if not isinstance(modifiers, dict):
+                    modifiers = {}
+                normalized[name] = {"enabled": enabled, "modifiers": modifiers}
+                continue
+            if isinstance(entry, bool):
+                normalized[name] = {"enabled": bool(entry), "modifiers": {}}
+                continue
+            raise ValueError(f"Invalid rule configuration for '{name}'")
+        return normalized
 
 
 _DEFAULT_COUNTRY_RESOURCES = {
@@ -110,7 +143,12 @@ DEFAULT_CONFIG = {
     "admins": [],
     "registration_password": None,
     "trade_timeout_seconds": 300,
-    "rules": {"double_money_on_full_happiness": True},
+    "rules": {
+        "double_money_on_full_happiness": {
+            "enabled": True,
+            "modifiers": {"multiplier": 2.0, "happiness_threshold": 100},
+        }
+    },
     "resource_caps": {"divisions_per_steel": 1.0, "ships_per_oil": 1.0},
     "resource_emojis": {
         "money": "💰",

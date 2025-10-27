@@ -25,6 +25,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "admins": [],
     "tradable_resources": [],
     "settings": {"registration_password": ""},
+    "rules": {},
 }
 
 
@@ -70,6 +71,32 @@ class Database:
                 settings["registration_password"] = DEFAULT_DB["settings"]["registration_password"]
                 self._pending_write_after_load = True
             data["settings"] = settings
+            rules = data.get("rules")
+            normalized_rules: Dict[str, Dict[str, Any]] = {}
+            if isinstance(rules, dict):
+                for name, entry in rules.items():
+                    if isinstance(entry, dict):
+                        enabled = bool(entry.get("enabled", False))
+                        modifiers = entry.get("modifiers", {})
+                        if not isinstance(modifiers, dict):
+                            modifiers = {}
+                            self._pending_write_after_load = True
+                        normalized_rules[name] = {
+                            "enabled": enabled,
+                            "modifiers": modifiers,
+                        }
+                    elif isinstance(entry, bool):
+                        normalized_rules[name] = {"enabled": bool(entry), "modifiers": {}}
+                        self._pending_write_after_load = True
+                if normalized_rules != rules:
+                    data["rules"] = normalized_rules
+                    self._pending_write_after_load = True
+                else:
+                    data["rules"] = dict(rules)
+            else:
+                data["rules"] = {}
+                if rules not in (None, {}):
+                    self._pending_write_after_load = True
             if legacy_password and not self._pending_write_after_load:
                 # Ensure we persist migration when password moved without prior flag
                 self._pending_write_after_load = True
@@ -348,6 +375,52 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
 
 def initialise_from_config(config: BotConfig, database: Database) -> None:
     """Populate *database* with seed data defined in *config*."""
+
+    if config.rules:
+        snapshot = database.snapshot()
+        existing_rules = snapshot.get("rules")
+        needs_update = not isinstance(existing_rules, dict)
+        if isinstance(existing_rules, dict):
+            for name, rule_cfg in config.rules.items():
+                entry = existing_rules.get(name)
+                if not isinstance(entry, dict):
+                    needs_update = True
+                    break
+                if "enabled" not in entry:
+                    needs_update = True
+                    break
+                modifiers = entry.get("modifiers")
+                if not isinstance(modifiers, dict):
+                    needs_update = True
+                    break
+                for key in rule_cfg.modifiers.keys():
+                    if key not in modifiers:
+                        needs_update = True
+                        break
+                if needs_update:
+                    break
+        if needs_update:
+            def rule_mutator(data: Dict[str, Any]) -> None:
+                rules = data.setdefault("rules", {})
+                for name, rule_cfg in config.rules.items():
+                    default_entry = {
+                        "enabled": rule_cfg.enabled,
+                        "modifiers": dict(rule_cfg.modifiers),
+                    }
+                    entry = rules.get(name)
+                    if not isinstance(entry, dict):
+                        rules[name] = default_entry
+                        continue
+                    if "enabled" not in entry:
+                        entry["enabled"] = rule_cfg.enabled
+                    modifiers = entry.get("modifiers")
+                    if not isinstance(modifiers, dict):
+                        entry["modifiers"] = dict(rule_cfg.modifiers)
+                        continue
+                    for key, value in rule_cfg.modifiers.items():
+                        modifiers.setdefault(key, value)
+
+            database.update(rule_mutator)
 
     has_seeds = bool(
         config.seed_countries

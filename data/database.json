@@ -8,5 +8,6 @@
   "sequence": {
     "trade_id": 1
   },
-  "admins": []
+  "admins": [],
+  "rules": {}
 }

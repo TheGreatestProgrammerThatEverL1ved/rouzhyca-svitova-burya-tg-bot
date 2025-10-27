@@ -82,6 +82,25 @@ PURCHASABLE_BUILDINGS = {
     },
 }
 
+RULE_DEFINITIONS = {
+    "double_money_on_full_happiness": {
+        "label": "Double money on full happiness",
+        "modifiers": {
+            "multiplier": {
+                "type": "float",
+                "label": "Money multiplier",
+                "min": 1.0,
+            },
+            "happiness_threshold": {
+                "type": "int",
+                "label": "Happiness threshold",
+                "min": 0,
+                "max": 100,
+            },
+        },
+    }
+}
+
 
 def _keyboard_token_store(state: Dict) -> Dict[str, Dict[str, Any]]:
     return state.setdefault("keyboard_tokens", {})
@@ -239,6 +258,243 @@ def _format_global_variable_value(value: Any) -> str:
     return str(value)
 
 
+def _rule_metadata(rule_name: str) -> Dict[str, Any]:
+    return RULE_DEFINITIONS.get(rule_name, {})
+
+
+def _rule_label(rule_name: str) -> str:
+    meta = _rule_metadata(rule_name)
+    label = meta.get("label") if isinstance(meta, dict) else None
+    if isinstance(label, str) and label:
+        return label
+    normalized = rule_name.replace("_", " ").strip()
+    return normalized.title() if normalized else rule_name
+
+
+def _rule_modifier_metadata(rule_name: str, modifier: str) -> Dict[str, Any]:
+    meta = _rule_metadata(rule_name)
+    modifiers = meta.get("modifiers") if isinstance(meta, dict) else None
+    if isinstance(modifiers, dict):
+        entry = modifiers.get(modifier)
+        if isinstance(entry, dict):
+            return entry
+    return {}
+
+
+def _rule_modifier_label(rule_name: str, modifier: str) -> str:
+    meta = _rule_modifier_metadata(rule_name, modifier)
+    label = meta.get("label") if isinstance(meta, dict) else None
+    if isinstance(label, str) and label:
+        return label
+    normalized = modifier.replace("_", " ").strip()
+    return normalized.title() if normalized else modifier
+
+
+def _rules_overview(
+    rules: Dict[str, Any],
+    *,
+    highlight: Optional[Tuple[str, str]] = None,
+) -> str:
+    lines = ["<b>Global rules</b>"]
+    if highlight is not None:
+        rule_name, message = highlight
+        lines.append(
+            f"<i>{escape(_rule_label(rule_name))}</i> {escape(message)}."
+        )
+        lines.append("")
+
+    if rules:
+        for name in sorted(rules.keys()):
+            info = rules.get(name)
+            if not isinstance(info, dict):
+                continue
+            status = "enabled" if bool(info.get("enabled", False)) else "disabled"
+            modifiers = info.get("modifiers") if isinstance(info.get("modifiers"), dict) else {}
+            if modifiers:
+                modifier_parts = []
+                for key in sorted(modifiers.keys()):
+                    value = modifiers[key]
+                    modifier_parts.append(
+                        f"{escape(key)}={escape(_format_global_variable_value(value))}"
+                    )
+                modifiers_text = ", ".join(modifier_parts)
+            else:
+                modifiers_text = "no modifiers"
+            lines.append(
+                f"• <b>{escape(_rule_label(name))}</b>: {status} ({modifiers_text})"
+            )
+    else:
+        lines.append("No rules configured.")
+
+    lines.append("")
+    lines.append("Select a rule to toggle it or edit its modifiers.")
+    return "\n".join(lines)
+
+
+def _build_rules_keyboard(context, rules: Dict[str, Any]) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    state = _admin_state(context)
+    namespace = "admin:rules"
+    _reset_keyboard_tokens(state, namespace)
+    has_rules = False
+    for name in sorted(rules.keys()):
+        info = rules.get(name)
+        if not isinstance(info, dict):
+            continue
+        has_rules = True
+        enabled = bool(info.get("enabled", False))
+        prefix = "✅" if enabled else "❌"
+        token = _register_keyboard_token(state, namespace, name, prefix="r")
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{prefix} {_rule_label(name)}",
+                    callback_data=f"admin:rules:select:{token}",
+                )
+            ]
+        )
+    if not has_rules:
+        rows.append([InlineKeyboardButton(text="No rules configured", callback_data="admin:noop")])
+    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _rule_detail_text(
+    rule_name: str,
+    info: Dict[str, Any],
+    *,
+    highlight: Optional[str] = None,
+) -> str:
+    lines = [f"<b>{escape(_rule_label(rule_name))}</b>"]
+    if highlight:
+        lines.append(highlight)
+        lines.append("")
+    status = "Enabled" if bool(info.get("enabled", False)) else "Disabled"
+    lines.append(f"Status: <b>{status}</b>.")
+    modifiers = info.get("modifiers") if isinstance(info.get("modifiers"), dict) else {}
+    if modifiers:
+        lines.append("")
+        lines.append("<b>Modifiers</b>:")
+        for key in sorted(modifiers.keys()):
+            value = modifiers[key]
+            label = _rule_modifier_label(rule_name, key)
+            lines.append(
+                f"• <code>{escape(label)}</code>: <code>{escape(_format_global_variable_value(value))}</code>"
+            )
+    else:
+        lines.append("")
+        lines.append("No modifiers configured.")
+    lines.append("")
+    lines.append("Use the buttons below to toggle the rule or edit its modifiers.")
+    return "\n".join(lines)
+
+
+def _build_rule_detail_keyboard(
+    context,
+    rule_name: str,
+    info: Dict[str, Any],
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    enabled = bool(info.get("enabled", False))
+    toggle_label = "❌ Disable rule" if enabled else "✅ Enable rule"
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=toggle_label,
+                callback_data=f"admin:rules:toggle:{rule_name}",
+            )
+        ]
+    )
+    modifiers = info.get("modifiers") if isinstance(info.get("modifiers"), dict) else {}
+    namespace = f"admin:rules:modifier:{rule_name}"
+    state = _admin_state(context)
+    _reset_keyboard_tokens(state, namespace)
+    if modifiers:
+        for key in sorted(modifiers.keys()):
+            token = _register_keyboard_token(state, namespace, key, prefix="m")
+            label = _rule_modifier_label(rule_name, key)
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=f"✏️ {label}",
+                        callback_data=f"admin:rules:modifier:{rule_name}:{token}",
+                    )
+                ]
+            )
+    else:
+        rows.append([InlineKeyboardButton(text="No modifiers available", callback_data="admin:noop")])
+    rows.append([InlineKeyboardButton(text="⬅️ Rule list", callback_data="admin:rules:back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _refresh_rules_cache(context, db: Database) -> None:
+    if context.application:
+        snapshot = db.snapshot()
+        context.application.bot_data["rules"] = dict(snapshot.get("rules", {}))
+
+
+async def _render_rules_menu(
+    context,
+    state: Dict,
+    db: Database,
+    *,
+    query=None,
+    highlight: Optional[Tuple[str, str]] = None,
+) -> None:
+    snapshot = db.snapshot()
+    rules = snapshot.get("rules", {}) if isinstance(snapshot.get("rules"), dict) else {}
+    text = _rules_overview(rules, highlight=highlight)
+    keyboard = _build_rules_keyboard(context, rules)
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
+
+async def _render_rule_detail(
+    context,
+    state: Dict,
+    db: Database,
+    rule_name: str,
+    *,
+    query=None,
+    highlight: Optional[str] = None,
+) -> None:
+    snapshot = db.snapshot()
+    info = snapshot.get("rules", {}).get(rule_name)
+    if not isinstance(info, dict):
+        await _render_rules_menu(
+            context,
+            state,
+            db,
+            query=query,
+            highlight=(rule_name, "is no longer available"),
+        )
+        return
+    text = _rule_detail_text(rule_name, info, highlight=highlight)
+    keyboard = _build_rule_detail_keyboard(context, rule_name, info)
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
 def _build_global_variable_keyboard(
     context, values: Dict[str, Any]
 ) -> InlineKeyboardMarkup:
@@ -891,6 +1147,7 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     database = Database()
     initialise_from_config(config, database)
     tradable_resources = _initialise_tradable_resources(database, config)
+    snapshot = database.snapshot()
     application = (
         ApplicationBuilder()
         .token(config.bot_token)
@@ -901,6 +1158,7 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     application.bot_data["config"] = config
     application.bot_data["db"] = database
     application.bot_data["tradable_resources"] = list(tradable_resources)
+    application.bot_data["rules"] = dict(snapshot.get("rules", {}))
     application.bot_data["registration_password"] = database.get_registration_password()
     emoji_map = dict(DEFAULT_RESOURCE_EMOJIS)
     if config.resource_emojis:
@@ -1869,6 +2127,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         if handler == "modifier_value":
             await _apply_modifier_update(context, config, db, float(parsed_value), message)
             return
+        if handler == "rule_modifier":
+            await _apply_rule_modifier_update(context, config, db, float(parsed_value), message)
+            return
         if handler == "modifier_key":
             modifier_key = text_value.strip()
             if not modifier_key:
@@ -2069,6 +2330,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "tradable_resources":
         await _admin_tradable_resources(query, parts[1:], context, config, db)
+        return
+
+    if command == "rules":
+        await _admin_rules(query, parts[1:], context, config, db)
         return
 
     if command == "countries_table":
@@ -3996,6 +4261,95 @@ async def _apply_modifier_update(
         await user_message.reply_text(text, parse_mode=ParseMode.HTML)
 
 
+
+async def _apply_rule_modifier_update(
+    context,
+    config: BotConfig,
+    db: Database,
+    value: float,
+    user_message=None,
+) -> None:
+    state = _admin_state(context)
+    rule_name = state.get("rule")
+    modifier = state.get("modifier")
+    if not rule_name or not modifier:
+        if user_message is not None:
+            await user_message.reply_text(
+                "Rule selection is no longer valid. Please reopen the admin panel.",
+                parse_mode=ParseMode.HTML,
+            )
+        _clear_awaiting_input(context)
+        return
+
+    constraints = state.get("modifier_constraints", {})
+    value_type = constraints.get("type", "float")
+    numeric_value: Any
+    if value_type == "int":
+        numeric_value = int(value)
+    else:
+        numeric_value = float(value)
+
+    min_value = constraints.get("min")
+    max_value = constraints.get("max")
+    error_prompt = state.get("modifier_error")
+
+    if min_value is not None and numeric_value < min_value:
+        if user_message is not None:
+            await user_message.reply_text(
+                error_prompt or f"Value must be at least {min_value}.",
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(context, state, state.get("input_header", "Enter a value"))
+        return
+    if max_value is not None and numeric_value > max_value:
+        if user_message is not None:
+            await user_message.reply_text(
+                error_prompt or f"Value must be at most {max_value}.",
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(context, state, state.get("input_header", "Enter a value"))
+        return
+
+    result = {"status": "missing"}
+
+    def mutator(data: Dict[str, Any]) -> None:
+        entry = data.setdefault("rules", {}).get(rule_name)
+        if not isinstance(entry, dict):
+            return
+        modifiers = entry.setdefault("modifiers", {})
+        modifiers[modifier] = numeric_value
+        result["status"] = "ok"
+
+    db.update(mutator)
+    if result["status"] != "ok":
+        if user_message is not None:
+            await user_message.reply_text(
+                "Rule no longer exists. Please reopen the admin panel.",
+                parse_mode=ParseMode.HTML,
+            )
+        _clear_awaiting_input(context)
+        await _render_rules_menu(context, state, db)
+        return
+
+    _clear_awaiting_input(context)
+    _refresh_rules_cache(context, db)
+    display_value = _format_global_variable_value(numeric_value)
+    rule_label = _rule_label(rule_name)
+    modifier_label = _rule_modifier_label(rule_name, modifier)
+    confirmation = (
+        f"<b>{escape(modifier_label)}</b> for <b>{escape(rule_label)}</b> "
+        f"set to <code>{escape(display_value)}</code>."
+    )
+    if user_message is not None:
+        await user_message.reply_text(confirmation, parse_mode=ParseMode.HTML)
+
+    highlight = (
+        f"<i>{escape(modifier_label)} updated to "
+        f"<code>{escape(display_value)}</code>.</i>"
+    )
+    state["stage"] = "detail"
+    await _render_rule_detail(context, state, db, rule_name, highlight=highlight)
+
 async def _apply_player_assignment(
     context, config: BotConfig, db: Database, user_id: int, user_message=None
 ) -> None:
@@ -4074,11 +4428,154 @@ async def _apply_admin_promotion(
         )
     elif message is not None:
         await message.reply_text(text, parse_mode=ParseMode.HTML)
+
+async def _admin_rules(query, params: List[str], context, config: BotConfig, db: Database) -> None:
+    state = _admin_state(context)
+    state["flow"] = "rules"
+    state.pop("modifier", None)
+    state.pop("modifier_constraints", None)
+    state.pop("modifier_error", None)
+
+    if not params:
+        state["stage"] = "list"
+        state.pop("rule", None)
+        await _render_rules_menu(context, state, db, query=query)
+        return
+
+    command = params[0]
+
+    if command == "back":
+        state["stage"] = "list"
+        state.pop("rule", None)
+        await _render_rules_menu(context, state, db, query=query)
+        return
+
+    if command == "detail":
+        rule_name = state.get("rule")
+        if not rule_name:
+            await query.answer("Rule selection expired", show_alert=True)
+            await _render_rules_menu(context, state, db, query=query)
+            return
+        await _render_rule_detail(context, state, db, rule_name, query=query)
+        return
+
+    if command == "select" and len(params) > 1:
+        token = params[1]
+        rule_name = _resolve_keyboard_token(context, "admin:rules", token)
+        if not rule_name:
+            await query.answer("Rule not available", show_alert=True)
+            return
+        state["stage"] = "detail"
+        state["rule"] = rule_name
+        await _render_rule_detail(context, state, db, rule_name, query=query)
+        return
+
+    if command == "toggle" and len(params) > 1:
+        rule_name = params[1]
+        result = {"updated": False, "enabled": False}
+
+        def mutator(data: Dict[str, Any]) -> None:
+            entry = data.setdefault("rules", {}).get(rule_name)
+            if not isinstance(entry, dict):
+                return
+            entry["enabled"] = not bool(entry.get("enabled", False))
+            result["updated"] = True
+            result["enabled"] = entry["enabled"]
+
+        db.update(mutator)
+        if not result["updated"]:
+            await query.answer("Rule not found", show_alert=True)
+            await _render_rules_menu(context, state, db, query=query)
+            return
+
+        _refresh_rules_cache(context, db)
+        state["stage"] = "detail"
+        state["rule"] = rule_name
+        status_text = "enabled" if result["enabled"] else "disabled"
+        highlight = f"<i>Rule is now {status_text}.</i>"
+        await _render_rule_detail(context, state, db, rule_name, query=query, highlight=highlight)
+        return
+
+    if command == "modifier" and len(params) > 2:
+        rule_name = params[1]
+        token = params[2]
+        namespace = f"admin:rules:modifier:{rule_name}"
+        modifier = _resolve_keyboard_token(context, namespace, token)
+        if not modifier:
+            await query.answer("Modifier not available", show_alert=True)
+            return
+        snapshot = db.snapshot()
+        info = snapshot.get("rules", {}).get(rule_name)
+        if not isinstance(info, dict):
+            await query.answer("Rule not found", show_alert=True)
+            await _render_rules_menu(context, state, db, query=query)
+            return
+        modifiers = info.get("modifiers") if isinstance(info.get("modifiers"), dict) else {}
+        current_value = modifiers.get(modifier)
+        rule_label = _rule_label(rule_name)
+        modifier_label = _rule_modifier_label(rule_name, modifier)
+        current_display = (
+            _format_global_variable_value(current_value)
+            if current_value is not None
+            else "unset"
+        )
+        constraints = _rule_modifier_metadata(rule_name, modifier)
+        input_type = constraints.get("type", "float")
+        state["stage"] = "modifier"
+        state["rule"] = rule_name
+        state["modifier"] = modifier
+        header = (
+            "Enter a new value for <b>{modifier}</b> in <b>{rule}</b> "
+            "(current: <code>{current}</code>)."
+        ).format(
+            modifier=escape(modifier_label),
+            rule=escape(rule_label),
+            current=escape(current_display),
+        )
+        state["input_header"] = header
+        state["input_back_callback"] = "admin:rules:detail"
+        state["input_cancel_callback"] = "admin:panel:back"
+        state["modifier_constraints"] = constraints
+        min_value = constraints.get("min")
+        max_value = constraints.get("max")
+        if min_value is not None or max_value is not None:
+            if min_value is not None and max_value is not None:
+                error_prompt = (
+                    f"Please provide a value between {min_value} and {max_value}."
+                )
+            elif min_value is not None:
+                error_prompt = f"Please provide a value greater than or equal to {min_value}."
+            else:
+                error_prompt = f"Please provide a value less than or equal to {max_value}."
+            state["modifier_error"] = error_prompt
+        else:
+            state.pop("modifier_error", None)
+        _set_awaiting_input(
+            context,
+            {
+                "flow": "admin",
+                "handler": "rule_modifier",
+                "input_type": "int" if input_type == "int" else "float",
+            },
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    await query.answer()
+
 async def perform_next_move(context, config: BotConfig, db: Database) -> None:
+    rules_source: Dict[str, Any] = {}
+    if context.application:
+        rules_value = context.application.bot_data.get("rules")
+        if isinstance(rules_value, dict):
+            rules_source = dict(rules_value)
+    if not rules_source and config.rules:
+        rules_source = {name: rule.dict() for name, rule in config.rules.items()}
+
     def mutator(data: Dict[str, Dict]) -> None:
         for name, info in data["countries"].items():
             country = build_country(info)
-            money_income, divisions_gain, ships_gain = calculate_production(country, config.rules)
+            money_income, divisions_gain, ships_gain = calculate_production(country, rules_source)
             info.setdefault("resources", {})
             info["resources"]["money"] = info["resources"].get("money", 0) + money_income
             info["resources"]["divisions"] = info["resources"].get("divisions", 0) + divisions_gain
