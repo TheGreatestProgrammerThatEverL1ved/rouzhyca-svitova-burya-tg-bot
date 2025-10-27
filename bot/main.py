@@ -320,43 +320,107 @@ def _format_ratio_value(value: Any) -> str:
 
 
 def _resource_cap_summary_line(
-    resource: str, entry: Mapping[str, Any], emoji_map: Mapping[str, str]
+    resource: str,
+    entry: Mapping[str, Any],
+    emoji_map: Mapping[str, str],
+    translate: Translator,
 ) -> str:
     label = format_resource_label(resource, emoji_map)
     parts: List[str] = []
     min_value = entry.get("min") if isinstance(entry, Mapping) else None
     max_value = entry.get("max") if isinstance(entry, Mapping) else None
     if isinstance(min_value, (int, float)):
-        parts.append(f"min <code>{escape(str(int(min_value)))}</code>")
+        parts.append(
+            translate(
+                "admin_resource_caps",
+                "summary_min",
+                default="min <code>{value}</code>",
+                value=escape(str(int(min_value))),
+            )
+        )
     if isinstance(max_value, (int, float)):
-        parts.append(f"max <code>{escape(str(int(max_value)))}</code>")
+        parts.append(
+            translate(
+                "admin_resource_caps",
+                "summary_max",
+                default="max <code>{value}</code>",
+                value=escape(str(int(max_value))),
+            )
+        )
     ratios = entry.get("per_resource") if isinstance(entry, Mapping) else None
     if isinstance(ratios, Mapping) and ratios:
         ratio_segments: List[str] = []
         for base, value in sorted(ratios.items()):
             base_label = format_resource_label(str(base), emoji_map)
             ratio_segments.append(
-                f"{escape(base_label)} × <code>{escape(_format_ratio_value(value))}</code>"
+                translate(
+                    "admin_resource_caps",
+                    "summary_ratio_item",
+                    default="{base} × <code>{value}</code>",
+                    base=escape(base_label),
+                    value=escape(_format_ratio_value(value)),
+                )
             )
-        parts.append("ratios: " + ", ".join(ratio_segments))
-    detail = ", ".join(parts) if parts else "No limits configured"
-    return f"• <b>{escape(label)}</b>: {detail}"
+        parts.append(
+            translate(
+                "admin_resource_caps",
+                "summary_ratios_prefix",
+                default="ratios: ",
+            )
+            + ", ".join(ratio_segments)
+        )
+    detail = (
+        ", ".join(parts)
+        if parts
+        else translate(
+            "admin_resource_caps",
+            "summary_no_limits",
+            default="No limits configured",
+        )
+    )
+    return translate(
+        "admin_resource_caps",
+        "summary_line",
+        default="• <b>{label}</b>: {detail}",
+        label=escape(label),
+        detail=detail,
+    )
 
 
 def _resource_caps_overview(
-    caps: Mapping[str, Any], emoji_map: Mapping[str, str]
+    caps: Mapping[str, Any], emoji_map: Mapping[str, str], translate: Translator
 ) -> str:
-    lines = ["<b>Resource caps</b>"]
+    lines = [
+        translate(
+            "admin_resource_caps",
+            "overview_heading",
+            default="<b>Resource caps</b>",
+        )
+    ]
     if not caps:
+        lines.append("")
         lines.append(
-            "\nNo resource caps configured yet. Use the button below to add one."
+            translate(
+                "admin_resource_caps",
+                "overview_empty",
+                default="No resource caps configured yet. Use the button below to add one.",
+            )
         )
         return "\n".join(lines)
-    lines.append("\nCurrent caps:")
+    lines.append("")
+    lines.append(
+        translate(
+            "admin_resource_caps",
+            "overview_current_heading",
+            default="Current caps:",
+        )
+    )
     for resource in sorted(caps):
         entry = caps.get(resource)
         mapping = entry if isinstance(entry, Mapping) else {}
-        lines.append(_resource_cap_summary_line(resource, mapping, emoji_map))
+        lines.append(
+            _resource_cap_summary_line(resource, mapping, emoji_map, translate)
+        )
     return "\n".join(lines)
 
 
@@ -364,6 +428,7 @@ def _resource_cap_detail_text(
     resource: str,
     entry: Mapping[str, Any],
     emoji_map: Mapping[str, str],
+    translate: Translator,
     *,
     highlight: Optional[str] = None,
 ) -> str:
@@ -372,32 +437,83 @@ def _resource_cap_detail_text(
     if highlight:
         lines.append(highlight)
         lines.append("")
-    lines.append(f"<b>{escape(label)}</b> cap configuration:")
+    lines.append(
+        translate(
+            "admin_resource_caps",
+            "detail_heading",
+            default="<b>{label}</b> cap configuration:",
+            label=escape(label),
+        )
+    )
     min_value = entry.get("min") if isinstance(entry, Mapping) else None
     max_value = entry.get("max") if isinstance(entry, Mapping) else None
     if isinstance(min_value, (int, float)):
-        lines.append(f"• Minimum: <code>{escape(str(int(min_value)))}</code>")
+        lines.append(
+            translate(
+                "admin_resource_caps",
+                "detail_min_set",
+                default="• Minimum: <code>{value}</code>",
+                value=escape(str(int(min_value))),
+            )
+        )
     else:
-        lines.append("• Minimum: <i>not set</i>")
+        lines.append(
+            translate(
+                "admin_resource_caps",
+                "detail_min_unset",
+                default="• Minimum: <i>not set</i>",
+            )
+        )
     if isinstance(max_value, (int, float)):
-        lines.append(f"• Maximum: <code>{escape(str(int(max_value)))}</code>")
+        lines.append(
+            translate(
+                "admin_resource_caps",
+                "detail_max_set",
+                default="• Maximum: <code>{value}</code>",
+                value=escape(str(int(max_value))),
+            )
+        )
     else:
-        lines.append("• Maximum: <i>not set</i>")
+        lines.append(
+            translate(
+                "admin_resource_caps",
+                "detail_max_unset",
+                default="• Maximum: <i>not set</i>",
+            )
+        )
     ratios = entry.get("per_resource") if isinstance(entry, Mapping) else None
     if isinstance(ratios, Mapping) and ratios:
-        lines.append("• Ratios:")
+        lines.append(
+            translate(
+                "admin_resource_caps",
+                "detail_ratios_heading",
+                default="• Ratios:",
+            )
+        )
         for base, value in sorted(ratios.items()):
             base_label = format_resource_label(str(base), emoji_map)
             lines.append(
-                f"&nbsp;&nbsp;• {escape(base_label)} × <code>{escape(_format_ratio_value(value))}</code>"
+                translate(
+                    "admin_resource_caps",
+                    "detail_ratio_item",
+                    default="&nbsp;&nbsp;• {base} × <code>{value}</code>",
+                    base=escape(base_label),
+                    value=escape(_format_ratio_value(value)),
+                )
             )
     else:
-        lines.append("• Ratios: <i>none</i>")
+        lines.append(
+            translate(
+                "admin_resource_caps",
+                "detail_ratios_empty",
+                default="• Ratios: <i>none</i>",
+            )
+        )
     return "\n".join(lines)
 
 
 def _resource_caps_list_keyboard(
-    context, caps: Mapping[str, Any]
+    context, caps: Mapping[str, Any], translate: Translator
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     state = _admin_state(context)
@@ -416,9 +532,38 @@ def _resource_caps_list_keyboard(
                 ]
             )
     else:
-        rows.append([InlineKeyboardButton(text="No resource caps", callback_data="admin:noop")])
-    rows.append([InlineKeyboardButton(text="➕ Add cap", callback_data="admin:resource_caps:add")])
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")])
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=translate(
+                        "admin_resource_caps",
+                        "list_empty",
+                        default="No resource caps",
+                    ),
+                    callback_data="admin:noop",
+                )
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=translate(
+                    "admin_resource_caps",
+                    "list_add_button",
+                    default="➕ Add cap",
+                ),
+                callback_data="admin:resource_caps:add",
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=translate("general", "back", default="⬅️ Back"),
+                callback_data="admin:panel:back",
+            )
+        ]
+    )
     return InlineKeyboardMarkup(rows)
 
 
@@ -426,18 +571,51 @@ def _resource_cap_detail_keyboard(
     context,
     resource: str,
     entry: Mapping[str, Any],
+    translate: Translator,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
-    min_row = [InlineKeyboardButton(text="Set min", callback_data="admin:resource_caps:set_min")]
+    min_row = [
+        InlineKeyboardButton(
+            text=translate(
+                "admin_resource_caps",
+                "button_set_min",
+                default="Set min",
+            ),
+            callback_data="admin:resource_caps:set_min",
+        )
+    ]
     if isinstance(entry.get("min"), (int, float)):
         min_row.append(
-            InlineKeyboardButton(text="Clear min", callback_data="admin:resource_caps:clear_min")
+            InlineKeyboardButton(
+                text=translate(
+                    "admin_resource_caps",
+                    "button_clear_min",
+                    default="Clear min",
+                ),
+                callback_data="admin:resource_caps:clear_min",
+            )
         )
     rows.append(min_row)
-    max_row = [InlineKeyboardButton(text="Set max", callback_data="admin:resource_caps:set_max")]
+    max_row = [
+        InlineKeyboardButton(
+            text=translate(
+                "admin_resource_caps",
+                "button_set_max",
+                default="Set max",
+            ),
+            callback_data="admin:resource_caps:set_max",
+        )
+    ]
     if isinstance(entry.get("max"), (int, float)):
         max_row.append(
-            InlineKeyboardButton(text="Clear max", callback_data="admin:resource_caps:clear_max")
+            InlineKeyboardButton(
+                text=translate(
+                    "admin_resource_caps",
+                    "button_clear_max",
+                    default="Clear max",
+                ),
+                callback_data="admin:resource_caps:clear_max",
+            )
         )
     rows.append(max_row)
 
@@ -454,14 +632,49 @@ def _resource_cap_detail_keyboard(
             rows.append(
                 [
                     InlineKeyboardButton(
-                        text=f"{base_label} × {ratio_display}",
+                        text=translate(
+                            "admin_resource_caps",
+                            "detail_ratio_button",
+                            default="{base} × {value}",
+                            base=base_label,
+                            value=ratio_display,
+                        ),
                         callback_data=f"admin:resource_caps:ratio:select:{token}",
                     )
                 ]
             )
-    rows.append([InlineKeyboardButton(text="➕ Add ratio", callback_data="admin:resource_caps:ratio:add")])
-    rows.append([InlineKeyboardButton(text="🗑️ Remove cap", callback_data="admin:resource_caps:delete")])
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:resource_caps:back")])
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=translate(
+                    "admin_resource_caps",
+                    "detail_add_ratio_button",
+                    default="➕ Add ratio",
+                ),
+                callback_data="admin:resource_caps:ratio:add",
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=translate(
+                    "admin_resource_caps",
+                    "detail_remove_button",
+                    default="🗑️ Remove cap",
+                ),
+                callback_data="admin:resource_caps:delete",
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=translate("general", "back", default="⬅️ Back"),
+                callback_data="admin:resource_caps:back",
+            )
+        ]
+    )
     return InlineKeyboardMarkup(rows)
 
 
@@ -470,6 +683,7 @@ def _resource_cap_ratio_text(
     base_resource: str,
     entry: Mapping[str, Any],
     emoji_map: Mapping[str, str],
+    translate: Translator,
     *,
     highlight: Optional[str] = None,
 ) -> str:
@@ -485,23 +699,57 @@ def _resource_cap_ratio_text(
         lines.append(highlight)
         lines.append("")
     lines.append(
-        (
-            "Adjust cap ratio for <b>{target}</b> based on <b>{base}</b>.\n"
-            "Current value: <code>{value}</code>"
-        ).format(
-            target=escape(label), base=escape(base_label), value=escape(ratio_display)
+        translate(
+            "admin_resource_caps",
+            "ratio_heading",
+            default=(
+                "Adjust cap ratio for <b>{target}</b> based on <b>{base}</b>.\n"
+                "Current value: <code>{value}</code>"
+            ),
+            target=escape(label),
+            base=escape(base_label),
+            value=escape(ratio_display),
         )
     )
-    lines.append("Use the buttons below to update or remove this ratio.")
+    lines.append(
+        translate(
+            "admin_resource_caps",
+            "ratio_help",
+            default="Use the buttons below to update or remove this ratio.",
+        )
+    )
     return "\n".join(lines)
 
 
-def _resource_cap_ratio_keyboard() -> InlineKeyboardMarkup:
+def _resource_cap_ratio_keyboard(translate: Translator) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
-            [InlineKeyboardButton(text="Set ratio", callback_data="admin:resource_caps:ratio:edit")],
-            [InlineKeyboardButton(text="Remove ratio", callback_data="admin:resource_caps:ratio:remove")],
-            [InlineKeyboardButton(text="⬅️ Back", callback_data="admin:resource_caps:ratio:back")],
+            [
+                InlineKeyboardButton(
+                    text=translate(
+                        "admin_resource_caps",
+                        "button_set_ratio",
+                        default="Set ratio",
+                    ),
+                    callback_data="admin:resource_caps:ratio:edit",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=translate(
+                        "admin_resource_caps",
+                        "button_remove_ratio",
+                        default="Remove ratio",
+                    ),
+                    callback_data="admin:resource_caps:ratio:remove",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=translate("general", "back", default="⬅️ Back"),
+                    callback_data="admin:resource_caps:ratio:back",
+                )
+            ],
         ]
     )
 
@@ -514,12 +762,17 @@ async def _render_resource_caps_menu(
     query=None,
     highlight: Optional[str] = None,
 ) -> None:
+    translate = state.get("translator")
+    if not translate:
+        user_id = getattr(getattr(query, "from_user", None), "id", None)
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
     caps = db.get_resource_caps()
     emoji_map = _resource_emojis(context)
-    text = _resource_caps_overview(caps, emoji_map)
+    text = _resource_caps_overview(caps, emoji_map, translate)
     if highlight:
         text = f"{highlight}\n\n{text}"
-    keyboard = _resource_caps_list_keyboard(context, caps)
+    keyboard = _resource_caps_list_keyboard(context, caps, translate)
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
@@ -544,12 +797,23 @@ async def _render_resource_cap_detail(
     query=None,
     highlight: Optional[str] = None,
 ) -> None:
+    translate = state.get("translator")
+    if not translate:
+        user_id = getattr(getattr(query, "from_user", None), "id", None)
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
     caps = db.get_resource_caps()
     entry = caps.get(resource)
     mapping = entry if isinstance(entry, Mapping) else {}
     emoji_map = _resource_emojis(context)
-    text = _resource_cap_detail_text(resource, mapping, emoji_map, highlight=highlight)
-    keyboard = _resource_cap_detail_keyboard(context, resource, mapping)
+    text = _resource_cap_detail_text(
+        resource,
+        mapping,
+        emoji_map,
+        translate,
+        highlight=highlight,
+    )
+    keyboard = _resource_cap_detail_keyboard(context, resource, mapping, translate)
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
@@ -575,12 +839,24 @@ async def _render_resource_cap_ratio(
     query=None,
     highlight: Optional[str] = None,
 ) -> None:
+    translate = state.get("translator")
+    if not translate:
+        user_id = getattr(getattr(query, "from_user", None), "id", None)
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
     caps = db.get_resource_caps()
     entry = caps.get(resource)
     mapping = entry if isinstance(entry, Mapping) else {}
     emoji_map = _resource_emojis(context)
-    text = _resource_cap_ratio_text(resource, base_resource, mapping, emoji_map, highlight=highlight)
-    keyboard = _resource_cap_ratio_keyboard()
+    text = _resource_cap_ratio_text(
+        resource,
+        base_resource,
+        mapping,
+        emoji_map,
+        translate,
+        highlight=highlight,
+    )
+    keyboard = _resource_cap_ratio_keyboard(translate)
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
@@ -5261,6 +5537,8 @@ async def _admin_resource_caps(
     query, params: List[str], context, config: BotConfig, db: Database
 ) -> None:
     state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
     state["flow"] = "resource_caps"
     emoji_map = _resource_emojis(context)
 
