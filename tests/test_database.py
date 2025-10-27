@@ -235,3 +235,30 @@ def test_registration_password_persists_between_instances(tmp_path: Path) -> Non
     db2 = Database(path=db_path)
     snapshot = db2.snapshot()
     assert snapshot.get("settings", {}).get("registration_password") == "Persisted"
+
+
+def test_get_player_language_defaults_to_config(tmp_path: Path) -> None:
+    db_path = tmp_path / "database.json"
+    db_path.write_text(
+        json.dumps(
+            {
+                "players": {"1": {"user_id": 1, "name": "Test"}},
+                "countries": {},
+            }
+        )
+    )
+    db = Database(path=db_path, default_language="uk")
+    assert db.get_player_language(1) == "uk"
+    snapshot = db.snapshot()
+    assert snapshot["players"]["1"]["language"] == "uk"
+
+
+def test_set_player_language_persists_choice(tmp_path: Path) -> None:
+    db_path = tmp_path / "database.json"
+    db = Database(path=db_path, default_language="en")
+    db.register_player(5, name="User")
+    stored = db.set_player_language(5, "uk")
+    assert stored == "uk"
+    assert db.get_player_language(5) == "uk"
+    snapshot = db.snapshot()
+    assert snapshot["players"]["5"]["language"] == "uk"

@@ -29,6 +29,7 @@ from .database import (
     country_record_from_template,
     initialise_from_config,
 )
+from .i18n import I18nManager, Translator
 from .keyboards import (
     admin_panel_keyboard,
     countries_keyboard,
@@ -63,10 +64,43 @@ from .utils import (
 )
 
 
-WELCOME_TEXT = (
+WELCOME_INTRO = (
     "<b>Welcome to the Strategy Bot!</b>\n"
     "Coordinate with your allies, negotiate trades, and manage your nation."
 )
+WELCOME_REGISTRATION_HINT = (
+    "To get started, please register using <code>/password &lt;your_password&gt;</code>."
+)
+
+
+def _get_translator(context, user_id: Optional[int] = None) -> Translator:
+    application = context.application if context else None
+    fallback: Translator = lambda *_args, **kwargs: kwargs.get("default", "")
+    if application is None:
+        return fallback
+    manager = application.bot_data.get("i18n")
+    if not isinstance(manager, I18nManager):
+        return fallback
+    preferred = None
+    if user_id is not None:
+        db_candidate = application.bot_data.get("db")
+        if isinstance(db_candidate, Database):
+            try:
+                preferred = db_candidate.get_player_language(user_id)
+            except Exception:
+                preferred = None
+    return manager.get_translator(preferred)
+
+
+def _welcome_intro_text(translate: Translator) -> str:
+    text = translate("welcome", "intro", default=WELCOME_INTRO)
+    return text or WELCOME_INTRO
+
+
+def _welcome_hint_text(translate: Translator) -> str:
+    text = translate("welcome", "registration_hint", default=WELCOME_REGISTRATION_HINT)
+    return text or WELCOME_REGISTRATION_HINT
+
 
 ADMIN_PAGE_SIZE = 10
 
@@ -1473,7 +1507,8 @@ def _initialise_tradable_resources(database: Database, config: BotConfig) -> Lis
 
 
 def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # type: ignore[name-defined]
-    database = Database()
+    i18n_manager = I18nManager(config)
+    database = Database(default_language=config.default_language)
     initialise_from_config(config, database)
     tradable_resources = _initialise_tradable_resources(database, config)
     snapshot = database.snapshot()
@@ -1486,6 +1521,7 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     )
     application.bot_data["config"] = config
     application.bot_data["db"] = database
+    application.bot_data["i18n"] = i18n_manager
     application.bot_data["tradable_resources"] = list(tradable_resources)
     application.bot_data["rules"] = dict(snapshot.get("rules", {}))
     application.bot_data["registration_password"] = database.get_registration_password()
@@ -1525,6 +1561,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     config: BotConfig = context.application.bot_data["config"]
     db: Database = context.application.bot_data["db"]
+    translate = _get_translator(context, user.id)
 
     snapshot = db.snapshot()
     player_entry = snapshot.get("players", {}).get(str(user.id))
@@ -1533,22 +1570,19 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         message_target = update.message or (
             update.callback_query.message if update.callback_query else None
         )
+        welcome_intro = _welcome_intro_text(translate)
+        registration_hint = _welcome_hint_text(translate)
+        payload = f"{welcome_intro}\n\n{registration_hint}"
         if message_target:
             await message_target.reply_text(
-                (
-                    f"{WELCOME_TEXT}\n\n"
-                    "To get started, please register using <code>/password &lt;your_password&gt;</code>."
-                ),
+                payload,
                 parse_mode=ParseMode.HTML,
             )
         else:
             chat = update.effective_chat
             if chat:
                 await chat.send_message(
-                    (
-                        f"{WELCOME_TEXT}\n\n"
-                        "To get started, please register using <code>/password &lt;your_password&gt;</code>."
-                    ),
+                    payload,
                     parse_mode=ParseMode.HTML,
                 )
         return
@@ -1563,15 +1597,16 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         db.update(mutator)
 
-    reply_markup = main_menu(is_admin(user.id, config, db))
+    reply_markup = main_menu(is_admin(user.id, config, db), translate)
+    welcome_intro = _welcome_intro_text(translate)
     context.user_data["menu_history"] = ["main"]
     if update.message:
         await update.message.reply_text(
-            WELCOME_TEXT, parse_mode=ParseMode.HTML, reply_markup=reply_markup
+            welcome_intro, parse_mode=ParseMode.HTML, reply_markup=reply_markup
         )
     elif update.callback_query and update.callback_query.message:
         await update.callback_query.message.reply_text(
-            WELCOME_TEXT, parse_mode=ParseMode.HTML, reply_markup=reply_markup
+            welcome_intro, parse_mode=ParseMode.HTML, reply_markup=reply_markup
         )
 
 
@@ -1583,6 +1618,7 @@ async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     config: BotConfig = context.application.bot_data["config"]
     db: Database = context.application.bot_data["db"]
+    translate = _get_translator(context, user.id)
     stored_password = db.get_registration_password().strip()
     if context.application:
         context.application.bot_data["registration_password"] = stored_password
@@ -1596,20 +1632,34 @@ async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     if not stored_password:
         await message.reply_text(
-            "Registration is currently closed. Please contact an administrator for help."
+            translate(
+                "registration",
+                "closed",
+                default="Registration is currently closed. Please contact an administrator for help.",
+            )
         )
         return
 
     if not context.args:
         await message.reply_text(
-            "Please provide the registration password, e.g. /password <token>."
+            translate(
+                "registration",
+                "prompt",
+                default="Please provide the registration password, e.g. /password <token>.",
+            )
         )
         return
 
     supplied = context.args[0].strip()
     if supplied != stored_password:
         await message.reply_text(
-            "Incorrect registration password. Please double-check or contact an administrator."
+            translate(
+                "registration",
+                "incorrect_password",
+                default=(
+                    "Incorrect registration password. Please double-check or contact an administrator."
+                ),
+            )
         )
         return
 
@@ -1619,12 +1669,20 @@ async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     if existing_entry:
         await message.reply_text(
-            "You are already registered. We'll keep your details up to date for the admins."
+            translate(
+                "registration",
+                "already_registered",
+                default="You are already registered. We'll keep your details up to date for the admins.",
+            )
         )
         return
 
     await message.reply_text(
-        "Registration successful! An administrator will assign you a country soon."
+        translate(
+            "registration",
+            "success",
+            default="Registration successful! An administrator will assign you a country soon.",
+        )
     )
 
 
@@ -1665,12 +1723,13 @@ async def handle_menu_actions(
     record_history: bool = True,
 ) -> None:
     user_id = query.from_user.id
+    translate = _get_translator(context, user_id)
     if action in {"main", ""}:
         context.user_data["menu_history"] = ["main"]
         await query.edit_message_text(
-            WELCOME_TEXT,
+            _welcome_intro_text(translate),
             parse_mode=ParseMode.HTML,
-            reply_markup=main_menu(is_admin(user_id, config, db)),
+            reply_markup=main_menu(is_admin(user_id, config, db), translate),
         )
         return
 
@@ -1686,16 +1745,26 @@ async def handle_menu_actions(
 
     if action == "trades":
         await query.edit_message_text(
-            "🔁 Trade Hub", reply_markup=trades_menu(), parse_mode=ParseMode.HTML
+            translate("menu", "trade_hub_title", default="🔁 Trade Hub"),
+            reply_markup=trades_menu(translate),
+            parse_mode=ParseMode.HTML,
         )
         return
 
     if action == "admin":
         if not is_admin(user_id, config, db):
-            await query.edit_message_text("You are not an administrator.")
+            await query.edit_message_text(
+                translate(
+                    "errors",
+                    "not_admin",
+                    default="You are not an administrator.",
+                )
+            )
             return
         await query.edit_message_text(
-            "🛠️ Admin Panel", reply_markup=admin_panel_keyboard(), parse_mode=ParseMode.HTML
+            translate("menu", "admin_panel", default="🛠️ Admin Panel"),
+            reply_markup=admin_panel_keyboard(translate),
+            parse_mode=ParseMode.HTML,
         )
         return
 
@@ -1703,11 +1772,16 @@ async def handle_menu_actions(
 async def show_country_view(query, context, config: BotConfig, db: Database) -> None:
     snapshot = db.snapshot()
     user_id = query.from_user.id
+    translate = _get_translator(context, user_id)
     country_name = player_country(snapshot, user_id)
     if not country_name:
         await query.edit_message_text(
-            "You are not assigned to any country yet.",
-            reply_markup=main_menu(is_admin(user_id, config, db)),
+            translate(
+                "errors",
+                "no_country_assignment",
+                default="You are not assigned to any country yet.",
+            ),
+            reply_markup=main_menu(is_admin(user_id, config, db), translate),
         )
         return
 
@@ -1902,42 +1976,65 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
     user_id = query.from_user.id
     origin_country = player_country(snapshot, user_id)
     draft = ensure_trade_draft(context, user_id, origin_country)
+    translate = _get_translator(context, user_id)
 
     if action == "start":
         if not origin_country:
             await query.edit_message_text(
-                "You must belong to a country to create trades.",
-                reply_markup=trades_menu(),
+                translate(
+                    "trade",
+                    "must_have_country",
+                    default="You must belong to a country to create trades.",
+                ),
+                reply_markup=trades_menu(translate),
             )
             return
         countries = [name for name in snapshot.get("countries", {}).keys() if name != origin_country]
         if not countries:
             await query.edit_message_text(
-                "📭 No other countries available for trading.", reply_markup=trades_menu()
+                translate(
+                    "trade",
+                    "no_countries",
+                    default="📭 No other countries available for trading.",
+                ),
+                reply_markup=trades_menu(translate),
             )
             return
         await query.edit_message_text(
-            "🤝 Select a Country to Trade With:",
-            reply_markup=countries_keyboard(countries, "trade:target"),
+            translate(
+                "trade",
+                "select_country",
+                default="🤝 Select a Country to Trade With:",
+            ),
+            reply_markup=countries_keyboard(countries, "trade:target", translate),
         )
         return
 
     if action == "target" and len(parts) > 1:
         if not draft:
-            await query.edit_message_text("Unable to start trade. Try again from the trades menu.")
+            await query.edit_message_text(
+                translate(
+                    "trade",
+                    "unable_to_start",
+                    default="Unable to start trade. Try again from the trades menu.",
+                )
+            )
             return
         target_country = parts[1]
         draft["target"] = target_country
         draft["offer_from"] = defaultdict(int)
         draft["offer_to"] = defaultdict(int)
-        await show_trade_creation(query, context, draft)
+        await show_trade_creation(query, context, draft, translate)
         return
 
     if action == "creation":
         if not draft or not draft.get("target"):
-            await query.edit_message_text("No trade in progress.", reply_markup=trades_menu())
+            await query.edit_message_text(
+                translate("trade", "no_trade", default="No trade in progress."),
+                reply_markup=trades_menu(translate),
+            )
             return
-        await show_trade_creation(query, context, draft)
+        await show_trade_creation(query, context, draft, translate)
         return
 
     if action == "open" and len(parts) > 1:
@@ -1987,6 +2084,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
                 trade.trade_id,
                 user_signature,
                 player_buttons,
+                translate,
             ),
         )
 
@@ -2001,18 +2099,30 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
     if action == "add" and len(parts) > 1:
         side = parts[1]
         if not draft or not draft.get("target"):
-            await query.edit_message_text("Start a trade first from the trades menu.")
+            await query.edit_message_text(
+                translate(
+                    "trade",
+                    "start_from_menu",
+                    default="Start a trade first from the trades menu.",
+                )
+            )
             return
         context.user_data["trade_message"] = {
             "chat_id": query.message.chat_id,
             "message_id": query.message.message_id,
         }
         await query.edit_message_text(
-            f"📦 Select Resource for Side {'1' if side == 'from' else '2'}:",
+            translate(
+                "trade",
+                "select_resource_side",
+                default=f"📦 Select Resource for Side {'1' if side == 'from' else '2'}:",
+                side=1 if side == "from" else 2,
+            ),
             reply_markup=tradable_resource_keyboard(
                 side,
                 resource_emojis=_resource_emojis(context),
                 resources=_tradable_resources(context),
+                translate=translate,
             ),
         )
         return
@@ -2028,11 +2138,15 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             "chat_id": query.message.chat_id,
             "message_id": query.message.message_id,
         }
-        await query.edit_message_text("Input the amount", parse_mode=ParseMode.HTML, reply_markup=None)
+        await query.edit_message_text(
+            translate("trade", "input_amount", default="Input the amount"),
+            parse_mode=ParseMode.HTML,
+            reply_markup=None,
+        )
         return
 
     if action == "send":
-        await finalize_trade(query, context, config, db, draft)
+        await finalize_trade(query, context, config, db, draft, translate)
         return
 
     if action == "cancel":
@@ -2040,7 +2154,9 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         context.user_data.pop("awaiting_amount", None)
         context.user_data.pop("trade_message", None)
         await query.edit_message_text(
-            "❌ Trade creation cancelled.", reply_markup=trades_menu(), parse_mode=ParseMode.HTML
+            translate("trade", "cancelled", default="❌ Trade creation cancelled."),
+            reply_markup=trades_menu(translate),
+            parse_mode=ParseMode.HTML,
         )
         return
 
@@ -2087,12 +2203,17 @@ def _trade_draft_description(context, draft: Dict) -> str:
     return f"{header}\n\n{offer_text}"
 
 
-async def show_trade_creation(query, context, draft: Dict) -> None:
+async def show_trade_creation(
+    query, context, draft: Dict, translate: Optional[Translator] = None
+) -> None:
     description = _trade_draft_description(context, draft)
     await query.edit_message_text(
         description,
         parse_mode=ParseMode.HTML,
-        reply_markup=trade_creation_keyboard(send_enabled=_trade_send_enabled(draft)),
+        reply_markup=trade_creation_keyboard(
+            send_enabled=_trade_send_enabled(draft),
+            translate=translate,
+        ),
     )
     context.user_data["trade_message"] = {
         "chat_id": query.message.chat_id,
@@ -2100,9 +2221,20 @@ async def show_trade_creation(query, context, draft: Dict) -> None:
     }
 
 
-async def finalize_trade(query, context, config: BotConfig, db: Database, draft: Optional[Dict]) -> None:
+async def finalize_trade(
+    query,
+    context,
+    config: BotConfig,
+    db: Database,
+    draft: Optional[Dict],
+    translate: Optional[Translator] = None,
+) -> None:
+    translator = translate or _get_translator(context, query.from_user.id)
     if not draft or not draft.get("target"):
-        await query.edit_message_text("No trade in progress.", reply_markup=trades_menu())
+        await query.edit_message_text(
+            translator("trade", "no_trade", default="No trade in progress."),
+            reply_markup=trades_menu(translator),
+        )
         return
 
     if not _trade_send_enabled(draft):
@@ -2114,7 +2246,10 @@ async def finalize_trade(query, context, config: BotConfig, db: Database, draft:
     origin_country = draft.get("origin")
     target_country = draft.get("target")
     if not origin_country or not target_country:
-        await query.edit_message_text("Incomplete trade information.", reply_markup=trades_menu())
+        await query.edit_message_text(
+            translator("trade", "incomplete", default="Incomplete trade information."),
+            reply_markup=trades_menu(translator),
+        )
         return
 
     trade_id = db.next_trade_id()
@@ -2147,9 +2282,15 @@ async def finalize_trade(query, context, config: BotConfig, db: Database, draft:
     context.user_data.pop("trade_message", None)
 
     await query.edit_message_text(
-        f"📨 Trade #{trade_id} sent to {target_country}.",
+        translator(
+            "trade",
+            "trade_sent",
+            default=f"📨 Trade #{trade_id} sent to {target_country}.",
+            trade_id=trade_id,
+            target=target_country,
+        ),
         parse_mode=ParseMode.HTML,
-        reply_markup=trades_menu(),
+        reply_markup=trades_menu(translator),
     )
 
     await broadcast_trade(context, trade, snapshot)
@@ -2173,6 +2314,7 @@ async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
         )
         for player_id in players.keys():
             try:
+                translator = _get_translator(context, player_id)
                 message = await context.bot.send_message(
                     chat_id=player_id,
                     text=trade.summary(
@@ -2184,6 +2326,7 @@ async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
                         trade.trade_id,
                         players[player_id],
                         player_buttons,
+                        translator,
                     ),
                 )
                 trade.notifications.append({"chat_id": message.chat.id, "message_id": message.message_id})
@@ -2235,9 +2378,15 @@ async def notify_trade_state(context, trade: Trade, message: str) -> None:
 
 
 async def show_current_trades(query, context, snapshot: Dict, origin_country: Optional[str]) -> None:
+    translate = _get_translator(context, query.from_user.id)
     if not origin_country:
         await query.edit_message_text(
-            "🚫 You are not part of any country.", reply_markup=trades_menu()
+            translate(
+                "trade",
+                "not_in_country",
+                default="🚫 You are not part of any country.",
+            ),
+            reply_markup=trades_menu(translate),
         )
         return
 
@@ -2259,8 +2408,12 @@ async def show_current_trades(query, context, snapshot: Dict, origin_country: Op
                 )
             )
     if not relevant:
-        text = "📭 No active trades for your country."
-        reply_markup = trades_menu()
+        text = translate(
+            "trade",
+            "no_active_trades",
+            default="📭 No active trades for your country.",
+        )
+        reply_markup = trades_menu(translate)
     else:
         summaries = [summary for _, summary in relevant]
         text = "\n\n".join(summaries)
@@ -2330,6 +2483,7 @@ async def update_trade_notifications(context, trade: Trade) -> None:
                 if notification["chat_id"] in country_players:
                     has_signed = country_players[notification["chat_id"]]
                     break
+            translator = _get_translator(context, notification["chat_id"])
             await context.bot.edit_message_text(
                 chat_id=notification["chat_id"],
                 message_id=notification["message_id"],
@@ -2338,7 +2492,9 @@ async def update_trade_notifications(context, trade: Trade) -> None:
                     player_names=players_lookup,
                     resource_emojis=emoji_map,
                 ),
-                reply_markup=trade_notification_keyboard(trade.trade_id, has_signed, player_buttons),
+                reply_markup=trade_notification_keyboard(
+                    trade.trade_id, has_signed, player_buttons, translator
+                ),
             )
         except Exception as exc:  # pragma: no cover
             logger.warning("Failed to refresh trade message %s: %s", trade.trade_id, exc)
@@ -4151,17 +4307,25 @@ async def _admin_next_move(query, context, config: BotConfig, db: Database) -> N
     await perform_next_move(context, config, db)
     message = query.message
     chat_id = message.chat_id if message else query.from_user.id
+    translate = _get_translator(context, query.from_user.id)
     try:
         if message:
             await message.delete()
     except Exception:
         pass
-    await context.bot.send_message(chat_id=chat_id, text="Next move executed for all countries.")
     await context.bot.send_message(
         chat_id=chat_id,
-        text=WELCOME_TEXT,
+        text=translate(
+            "admin",
+            "next_move_executed",
+            default="Next move executed for all countries.",
+        ),
+    )
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=_welcome_intro_text(translate),
         parse_mode=ParseMode.HTML,
-        reply_markup=main_menu(is_admin(query.from_user.id, config, db)),
+        reply_markup=main_menu(is_admin(query.from_user.id, config, db), translate),
     )
 
 

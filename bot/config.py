@@ -227,6 +227,13 @@ def resource_caps_to_dict(
     return payload
 
 
+class LanguageMetadata(BaseModel):
+    """User-facing description of a supported language."""
+
+    name: str
+    flag: str
+
+
 class BotConfig(BaseModel):
     """Top-level configuration model."""
 
@@ -250,6 +257,9 @@ class BotConfig(BaseModel):
     seed_countries: List[str] = Field(default_factory=list)
     seed_players: List[PlayerSeed] = Field(default_factory=list)
     seed_global_variables: Dict[str, int] = Field(default_factory=dict)
+    enable_i18n: bool = False
+    default_language: str = "en"
+    languages: Dict[str, LanguageMetadata] = Field(default_factory=dict)
 
     @validator("rules", pre=True, allow_reuse=True)
     def _coerce_rules(
@@ -286,6 +296,55 @@ class BotConfig(BaseModel):
         if isinstance(value, dict):
             return parse_resource_caps(value)
         raise ValueError("resource_caps must be a mapping")
+
+    @validator("languages", pre=True, allow_reuse=True)
+    def _coerce_languages(
+        cls, value: Optional[Mapping[str, Any]]
+    ) -> Dict[str, LanguageMetadata]:
+        if not value:
+            return {}
+        if isinstance(value, Mapping):
+            normalized: Dict[str, LanguageMetadata] = {}
+            for code, meta in value.items():
+                if code is None:
+                    continue
+                key = str(code).strip()
+                if not key:
+                    continue
+                if isinstance(meta, LanguageMetadata):
+                    normalized[key] = meta
+                    continue
+                if isinstance(meta, Mapping):
+                    try:
+                        normalized[key] = LanguageMetadata(**meta)
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError(
+                            f"Invalid language metadata for '{key}'"
+                        ) from exc
+            return normalized
+        raise ValueError("languages must be a mapping of language codes")
+
+    @root_validator(allow_reuse=True)
+    def _ensure_default_language(cls, values: Dict[str, Any]) -> Dict[str, Any]:
+        languages: Dict[str, LanguageMetadata] = values.get("languages", {})
+        default_language = (values.get("default_language") or "en").strip()
+        if not default_language:
+            default_language = "en"
+        values["default_language"] = default_language
+        if not languages:
+            languages = {
+                "en": LanguageMetadata(name="English", flag="🇬🇧"),
+                "uk": LanguageMetadata(name="Українська", flag="🇺🇦"),
+            }
+            values["languages"] = languages
+        if default_language not in languages:
+            languages = dict(languages)
+            languages.setdefault(
+                default_language,
+                LanguageMetadata(name=default_language.upper(), flag="🏳️"),
+            )
+            values["languages"] = languages
+        return values
 
 
 _DEFAULT_COUNTRY_RESOURCES = {
@@ -362,6 +421,12 @@ DEFAULT_CONFIG = {
     "seed_countries": [],
     "seed_players": [],
     "seed_global_variables": {"tension": 0},
+    "enable_i18n": False,
+    "default_language": "en",
+    "languages": {
+        "en": {"name": "English", "flag": "🇬🇧"},
+        "uk": {"name": "Українська", "flag": "🇺🇦"},
+    },
 }
 
 
@@ -412,6 +477,7 @@ __all__ = [
     "BotConfig",
     "CountryConfig",
     "CountryModifiers",
+    "LanguageMetadata",
     "PlayerSeed",
     "PurchasePrices",
     "PurchasePriceModifiers",
