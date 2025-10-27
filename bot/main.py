@@ -232,6 +232,18 @@ def _admin_state(context) -> Dict:
     return context.user_data.setdefault("admin_state", {})
 
 
+def _admin_translator(context, user_id: Optional[int] = None) -> Translator:
+    state = context.user_data.get("admin_state")
+    if not isinstance(state, dict):
+        state = _admin_state(context)
+    translator = state.get("translator")
+    if translator is not None:
+        return translator
+    translator = _get_translator(context, user_id)
+    state["translator"] = translator
+    return translator
+
+
 def _clear_admin_state(context) -> None:
     context.user_data.pop("admin_state", None)
     _clear_awaiting_input(context)
@@ -1227,7 +1239,12 @@ async def _handle_custom_country_input(
             context,
             state,
             summary,
-            reply_markup=admin_panel_keyboard(),
+            reply_markup=admin_panel_keyboard(
+                _admin_translator(
+                    context,
+                    update.effective_user.id if update and update.effective_user else None,
+                )
+            ),
         )
         await message.reply_text(
             "Country <b>{name}</b> ({flag}) created with default resources and modifiers.".format(
@@ -2905,10 +2922,15 @@ async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAUL
 
 async def handle_admin_actions(query, action: str, context, config: BotConfig, db: Database) -> None:
     user_id = query.from_user.id
+    translate = _get_translator(context, user_id)
     if not is_admin(user_id, config, db):
-        await query.edit_message_text("You are not an administrator.")
+        await query.edit_message_text(
+            translate("admin_panel", "not_admin", default="You are not an administrator.")
+        )
         return
 
+    state = _admin_state(context)
+    state["translator"] = translate
     parts = action.split(":")
     command = parts[0]
     if command == "noop":
@@ -2916,8 +2938,11 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "panel":
         _clear_admin_state(context)
+        _admin_state(context)["translator"] = translate
         await query.edit_message_text(
-            "Admin panel", reply_markup=admin_panel_keyboard(), parse_mode=ParseMode.HTML
+            translate("admin_panel", "heading", default="Admin panel"),
+            reply_markup=admin_panel_keyboard(translate),
+            parse_mode=ParseMode.HTML,
         )
         return
 
@@ -2960,7 +2985,14 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         mode = state.get("mode")
         scope = state.get("scope")
         if not mode or not scope:
-            await query.answer("Resource adjustment session expired", show_alert=True)
+            await query.answer(
+                translate(
+                    "admin_panel",
+                    "resource_adjustment_expired",
+                    default="Resource adjustment session expired",
+                ),
+                show_alert=True,
+            )
             return
         await _admin_resource_adjust(query, parts[1:], context, config, db, mode=mode, scope=scope)
         return
@@ -3010,6 +3042,8 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
 async def _admin_create_country(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
+    translate = state.get("translator") or _get_translator(context, query.from_user.id)
+    state["translator"] = translate
 
     if params and params[0] == "template" and len(params) > 1:
         token = params[1]
@@ -3017,23 +3051,37 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
             context, "admin:create_country:template", token
         )
         if not country_name:
-            await query.answer("Template not found", show_alert=True)
+            await query.answer(
+                translate("admin_panel", "template_not_found", default="Template not found"),
+                show_alert=True,
+            )
             return
         template = next((c for c in config.countries if c.name == country_name), None)
         if not template:
-            await query.answer("Template not found", show_alert=True)
+            await query.answer(
+                translate("admin_panel", "template_not_found", default="Template not found"),
+                show_alert=True,
+            )
             return
         snapshot = db.snapshot()
         if country_name in snapshot.get("countries", {}):
-            await query.answer("Country already exists", show_alert=True)
+            await query.answer(
+                translate("admin_panel", "country_exists", default="Country already exists"),
+                show_alert=True,
+            )
             return
         country_data = country_record_from_template(template, config.default_modifiers)
         db.create_country(template.name, country_data)
         _clear_admin_state(context)
         await query.edit_message_text(
-            f"Country <b>{template.name}</b> created.",
+            translate(
+                "admin_panel",
+                "country_created",
+                default="Country <b>{country}</b> created.",
+                country=escape(template.name),
+            ),
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(),
+            reply_markup=admin_panel_keyboard(translate),
         )
         return
 
@@ -3057,9 +3105,14 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
         db.create_country(candidate, country_data)
         _clear_admin_state(context)
         await query.edit_message_text(
-            f"Country <b>{candidate}</b> created with default configuration.",
+            translate(
+                "admin_panel",
+                "country_created_default",
+                default="Country <b>{country}</b> created with default configuration.",
+                country=escape(candidate),
+            ),
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(),
+            reply_markup=admin_panel_keyboard(translate),
         )
         return
 
@@ -3128,18 +3181,27 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
 
 
 async def _admin_remove_country(query, params: List[str], context, config: BotConfig, db: Database) -> None:
+    translate = _admin_translator(context, query.from_user.id)
     if params and params[0] == "select" and len(params) > 1:
         token = params[1]
         country_name = _resolve_keyboard_token(context, "admin:remove_country", token)
         if not country_name:
-            await query.answer("Country not available", show_alert=True)
+            await query.answer(
+                translate("admin_panel", "country_unavailable", default="Country not available"),
+                show_alert=True,
+            )
             return
         db.delete_country(country_name)
         _clear_admin_state(context)
         await query.edit_message_text(
-            f"Country <b>{country_name}</b> removed.",
+            translate(
+                "admin_panel",
+                "country_removed",
+                default="Country <b>{country}</b> removed.",
+                country=escape(country_name),
+            ),
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(),
+            reply_markup=admin_panel_keyboard(translate),
         )
         return
 
@@ -3177,6 +3239,7 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
 
 async def _admin_add_player(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id)
     if not params or not params[0]:
         state.clear()
         state.update({"flow": "add_player", "stage": "country", "country_page": 0})
@@ -3301,9 +3364,15 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             db.assign_player(user_id, country, name=name)
             _clear_admin_state(context)
             await query.edit_message_text(
-                f"Player <b>{name}</b> assigned to <b>{country}</b>.",
+                translate(
+                    "admin_panel",
+                    "player_assigned",
+                    default="Player <b>{player}</b> assigned to <b>{country}</b>.",
+                    player=escape(name),
+                    country=escape(country),
+                ),
                 parse_mode=ParseMode.HTML,
-                reply_markup=admin_panel_keyboard(),
+                reply_markup=admin_panel_keyboard(translate),
             )
             return
         if len(params) > 1 and params[1] == "manual":
@@ -3352,6 +3421,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
 
 
 async def _admin_remove_player(query, params: List[str], context, config: BotConfig, db: Database) -> None:
+    translate = _admin_translator(context, query.from_user.id)
     page = 0
     if params and params[0] == "page" and len(params) > 1:
         try:
@@ -3367,9 +3437,14 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
         db.unassign_player(user_id)
         _clear_admin_state(context)
         await query.edit_message_text(
-            f"Player <b>{user_id}</b> unassigned from their country.",
+            translate(
+                "admin_panel",
+                "player_unassigned",
+                default="Player <b>{player}</b> unassigned from their country.",
+                player=escape(str(user_id)),
+            ),
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(),
+            reply_markup=admin_panel_keyboard(translate),
         )
         return
 
@@ -4578,6 +4653,7 @@ async def _apply_registration_password(
             cfg.registration_password = new_password
     confirmation = "Registration password updated."
     message_context = state.get("message_context")
+    translate = _admin_translator(context)
     _clear_admin_state(context)
     if message is not None:
         await message.reply_text(confirmation)
@@ -4587,7 +4663,7 @@ async def _apply_registration_password(
             confirmation,
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
-            reply_markup=admin_panel_keyboard(),
+            reply_markup=admin_panel_keyboard(translate),
         )
 
 
@@ -4685,6 +4761,7 @@ async def _apply_resource_adjustment(
             )
 
     message_context = state.get("message_context")
+    translate = _admin_translator(context)
     _clear_admin_state(context)
     if message_context:
         await context.bot.edit_message_text(
@@ -4692,7 +4769,7 @@ async def _apply_resource_adjustment(
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(),
+            reply_markup=admin_panel_keyboard(translate),
         )
     elif user_message is not None:
         await user_message.reply_text(result_text, parse_mode=ParseMode.HTML)
@@ -5307,6 +5384,7 @@ async def _apply_modifier_update(
     db.update(mutator)
     message_context = state.get("message_context")
     text = f"Modifier <b>{modifier}</b> for <b>{country}</b> set to <b>{value:g}</b>."
+    translate = _admin_translator(context)
     _clear_admin_state(context)
     if message_context:
         await context.bot.edit_message_text(
@@ -5314,7 +5392,7 @@ async def _apply_modifier_update(
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(),
+            reply_markup=admin_panel_keyboard(translate),
         )
     elif user_message is not None:
         await user_message.reply_text(text, parse_mode=ParseMode.HTML)
@@ -5427,7 +5505,14 @@ async def _apply_player_assignment(
         name = (player_info or {}).get("name") or str(user_id)
     db.assign_player(user_id, country, name=name)
     message_context = state.get("message_context")
-    text = f"Player <b>{name}</b> assigned to <b>{country}</b>."
+    translate = _admin_translator(context)
+    text = translate(
+        "admin_panel",
+        "player_assigned",
+        default="Player <b>{player}</b> assigned to <b>{country}</b>.",
+        player=escape(name),
+        country=escape(country),
+    )
     _clear_admin_state(context)
     if message_context:
         await context.bot.edit_message_text(
@@ -5435,7 +5520,7 @@ async def _apply_player_assignment(
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(),
+            reply_markup=admin_panel_keyboard(translate),
         )
     elif user_message is not None:
         await user_message.reply_text(text, parse_mode=ParseMode.HTML)
@@ -5463,13 +5548,19 @@ async def _apply_admin_promotion(
         display = chat.full_name
     except Exception:
         display = str(user_id)
+    translate = _admin_translator(context)
     db.add_admin(user_id)
-    text = f"User <b>{display}</b> added to the admin list."
+    text = translate(
+        "admin_panel",
+        "admin_added",
+        default="User <b>{user}</b> added to the admin list.",
+        user=escape(display),
+    )
     if query is not None and query.message is not None:
         await query.edit_message_text(
             text,
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(),
+            reply_markup=admin_panel_keyboard(translate),
         )
         _clear_admin_state(context)
         return
@@ -5483,7 +5574,7 @@ async def _apply_admin_promotion(
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(),
+            reply_markup=admin_panel_keyboard(translate),
         )
     elif message is not None:
         await message.reply_text(text, parse_mode=ParseMode.HTML)
