@@ -4,7 +4,13 @@
   "registration_password": null,
   "trade_timeout_seconds": 300,
   "rules": {
-    "double_money_on_full_happiness": true
+    "double_money_on_full_happiness": {
+      "enabled": true,
+      "modifiers": {
+        "multiplier": 2.0,
+        "happiness_threshold": 100
+      }
+    }
   },
   "resource_caps": {
     "divisions_per_steel": 1.0,

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import time
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from models import BASE_RESOURCES, Country, Trade, DEFAULT_RESOURCE_EMOJIS
 
@@ -78,17 +78,34 @@ def format_trade_offer(
     )
 
 
-def calculate_production(country: Country, rules: Dict[str, bool]) -> Tuple[int, int, int]:
+def calculate_production(country: Country, rules: Dict[str, Any]) -> Tuple[int, int, int]:
     """Return (money_income, divisions_gain, ships_gain)."""
 
     income_multiplier = country.modifiers.get("income_multiplier", 1.0)
-    double_money = (
-        rules.get("double_money_on_full_happiness", False)
-        and country.resources.get("happiness", 0) >= 100
-    )
-    money_income = int(country.resources.get("factories", 0) * 50 * income_multiplier)
-    if double_money:
-        money_income *= 2
+    base_money = float(country.resources.get("factories", 0) * 50 * income_multiplier)
+    rule_entry = rules.get("double_money_on_full_happiness", {}) if rules else {}
+    enabled = False
+    multiplier = 2.0
+    threshold = 100.0
+    if isinstance(rule_entry, dict):
+        enabled = bool(rule_entry.get("enabled", True))
+        modifiers = rule_entry.get("modifiers", {})
+        if isinstance(modifiers, dict):
+            try:
+                multiplier = float(modifiers.get("multiplier", multiplier))
+            except (TypeError, ValueError):
+                multiplier = 2.0
+            try:
+                threshold = float(modifiers.get("happiness_threshold", threshold))
+            except (TypeError, ValueError):
+                threshold = 100.0
+    elif isinstance(rule_entry, bool):
+        enabled = rule_entry
+    happiness = float(country.resources.get("happiness", 0))
+    money_income = base_money
+    if enabled and happiness >= threshold:
+        money_income = base_money * multiplier
+    money_income = int(money_income)
 
     divisions_gain = int(country.resources.get("military_factories", 0) * 10)
     ships_gain = int(country.resources.get("shipyards", 0) * 10)
