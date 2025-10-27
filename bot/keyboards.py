@@ -307,6 +307,18 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
             ],
             [
                 InlineKeyboardButton(
+                    text=_resolve_text(translate, "admin_panel", "give_all", "🌍 Give to all"),
+                    callback_data="admin:give_all",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "take_all", "🧮 Take from all"
+                    ),
+                    callback_data="admin:take_all",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
                     text=_resolve_text(
                         translate, "admin_panel", "extra_resources", "➕ Extra resources"
                     ),
@@ -317,29 +329,6 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                         translate, "admin_panel", "disable_resources", "🚫 Disable resources"
                     ),
                     callback_data="admin:disabled_resources",
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate,
-                        "admin_panel",
-                        "tradable_resources",
-                        "💱 Tradable resources",
-                    ),
-                    callback_data="admin:tradable_resources",
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text=_resolve_text(translate, "admin_panel", "give_all", "🌍 Give to all"),
-                    callback_data="admin:give_all",
-                ),
-                InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate, "admin_panel", "take_all", "🧮 Take from all"
-                    ),
-                    callback_data="admin:take_all",
                 ),
             ],
             [
@@ -379,18 +368,13 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
             [
                 InlineKeyboardButton(
                     text=_resolve_text(
-                        translate, "admin_panel", "global_variables", "🌐 Global variables"
+                        translate,
+                        "admin_panel",
+                        "tradable_resources",
+                        "💱 Tradable resources",
                     ),
-                    callback_data="admin:globals",
+                    callback_data="admin:tradable_resources",
                 ),
-                InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate, "admin_panel", "next_move", "⏭️ Next move"
-                    ),
-                    callback_data="admin:next_move",
-                ),
-            ],
-            [
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate, "admin_panel", "resource_caps", "📏 Resource caps"
@@ -405,8 +389,6 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     ),
                     callback_data="admin:rules",
                 ),
-            ],
-            [
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate,
@@ -415,6 +397,20 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                         "🔐 Change password",
                     ),
                     callback_data="admin:change_password",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "global_variables", "🌐 Global variables"
+                    ),
+                    callback_data="admin:globals",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "next_move", "⏭️ Next move"
+                    ),
+                    callback_data="admin:next_move",
                 ),
             ],
             [
