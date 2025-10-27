@@ -3614,6 +3614,12 @@ async def _apply_resource_adjustment(
                 return
             resources = country_data.setdefault("resources", {})
             resources[resource] = resources.get(resource, 0) + delta
+            if resource == "happiness":
+                payload = dict(country_data)
+                payload.setdefault("name", country)
+                country_obj = build_country(payload)
+                enforce_caps(country_obj, config.resource_caps)
+                resources.update(country_obj.resources)
 
         db.update(mutator)
         result_text = (
@@ -3636,13 +3642,19 @@ async def _apply_resource_adjustment(
 
         def mutator(data: Dict[str, Dict]) -> None:
             nonlocal applied, total_countries
-            for country_data in data.get("countries", {}).values():
+            for country_name, country_data in data.get("countries", {}).items():
                 total_countries += 1
                 disabled = set(country_data.get("disabled_resources", []))
                 if skip_disabled and resource in disabled:
                     continue
                 resources = country_data.setdefault("resources", {})
                 resources[resource] = resources.get(resource, 0) + delta
+                if resource == "happiness":
+                    payload = dict(country_data)
+                    payload.setdefault("name", country_name)
+                    country_obj = build_country(payload)
+                    enforce_caps(country_obj, config.resource_caps)
+                    resources.update(country_obj.resources)
                 applied += 1
 
         db.update(mutator)
