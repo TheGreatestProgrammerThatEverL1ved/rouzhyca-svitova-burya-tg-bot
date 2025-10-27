@@ -118,31 +118,25 @@ class Trade:
         player_names: Optional[Dict[int, str]] = None,
         resource_emojis: Optional[Dict[str, str]] = None,
     ) -> str:
-        from .utils import format_resource_label  # local import to avoid circular dependency
+        from .utils import _format_trade_block, _resolved_resource_emojis  # local import to avoid circular dependency
 
         country_flags = country_flags or {}
         player_names = player_names or {}
-        emoji_map = (
-            DEFAULT_RESOURCE_EMOJIS
-            if not resource_emojis
-            else {**DEFAULT_RESOURCE_EMOJIS, **resource_emojis}
-        )
-
-        def format_block(country: str, resources: Dict[str, int]) -> str:
-            flag = country_flags.get(country, "🏳️")
-            header = f"==== {flag} {country} ===="
-            lines = [header, "➡️ Sends:"]
-            if resources:
-                for resource, amount in resources.items():
-                    label = format_resource_label(resource, emoji_map)
-                    lines.append(f"{label}: {amount}")
-            else:
-                lines.append("🚫 Nothing offered")
-            return "\n".join(lines)
+        emoji_map = _resolved_resource_emojis(resource_emojis)
 
         offer_sections = [
-            format_block(self.from_country, self.offer_from),
-            format_block(self.to_country, self.offer_to),
+            _format_trade_block(
+                self.from_country,
+                self.offer_from,
+                country_flags=country_flags,
+                resource_emojis=emoji_map,
+            ),
+            _format_trade_block(
+                self.to_country,
+                self.offer_to,
+                country_flags=country_flags,
+                resource_emojis=emoji_map,
+            ),
         ]
 
         signature_lines: List[str] = []
