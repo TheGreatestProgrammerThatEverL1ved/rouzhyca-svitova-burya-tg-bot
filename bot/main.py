@@ -1059,14 +1059,24 @@ def _parse_global_value(text: str) -> Any:
 
 
 def _build_text_input_markup(
-    back_callback: Optional[str], cancel_callback: Optional[str]
+    back_callback: Optional[str],
+    cancel_callback: Optional[str],
+    translate: Optional[Translator] = None,
 ) -> Optional[InlineKeyboardMarkup]:
     rows: List[List[InlineKeyboardButton]] = []
     row: List[InlineKeyboardButton] = []
     if back_callback:
-        row.append(InlineKeyboardButton(text="⬅️ Back", callback_data=back_callback))
+        back_label = (
+            translate("general", "back", default="⬅️ Back") if translate else "⬅️ Back"
+        )
+        row.append(InlineKeyboardButton(text=back_label, callback_data=back_callback))
     if cancel_callback and cancel_callback != back_callback:
-        row.append(InlineKeyboardButton(text="🚫 Cancel", callback_data=cancel_callback))
+        cancel_label = (
+            translate("general", "cancel", default="🚫 Cancel")
+            if translate
+            else "🚫 Cancel"
+        )
+        row.append(InlineKeyboardButton(text=cancel_label, callback_data=cancel_callback))
     if row:
         rows.append(row)
     return InlineKeyboardMarkup(rows) if rows else None
@@ -1081,8 +1091,20 @@ async def _display_input_prompt(
 ) -> None:
     back_callback = state.get("input_back_callback")
     cancel_callback = state.get("input_cancel_callback", "admin:panel:back")
-    instructions = f"{header}\n\nSend the value as a message."
-    markup = _build_text_input_markup(back_callback, cancel_callback)
+    translate: Optional[Translator] = state.get("translator")
+    if translate is None:
+        user_id = None
+        if query is not None and getattr(query, "from_user", None):
+            user_id = query.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    instructions = translate(
+        "admin_flow",
+        "input_instructions",
+        default=f"{header}\n\nSend the value as a message.",
+        header=header,
+    )
+    markup = _build_text_input_markup(back_callback, cancel_callback, translate)
     message_context = state.get("message_context")
     if query is not None:
         _store_message_context(state, query)
@@ -2805,10 +2827,20 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     message = update.message
     state = context.user_data.get("admin_state", {})
     awaiting = context.user_data.get("awaiting_input")
+    user_id = update.effective_user.id
+    translate_user = _get_translator(context, user_id)
 
     if awaiting and awaiting.get("flow") == "admin":
+        admin_translate = _admin_translator(context, user_id)
+        state["translator"] = admin_translate
         if not is_admin(update.effective_user.id, config, db):
-            await message.reply_text("You are not an administrator.")
+            await message.reply_text(
+                admin_translate(
+                    "errors",
+                    "not_admin",
+                    default="You are not an administrator.",
+                )
+            )
             _clear_awaiting_input(context)
             return
 
@@ -2822,7 +2854,14 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             try:
                 parsed_value = int(text_value)
             except ValueError:
-                await message.reply_text(error_prompt or "Please provide a valid integer.")
+                await message.reply_text(
+                    error_prompt
+                    or admin_translate(
+                        "validation",
+                        "invalid_integer",
+                        default="Please provide a valid integer.",
+                    )
+                )
                 await _display_input_prompt(
                     context,
                     admin_state,
@@ -2833,7 +2872,14 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             try:
                 parsed_value = float(text_value.replace(",", "."))
             except ValueError:
-                await message.reply_text(error_prompt or "Please provide a valid number.")
+                await message.reply_text(
+                    error_prompt
+                    or admin_translate(
+                        "validation",
+                        "invalid_number",
+                        default="Please provide a valid number.",
+                    )
+                )
                 await _display_input_prompt(
                     context,
                     admin_state,
@@ -2842,7 +2888,14 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 return
         else:
             if not text_value:
-                await message.reply_text(error_prompt or "Value cannot be empty.")
+                await message.reply_text(
+                    error_prompt
+                    or admin_translate(
+                        "validation",
+                        "value_required",
+                        default="Value cannot be empty.",
+                    )
+                )
                 await _display_input_prompt(
                     context,
                     admin_state,
@@ -2878,7 +2931,13 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         if handler == "modifier_key":
             modifier_key = text_value.strip()
             if not modifier_key:
-                await message.reply_text("Please provide a modifier key.")
+                await message.reply_text(
+                    admin_translate(
+                        "validation",
+                        "modifier_key_required",
+                        default="Please provide a modifier key.",
+                    )
+                )
                 await _display_input_prompt(
                     context,
                     admin_state,
@@ -2961,7 +3020,13 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         await handle_trade_amount_input(update, context)
         return
 
-    await update.message.reply_text("Use the menu buttons to interact with the bot.")
+    await update.message.reply_text(
+        translate_user(
+            "guidance",
+            "use_menu_buttons",
+            default="Use the menu buttons to interact with the bot.",
+        )
+    )
 
 
 async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2971,14 +3036,28 @@ async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAUL
         context.user_data.pop("awaiting_amount", None)
         return
 
+    user_id = update.effective_user.id if update.effective_user else None
+    translate = _get_translator(context, user_id)
     try:
         amount = int(update.message.text.strip())
     except (TypeError, ValueError):
-        await update.message.reply_text("Please provide a valid integer amount.")
+        await update.message.reply_text(
+            translate(
+                "validation",
+                "invalid_trade_amount",
+                default="Please provide a valid integer amount.",
+            )
+        )
         return
 
     if amount <= 0:
-        await update.message.reply_text("Amount must be positive.")
+        await update.message.reply_text(
+            translate(
+                "validation",
+                "amount_positive",
+                default="Amount must be positive.",
+            )
+        )
         return
 
     side = awaiting["side"]
@@ -2986,7 +3065,17 @@ async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAUL
     offer_key = "offer_from" if side == "from" else "offer_to"
     draft[offer_key][resource] = amount
     context.user_data.pop("awaiting_amount", None)
-    await update.message.reply_text(f"Added {amount} {resource} to side {'1' if side == 'from' else '2'}.")
+    side_label = "1" if side == "from" else "2"
+    await update.message.reply_text(
+        translate(
+            "trade_flow",
+            "resource_added",
+            default=f"Added {amount} {resource} to side {side_label}.",
+            amount=amount,
+            resource=resource,
+            side=side_label,
+        )
+    )
 
     message_info = context.user_data.get("trade_message")
     if message_info:
@@ -3891,6 +3980,8 @@ async def _admin_global_variables(
     query, params: List[str], context, config: BotConfig, db: Database
 ) -> None:
     state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
     if not params or not params[0]:
         state.clear()
         state.update({"flow": "global_variables", "stage": "list"})
@@ -3944,7 +4035,11 @@ async def _admin_global_variables(
                 "flow": "admin",
                 "handler": "global_variable_value",
                 "input_type": "string",
-                "error_message": "Value cannot be empty.",
+                "error_message": translate(
+                    "validation",
+                    "value_required",
+                    default="Value cannot be empty.",
+                ),
             },
         )
         await _display_input_prompt(context, state, header, query=query)
@@ -3968,7 +4063,11 @@ async def _admin_global_variables(
                 "flow": "admin",
                 "handler": "global_variable_name",
                 "input_type": "string",
-                "error_message": "Please provide a variable name.",
+                "error_message": translate(
+                    "validation",
+                    "variable_name_required",
+                    default="Please provide a variable name.",
+                ),
             },
         )
         await _display_input_prompt(context, state, header, query=query)
@@ -3989,6 +4088,8 @@ async def _admin_global_variables(
 
 async def _admin_change_password(query, context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
     _store_message_context(state, query)
     header = "Enter the new registration password."
     state.update(
@@ -4005,7 +4106,11 @@ async def _admin_change_password(query, context, config: BotConfig, db: Database
             "flow": "admin",
             "handler": "registration_password",
             "input_type": "string",
-            "error_message": "Password cannot be empty.",
+            "error_message": translate(
+                "validation",
+                "password_required",
+                default="Password cannot be empty.",
+            ),
         },
     )
     await _display_input_prompt(context, state, header, query=query)
@@ -4013,6 +4118,8 @@ async def _admin_change_password(query, context, config: BotConfig, db: Database
 
 async def _admin_modifiers(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
     if not params or not params[0]:
         state.clear()
         state.update({"flow": "modifiers", "stage": "country", "country_page": 0})
@@ -4167,7 +4274,11 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                     "flow": "admin",
                     "handler": "modifier_key",
                     "input_type": "string",
-                    "error_message": "Please enter a modifier key.",
+                    "error_message": translate(
+                        "validation",
+                        "modifier_key_required",
+                        default="Please enter a modifier key.",
+                    ),
                 },
             )
             await _display_input_prompt(context, state, header, query=query)
@@ -4204,6 +4315,8 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
 
 async def _admin_extra_resources(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
     if not params or not params[0]:
         state.clear()
         state.update({"flow": "extra_resources", "stage": "country", "country_page": 0})
@@ -4265,7 +4378,11 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
                     "flow": "admin",
                     "handler": "extra_resources",
                     "input_type": "string",
-                    "error_message": "Provide entries like 'uranium 5' or 'aluminium:3'.",
+                    "error_message": translate(
+                        "validation",
+                        "resource_entry_format",
+                        default="Provide entries like 'uranium 5' or 'aluminium:3'.",
+                    ),
                 },
             )
             await _display_input_prompt(context, state, header, query=query)
@@ -4298,6 +4415,8 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
 
 async def _admin_disabled_resources(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
     if not params or not params[0]:
         state.clear()
         state.update({"flow": "disabled_resources", "stage": "country", "country_page": 0})
@@ -4359,7 +4478,11 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
                     "flow": "admin",
                     "handler": "disabled_resources",
                     "input_type": "string",
-                    "error_message": "List resources separated by commas (use '-' prefix to enable).",
+                    "error_message": translate(
+                        "validation",
+                        "resource_list_format",
+                        default="List resources separated by commas (use '-' prefix to enable).",
+                    ),
                 },
             )
             await _display_input_prompt(context, state, header, query=query)
@@ -4688,10 +4811,23 @@ async def _handle_global_variable_name_input(
     context, db: Database, name_text: str, user_message=None
 ) -> None:
     state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
     name = name_text.strip()
     if not name:
         if user_message is not None:
-            await user_message.reply_text("Variable name cannot be empty.")
+            await user_message.reply_text(
+                translate(
+                    "validation",
+                    "variable_name_required",
+                    default="Please provide a variable name.",
+                )
+            )
         await _display_input_prompt(
             context, state, state.get("input_header", "Enter the variable name")
         )
@@ -4723,7 +4859,11 @@ async def _handle_global_variable_name_input(
             "flow": "admin",
             "handler": "global_variable_value",
             "input_type": "string",
-            "error_message": "Value cannot be empty.",
+            "error_message": translate(
+                "validation",
+                "value_required",
+                default="Value cannot be empty.",
+            ),
         },
     )
     await _display_input_prompt(context, state, header)
@@ -4733,6 +4873,13 @@ async def _apply_global_variable_value(
     context, db: Database, value_text: str, user_message=None
 ) -> None:
     state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
     variable = state.get("variable")
     if not variable:
         if user_message is not None:
@@ -4745,7 +4892,13 @@ async def _apply_global_variable_value(
 
     if not value_text.strip():
         if user_message is not None:
-            await user_message.reply_text("Value cannot be empty.")
+            await user_message.reply_text(
+                translate(
+                    "validation",
+                    "value_required",
+                    default="Value cannot be empty.",
+                )
+            )
         await _display_input_prompt(
             context, state, state.get("input_header", "Enter the variable value")
         )
