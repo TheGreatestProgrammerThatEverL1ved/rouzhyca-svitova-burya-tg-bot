@@ -35,6 +35,60 @@ def format_resource_label(
     return f"{emoji} {label}".strip()
 
 
+_DEFAULT_TRADE_BLOCK_TEMPLATES: Dict[str, str] = {
+    "section_header": "==== {flag} {country} ====",
+    "sends_header": "➡️ {sends_label}:",
+    "sends_label": "Sends",
+    "resource_line": "{label}: {amount}",
+    "nothing": "🚫 Nothing offered",
+}
+
+
+def _format_trade_block(
+    country: str,
+    resources: Mapping[str, int],
+    *,
+    country_flags: Optional[Mapping[str, str]] = None,
+    resource_emojis: Optional[Dict[str, str]] = None,
+    templates: Optional[Mapping[str, str]] = None,
+) -> str:
+    """Return a formatted trade section for *country* and *resources*.
+
+    The ``templates`` mapping allows localization by overriding individual
+    snippets. Supported keys are ``section_header``, ``sends_header``,
+    ``sends_label``, ``resource_line``, and ``nothing``.
+    """
+
+    resolved_templates = dict(_DEFAULT_TRADE_BLOCK_TEMPLATES)
+    if templates:
+        resolved_templates.update(templates)
+
+    flag_lookup = country_flags or {}
+    flag = flag_lookup.get(country, "🏳️")
+    emoji_map = _resolved_resource_emojis(resource_emojis)
+
+    context = {"flag": flag, "country": country, "sends_label": resolved_templates["sends_label"]}
+    lines = [
+        resolved_templates["section_header"].format_map(context),
+        resolved_templates["sends_header"].format_map(context),
+    ]
+
+    if resources:
+        for resource, amount in resources.items():
+            label = format_resource_label(resource, emoji_map)
+            resource_context = {
+                **context,
+                "label": label,
+                "amount": amount,
+                "resource_key": resource,
+            }
+            lines.append(resolved_templates["resource_line"].format_map(resource_context))
+    else:
+        lines.append(resolved_templates["nothing"].format_map(context))
+
+    return "\n".join(lines)
+
+
 def build_country(data: Dict) -> Country:
     return Country(
         name=data["name"],
@@ -57,23 +111,21 @@ def format_trade_offer(
     resource_emojis: Optional[Dict[str, str]] = None,
 ) -> str:
     country_flags = country_flags or {}
-    emoji_map = _resolved_resource_emojis(resource_emojis)
-
-    def format_block(country: str, resources: Dict[str, int]) -> str:
-        flag = country_flags.get(country, "🏳️")
-        lines = [f"==== {flag} {country} ====", "➡️ Sends:"]
-        if resources:
-            for resource, amount in resources.items():
-                label = format_resource_label(resource, emoji_map)
-                lines.append(f"{label}: {amount}")
-        else:
-            lines.append("🚫 Nothing offered")
-        return "\n".join(lines)
 
     return "\n\n".join(
         [
-            format_block(from_country, offer_from),
-            format_block(to_country, offer_to),
+            _format_trade_block(
+                from_country,
+                offer_from,
+                country_flags=country_flags,
+                resource_emojis=resource_emojis,
+            ),
+            _format_trade_block(
+                to_country,
+                offer_to,
+                country_flags=country_flags,
+                resource_emojis=resource_emojis,
+            ),
         ]
     )
 
