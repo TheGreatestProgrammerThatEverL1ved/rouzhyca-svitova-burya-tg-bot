@@ -8,7 +8,15 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
-from config import BotConfig, CountryConfig, CountryModifiers, PlayerSeed
+from config import (
+    BotConfig,
+    CountryConfig,
+    CountryModifiers,
+    PlayerSeed,
+    parse_resource_caps,
+    resource_cap_to_dict,
+    resource_caps_to_dict,
+)
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "database.json"
 
@@ -26,6 +34,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "tradable_resources": [],
     "settings": {"registration_password": ""},
     "rules": {},
+    "resource_caps": {},
 }
 
 
@@ -45,6 +54,12 @@ class Database:
 
     # ------------------------------------------------------------------
     # Internal helpers
+    def _normalise_resource_caps(self, raw: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+        if not isinstance(raw, dict):
+            return {}
+        parsed = parse_resource_caps(raw)
+        return {name: resource_cap_to_dict(cap) for name, cap in parsed.items()}
+
     def _load(self) -> Dict[str, Any]:
         if not self.path.exists():
             self._had_tradable_resources_key = False
@@ -100,6 +115,21 @@ class Database:
             if legacy_password and not self._pending_write_after_load:
                 # Ensure we persist migration when password moved without prior flag
                 self._pending_write_after_load = True
+
+            raw_caps = data.get("resource_caps")
+            legacy_caps: Dict[str, Any] = {}
+            for legacy_key in ("divisions_per_steel", "ships_per_oil"):
+                if legacy_key in data:
+                    legacy_caps[legacy_key] = data.pop(legacy_key)
+                    self._pending_write_after_load = True
+            if isinstance(raw_caps, dict):
+                legacy_caps.update(raw_caps)
+            elif raw_caps not in (None, {}):
+                self._pending_write_after_load = True
+            normalised_caps = self._normalise_resource_caps(legacy_caps)
+            if normalised_caps != legacy_caps:
+                self._pending_write_after_load = True
+            data["resource_caps"] = normalised_caps
             return data
 
     def _write(self) -> None:
@@ -121,6 +151,42 @@ class Database:
             mutator(self._data)
             self._write()
             return deepcopy(self._data)
+
+    def get_resource_caps(self) -> Dict[str, Dict[str, Any]]:
+        with self._lock:
+            caps = self._data.setdefault("resource_caps", {})
+            return deepcopy(caps)
+
+    def set_resource_cap(self, resource: str, cap: Dict[str, Any]) -> Dict[str, Any]:
+        resource_name = (resource or "").strip()
+        if not resource_name:
+            raise ValueError("resource name must be provided")
+        parsed = parse_resource_caps({resource_name: cap})
+        if resource_name not in parsed:
+            raise ValueError("invalid resource cap definition")
+        payload = resource_cap_to_dict(parsed[resource_name])
+
+        def mutator(data: Dict[str, Any]) -> None:
+            caps = data.setdefault("resource_caps", {})
+            caps[resource_name] = payload
+
+        self.update(mutator)
+        return payload
+
+    def delete_resource_cap(self, resource: str) -> bool:
+        resource_name = (resource or "").strip()
+        if not resource_name:
+            return False
+        result = {"deleted": False}
+
+        def mutator(data: Dict[str, Any]) -> None:
+            caps = data.setdefault("resource_caps", {})
+            if resource_name in caps:
+                caps.pop(resource_name, None)
+                result["deleted"] = True
+
+        self.update(mutator)
+        return result["deleted"]
 
     def get_registration_password(self) -> str:
         with self._lock:
@@ -421,6 +487,52 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
                         modifiers.setdefault(key, value)
 
             database.update(rule_mutator)
+
+    if config.resource_caps:
+        config_caps = resource_caps_to_dict(config.resource_caps)
+        snapshot_caps = database.get_resource_caps()
+
+        def _caps_need_update() -> bool:
+            for resource, defaults in config_caps.items():
+                entry = snapshot_caps.get(resource)
+                if not isinstance(entry, dict):
+                    return True
+                if "min" in defaults and "min" not in entry:
+                    return True
+                if "max" in defaults and "max" not in entry:
+                    return True
+                default_ratios = defaults.get("per_resource")
+                if isinstance(default_ratios, dict) and default_ratios:
+                    ratios = entry.get("per_resource")
+                    if not isinstance(ratios, dict):
+                        return True
+                    for base in default_ratios:
+                        if base not in ratios:
+                            return True
+            return False
+
+        if _caps_need_update():
+
+            def caps_mutator(data: Dict[str, Any]) -> None:
+                caps = data.setdefault("resource_caps", {})
+                for resource, defaults in config_caps.items():
+                    entry = caps.get(resource)
+                    if not isinstance(entry, dict):
+                        caps[resource] = dict(defaults)
+                        continue
+                    if "min" in defaults and "min" not in entry:
+                        entry["min"] = defaults["min"]
+                    if "max" in defaults and "max" not in entry:
+                        entry["max"] = defaults["max"]
+                    default_ratios = defaults.get("per_resource")
+                    if isinstance(default_ratios, dict) and default_ratios:
+                        ratios = entry.setdefault("per_resource", {})
+                        for base, ratio in default_ratios.items():
+                            ratios.setdefault(base, ratio)
+                    if "per_resource" in entry and not entry["per_resource"]:
+                        entry.pop("per_resource")
+
+            database.update(caps_mutator)
 
     has_seeds = bool(
         config.seed_countries

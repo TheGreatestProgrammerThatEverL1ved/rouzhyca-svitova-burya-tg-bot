@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
-from pydantic import BaseModel, Field, ValidationError, validator
+from pydantic import BaseModel, Field, ValidationError, root_validator, validator
 
 from models import DEFAULT_TRADABLE_RESOURCES
 
@@ -66,6 +66,167 @@ class RuleConfig(BaseModel):
     modifiers: Dict[str, Any] = Field(default_factory=dict)
 
 
+class ResourceCapConfig(BaseModel):
+    """Resource cap definition supporting static and dynamic limits."""
+
+    min: Optional[int] = None
+    max: Optional[int] = None
+    per_resource: Dict[str, float] = Field(default_factory=dict)
+
+    @validator("min", "max", pre=True, allow_reuse=True)
+    def _coerce_int(cls, value: Any) -> Optional[int]:
+        if value is None or value == "":
+            return None
+        if isinstance(value, (int, float)):
+            return int(value)
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return None
+            try:
+                return int(float(stripped))
+            except ValueError as exc:  # pragma: no cover - defensive
+                raise ValueError("min/max must be numeric") from exc
+        if isinstance(value, bool):  # pragma: no cover - bools behave like ints
+            return int(value)
+        raise ValueError("min/max must be numeric")
+
+    @validator("per_resource", pre=True, allow_reuse=True)
+    def _coerce_per_resource(cls, value: Any) -> Dict[str, float]:
+        if value in (None, ""):
+            return {}
+        if not isinstance(value, Mapping):
+            raise ValueError("per_resource must be a mapping")
+        normalized: Dict[str, float] = {}
+        for resource, ratio in value.items():
+            if resource is None:
+                continue
+            key = str(resource).strip()
+            if not key:
+                continue
+            if ratio in (None, ""):
+                continue
+            if isinstance(ratio, str):
+                ratio = ratio.strip()
+                if not ratio:
+                    continue
+            try:
+                normalized[key] = float(ratio)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"per_resource ratio for '{key}' must be numeric"
+                ) from exc
+        return normalized
+
+    @root_validator(allow_reuse=True)
+    def _validate_bounds(cls, values: Dict[str, Any]) -> Dict[str, Any]:
+        min_value = values.get("min")
+        max_value = values.get("max")
+        if min_value is not None and max_value is not None and min_value > max_value:
+            raise ValueError("min cannot exceed max")
+        return values
+
+
+def _merge_cap_ratios(
+    existing: ResourceCapConfig, ratios: Mapping[str, float]
+) -> ResourceCapConfig:
+    payload = existing.dict()
+    merged = dict(existing.per_resource)
+    merged.update(ratios)
+    payload["per_resource"] = merged
+    return ResourceCapConfig(**payload)
+
+
+def parse_resource_caps(
+    value: Optional[Mapping[str, Any]]
+) -> Dict[str, ResourceCapConfig]:
+    """Normalise *value* into ``ResourceCapConfig`` entries."""
+
+    if not value:
+        return {}
+
+    normalized: Dict[str, ResourceCapConfig] = {}
+    pending_ratios: Dict[str, Dict[str, float]] = {}
+
+    for raw_key, raw_value in value.items():
+        if raw_key is None:
+            continue
+        key = str(raw_key).strip()
+        if not key:
+            continue
+        if "_per_" in key:
+            head, tail = key.split("_per_", 1)
+            target = head.strip()
+            ratio_resource = tail.strip()
+            if not target or not ratio_resource:
+                continue
+            if isinstance(raw_value, str):
+                raw_value = raw_value.strip()
+            try:
+                ratio_value = float(raw_value)
+            except (TypeError, ValueError):
+                continue
+            pending = pending_ratios.setdefault(target, {})
+            pending[ratio_resource] = ratio_value
+            continue
+
+        try:
+            if isinstance(raw_value, ResourceCapConfig):
+                entry = raw_value
+            elif isinstance(raw_value, Mapping):
+                entry = ResourceCapConfig(**dict(raw_value))
+            elif raw_value in (None, ""):
+                entry = ResourceCapConfig()
+            elif isinstance(raw_value, (int, float)):
+                entry = ResourceCapConfig(max=int(raw_value))
+            elif isinstance(raw_value, str):
+                stripped = raw_value.strip()
+                if not stripped:
+                    entry = ResourceCapConfig()
+                else:
+                    entry = ResourceCapConfig(max=int(float(stripped)))
+            else:
+                continue
+        except (ValueError, ValidationError):
+            continue
+        normalized[key] = entry
+
+    for resource, ratios in pending_ratios.items():
+        existing = normalized.get(resource)
+        if existing is None:
+            try:
+                normalized[resource] = ResourceCapConfig(per_resource=ratios)
+            except (ValueError, ValidationError):
+                continue
+            continue
+        normalized[resource] = _merge_cap_ratios(existing, ratios)
+
+    return normalized
+
+
+def resource_cap_to_dict(cap: ResourceCapConfig) -> Dict[str, Any]:
+    data = cap.dict(exclude_none=True)
+    if not data.get("per_resource"):
+        data.pop("per_resource", None)
+    return data
+
+
+def resource_caps_to_dict(
+    caps: Mapping[str, ResourceCapConfig]
+) -> Dict[str, Dict[str, Any]]:
+    payload: Dict[str, Dict[str, Any]] = {}
+    for name, cap in caps.items():
+        if not isinstance(cap, ResourceCapConfig):
+            try:
+                cap_model = ResourceCapConfig(**cap)
+            except (TypeError, ValidationError):
+                continue
+        else:
+            cap_model = cap
+        payload[name] = resource_cap_to_dict(cap_model)
+    return payload
+
+
 class BotConfig(BaseModel):
     """Top-level configuration model."""
 
@@ -74,7 +235,7 @@ class BotConfig(BaseModel):
     registration_password: Optional[str] = None
     trade_timeout_seconds: int = 300
     rules: Dict[str, RuleConfig] = Field(default_factory=dict)
-    resource_caps: Dict[str, float] = Field(default_factory=dict)
+    resource_caps: Dict[str, ResourceCapConfig] = Field(default_factory=dict)
     default_country: Dict[str, int] = Field(default_factory=dict)
     default_modifiers: CountryModifiers = Field(default_factory=CountryModifiers)
     purchase_prices: PurchasePrices = Field(default_factory=PurchasePrices)
@@ -116,6 +277,16 @@ class BotConfig(BaseModel):
             raise ValueError(f"Invalid rule configuration for '{name}'")
         return normalized
 
+    @validator("resource_caps", pre=True, allow_reuse=True)
+    def _coerce_resource_caps(
+        cls, value: Optional[Mapping[str, Any]]
+    ) -> Dict[str, ResourceCapConfig]:
+        if value is None:
+            return {}
+        if isinstance(value, dict):
+            return parse_resource_caps(value)
+        raise ValueError("resource_caps must be a mapping")
+
 
 _DEFAULT_COUNTRY_RESOURCES = {
     "money": 1000,
@@ -149,7 +320,11 @@ DEFAULT_CONFIG = {
             "modifiers": {"multiplier": 2.0, "happiness_threshold": 100},
         }
     },
-    "resource_caps": {"divisions_per_steel": 1.0, "ships_per_oil": 1.0},
+    "resource_caps": {
+        "happiness": {"min": 0, "max": 100},
+        "divisions": {"per_resource": {"steel": 1.0}},
+        "ships": {"per_resource": {"oil": 1.0}},
+    },
     "resource_emojis": {
         "money": "💰",
         "steel": "🔩",
@@ -240,6 +415,10 @@ __all__ = [
     "PlayerSeed",
     "PurchasePrices",
     "PurchasePriceModifiers",
+    "ResourceCapConfig",
     "DEFAULT_TRADABLE_RESOURCES",
+    "parse_resource_caps",
+    "resource_cap_to_dict",
+    "resource_caps_to_dict",
     "load_config",
 ]

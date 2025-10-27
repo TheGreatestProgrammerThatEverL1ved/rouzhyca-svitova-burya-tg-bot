@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 from models import BASE_RESOURCES, Country, Trade, DEFAULT_RESOURCE_EMOJIS
 
@@ -112,24 +112,87 @@ def calculate_production(country: Country, rules: Dict[str, Any]) -> Tuple[int, 
     return money_income, divisions_gain, ships_gain
 
 
-def enforce_caps(country: Country, resource_caps: Dict[str, float]) -> None:
-    """Enforce division and ship caps based on steel and oil availability."""
+_CAP_MULTIPLIER_KEYS = {
+    "divisions": "division_cap_multiplier",
+    "ships": "ship_cap_multiplier",
+}
 
-    ratio_divisions = float(resource_caps.get("divisions_per_steel", 1.0))
-    ratio_ships = float(resource_caps.get("ships_per_oil", 1.0))
-    division_cap = int(country.resources.get("steel", 0) * ratio_divisions * country.modifiers.get("division_cap_multiplier", 1.0))
-    ship_cap = int(country.resources.get("oil", 0) * ratio_ships * country.modifiers.get("ship_cap_multiplier", 1.0))
-    if country.resources.get("divisions", 0) > division_cap:
-        country.resources["divisions"] = division_cap
-    if country.resources.get("ships", 0) > ship_cap:
-        country.resources["ships"] = ship_cap
 
-    happiness = country.resources.get("happiness")
-    if happiness is not None:
-        if happiness < 0:
-            country.resources["happiness"] = 0
-        elif happiness > 100:
-            country.resources["happiness"] = 100
+def _coerce_int(value: Any) -> Optional[int]:
+    if value is None or value == "":
+        return None
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _coerce_float(value: Any) -> Optional[float]:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def enforce_caps(country: Country, resource_caps: Mapping[str, Any]) -> None:
+    """Apply configured resource caps to *country*."""
+
+    if not resource_caps:
+        return
+
+    modifiers = country.modifiers or {}
+    for resource, config in resource_caps.items():
+        if not isinstance(config, Mapping):
+            continue
+        current_raw = country.resources.get(resource)
+        if current_raw is None:
+            continue
+        try:
+            current_value = int(current_raw)
+        except (TypeError, ValueError):
+            continue
+
+        min_value = _coerce_int(config.get("min"))
+        max_value = _coerce_int(config.get("max"))
+
+        per_resource = config.get("per_resource") if isinstance(config, Mapping) else None
+        dynamic_limits: list[int] = []
+        if isinstance(per_resource, Mapping):
+            for base_resource, ratio_value in per_resource.items():
+                ratio = _coerce_float(ratio_value)
+                if ratio is None:
+                    continue
+                base_amount_raw = country.resources.get(base_resource, 0)
+                try:
+                    base_amount = float(base_amount_raw)
+                except (TypeError, ValueError):
+                    base_amount = 0.0
+                limit = max(0.0, base_amount * ratio)
+                multiplier_key = _CAP_MULTIPLIER_KEYS.get(resource)
+                if multiplier_key:
+                    mult_value = _coerce_float(modifiers.get(multiplier_key))
+                    if mult_value is not None:
+                        limit *= mult_value
+                dynamic_limits.append(int(limit))
+
+        dynamic_max: Optional[int] = None
+        if dynamic_limits:
+            dynamic_max = min(dynamic_limits)
+
+        final_max: Optional[int] = max_value
+        if dynamic_max is not None:
+            final_max = dynamic_max if final_max is None else min(final_max, dynamic_max)
+
+        updated = current_value
+        if min_value is not None and updated < min_value:
+            updated = min_value
+        if final_max is not None and updated > final_max:
+            updated = final_max
+
+        if updated != current_value:
+            country.resources[resource] = updated
 
 
 def trade_from_record(record: Dict) -> Trade:
