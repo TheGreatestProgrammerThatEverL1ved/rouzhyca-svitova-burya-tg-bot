@@ -5,6 +5,7 @@ import time
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 from .models import BASE_RESOURCES, Country, Trade, DEFAULT_RESOURCE_EMOJIS
+from .i18n import Translator
 
 
 def _resolved_resource_emojis(
@@ -51,15 +52,23 @@ def _format_trade_block(
     country_flags: Optional[Mapping[str, str]] = None,
     resource_emojis: Optional[Dict[str, str]] = None,
     templates: Optional[Mapping[str, str]] = None,
+    translator: Optional[Translator] = None,
 ) -> str:
     """Return a formatted trade section for *country* and *resources*.
 
     The ``templates`` mapping allows localization by overriding individual
     snippets. Supported keys are ``section_header``, ``sends_header``,
-    ``sends_label``, ``resource_line``, and ``nothing``.
+    ``sends_label``, ``resource_line``, and ``nothing``. Alternatively a
+    ``translator`` can be provided (for example from :class:`I18nManager`) to
+    fetch localized templates while preserving the English fallbacks.
     """
 
     resolved_templates = dict(_DEFAULT_TRADE_BLOCK_TEMPLATES)
+    if translator:
+        for key in resolved_templates:
+            translated = translator("trade_templates", key)
+            if translated != key:
+                resolved_templates[key] = translated
     if templates:
         resolved_templates.update(templates)
 
