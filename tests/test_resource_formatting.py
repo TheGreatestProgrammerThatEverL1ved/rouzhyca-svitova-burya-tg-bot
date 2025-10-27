@@ -8,6 +8,18 @@ if str(PROJECT_ROOT) not in sys.path:
 
 models_module = importlib.import_module("bot.models")
 utils_module = importlib.import_module("bot.utils")
+i18n_module = importlib.import_module("bot.i18n")
+config_module = importlib.import_module("bot.config")
+
+
+def _build_i18n_manager(enable_i18n: bool = True, default_language: str = "en"):
+    config = config_module.BotConfig(
+        bot_token="token",
+        admins=[],
+        enable_i18n=enable_i18n,
+        default_language=default_language,
+    )
+    return i18n_module.I18nManager(config)
 
 
 def test_format_resource_label_defaults_and_fallback() -> None:
@@ -85,3 +97,61 @@ def test_trade_block_templates_support_localization() -> None:
     )
 
     assert text == "España (🇪🇸)\n➡️ Envía\n3× 💶 Money"
+
+
+def test_trade_block_uses_translator() -> None:
+    helper = getattr(utils_module, "_format_trade_block")
+    manager = _build_i18n_manager()
+    translator = manager.get_translator("uk")
+    text = helper(
+        "Україна",
+        {"steel": 5},
+        country_flags={"Україна": "🇺🇦"},
+        resource_emojis={"steel": "🔧"},
+        translator=translator,
+    )
+
+    assert "==== 🇺🇦 Україна ====\n➡️ Надсилає:" in text
+    assert "🚫" not in text
+    assert "🔧 Steel: 5" in text
+
+
+def test_country_describe_uses_translator() -> None:
+    manager = _build_i18n_manager()
+    translator = manager.get_translator("uk")
+    country = models_module.Country(
+        name="Test",
+        flag="🏴",
+        resources={"money": 10},
+        disabled_resources=[],
+        modifiers={},
+    )
+    description = country.describe({}, translator=translator)
+
+    assert "<b>Ресурси</b>" in description
+    assert "<b>Вимкнені ресурси</b>: Немає" in description
+
+
+def test_trade_summary_uses_translated_headings() -> None:
+    manager = _build_i18n_manager()
+    translator = manager.get_translator("uk")
+    trade = models_module.Trade(
+        trade_id="7",
+        from_country="Україна",
+        to_country="Польща",
+        offer_from={},
+        offer_to={},
+        signatures={"Україна": {}, "Польща": {}},
+        created_at=0.0,
+        expires_at=0.0,
+    )
+
+    summary = trade.summary(
+        translator=translator,
+        country_flags={"Україна": "🇺🇦", "Польща": "🇵🇱"},
+    )
+
+    assert "Угода №7" in summary
+    assert "Підписи:" in summary
+    assert "Немає гравців" in summary
+    assert "🚫 Нічого не пропонує" in summary

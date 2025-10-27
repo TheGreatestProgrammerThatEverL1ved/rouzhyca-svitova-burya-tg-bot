@@ -46,6 +46,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
         "general": {
             "back": "⬅️ Back",
             "cancel": "❌ Cancel",
+            "none": "None",
         },
         "language": {
             "feature_disabled": "🌐 Language selection is currently disabled.",
@@ -95,6 +96,25 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "input_amount": "Input the amount",
             "trade_sent": "📨 Trade #{trade_id} sent to {target}.",
             "no_active_trades": "📭 No active trades for your country.",
+        },
+        "trade_templates": {
+            "section_header": "==== {flag} {country} ====",
+            "sends_header": "➡️ {sends_label}:",
+            "sends_label": "Sends",
+            "resource_line": "{label}: {amount}",
+            "nothing": "🚫 Nothing offered",
+        },
+        "trade_summary": {
+            "title": "Trade #{trade_id}",
+            "countries_line": "{from_flag} {from_country} ⇄ {to_flag} {to_country}",
+            "signatures_label": "Signatures:",
+            "no_players": "No players",
+        },
+        "country": {
+            "resources_heading": "Resources",
+            "disabled_resources_heading": "Disabled Resources",
+            "modifiers_heading": "Modifiers",
+            "global_variables_heading": "Global Variables",
         },
         "admin_panel": {
             "create_country": "🆕 Create Country",
@@ -205,6 +225,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
         "general": {
             "back": "⬅️ Назад",
             "cancel": "❌ Скасувати",
+            "none": "Немає",
         },
         "language": {
             "feature_disabled": "🌐 Вибір мови наразі вимкнено.",
@@ -254,6 +275,25 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "input_amount": "Вкажіть кількість",
             "trade_sent": "📨 Угоду №{trade_id} надіслано до {target}.",
             "no_active_trades": "📭 Немає активних угод для вашої країни.",
+        },
+        "trade_templates": {
+            "section_header": "==== {flag} {country} ====",
+            "sends_header": "➡️ {sends_label}:",
+            "sends_label": "Надсилає",
+            "resource_line": "{label}: {amount}",
+            "nothing": "🚫 Нічого не пропонує",
+        },
+        "trade_summary": {
+            "title": "Угода №{trade_id}",
+            "countries_line": "{from_flag} {from_country} ⇄ {to_flag} {to_country}",
+            "signatures_label": "Підписи:",
+            "no_players": "Немає гравців",
+        },
+        "country": {
+            "resources_heading": "Ресурси",
+            "disabled_resources_heading": "Вимкнені ресурси",
+            "modifiers_heading": "Модифікатори",
+            "global_variables_heading": "Глобальні змінні",
         },
         "admin_panel": {
             "create_country": "🆕 Створити країну",

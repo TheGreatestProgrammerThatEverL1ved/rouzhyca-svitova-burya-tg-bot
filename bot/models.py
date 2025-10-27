@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from html import escape
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from .i18n import I18nManager, Translator
 
 DEFAULT_TRADABLE_RESOURCES = [
     "money",
@@ -60,8 +63,27 @@ class Country:
         global_vars: Dict[str, int],
         *,
         resource_emojis: Optional[Dict[str, str]] = None,
+        translator: Optional["Translator"] = None,
+        i18n: Optional["I18nManager"] = None,
+        language: Optional[str] = None,
     ) -> str:
         from .utils import format_resource_label  # local import to avoid circular dependency
+
+        if translator is None and i18n is not None:
+            translator = i18n.get_translator(language)
+
+        def _label(context: str, key: str, default: str) -> str:
+            if translator:
+                value = translator(context, key)
+                if value != key:
+                    return value
+            return default
+
+        resources_heading = _label("country", "resources_heading", "Resources")
+        disabled_heading = _label("country", "disabled_resources_heading", "Disabled Resources")
+        modifiers_heading = _label("country", "modifiers_heading", "Modifiers")
+        globals_heading = _label("country", "global_variables_heading", "Global Variables")
+        none_label = _label("general", "none", "None")
 
         resource_lines = [
             f"{escape(format_resource_label(key, resource_emojis))}: {value}"
@@ -71,15 +93,15 @@ class Country:
             f"{escape(format_resource_label(name, resource_emojis))} (<code>{escape(name)}</code>)"
             for name in sorted(self.disabled_resources)
         ]
-        disabled_text = ", ".join(disabled_entries) if disabled_entries else "None"
-        modifiers = ", ".join(f"{k}: x{v}" for k, v in self.modifiers.items()) or "None"
+        disabled_text = ", ".join(disabled_entries) if disabled_entries else none_label
+        modifiers = ", ".join(f"{k}: x{v}" for k, v in self.modifiers.items()) or none_label
         globals_text = "\n".join(f"{k.replace('_', ' ').title()}: {v}" for k, v in global_vars.items())
         return (
             f"{self.flag} <b>{self.name}</b>\n\n"
-            f"<b>Resources</b>:\n" + "\n".join(resource_lines) + "\n\n"
-            f"<b>Disabled Resources</b>: {disabled_text}\n\n"
-            f"<b>Modifiers</b>: {modifiers}\n\n"
-            f"<b>Global Variables</b>:\n{globals_text}"
+            f"<b>{resources_heading}</b>:\n" + "\n".join(resource_lines) + "\n\n"
+            f"<b>{disabled_heading}</b>: {disabled_text}\n\n"
+            f"<b>{modifiers_heading}</b>: {modifiers}\n\n"
+            f"<b>{globals_heading}</b>:\n{globals_text}"
         )
 
 
@@ -117,6 +139,9 @@ class Trade:
         country_flags: Optional[Dict[str, str]] = None,
         player_names: Optional[Dict[int, str]] = None,
         resource_emojis: Optional[Dict[str, str]] = None,
+        translator: Optional["Translator"] = None,
+        i18n: Optional["I18nManager"] = None,
+        language: Optional[str] = None,
     ) -> str:
         from .utils import _format_trade_block, _resolved_resource_emojis  # local import to avoid circular dependency
 
@@ -124,18 +149,56 @@ class Trade:
         player_names = player_names or {}
         emoji_map = _resolved_resource_emojis(resource_emojis)
 
+        if translator is None and i18n is not None:
+            translator = i18n.get_translator(language)
+
+        def _translate(context: str, key: str, default: str, **kwargs: object) -> str:
+            if translator:
+                value = translator(context, key, **kwargs)
+                if value != key:
+                    return value
+            if kwargs:
+                try:
+                    return default.format(**kwargs)
+                except (KeyError, IndexError):  # pragma: no cover - defensive
+                    return default
+            return default
+
+        trade_title = _translate(
+            "trade_summary", "title", "Trade #{trade_id}", trade_id=self.trade_id
+        )
+        countries_line = _translate(
+            "trade_summary",
+            "countries_line",
+            "{from_flag} {from_country} ⇄ {to_flag} {to_country}",
+            from_flag=country_flags.get(self.from_country, "🏳️"),
+            from_country=self.from_country,
+            to_flag=country_flags.get(self.to_country, "🏳️"),
+            to_country=self.to_country,
+        )
+        signatures_heading = _translate(
+            "trade_summary", "signatures_label", "Signatures:"
+        )
+        no_players_label = _translate(
+            "trade_summary", "no_players", "No players"
+        )
+
+        header = f"{trade_title}\n{countries_line}"
+
         offer_sections = [
             _format_trade_block(
                 self.from_country,
                 self.offer_from,
                 country_flags=country_flags,
                 resource_emojis=emoji_map,
+                translator=translator,
             ),
             _format_trade_block(
                 self.to_country,
                 self.offer_to,
                 country_flags=country_flags,
                 resource_emojis=emoji_map,
+                translator=translator,
             ),
         ]
 
@@ -148,19 +211,13 @@ class Trade:
                 status = "✅" if signed else "❌"
                 entries.append(f"{status} {name}")
             if not entries:
-                entries.append("No players")
+                entries.append(no_players_label)
             signature_lines.append(f"{flag} {country}: " + ", ".join(entries))
-
-        header = (
-            f"Trade #{self.trade_id}\n"
-            f"{country_flags.get(self.from_country, '🏳️')} {self.from_country} ⇄ "
-            f"{country_flags.get(self.to_country, '🏳️')} {self.to_country}"
-        )
 
         body = "\n\n".join(offer_sections)
         signature_text = "\n".join(signature_lines)
         if signature_text:
-            return f"{header}\n\n{body}\n\nSignatures:\n{signature_text}"
+            return f"{header}\n\n{body}\n\n{signatures_heading}\n{signature_text}"
         return f"{header}\n\n{body}"
 
 
