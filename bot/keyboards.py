@@ -7,34 +7,76 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from .models import DEFAULT_RESOURCE_EMOJIS, DEFAULT_TRADABLE_RESOURCES
 from .utils import format_resource_label
+from .i18n import Translator
 
 
-def main_menu(is_admin: bool) -> InlineKeyboardMarkup:
+def _resolve_text(
+    translate: Optional[Translator], context: str, key: str, fallback: str
+) -> str:
+    if translate is None:
+        return fallback
+    value = translate(context, key)
+    if not value or value == key:
+        return fallback
+    return value
+
+
+def main_menu(is_admin: bool, translate: Optional[Translator] = None) -> InlineKeyboardMarkup:
     buttons: List[List[InlineKeyboardButton]] = [
         [
-            InlineKeyboardButton(text="🏰 My Country", callback_data="menu:my_country"),
-            InlineKeyboardButton(text="🔁 Trades", callback_data="menu:trades"),
+            InlineKeyboardButton(
+                text=_resolve_text(translate, "menu", "my_country", "🏰 My Country"),
+                callback_data="menu:my_country",
+            ),
+            InlineKeyboardButton(
+                text=_resolve_text(translate, "menu", "trades", "🔁 Trades"),
+                callback_data="menu:trades",
+            ),
         ]
     ]
     if is_admin:
-        buttons.append([InlineKeyboardButton(text="🛠️ Admin Panel", callback_data="menu:admin")])
+        buttons.append(
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "menu", "admin_panel", "🛠️ Admin Panel"
+                    ),
+                    callback_data="menu:admin",
+                )
+            ]
+        )
     return InlineKeyboardMarkup(buttons)
 
 
-def trades_menu() -> InlineKeyboardMarkup:
+def trades_menu(translate: Optional[Translator] = None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton(text="📨 Send Trade", callback_data="trade:start"),
-                InlineKeyboardButton(text="📃 Current Trades", callback_data="trade:list"),
+                InlineKeyboardButton(
+                    text=_resolve_text(translate, "trade", "send_trade", "📨 Send Trade"),
+                    callback_data="trade:start",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "trade", "current_trades", "📃 Current Trades"
+                    ),
+                    callback_data="trade:list",
+                ),
             ],
-            [InlineKeyboardButton(text="⬅️ Back", callback_data="menu:main")],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                    callback_data="menu:main",
+                )
+            ],
         ]
     )
 
 
 
-def countries_keyboard(countries: Iterable[str], prefix: str) -> InlineKeyboardMarkup:
+def countries_keyboard(
+    countries: Iterable[str], prefix: str, translate: Optional[Translator] = None
+) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     current_row: List[InlineKeyboardButton] = []
     for name in countries:
@@ -52,23 +94,50 @@ def countries_keyboard(countries: Iterable[str], prefix: str) -> InlineKeyboardM
             current_row = []
     if current_row:
         rows.append(current_row)
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="menu:trades")])
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                callback_data="menu:trades",
+            )
+        ]
+    )
     return InlineKeyboardMarkup(rows)
 
 
-def trade_creation_keyboard(send_enabled: bool) -> InlineKeyboardMarkup:
+def trade_creation_keyboard(
+    send_enabled: bool, translate: Optional[Translator] = None
+) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton(text="➕ Side 1", callback_data="trade:add:from"),
-                InlineKeyboardButton(text="➕ Side 2", callback_data="trade:add:to"),
+                InlineKeyboardButton(
+                    text=_resolve_text(translate, "trade", "add_side_one", "➕ Side 1"),
+                    callback_data="trade:add:from",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(translate, "trade", "add_side_two", "➕ Side 2"),
+                    callback_data="trade:add:to",
+                ),
             ],
             [
                 InlineKeyboardButton(
-                    text="📨 Send Trade" if send_enabled else "📨 Send Trade ✖",
+                    text=(
+                        _resolve_text(translate, "trade", "send_trade", "📨 Send Trade")
+                        if send_enabled
+                        else _resolve_text(
+                            translate,
+                            "trade",
+                            "send_trade_disabled",
+                            "📨 Send Trade ✖",
+                        )
+                    ),
                     callback_data="trade:send",
                 ),
-                InlineKeyboardButton(text="❌ Cancel", callback_data="trade:cancel"),
+                InlineKeyboardButton(
+                    text=_resolve_text(translate, "general", "cancel", "❌ Cancel"),
+                    callback_data="trade:cancel",
+                ),
             ],
         ]
     )
@@ -79,6 +148,7 @@ def tradable_resource_keyboard(
     resource_emojis: Optional[Dict[str, str]] = None,
     *,
     resources: Optional[Iterable[str]] = None,
+    translate: Optional[Translator] = None,
 ) -> InlineKeyboardMarkup:
     emoji_map = (
         DEFAULT_RESOURCE_EMOJIS
@@ -103,12 +173,28 @@ def tradable_resource_keyboard(
             current_row = []
     if current_row:
         rows.append(current_row)
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="trade:creation")])
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                callback_data="trade:creation",
+            )
+        ]
+    )
     return InlineKeyboardMarkup(rows)
 
 
-def trade_notification_keyboard(trade_id: str, has_signed: bool, player_buttons: List[InlineKeyboardButton]) -> InlineKeyboardMarkup:
-    action_label = "↩️ Retract Signature" if has_signed else "✍️ Sign Trade"
+def trade_notification_keyboard(
+    trade_id: str,
+    has_signed: bool,
+    player_buttons: List[InlineKeyboardButton],
+    translate: Optional[Translator] = None,
+) -> InlineKeyboardMarkup:
+    action_label = (
+        _resolve_text(translate, "trade", "retract_signature", "↩️ Retract Signature")
+        if has_signed
+        else _resolve_text(translate, "trade", "sign_trade", "✍️ Sign Trade")
+    )
     keyboard_rows = [player_buttons]
     keyboard_rows.append([InlineKeyboardButton(text=action_label, callback_data=f"trade:sign:{trade_id}")])
     return InlineKeyboardMarkup(keyboard_rows)
@@ -123,57 +209,168 @@ def signature_buttons(signatures: dict, players_lookup: dict) -> List[InlineKeyb
     return buttons
 
 
-def admin_panel_keyboard() -> InlineKeyboardMarkup:
+def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton(text="🆕 Create Country", callback_data="admin:create_country"),
-                InlineKeyboardButton(text="🗑️ Remove Country", callback_data="admin:remove_country"),
-            ],
-            [
-                InlineKeyboardButton(text="👥 Add Player", callback_data="admin:add_player"),
-                InlineKeyboardButton(text="🚫 Remove Player", callback_data="admin:remove_player"),
-            ],
-            [
-                InlineKeyboardButton(text="🎁 Give Resources", callback_data="admin:give_resources"),
-                InlineKeyboardButton(text="📉 Take Resources", callback_data="admin:take_resources"),
-            ],
-            [
-                InlineKeyboardButton(text="➕ Extra resources", callback_data="admin:extra_resources"),
-                InlineKeyboardButton(text="🚫 Disable resources", callback_data="admin:disabled_resources"),
-            ],
-            [
                 InlineKeyboardButton(
-                    text="💱 Tradable resources", callback_data="admin:tradable_resources"
+                    text=_resolve_text(
+                        translate, "admin_panel", "create_country", "🆕 Create Country"
+                    ),
+                    callback_data="admin:create_country",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "remove_country", "🗑️ Remove Country"
+                    ),
+                    callback_data="admin:remove_country",
                 ),
             ],
             [
-                InlineKeyboardButton(text="🌍 Give to all", callback_data="admin:give_all"),
-                InlineKeyboardButton(text="🧮 Take from all", callback_data="admin:take_all"),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "add_player", "👥 Add Player"
+                    ),
+                    callback_data="admin:add_player",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "remove_player", "🚫 Remove Player"
+                    ),
+                    callback_data="admin:remove_player",
+                ),
             ],
             [
-                InlineKeyboardButton(text="📊 Countries Table", callback_data="admin:countries_table"),
-                InlineKeyboardButton(text="🔍 Check country", callback_data="admin:check_country"),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "give_resources", "🎁 Give Resources"
+                    ),
+                    callback_data="admin:give_resources",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "take_resources", "📉 Take Resources"
+                    ),
+                    callback_data="admin:take_resources",
+                ),
             ],
             [
-                InlineKeyboardButton(text="🛠️ Country modifiers", callback_data="admin:modifiers"),
-                InlineKeyboardButton(text="🛡️ Add admin", callback_data="admin:add_admin"),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "extra_resources", "➕ Extra resources"
+                    ),
+                    callback_data="admin:extra_resources",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "disable_resources", "🚫 Disable resources"
+                    ),
+                    callback_data="admin:disabled_resources",
+                ),
             ],
             [
-                InlineKeyboardButton(text="🌐 Global variables", callback_data="admin:globals"),
-                InlineKeyboardButton(text="⏭️ Next move", callback_data="admin:next_move"),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
+                        "tradable_resources",
+                        "💱 Tradable resources",
+                    ),
+                    callback_data="admin:tradable_resources",
+                ),
             ],
             [
-                InlineKeyboardButton(text="📏 Resource caps", callback_data="admin:resource_caps"),
+                InlineKeyboardButton(
+                    text=_resolve_text(translate, "admin_panel", "give_all", "🌍 Give to all"),
+                    callback_data="admin:give_all",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "take_all", "🧮 Take from all"
+                    ),
+                    callback_data="admin:take_all",
+                ),
             ],
             [
-                InlineKeyboardButton(text="⚖️ Global rules", callback_data="admin:rules"),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
+                        "countries_table",
+                        "📊 Countries Table",
+                    ),
+                    callback_data="admin:countries_table",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "check_country", "🔍 Check country"
+                    ),
+                    callback_data="admin:check_country",
+                ),
             ],
             [
-                InlineKeyboardButton(text="🔐 Change password", callback_data="admin:change_password"),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
+                        "country_modifiers",
+                        "🛠️ Country modifiers",
+                    ),
+                    callback_data="admin:modifiers",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "add_admin", "🛡️ Add admin"
+                    ),
+                    callback_data="admin:add_admin",
+                ),
             ],
             [
-                InlineKeyboardButton(text="⬅️ Back", callback_data="menu:main"),
-            ]
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "global_variables", "🌐 Global variables"
+                    ),
+                    callback_data="admin:globals",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "next_move", "⏭️ Next move"
+                    ),
+                    callback_data="admin:next_move",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "resource_caps", "📏 Resource caps"
+                    ),
+                    callback_data="admin:resource_caps",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "global_rules", "⚖️ Global rules"
+                    ),
+                    callback_data="admin:rules",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
+                        "change_password",
+                        "🔐 Change password",
+                    ),
+                    callback_data="admin:change_password",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                    callback_data="menu:main",
+                ),
+            ],
         ]
     )

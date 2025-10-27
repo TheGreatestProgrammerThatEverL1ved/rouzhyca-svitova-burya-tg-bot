@@ -41,12 +41,15 @@ DEFAULT_DB: Dict[str, Any] = {
 class Database:
     """Simple JSON database with file locking and atomic writes."""
 
-    def __init__(self, path: Optional[Path] = None) -> None:
+    def __init__(
+        self, path: Optional[Path] = None, *, default_language: str = "en"
+    ) -> None:
         self.path = path or DATA_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._had_tradable_resources_key = False
         self._pending_write_after_load = False
+        self.default_language = (default_language or "en").strip() or "en"
         self._data = self._load()
         if self._pending_write_after_load:
             self._write()
@@ -130,6 +133,16 @@ class Database:
             if normalised_caps != legacy_caps:
                 self._pending_write_after_load = True
             data["resource_caps"] = normalised_caps
+            players = data.get("players")
+            if isinstance(players, dict):
+                for info in players.values():
+                    if not isinstance(info, dict):
+                        continue
+                    language = info.get("language")
+                    if isinstance(language, str) and language.strip():
+                        continue
+                    info["language"] = self.default_language
+                    self._pending_write_after_load = True
             return data
 
     def _write(self) -> None:
@@ -242,6 +255,7 @@ class Database:
             info["country"] = country
             if name:
                 info["name"] = name
+            info.setdefault("language", self.default_language)
             if country in data["countries"]:
                 players = set(data["countries"][country].setdefault("players", []))
                 players.add(user_id)
@@ -256,6 +270,7 @@ class Database:
             info["user_id"] = user_id
             if name:
                 info["name"] = name
+            info.setdefault("language", self.default_language)
 
         self.update(mutator)
 
@@ -334,6 +349,32 @@ class Database:
         if isinstance(resources, list):
             return list(resources)
         return []
+
+    def get_player_language(self, user_id: int) -> str:
+        with self._lock:
+            players = self._data.setdefault("players", {})
+            entry = players.get(str(user_id))
+            if isinstance(entry, dict):
+                language = entry.get("language")
+                if isinstance(language, str):
+                    cleaned = language.strip()
+                    if cleaned:
+                        return cleaned
+                entry["language"] = self.default_language
+                self._write()
+                return self.default_language
+            return self.default_language
+
+    def set_player_language(self, user_id: int, language: Optional[str]) -> str:
+        normalized = (language or "").strip() or self.default_language
+
+        def mutator(data: Dict[str, Any]) -> None:
+            players = data.setdefault("players", {})
+            info = players.setdefault(str(user_id), {"user_id": user_id})
+            info["language"] = normalized
+
+        self.update(mutator)
+        return normalized
 
     def set_tradable_resources(self, resources: Iterable[str]) -> List[str]:
         sequence: List[str] = []
