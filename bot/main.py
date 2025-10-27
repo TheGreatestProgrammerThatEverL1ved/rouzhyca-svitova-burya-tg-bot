@@ -929,6 +929,16 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 ),
                 parse_mode=ParseMode.HTML,
             )
+        else:
+            chat = update.effective_chat
+            if chat:
+                await chat.send_message(
+                    (
+                        f"{WELCOME_TEXT}\n\n"
+                        "To get started, please register using /password <password>."
+                    ),
+                    parse_mode=ParseMode.HTML,
+                )
         return
 
     if player_entry.get("country"):
