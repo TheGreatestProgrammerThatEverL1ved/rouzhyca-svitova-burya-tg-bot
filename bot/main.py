@@ -33,6 +33,7 @@ from .i18n import I18nManager, Translator
 from .keyboards import (
     admin_panel_keyboard,
     countries_keyboard,
+    build_language_keyboard,
     main_menu,
     signature_buttons,
     trade_creation_keyboard,
@@ -1499,6 +1500,25 @@ def _record_menu_action(context, action: str) -> None:
         del history[:-20]
 
 
+def _language_prompt_and_keyboard(
+    context,
+    config: BotConfig,
+    db: Database,
+    user_id: int,
+    translate: Translator,
+) -> Tuple[str, InlineKeyboardMarkup, str]:
+    languages = config.languages or {}
+    current_language = db.get_player_language(user_id)
+    context.user_data["language"] = current_language
+    prompt = translate(
+        "language",
+        "prompt",
+        default="🌐 Choose your preferred language:",
+    )
+    keyboard = build_language_keyboard(languages, current_language, translate)
+    return prompt, keyboard, current_language
+
+
 def _initialise_tradable_resources(database: Database, config: BotConfig) -> List[str]:
     if database.has_tradable_resource_config():
         return database.list_tradable_resources()
@@ -1534,6 +1554,7 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
         caps_snapshot = resource_caps_to_dict(config.resource_caps)
     application.bot_data["resource_caps"] = caps_snapshot
     application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("language", language))
     application.add_handler(CommandHandler("password", password))
     application.add_handler(CallbackQueryHandler(handle_callback))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))
@@ -1608,6 +1629,40 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.callback_query.message.reply_text(
             welcome_intro, parse_mode=ParseMode.HTML, reply_markup=reply_markup
         )
+
+
+async def language(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    message = update.effective_message
+    if not user or message is None:
+        return
+
+    config: BotConfig = context.application.bot_data["config"]
+    db: Database = context.application.bot_data["db"]
+    translate = _get_translator(context, user.id)
+
+    if not config.enable_i18n:
+        await message.reply_text(
+            translate(
+                "language",
+                "feature_disabled",
+                default="Language selection is currently disabled.",
+            )
+        )
+        return
+
+    history = _menu_history(context)
+    if not history:
+        history.append("main")
+    _record_menu_action(context, "language")
+
+    prompt, keyboard, _ = _language_prompt_and_keyboard(
+        context, config, db, user.id, translate
+    )
+    await message.reply_text(
+        prompt,
+        reply_markup=keyboard,
+    )
 
 
 async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1704,6 +1759,10 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_country_actions(query, data.split(":")[1:], context, config, db)
         return
 
+    if data.startswith("language:"):
+        await handle_language_actions(query, data.split(":"), context, config, db)
+        return
+
     if data.startswith("trade:"):
         await handle_trade_actions(query, data.split(":")[1:], context, config, db)
         return
@@ -1766,6 +1825,90 @@ async def handle_menu_actions(
             reply_markup=admin_panel_keyboard(translate),
             parse_mode=ParseMode.HTML,
         )
+        return
+
+    if action == "language":
+        if not config.enable_i18n:
+            await query.edit_message_text(
+                translate(
+                    "language",
+                    "feature_disabled",
+                    default="Language selection is currently disabled.",
+                ),
+                reply_markup=main_menu(is_admin(user_id, config, db), translate),
+            )
+            context.user_data["menu_history"] = ["main"]
+            return
+        if record_history:
+            history = _menu_history(context)
+            if not history:
+                history.append("main")
+            _record_menu_action(context, action)
+        prompt, keyboard, _ = _language_prompt_and_keyboard(
+            context, config, db, user_id, translate
+        )
+        await query.edit_message_text(
+            prompt,
+            reply_markup=keyboard,
+        )
+        return
+
+
+async def handle_language_actions(
+    query,
+    parts: List[str],
+    context,
+    config: BotConfig,
+    db: Database,
+) -> None:
+    if not parts:
+        return
+
+    user_id = query.from_user.id
+    translate = _get_translator(context, user_id)
+
+    if not config.enable_i18n:
+        await query.edit_message_text(
+            translate(
+                "language",
+                "feature_disabled",
+                default="Language selection is currently disabled.",
+            ),
+            reply_markup=main_menu(is_admin(user_id, config, db), translate),
+        )
+        context.user_data["menu_history"] = ["main"]
+        return
+
+    action = parts[1] if len(parts) > 1 else ""
+    if action == "set" and len(parts) > 2:
+        requested_code = parts[2].strip()
+        languages = config.languages or {}
+        if requested_code not in languages:
+            return
+        new_language = db.set_player_language(user_id, requested_code)
+        context.user_data["language"] = new_language
+        translate = _get_translator(context, user_id)
+        prompt, keyboard, _ = _language_prompt_and_keyboard(
+            context, config, db, user_id, translate
+        )
+        meta = languages.get(new_language)
+        label = (
+            f"{getattr(meta, 'flag', '')} {getattr(meta, 'name', new_language.upper())}".strip()
+            if meta
+            else new_language.upper()
+        )
+        confirmation = translate(
+            "language",
+            "updated",
+            default="✅ Language updated to {language_name}.",
+            language_name=label,
+        )
+        text = f"{confirmation}\n\n{prompt}" if confirmation else prompt
+        await query.edit_message_text(
+            text,
+            reply_markup=keyboard,
+        )
+        _record_menu_action(context, "language")
         return
 
 

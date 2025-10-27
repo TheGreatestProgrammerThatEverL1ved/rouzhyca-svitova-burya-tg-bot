@@ -1,7 +1,7 @@
 """Inline keyboards used across the bot."""
 from __future__ import annotations
 
-from typing import Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -34,6 +34,16 @@ def main_menu(is_admin: bool, translate: Optional[Translator] = None) -> InlineK
             ),
         ]
     ]
+    buttons.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(
+                    translate, "menu", "language_settings", "🌐 Language"
+                ),
+                callback_data="menu:language",
+            )
+        ]
+    )
     if is_admin:
         buttons.append(
             [
@@ -198,6 +208,47 @@ def trade_notification_keyboard(
     keyboard_rows = [player_buttons]
     keyboard_rows.append([InlineKeyboardButton(text=action_label, callback_data=f"trade:sign:{trade_id}")])
     return InlineKeyboardMarkup(keyboard_rows)
+
+
+def build_language_keyboard(
+    languages: Mapping[str, Any],
+    current_language: str,
+    translate: Optional[Translator] = None,
+) -> InlineKeyboardMarkup:
+    """Build the language selection keyboard."""
+
+    rows: List[List[InlineKeyboardButton]] = []
+    if translate is None:
+        current_suffix = " (current)"
+    else:
+        current_suffix = translate("language", "current_suffix")
+        if not current_suffix or current_suffix == "current_suffix":
+            current_suffix = " (current)"
+
+    for code, meta in languages.items():
+        flag = getattr(meta, "flag", "")
+        name = getattr(meta, "name", code.upper())
+        label = f"{flag} {name}".strip()
+        if code == current_language:
+            label = f"✅ {label}{current_suffix}"
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=label,
+                    callback_data=f"language:set:{code}",
+                )
+            ]
+        )
+
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                callback_data="menu:main",
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
 
 
 def signature_buttons(signatures: dict, players_lookup: dict) -> List[InlineKeyboardButton]:
