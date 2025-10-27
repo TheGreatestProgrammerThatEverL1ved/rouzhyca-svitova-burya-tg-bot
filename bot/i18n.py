@@ -53,6 +53,27 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "updated": "✅ Language updated to {language_name}.",
             "current_suffix": " (current)",
         },
+        "validation": {
+            "invalid_integer": "Please provide a valid integer.",
+            "invalid_number": "Please provide a valid number.",
+            "value_required": "Value cannot be empty.",
+            "invalid_trade_amount": "Please provide a valid integer amount.",
+            "amount_positive": "Amount must be positive.",
+            "modifier_key_required": "Please provide a modifier key.",
+            "variable_name_required": "Please provide a variable name.",
+            "password_required": "Password cannot be empty.",
+            "resource_entry_format": "Provide entries like 'uranium 5' or 'aluminium:3'.",
+            "resource_list_format": "List resources separated by commas (use '-' prefix to enable).",
+        },
+        "admin_flow": {
+            "input_instructions": "{header}\n\nSend the value as a message.",
+        },
+        "guidance": {
+            "use_menu_buttons": "Use the menu buttons to interact with the bot.",
+        },
+        "trade_flow": {
+            "resource_added": "Added {amount} {resource} to side {side}.",
+        },
         "trade": {
             "send_trade": "📨 Send Trade",
             "send_trade_disabled": "📨 Send Trade ✖",
@@ -190,6 +211,27 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "prompt": "🌐 Оберіть бажану мову:",
             "updated": "✅ Мову змінено на {language_name}.",
             "current_suffix": " (поточна)",
+        },
+        "validation": {
+            "invalid_integer": "Будь ласка, вкажіть коректне ціле число.",
+            "invalid_number": "Будь ласка, вкажіть коректне число.",
+            "value_required": "Значення не може бути порожнім.",
+            "invalid_trade_amount": "Будь ласка, вкажіть коректну цілу кількість.",
+            "amount_positive": "Кількість має бути додатною.",
+            "modifier_key_required": "Будь ласка, вкажіть ключ модифікатора.",
+            "variable_name_required": "Будь ласка, вкажіть назву змінної.",
+            "password_required": "Пароль не може бути порожнім.",
+            "resource_entry_format": "Вкажіть записи у форматі 'uranium 5' або 'aluminium:3'.",
+            "resource_list_format": "Перелічіть ресурси через кому (використовуйте префікс '-' щоб увімкнути).",
+        },
+        "admin_flow": {
+            "input_instructions": "{header}\n\nНадішліть значення повідомленням.",
+        },
+        "guidance": {
+            "use_menu_buttons": "Скористайтеся кнопками меню для взаємодії з ботом.",
+        },
+        "trade_flow": {
+            "resource_added": "Додано {amount} {resource} до сторони {side}.",
         },
         "trade": {
             "send_trade": "📨 Надіслати угоду",
