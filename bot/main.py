@@ -2333,6 +2333,7 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
     keyboard = _build_country_view_keyboard(
         config,
         country,
+        translate,
         resource_emojis=emoji_map,
     )
     await query.edit_message_text(
@@ -2345,6 +2346,7 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
 def _build_country_view_keyboard(
     config: BotConfig,
     country: Country,
+    translate: Translator,
     *,
     resource_emojis: Optional[Dict[str, str]] = None,
 ) -> InlineKeyboardMarkup:
@@ -2359,7 +2361,14 @@ def _build_country_view_keyboard(
         money_emoji = _resource_emoji("money", resource_emojis)
         cost_display = f"{cost}{money_emoji}" if money_emoji else str(cost)
         prefix = f"{building_emoji} " if building_emoji else ""
-        label = f"{prefix}Buy {building_name} (-{cost_display})"
+        label = translate(
+            "country_view",
+            "buy_button",
+            prefix=prefix,
+            building=building_name,
+            cost=cost_display,
+            default=f"{prefix}Buy {building_name} (-{cost_display})",
+        )
         rows.append(
             [
                 InlineKeyboardButton(
@@ -2368,8 +2377,20 @@ def _build_country_view_keyboard(
                 )
             ]
         )
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="country:back")])
-    rows.append([InlineKeyboardButton(text="🏠 Main Menu", callback_data="menu:main")])
+    back_text = translate(
+        "country_view",
+        "back_button",
+        default="⬅️ Back",
+    )
+    main_menu_text = translate(
+        "country_view",
+        "main_menu_button",
+        default="🏠 Main Menu",
+    )
+    rows.append([InlineKeyboardButton(text=back_text, callback_data="country:back")])
+    rows.append(
+        [InlineKeyboardButton(text=main_menu_text, callback_data="menu:main")]
+    )
     return InlineKeyboardMarkup(rows)
 
 
@@ -2427,25 +2448,54 @@ async def _handle_country_purchase(
     config: BotConfig,
     db: Database,
 ) -> None:
+    translate = _get_translator(context, query.from_user.id)
     if resource not in PURCHASABLE_BUILDINGS:
-        await query.answer("Unknown purchase option", show_alert=True)
+        await query.answer(
+            translate(
+                "country_purchase",
+                "unknown_option",
+                default="Unknown purchase option",
+            ),
+            show_alert=True,
+        )
         return
     user_id = query.from_user.id
     snapshot = db.snapshot()
     country_name = player_country(snapshot, user_id)
     if not country_name:
-        await query.answer("You are not assigned to any country.", show_alert=True)
+        await query.answer(
+            translate(
+                "country_purchase",
+                "not_assigned",
+                default="You are not assigned to any country.",
+            ),
+            show_alert=True,
+        )
         await show_country_view(query, context, config, db)
         return
     country_record = snapshot.get("countries", {}).get(country_name)
     if not country_record:
-        await query.answer("Country not found.", show_alert=True)
+        await query.answer(
+            translate(
+                "country_purchase",
+                "country_not_found",
+                default="Country not found.",
+            ),
+            show_alert=True,
+        )
         await show_country_view(query, context, config, db)
         return
     country = build_country(country_record)
     cost = _calculate_purchase_cost(config, country, resource)
     if cost is None:
-        await query.answer("Purchasing not available.", show_alert=True)
+        await query.answer(
+            translate(
+                "country_purchase",
+                "purchase_unavailable",
+                default="Purchasing not available.",
+            ),
+            show_alert=True,
+        )
         return
 
     result: Dict[str, str] = {"status": "pending"}
@@ -2472,24 +2522,67 @@ async def _handle_country_purchase(
     money_label = format_resource_label("money", emoji_map)
     cost_display = f"{cost} {money_label}".strip()
     if status == "insufficient":
+        alert_text = translate(
+            "country_purchase",
+            "insufficient_funds_alert",
+            building=building_label,
+            money=money_label,
+            cost=cost_display,
+            default=(
+                f"Not enough {money_label} to buy {building_label}. "
+                f"Need {cost_display}."
+            ),
+        )
+        await query.answer(alert_text, show_alert=True)
+        if query.message:
+            reply_text = translate(
+                "country_purchase",
+                "insufficient_funds_reply",
+                building=building_label,
+                money=money_label,
+                cost=cost_display,
+                default=(
+                    f"❌ Insufficient {money_label} to purchase {building_label}. "
+                    f"Need {cost_display}."
+                ),
+            )
+            await query.message.reply_text(reply_text)
+    elif status == "missing":
         await query.answer(
-            f"Not enough {money_label} to buy {building_label}. Need {cost_display}.",
+            translate(
+                "country_purchase",
+                "country_missing_alert",
+                default="Country not available.",
+            ),
             show_alert=True,
         )
-        if query.message:
-            await query.message.reply_text(
-                f"❌ Insufficient {money_label} to purchase {building_label}. Need {cost_display}."
-            )
-    elif status == "missing":
-        await query.answer("Country not available.", show_alert=True)
     elif status == "success":
-        await query.answer(f"Purchased {building_label} for {cost_display}.")
+        alert_text = translate(
+            "country_purchase",
+            "purchase_success_alert",
+            building=building_label,
+            cost=cost_display,
+            default=f"Purchased {building_label} for {cost_display}.",
+        )
+        await query.answer(alert_text)
         if query.message:
-            await query.message.reply_text(
-                f"✅ Purchased {building_label} for {cost_display}."
+            reply_text = translate(
+                "country_purchase",
+                "purchase_success_reply",
+                building=building_label,
+                cost=cost_display,
+                default=f"✅ Purchased {building_label} for {cost_display}.",
             )
+            await query.message.reply_text(reply_text)
     else:
-        await query.answer("Unable to process purchase.", show_alert=True)
+        await query.answer(
+            translate(
+                "country_purchase",
+                "unable_to_process",
+                default="Unable to process purchase.",
+            ),
+            show_alert=True,
+        )
     await show_country_view(query, context, config, db)
 
 
@@ -4922,10 +5015,30 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 translator=admin_translate,
             )
             state.update({"stage": "detail", "country": country_name})
+            back_text = admin_translate(
+                "country_view",
+                "back_button",
+                default="⬅️ Back",
+            )
+            admin_button_text = admin_translate(
+                "country_view",
+                "admin_button",
+                default="🏠 Admin",
+            )
             reply_markup = InlineKeyboardMarkup(
                 [
-                    [InlineKeyboardButton(text="⬅️ Back", callback_data="admin:check_country:list:back")],
-                    [InlineKeyboardButton(text="🏠 Admin", callback_data="admin:panel:back")],
+                    [
+                        InlineKeyboardButton(
+                            text=back_text,
+                            callback_data="admin:check_country:list:back",
+                        )
+                    ],
+                    [
+                        InlineKeyboardButton(
+                            text=admin_button_text,
+                            callback_data="admin:panel:back",
+                        )
+                    ],
                 ]
             )
             await query.edit_message_text(
