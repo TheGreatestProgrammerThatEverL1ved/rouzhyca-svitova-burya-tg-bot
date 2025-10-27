@@ -116,6 +116,28 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "modifiers_heading": "Modifiers",
             "global_variables_heading": "Global Variables",
         },
+        "country_view": {
+            "buy_button": "{prefix}Buy {building} (-{cost})",
+            "back_button": "⬅️ Back",
+            "main_menu_button": "🏠 Main Menu",
+            "admin_button": "🏠 Admin",
+        },
+        "country_purchase": {
+            "unknown_option": "Unknown purchase option",
+            "not_assigned": "You are not assigned to any country.",
+            "country_not_found": "Country not found.",
+            "purchase_unavailable": "Purchasing not available.",
+            "insufficient_funds_alert": (
+                "Not enough {money} to buy {building}. Need {cost}."
+            ),
+            "insufficient_funds_reply": (
+                "❌ Insufficient {money} to purchase {building}. Need {cost}."
+            ),
+            "country_missing_alert": "Country not available.",
+            "purchase_success_alert": "Purchased {building} for {cost}.",
+            "purchase_success_reply": "✅ Purchased {building} for {cost}.",
+            "unable_to_process": "Unable to process purchase.",
+        },
         "admin_panel": {
             "create_country": "🆕 Create Country",
             "remove_country": "🗑️ Remove Country",
@@ -340,6 +362,28 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "disabled_resources_heading": "Вимкнені ресурси",
             "modifiers_heading": "Модифікатори",
             "global_variables_heading": "Глобальні змінні",
+        },
+        "country_view": {
+            "buy_button": "{prefix}Купити {building} (-{cost})",
+            "back_button": "⬅️ Назад",
+            "main_menu_button": "🏠 Головне меню",
+            "admin_button": "🏠 Адмін",
+        },
+        "country_purchase": {
+            "unknown_option": "Невідомий варіант покупки",
+            "not_assigned": "Вас не призначено до жодної країни.",
+            "country_not_found": "Країну не знайдено.",
+            "purchase_unavailable": "Придбання недоступне.",
+            "insufficient_funds_alert": (
+                "Недостатньо {money}, щоб купити {building}. Потрібно {cost}."
+            ),
+            "insufficient_funds_reply": (
+                "❌ Недостатньо {money}, щоб придбати {building}. Потрібно {cost}."
+            ),
+            "country_missing_alert": "Країна недоступна.",
+            "purchase_success_alert": "Придбано {building} за {cost}.",
+            "purchase_success_reply": "✅ Придбано {building} за {cost}.",
+            "unable_to_process": "Не вдалося опрацювати покупку.",
         },
         "admin_panel": {
             "create_country": "🆕 Створити країну",
