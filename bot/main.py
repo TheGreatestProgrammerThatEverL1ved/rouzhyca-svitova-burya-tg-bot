@@ -9,7 +9,7 @@ import time
 from collections import defaultdict
 from html import escape
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
@@ -23,7 +23,7 @@ from telegram.ext import (
     filters,
 )
 
-from config import BotConfig, load_config
+from config import BotConfig, load_config, resource_caps_to_dict
 from database import Database, country_record_from_template, initialise_from_config
 from keyboards import (
     admin_panel_keyboard,
@@ -218,6 +218,331 @@ def _resource_emojis(context) -> Dict[str, str]:
         if isinstance(mapping, dict) and mapping:
             return mapping
     return DEFAULT_RESOURCE_EMOJIS
+
+
+def _refresh_resource_caps_cache(context, db: Database) -> None:
+    if context.application:
+        context.application.bot_data["resource_caps"] = db.get_resource_caps()
+
+
+def _runtime_resource_caps(
+    context, config: BotConfig, db: Optional[Database] = None
+) -> Dict[str, Dict[str, Any]]:
+    if context and context.application:
+        cached = context.application.bot_data.get("resource_caps")
+        if isinstance(cached, dict):
+            return cached
+    if db is not None:
+        caps = db.get_resource_caps()
+        if caps:
+            if context and context.application:
+                context.application.bot_data["resource_caps"] = caps
+            return caps
+    if config.resource_caps:
+        return resource_caps_to_dict(config.resource_caps)
+    return {}
+
+
+def _apply_caps_to_all_countries(db: Database, caps: Mapping[str, Any]) -> None:
+    if not caps:
+        return
+
+    def mutator(data: Dict[str, Any]) -> None:
+        for name, info in data.get("countries", {}).items():
+            payload = dict(info)
+            payload.setdefault("name", name)
+            country = build_country(payload)
+            enforce_caps(country, caps)
+            info.setdefault("resources", {})
+            info["resources"].update(country.resources)
+
+    db.update(mutator)
+
+
+def _format_ratio_value(value: Any) -> str:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "?"
+    formatted = f"{number:.3f}".rstrip("0").rstrip(".")
+    return formatted or "0"
+
+
+def _resource_cap_summary_line(
+    resource: str, entry: Mapping[str, Any], emoji_map: Mapping[str, str]
+) -> str:
+    label = format_resource_label(resource, emoji_map)
+    parts: List[str] = []
+    min_value = entry.get("min") if isinstance(entry, Mapping) else None
+    max_value = entry.get("max") if isinstance(entry, Mapping) else None
+    if isinstance(min_value, (int, float)):
+        parts.append(f"min <code>{escape(str(int(min_value)))}</code>")
+    if isinstance(max_value, (int, float)):
+        parts.append(f"max <code>{escape(str(int(max_value)))}</code>")
+    ratios = entry.get("per_resource") if isinstance(entry, Mapping) else None
+    if isinstance(ratios, Mapping) and ratios:
+        ratio_segments: List[str] = []
+        for base, value in sorted(ratios.items()):
+            base_label = format_resource_label(str(base), emoji_map)
+            ratio_segments.append(
+                f"{escape(base_label)} × <code>{escape(_format_ratio_value(value))}</code>"
+            )
+        parts.append("ratios: " + ", ".join(ratio_segments))
+    detail = ", ".join(parts) if parts else "No limits configured"
+    return f"• <b>{escape(label)}</b>: {detail}"
+
+
+def _resource_caps_overview(
+    caps: Mapping[str, Any], emoji_map: Mapping[str, str]
+) -> str:
+    lines = ["<b>Resource caps</b>"]
+    if not caps:
+        lines.append(
+            "\nNo resource caps configured yet. Use the button below to add one."
+        )
+        return "\n".join(lines)
+    lines.append("\nCurrent caps:")
+    for resource in sorted(caps):
+        entry = caps.get(resource)
+        mapping = entry if isinstance(entry, Mapping) else {}
+        lines.append(_resource_cap_summary_line(resource, mapping, emoji_map))
+    return "\n".join(lines)
+
+
+def _resource_cap_detail_text(
+    resource: str,
+    entry: Mapping[str, Any],
+    emoji_map: Mapping[str, str],
+    *,
+    highlight: Optional[str] = None,
+) -> str:
+    label = format_resource_label(resource, emoji_map)
+    lines: List[str] = []
+    if highlight:
+        lines.append(highlight)
+        lines.append("")
+    lines.append(f"<b>{escape(label)}</b> cap configuration:")
+    min_value = entry.get("min") if isinstance(entry, Mapping) else None
+    max_value = entry.get("max") if isinstance(entry, Mapping) else None
+    if isinstance(min_value, (int, float)):
+        lines.append(f"• Minimum: <code>{escape(str(int(min_value)))}</code>")
+    else:
+        lines.append("• Minimum: <i>not set</i>")
+    if isinstance(max_value, (int, float)):
+        lines.append(f"• Maximum: <code>{escape(str(int(max_value)))}</code>")
+    else:
+        lines.append("• Maximum: <i>not set</i>")
+    ratios = entry.get("per_resource") if isinstance(entry, Mapping) else None
+    if isinstance(ratios, Mapping) and ratios:
+        lines.append("• Ratios:")
+        for base, value in sorted(ratios.items()):
+            base_label = format_resource_label(str(base), emoji_map)
+            lines.append(
+                f"&nbsp;&nbsp;• {escape(base_label)} × <code>{escape(_format_ratio_value(value))}</code>"
+            )
+    else:
+        lines.append("• Ratios: <i>none</i>")
+    return "\n".join(lines)
+
+
+def _resource_caps_list_keyboard(
+    context, caps: Mapping[str, Any]
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    state = _admin_state(context)
+    namespace = "admin:resource_caps"
+    _reset_keyboard_tokens(state, namespace)
+    emoji_map = _resource_emojis(context)
+    if caps:
+        for resource in sorted(caps):
+            token = _register_keyboard_token(state, namespace, resource, prefix="c")
+            label = format_resource_label(resource, emoji_map)
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=label, callback_data=f"admin:resource_caps:select:{token}"
+                    )
+                ]
+            )
+    else:
+        rows.append([InlineKeyboardButton(text="No resource caps", callback_data="admin:noop")])
+    rows.append([InlineKeyboardButton(text="➕ Add cap", callback_data="admin:resource_caps:add")])
+    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _resource_cap_detail_keyboard(
+    context,
+    resource: str,
+    entry: Mapping[str, Any],
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    min_row = [InlineKeyboardButton(text="Set min", callback_data="admin:resource_caps:set_min")]
+    if isinstance(entry.get("min"), (int, float)):
+        min_row.append(
+            InlineKeyboardButton(text="Clear min", callback_data="admin:resource_caps:clear_min")
+        )
+    rows.append(min_row)
+    max_row = [InlineKeyboardButton(text="Set max", callback_data="admin:resource_caps:set_max")]
+    if isinstance(entry.get("max"), (int, float)):
+        max_row.append(
+            InlineKeyboardButton(text="Clear max", callback_data="admin:resource_caps:clear_max")
+        )
+    rows.append(max_row)
+
+    ratios = entry.get("per_resource") if isinstance(entry, Mapping) else None
+    state = _admin_state(context)
+    namespace = f"admin:resource_caps:ratio:{resource}"
+    _reset_keyboard_tokens(state, namespace)
+    emoji_map = _resource_emojis(context)
+    if isinstance(ratios, Mapping) and ratios:
+        for base, value in sorted(ratios.items()):
+            token = _register_keyboard_token(state, namespace, str(base), prefix="r")
+            base_label = format_resource_label(str(base), emoji_map)
+            ratio_display = _format_ratio_value(value)
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=f"{base_label} × {ratio_display}",
+                        callback_data=f"admin:resource_caps:ratio:select:{token}",
+                    )
+                ]
+            )
+    rows.append([InlineKeyboardButton(text="➕ Add ratio", callback_data="admin:resource_caps:ratio:add")])
+    rows.append([InlineKeyboardButton(text="🗑️ Remove cap", callback_data="admin:resource_caps:delete")])
+    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:resource_caps:back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _resource_cap_ratio_text(
+    resource: str,
+    base_resource: str,
+    entry: Mapping[str, Any],
+    emoji_map: Mapping[str, str],
+    *,
+    highlight: Optional[str] = None,
+) -> str:
+    label = format_resource_label(resource, emoji_map)
+    base_label = format_resource_label(base_resource, emoji_map)
+    ratios = entry.get("per_resource") if isinstance(entry, Mapping) else None
+    value = None
+    if isinstance(ratios, Mapping):
+        value = ratios.get(base_resource)
+    ratio_display = _format_ratio_value(value)
+    lines: List[str] = []
+    if highlight:
+        lines.append(highlight)
+        lines.append("")
+    lines.append(
+        (
+            "Adjust cap ratio for <b>{target}</b> based on <b>{base}</b>.\n"
+            "Current value: <code>{value}</code>"
+        ).format(
+            target=escape(label), base=escape(base_label), value=escape(ratio_display)
+        )
+    )
+    lines.append("Use the buttons below to update or remove this ratio.")
+    return "\n".join(lines)
+
+
+def _resource_cap_ratio_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton(text="Set ratio", callback_data="admin:resource_caps:ratio:edit")],
+            [InlineKeyboardButton(text="Remove ratio", callback_data="admin:resource_caps:ratio:remove")],
+            [InlineKeyboardButton(text="⬅️ Back", callback_data="admin:resource_caps:ratio:back")],
+        ]
+    )
+
+
+async def _render_resource_caps_menu(
+    context,
+    state: Dict,
+    db: Database,
+    *,
+    query=None,
+    highlight: Optional[str] = None,
+) -> None:
+    caps = db.get_resource_caps()
+    emoji_map = _resource_emojis(context)
+    text = _resource_caps_overview(caps, emoji_map)
+    if highlight:
+        text = f"{highlight}\n\n{text}"
+    keyboard = _resource_caps_list_keyboard(context, caps)
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
+
+async def _render_resource_cap_detail(
+    context,
+    state: Dict,
+    db: Database,
+    resource: str,
+    *,
+    query=None,
+    highlight: Optional[str] = None,
+) -> None:
+    caps = db.get_resource_caps()
+    entry = caps.get(resource)
+    mapping = entry if isinstance(entry, Mapping) else {}
+    emoji_map = _resource_emojis(context)
+    text = _resource_cap_detail_text(resource, mapping, emoji_map, highlight=highlight)
+    keyboard = _resource_cap_detail_keyboard(context, resource, mapping)
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
+
+async def _render_resource_cap_ratio(
+    context,
+    state: Dict,
+    db: Database,
+    resource: str,
+    base_resource: str,
+    *,
+    query=None,
+    highlight: Optional[str] = None,
+) -> None:
+    caps = db.get_resource_caps()
+    entry = caps.get(resource)
+    mapping = entry if isinstance(entry, Mapping) else {}
+    emoji_map = _resource_emojis(context)
+    text = _resource_cap_ratio_text(resource, base_resource, mapping, emoji_map, highlight=highlight)
+    keyboard = _resource_cap_ratio_keyboard()
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
 
 
 def _building_label_parts(
@@ -1164,6 +1489,10 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     if config.resource_emojis:
         emoji_map.update(config.resource_emojis)
     application.bot_data["resource_emojis"] = emoji_map
+    caps_snapshot = database.get_resource_caps()
+    if not caps_snapshot and config.resource_caps:
+        caps_snapshot = resource_caps_to_dict(config.resource_caps)
+    application.bot_data["resource_caps"] = caps_snapshot
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("password", password))
     application.add_handler(CallbackQueryHandler(handle_callback))
@@ -2050,12 +2379,14 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
 
     # Enforce caps
     snapshot = db.snapshot()
+    caps = _runtime_resource_caps(context, config, db)
     for country_name in (trade.from_country, trade.to_country):
         country_record = snapshot["countries"].get(country_name)
         if not country_record:
             continue
         country_obj = build_country(country_record)
-        enforce_caps(country_obj, config.resource_caps)
+        if caps:
+            enforce_caps(country_obj, caps)
         db.update(
             lambda data, country=country_name, resources=country_obj.resources: data["countries"][country]["resources"].update(
                 resources
@@ -2123,6 +2454,21 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         handler = awaiting.get("handler")
         if handler == "resource_adjust":
             await _apply_resource_adjustment(context, config, db, int(parsed_value), message)
+            return
+        if handler == "resource_caps_add":
+            await _apply_resource_cap_add(context, config, db, text_value, message)
+            return
+        if handler == "resource_caps_set_min":
+            await _apply_resource_cap_bound(context, config, db, int(parsed_value), "min", message)
+            return
+        if handler == "resource_caps_set_max":
+            await _apply_resource_cap_bound(context, config, db, int(parsed_value), "max", message)
+            return
+        if handler == "resource_caps_ratio_add":
+            await _apply_resource_cap_ratio_add(context, config, db, text_value, message)
+            return
+        if handler == "resource_caps_ratio_update":
+            await _apply_resource_cap_ratio_update(context, config, db, float(parsed_value), message)
             return
         if handler == "modifier_value":
             await _apply_modifier_update(context, config, db, float(parsed_value), message)
@@ -2330,6 +2676,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "tradable_resources":
         await _admin_tradable_resources(query, parts[1:], context, config, db)
+        return
+
+    if command == "resource_caps":
+        await _admin_resource_caps(query, parts[1:], context, config, db)
         return
 
     if command == "rules":
@@ -3947,6 +4297,9 @@ async def _apply_resource_adjustment(
         await _display_input_prompt(context, state, state.get("input_header", "Enter value"))
         return
 
+    caps = _runtime_resource_caps(context, config, db)
+    caps_active = bool(caps)
+
     if scope == "single":
         country = state.get("country")
         if not country:
@@ -3958,11 +4311,11 @@ async def _apply_resource_adjustment(
                 return
             resources = country_data.setdefault("resources", {})
             resources[resource] = resources.get(resource, 0) + delta
-            if resource == "happiness":
+            if caps_active:
                 payload = dict(country_data)
                 payload.setdefault("name", country)
                 country_obj = build_country(payload)
-                enforce_caps(country_obj, config.resource_caps)
+                enforce_caps(country_obj, caps)
                 resources.update(country_obj.resources)
 
         db.update(mutator)
@@ -3993,11 +4346,11 @@ async def _apply_resource_adjustment(
                     continue
                 resources = country_data.setdefault("resources", {})
                 resources[resource] = resources.get(resource, 0) + delta
-                if resource == "happiness":
+                if caps_active:
                     payload = dict(country_data)
                     payload.setdefault("name", country_name)
                     country_obj = build_country(payload)
-                    enforce_caps(country_obj, config.resource_caps)
+                    enforce_caps(country_obj, caps)
                     resources.update(country_obj.resources)
                 applied += 1
 
@@ -4224,6 +4577,401 @@ async def _apply_disabled_resource_updates(
             parse_mode=ParseMode.HTML,
         )
     await _display_input_prompt(context, state, header)
+
+
+async def _admin_resource_caps(
+    query, params: List[str], context, config: BotConfig, db: Database
+) -> None:
+    state = _admin_state(context)
+    state["flow"] = "resource_caps"
+    emoji_map = _resource_emojis(context)
+
+    if not params:
+        state["stage"] = "list"
+        state.pop("resource", None)
+        state.pop("ratio_base", None)
+        await _render_resource_caps_menu(context, state, db, query=query)
+        return
+
+    command = params[0]
+
+    if command == "back":
+        state["stage"] = "list"
+        state.pop("resource", None)
+        state.pop("ratio_base", None)
+        await _render_resource_caps_menu(context, state, db, query=query)
+        return
+
+    if command == "detail":
+        resource = state.get("resource")
+        if not resource:
+            await query.answer("Resource selection expired", show_alert=True)
+            await _render_resource_caps_menu(context, state, db, query=query)
+            return
+        state["stage"] = "detail"
+        await _render_resource_cap_detail(context, state, db, resource, query=query)
+        return
+
+    if command == "select" and len(params) > 1:
+        token = params[1]
+        resource = _resolve_keyboard_token(context, "admin:resource_caps", token)
+        if not resource:
+            await query.answer("Resource cap not available", show_alert=True)
+            return
+        state["stage"] = "detail"
+        state["resource"] = resource
+        state.pop("ratio_base", None)
+        await _render_resource_cap_detail(context, state, db, resource, query=query)
+        return
+
+    if command == "add":
+        header = (
+            "Enter the resource name to configure caps for:\n"
+            "Use lowercase words separated by spaces or underscores."
+        )
+        state["stage"] = "add"
+        state["input_header"] = header
+        state["input_back_callback"] = "admin:resource_caps:back"
+        state["input_cancel_callback"] = "admin:panel:back"
+        _set_awaiting_input(
+            context,
+            {"flow": "admin", "handler": "resource_caps_add", "input_type": "string"},
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    resource = state.get("resource")
+    if command != "ratio" and not resource:
+        await query.answer("Select a resource first", show_alert=True)
+        return
+
+    if command == "delete":
+        if not db.delete_resource_cap(resource):
+            await query.answer("Resource cap already removed", show_alert=True)
+            await _render_resource_caps_menu(context, state, db, query=query)
+            return
+        _refresh_resource_caps_cache(context, db)
+        caps_snapshot = _runtime_resource_caps(context, config, db)
+        _apply_caps_to_all_countries(db, caps_snapshot)
+        highlight = (
+            f"<i>{escape(format_resource_label(resource, emoji_map))} cap removed.</i>"
+        )
+        state["stage"] = "list"
+        state.pop("resource", None)
+        state.pop("ratio_base", None)
+        await _render_resource_caps_menu(context, state, db, query=query, highlight=highlight)
+        return
+
+    if command in {"set_min", "set_max"}:
+        label = format_resource_label(resource, emoji_map)
+        field_label = "minimum" if command == "set_min" else "maximum"
+        header = f"Enter a {field_label} value for <b>{escape(label)}</b>:"
+        state["stage"] = "detail"
+        state["input_header"] = header
+        state["input_back_callback"] = "admin:resource_caps:detail"
+        state["input_cancel_callback"] = "admin:panel:back"
+        handler = "resource_caps_set_min" if command == "set_min" else "resource_caps_set_max"
+        _set_awaiting_input(
+            context,
+            {"flow": "admin", "handler": handler, "input_type": "int"},
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    if command in {"clear_min", "clear_max"}:
+        caps = db.get_resource_caps()
+        entry = caps.get(resource)
+        if not isinstance(entry, dict) or command == "clear_min" and "min" not in entry:
+            await query.answer("Minimum not set", show_alert=True)
+            return
+        if command == "clear_max" and (not isinstance(entry, dict) or "max" not in entry):
+            await query.answer("Maximum not set", show_alert=True)
+            return
+        updated = dict(entry)
+        key = "min" if command == "clear_min" else "max"
+        updated.pop(key, None)
+        if "per_resource" in updated and not updated["per_resource"]:
+            updated.pop("per_resource")
+        db.set_resource_cap(resource, updated)
+        _refresh_resource_caps_cache(context, db)
+        caps_snapshot = _runtime_resource_caps(context, config, db)
+        _apply_caps_to_all_countries(db, caps_snapshot)
+        action = "Minimum" if command == "clear_min" else "Maximum"
+        highlight = f"<i>{action} removed.</i>"
+        await _render_resource_cap_detail(context, state, db, resource, query=query, highlight=highlight)
+        return
+
+    if command == "ratio":
+        if not resource:
+            await query.answer("Select a resource first", show_alert=True)
+            return
+        if len(params) < 2:
+            await query.answer()
+            return
+        action = params[1]
+        if action == "add":
+            header = (
+                "Enter the base resource and ratio (e.g. <code>steel 1.5</code>):"
+            )
+            state["stage"] = "detail"
+            state["input_header"] = header
+            state["input_back_callback"] = "admin:resource_caps:detail"
+            state["input_cancel_callback"] = "admin:panel:back"
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "resource_caps_ratio_add",
+                    "input_type": "string",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
+            return
+        if action == "select" and len(params) > 2:
+            namespace = f"admin:resource_caps:ratio:{resource}"
+            token = params[2]
+            base_resource = _resolve_keyboard_token(context, namespace, token)
+            if not base_resource:
+                await query.answer("Ratio not available", show_alert=True)
+                return
+            state["stage"] = "ratio"
+            state["ratio_base"] = base_resource
+            await _render_resource_cap_ratio(context, state, db, resource, base_resource, query=query)
+            return
+        if action == "back":
+            state["stage"] = "detail"
+            state.pop("ratio_base", None)
+            await _render_resource_cap_detail(context, state, db, resource, query=query)
+            return
+        if action == "remove":
+            base_resource = state.get("ratio_base")
+            if not base_resource:
+                await query.answer("Select a ratio first", show_alert=True)
+                return
+            caps = db.get_resource_caps()
+            entry = caps.get(resource)
+            if not isinstance(entry, dict):
+                await query.answer("Ratio not found", show_alert=True)
+                return
+            ratios = dict(entry.get("per_resource", {}))
+            if base_resource not in ratios:
+                await query.answer("Ratio not found", show_alert=True)
+                return
+            ratios.pop(base_resource, None)
+            updated = dict(entry)
+            if ratios:
+                updated["per_resource"] = ratios
+            else:
+                updated.pop("per_resource", None)
+            db.set_resource_cap(resource, updated)
+            _refresh_resource_caps_cache(context, db)
+            caps_snapshot = _runtime_resource_caps(context, config, db)
+            _apply_caps_to_all_countries(db, caps_snapshot)
+            state["stage"] = "detail"
+            state.pop("ratio_base", None)
+            highlight = f"<i>Ratio for {escape(format_resource_label(base_resource, emoji_map))} removed.</i>"
+            await _render_resource_cap_detail(context, state, db, resource, query=query, highlight=highlight)
+            return
+        if action == "edit":
+            base_resource = state.get("ratio_base")
+            if not base_resource:
+                await query.answer("Select a ratio first", show_alert=True)
+                return
+            label = format_resource_label(resource, emoji_map)
+            base_label = format_resource_label(base_resource, emoji_map)
+            header = (
+                "Enter a new ratio for <b>{target}</b> per <b>{base}</b>:"
+            ).format(target=escape(label), base=escape(base_label))
+            state["stage"] = "ratio"
+            state["input_header"] = header
+            state["input_back_callback"] = "admin:resource_caps:ratio:back"
+            state["input_cancel_callback"] = "admin:panel:back"
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "resource_caps_ratio_update",
+                    "input_type": "float",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
+            return
+        await query.answer()
+        return
+
+    await query.answer()
+
+
+async def _apply_resource_cap_add(
+    context, config: BotConfig, db: Database, value_text: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    raw_name = value_text.strip().lower()
+    normalized = re.sub(r"[^a-z0-9_\s-]", "", raw_name)
+    normalized = normalized.replace("-", " ")
+    normalized = re.sub(r"\s+", "_", normalized).strip("_")
+    if not normalized:
+        if user_message is not None:
+            await user_message.reply_text(
+                "Please provide a resource name using letters, numbers, or underscores.",
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(context, state, state.get("input_header", "Enter a resource name"))
+        return
+
+    emoji_map = _resource_emojis(context)
+    existing = db.get_resource_caps()
+    if normalized in existing:
+        _clear_awaiting_input(context)
+        state["resource"] = normalized
+        state["stage"] = "detail"
+        highlight = (
+            f"<i>{escape(format_resource_label(normalized, emoji_map))} already exists.</i>"
+        )
+        await _render_resource_cap_detail(context, state, db, normalized, highlight=highlight)
+        return
+
+    db.set_resource_cap(normalized, {})
+    _refresh_resource_caps_cache(context, db)
+    caps_snapshot = _runtime_resource_caps(context, config, db)
+    _apply_caps_to_all_countries(db, caps_snapshot)
+    _clear_awaiting_input(context)
+    state["resource"] = normalized
+    state["stage"] = "detail"
+    highlight = (
+        f"<i>{escape(format_resource_label(normalized, emoji_map))} cap created.</i>"
+    )
+    await _render_resource_cap_detail(context, state, db, normalized, highlight=highlight)
+
+
+async def _apply_resource_cap_bound(
+    context,
+    config: BotConfig,
+    db: Database,
+    value: int,
+    field: str,
+    user_message=None,
+) -> None:
+    state = _admin_state(context)
+    resource = state.get("resource")
+    if not resource:
+        _clear_awaiting_input(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                "Resource selection is no longer valid. Please reopen the admin panel.",
+                parse_mode=ParseMode.HTML,
+            )
+        return
+
+    caps = db.get_resource_caps()
+    entry = caps.get(resource)
+    updated = dict(entry) if isinstance(entry, dict) else {}
+    updated[field] = int(value)
+    db.set_resource_cap(resource, updated)
+    _refresh_resource_caps_cache(context, db)
+    caps_snapshot = _runtime_resource_caps(context, config, db)
+    _apply_caps_to_all_countries(db, caps_snapshot)
+    _clear_awaiting_input(context)
+    action = "Minimum" if field == "min" else "Maximum"
+    highlight = f"<i>{action} set to <code>{int(value)}</code>.</i>"
+    await _render_resource_cap_detail(context, state, db, resource, highlight=highlight)
+
+
+async def _apply_resource_cap_ratio_add(
+    context, config: BotConfig, db: Database, value_text: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    resource = state.get("resource")
+    if not resource:
+        _clear_awaiting_input(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                "Resource selection is no longer valid. Please reopen the admin panel.",
+                parse_mode=ParseMode.HTML,
+            )
+        return
+
+    tokens = [segment for segment in re.split(r"[\s,]+", value_text.strip()) if segment]
+    if len(tokens) != 2:
+        if user_message is not None:
+            await user_message.reply_text(
+                "Please provide a base resource and ratio, e.g. <code>steel 1.5</code>.",
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(context, state, state.get("input_header", "Enter the ratio"))
+        return
+
+    base_token = re.sub(r"[^a-z0-9_\s-]", "", tokens[0].lower())
+    base_token = base_token.replace("-", " ")
+    base_token = re.sub(r"\s+", "_", base_token).strip("_")
+    if not base_token:
+        if user_message is not None:
+            await user_message.reply_text(
+                "Please specify a valid base resource name.", parse_mode=ParseMode.HTML
+            )
+        await _display_input_prompt(context, state, state.get("input_header", "Enter the ratio"))
+        return
+
+    ratio_text = tokens[1].replace(",", ".")
+    try:
+        ratio_value = float(ratio_text)
+    except ValueError:
+        if user_message is not None:
+            await user_message.reply_text(
+                "Ratio must be a number, e.g. <code>1.25</code>.", parse_mode=ParseMode.HTML
+            )
+        await _display_input_prompt(context, state, state.get("input_header", "Enter the ratio"))
+        return
+
+    caps = db.get_resource_caps()
+    entry = caps.get(resource)
+    ratios = dict(entry.get("per_resource", {})) if isinstance(entry, dict) else {}
+    ratios[base_token] = ratio_value
+    updated = dict(entry) if isinstance(entry, dict) else {}
+    updated["per_resource"] = ratios
+    db.set_resource_cap(resource, updated)
+    _refresh_resource_caps_cache(context, db)
+    caps_snapshot = _runtime_resource_caps(context, config, db)
+    _apply_caps_to_all_countries(db, caps_snapshot)
+    _clear_awaiting_input(context)
+    emoji_map = _resource_emojis(context)
+    highlight = (
+        f"<i>Ratio for {escape(format_resource_label(base_token, emoji_map))} set to "
+        f"<code>{escape(_format_ratio_value(ratio_value))}</code>.</i>"
+    )
+    state["stage"] = "detail"
+    state["ratio_base"] = base_token
+    await _render_resource_cap_detail(context, state, db, resource, highlight=highlight)
+
+
+async def _apply_resource_cap_ratio_update(
+    context, config: BotConfig, db: Database, value: float, user_message=None
+) -> None:
+    state = _admin_state(context)
+    resource = state.get("resource")
+    base_resource = state.get("ratio_base")
+    if not resource or not base_resource:
+        _clear_awaiting_input(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                "Ratio selection is no longer valid. Please reopen the admin panel.",
+                parse_mode=ParseMode.HTML,
+            )
+        return
+
+    caps = db.get_resource_caps()
+    entry = caps.get(resource)
+    ratios = dict(entry.get("per_resource", {})) if isinstance(entry, dict) else {}
+    ratios[base_resource] = float(value)
+    updated = dict(entry) if isinstance(entry, dict) else {}
+    updated["per_resource"] = ratios
+    db.set_resource_cap(resource, updated)
+    _refresh_resource_caps_cache(context, db)
+    caps_snapshot = _runtime_resource_caps(context, config, db)
+    _apply_caps_to_all_countries(db, caps_snapshot)
+    _clear_awaiting_input(context)
+    highlight = f"<i>Ratio updated to <code>{escape(_format_ratio_value(value))}</code>.</i>"
+    await _render_resource_cap_ratio(context, state, db, resource, base_resource, highlight=highlight)
 
 
 async def _apply_modifier_update(
@@ -4585,9 +5333,11 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
 
     # Enforce caps after production
     snapshot = db.snapshot()
+    caps = _runtime_resource_caps(context, config, db)
     for name, info in snapshot.get("countries", {}).items():
         country = build_country(info)
-        enforce_caps(country, config.resource_caps)
+        if caps:
+            enforce_caps(country, caps)
         db.update(
             lambda data, country_name=name, resources=country.resources: data["countries"][country_name]["resources"].update(
                 resources

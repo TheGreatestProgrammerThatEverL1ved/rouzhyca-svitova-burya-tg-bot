@@ -13,8 +13,20 @@
     }
   },
   "resource_caps": {
-    "divisions_per_steel": 1.0,
-    "ships_per_oil": 1.0
+    "happiness": {
+      "min": 0,
+      "max": 100
+    },
+    "divisions": {
+      "per_resource": {
+        "steel": 1.0
+      }
+    },
+    "ships": {
+      "per_resource": {
+        "oil": 1.0
+      }
+    }
   },
   "resource_emojis": {
     "money": "💰",

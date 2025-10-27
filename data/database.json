@@ -9,5 +9,6 @@
     "trade_id": 1
   },
   "admins": [],
-  "rules": {}
+  "rules": {},
+  "resource_caps": {}
 }
