@@ -11,39 +11,11 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
-BOT_ROOT = PROJECT_ROOT / "bot"
-if str(BOT_ROOT) not in sys.path:
-    sys.path.append(str(BOT_ROOT))
 
-CONFIG_PATH = BOT_ROOT / "config.py"
-DATABASE_PATH = BOT_ROOT / "database.py"
-MODELS_PATH = BOT_ROOT / "models.py"
-UTILS_PATH = BOT_ROOT / "utils.py"
-MAIN_PATH = BOT_ROOT / "main.py"
-
-config_spec = importlib.util.spec_from_file_location("config", CONFIG_PATH)
-assert config_spec and config_spec.loader
-config_module = importlib.util.module_from_spec(config_spec)
-sys.modules["config"] = config_module
-config_spec.loader.exec_module(config_module)
-
-models_spec = importlib.util.spec_from_file_location("models", MODELS_PATH)
-assert models_spec and models_spec.loader
-models_module = importlib.util.module_from_spec(models_spec)
-sys.modules["models"] = models_module
-models_spec.loader.exec_module(models_module)
-
-utils_spec = importlib.util.spec_from_file_location("bot.utils", UTILS_PATH)
-assert utils_spec and utils_spec.loader
-utils_module = importlib.util.module_from_spec(utils_spec)
-sys.modules["bot.utils"] = utils_module
-utils_spec.loader.exec_module(utils_module)
-
-main_spec = importlib.util.spec_from_file_location("bot.main", MAIN_PATH)
-assert main_spec and main_spec.loader
-main = importlib.util.module_from_spec(main_spec)
-sys.modules["bot.main"] = main
-main_spec.loader.exec_module(main)
+config_module = importlib.import_module("bot.config")
+models_module = importlib.import_module("bot.models")
+utils_module = importlib.import_module("bot.utils")
+main = importlib.import_module("bot.main")
 
 BotConfig = config_module.BotConfig
 ResourceCapConfig = config_module.ResourceCapConfig

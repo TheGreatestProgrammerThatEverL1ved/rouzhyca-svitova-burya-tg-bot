@@ -60,6 +60,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
    ```
 
    The bot will launch a polling loop, load configuration, and start serving inline menus in Telegram.
+   Installing dependencies via `requirements.txt` pulls in the [`rate-limiter` extra](https://docs.python-telegram-bot.org/en/stable/telegram.ext.aioratelimiter.html) needed by the default configuration. If you previously installed dependencies before this change, reinstall them so that `aiolimiter` is available. Running the command with the placeholder token from `config.json` will exit early with an `InvalidToken` error until you provide a real bot token.
 
 ## Game loop highlights
 

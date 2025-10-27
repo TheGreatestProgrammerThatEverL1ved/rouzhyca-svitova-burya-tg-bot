@@ -61,7 +61,7 @@ class Country:
         *,
         resource_emojis: Optional[Dict[str, str]] = None,
     ) -> str:
-        from utils import format_resource_label  # local import to avoid circular dependency
+        from .utils import format_resource_label  # local import to avoid circular dependency
 
         resource_lines = [
             f"{escape(format_resource_label(key, resource_emojis))}: {value}"
@@ -118,7 +118,7 @@ class Trade:
         player_names: Optional[Dict[int, str]] = None,
         resource_emojis: Optional[Dict[str, str]] = None,
     ) -> str:
-        from utils import format_resource_label  # local import to avoid circular dependency
+        from .utils import format_resource_label  # local import to avoid circular dependency
 
         country_flags = country_flags or {}
         player_names = player_names or {}

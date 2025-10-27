@@ -1,28 +1,13 @@
-import importlib.util
+import importlib
 import sys
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
-BOT_ROOT = PROJECT_ROOT / "bot"
-if str(BOT_ROOT) not in sys.path:
-    sys.path.append(str(BOT_ROOT))
 
-MODELS_PATH = BOT_ROOT / "models.py"
-UTILS_PATH = BOT_ROOT / "utils.py"
-
-models_spec = importlib.util.spec_from_file_location("models", MODELS_PATH)
-assert models_spec and models_spec.loader
-models_module = importlib.util.module_from_spec(models_spec)
-sys.modules["models"] = models_module
-models_spec.loader.exec_module(models_module)
-
-utils_spec = importlib.util.spec_from_file_location("utils", UTILS_PATH)
-assert utils_spec and utils_spec.loader
-utils_module = importlib.util.module_from_spec(utils_spec)
-sys.modules["utils"] = utils_module
-utils_spec.loader.exec_module(utils_module)
+models_module = importlib.import_module("bot.models")
+utils_module = importlib.import_module("bot.utils")
 
 
 def test_format_resource_label_defaults_and_fallback() -> None:

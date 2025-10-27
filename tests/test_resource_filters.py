@@ -1,27 +1,14 @@
-from pathlib import Path
-import importlib.util
+import importlib
 import sys
-
+from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 
-def _load_module(module_name: str, relative_path: str):
-    module_path = PROJECT_ROOT / relative_path
-    spec = importlib.util.spec_from_file_location(module_name, module_path)
-    if spec is None or spec.loader is None:  # pragma: no cover - load failure
-        raise ImportError(f"Cannot load module {module_name} from {module_path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-models = _load_module("bot_models", "bot/models.py")
-sys.modules.setdefault("models", models)
-resource_filters = _load_module("resource_filters", "bot/resource_filters.py")
+models = importlib.import_module("bot.models")
+resource_filters = importlib.import_module("bot.resource_filters")
 
 resource_list_for_country = resource_filters.resource_list_for_country
 _all_resource_names = resource_filters.all_resource_names
