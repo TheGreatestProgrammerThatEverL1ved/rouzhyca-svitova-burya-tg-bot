@@ -69,17 +69,14 @@ ADMIN_PAGE_SIZE = 10
 
 PURCHASABLE_BUILDINGS = {
     "factories": {
-        "emoji": "🏭",
         "label": "Factory",
         "modifier_key": "factory_cost_multiplier",
     },
     "military_factories": {
-        "emoji": "⚙️",
         "label": "Military Factory",
         "modifier_key": "military_factory_cost_multiplier",
     },
     "shipyards": {
-        "emoji": "⚓",
         "label": "Shipyard",
         "modifier_key": "shipyard_cost_multiplier",
     },
@@ -202,6 +199,30 @@ def _resource_emojis(context) -> Dict[str, str]:
         if isinstance(mapping, dict) and mapping:
             return mapping
     return DEFAULT_RESOURCE_EMOJIS
+
+
+def _building_label_parts(
+    resource: str, resource_emojis: Optional[Dict[str, str]] = None
+) -> Tuple[str, str]:
+    formatted = format_resource_label(resource, resource_emojis)
+    if not formatted:
+        meta = PURCHASABLE_BUILDINGS.get(resource, {})
+        return "", meta.get("label", resource.replace("_", " ").title())
+    parts = formatted.split(" ", 1)
+    emoji = parts[0]
+    remainder = parts[1] if len(parts) == 2 else ""
+    meta = PURCHASABLE_BUILDINGS.get(resource, {})
+    name = meta.get("label") or remainder or formatted
+    return emoji, name
+
+
+def _resource_emoji(
+    resource: str, resource_emojis: Optional[Dict[str, str]] = None
+) -> str:
+    formatted = format_resource_label(resource, resource_emojis)
+    if not formatted:
+        return ""
+    return formatted.split(" ", 1)[0]
 
 
 def _tradable_resources(context) -> List[str]:
@@ -1101,11 +1122,16 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
 
     country_record = snapshot["countries"][country_name]
     country = build_country(country_record)
+    emoji_map = _resource_emojis(context)
     text = country.describe(
         snapshot.get("global_variables", {}),
-        resource_emojis=_resource_emojis(context),
+        resource_emojis=emoji_map,
     )
-    keyboard = _build_country_view_keyboard(config, country)
+    keyboard = _build_country_view_keyboard(
+        config,
+        country,
+        resource_emojis=emoji_map,
+    )
     await query.edit_message_text(
         text,
         parse_mode=ParseMode.HTML,
@@ -1113,13 +1139,24 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
     )
 
 
-def _build_country_view_keyboard(config: BotConfig, country: Country) -> InlineKeyboardMarkup:
+def _build_country_view_keyboard(
+    config: BotConfig,
+    country: Country,
+    *,
+    resource_emojis: Optional[Dict[str, str]] = None,
+) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
-    for resource, meta in PURCHASABLE_BUILDINGS.items():
+    for resource in PURCHASABLE_BUILDINGS:
         cost = _calculate_purchase_cost(config, country, resource)
         if cost is None:
             continue
-        label = f"{meta['emoji']} Buy {meta['label']} (-{cost}💰)"
+        building_emoji, building_name = _building_label_parts(
+            resource, resource_emojis
+        )
+        money_emoji = _resource_emoji("money", resource_emojis)
+        cost_display = f"{cost}{money_emoji}" if money_emoji else str(cost)
+        prefix = f"{building_emoji} " if building_emoji else ""
+        label = f"{prefix}Buy {building_name} (-{cost_display})"
         rows.append(
             [
                 InlineKeyboardButton(
@@ -1227,16 +1264,21 @@ async def _handle_country_purchase(
 
     db.update(mutator)
     status = result.get("status")
-    meta = PURCHASABLE_BUILDINGS[resource]
-    label = meta["label"]
+    emoji_map = _resource_emojis(context)
+    building_emoji, building_name = _building_label_parts(resource, emoji_map)
+    building_display = " ".join(part for part in [building_emoji, building_name] if part)
+    money_label = format_resource_label("money", emoji_map)
+    money_emoji = money_label.split(" ", 1)[0] if money_label else ""
+    cost_display = f"{cost}{money_emoji}" if money_emoji else str(cost)
     if status == "insufficient":
         await query.answer(
-            f"Not enough money to buy a {label}. Need {cost} 💰.", show_alert=True
+            f"Not enough {money_label} to buy {building_display}. Need {cost_display}.",
+            show_alert=True,
         )
     elif status == "missing":
         await query.answer("Country not available.", show_alert=True)
     elif status == "success":
-        await query.answer(f"Purchased {label} for {cost} 💰.")
+        await query.answer(f"Purchased {building_display} for {cost_display}.")
     else:
         await query.answer("Unable to process purchase.", show_alert=True)
     await show_country_view(query, context, config, db)
