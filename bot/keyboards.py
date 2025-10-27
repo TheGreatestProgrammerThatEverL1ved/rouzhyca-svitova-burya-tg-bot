@@ -169,7 +169,7 @@ def tradable_resource_keyboard(
     rows: List[List[InlineKeyboardButton]] = []
     current_row: List[InlineKeyboardButton] = []
     for resource in resource_list:
-        text = format_resource_label(resource, emoji_map)
+        text = format_resource_label(resource, emoji_map, translator=translate)
         button = InlineKeyboardButton(text=text, callback_data=f"trade:resource:{side}:{resource}")
         if len(text) > 16:
             if current_row:

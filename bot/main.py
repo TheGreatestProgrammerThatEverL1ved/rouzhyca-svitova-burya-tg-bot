@@ -108,15 +108,15 @@ ADMIN_PAGE_SIZE = 10
 
 PURCHASABLE_BUILDINGS = {
     "factories": {
-        "label": "Factory",
+        "fallback_label": "Factory",
         "modifier_key": "factory_cost_multiplier",
     },
     "military_factories": {
-        "label": "Military Factory",
+        "fallback_label": "Military Factory",
         "modifier_key": "military_factory_cost_multiplier",
     },
     "shipyards": {
-        "label": "Shipyard",
+        "fallback_label": "Shipyard",
         "modifier_key": "shipyard_cost_multiplier",
     },
 }
@@ -325,7 +325,7 @@ def _resource_cap_summary_line(
     emoji_map: Mapping[str, str],
     translate: Translator,
 ) -> str:
-    label = format_resource_label(resource, emoji_map)
+    label = format_resource_label(resource, emoji_map, translator=translate)
     parts: List[str] = []
     min_value = entry.get("min") if isinstance(entry, Mapping) else None
     max_value = entry.get("max") if isinstance(entry, Mapping) else None
@@ -351,7 +351,9 @@ def _resource_cap_summary_line(
     if isinstance(ratios, Mapping) and ratios:
         ratio_segments: List[str] = []
         for base, value in sorted(ratios.items()):
-            base_label = format_resource_label(str(base), emoji_map)
+            base_label = format_resource_label(
+                str(base), emoji_map, translator=translate
+            )
             ratio_segments.append(
                 translate(
                     "admin_resource_caps",
@@ -432,7 +434,7 @@ def _resource_cap_detail_text(
     *,
     highlight: Optional[str] = None,
 ) -> str:
-    label = format_resource_label(resource, emoji_map)
+    label = format_resource_label(resource, emoji_map, translator=translate)
     lines: List[str] = []
     if highlight:
         lines.append(highlight)
@@ -491,7 +493,9 @@ def _resource_cap_detail_text(
             )
         )
         for base, value in sorted(ratios.items()):
-            base_label = format_resource_label(str(base), emoji_map)
+            base_label = format_resource_label(
+                str(base), emoji_map, translator=translate
+            )
             lines.append(
                 translate(
                     "admin_resource_caps",
@@ -523,7 +527,9 @@ def _resource_caps_list_keyboard(
     if caps:
         for resource in sorted(caps):
             token = _register_keyboard_token(state, namespace, resource, prefix="c")
-            label = format_resource_label(resource, emoji_map)
+            label = format_resource_label(
+                resource, emoji_map, translator=translate
+            )
             rows.append(
                 [
                     InlineKeyboardButton(
@@ -687,8 +693,10 @@ def _resource_cap_ratio_text(
     *,
     highlight: Optional[str] = None,
 ) -> str:
-    label = format_resource_label(resource, emoji_map)
-    base_label = format_resource_label(base_resource, emoji_map)
+    label = format_resource_label(resource, emoji_map, translator=translate)
+    base_label = format_resource_label(
+        base_resource, emoji_map, translator=translate
+    )
     ratios = entry.get("per_resource") if isinstance(entry, Mapping) else None
     value = None
     if isinstance(ratios, Mapping):
@@ -873,17 +881,28 @@ async def _render_resource_cap_ratio(
 
 
 def _building_label_parts(
-    resource: str, resource_emojis: Optional[Dict[str, str]] = None
+    resource: str,
+    resource_emojis: Optional[Dict[str, str]] = None,
+    *,
+    translator: Optional[Translator] = None,
 ) -> Tuple[str, str]:
-    formatted = format_resource_label(resource, resource_emojis)
+    formatted = format_resource_label(
+        resource, resource_emojis, translator=translator
+    )
     if not formatted:
         meta = PURCHASABLE_BUILDINGS.get(resource, {})
-        return "", meta.get("label", resource.replace("_", " ").title())
+        fallback = meta.get("fallback_label") if isinstance(meta, dict) else None
+        if not fallback:
+            fallback = resource.replace("_", " ").title()
+        return "", fallback
     parts = formatted.split(" ", 1)
     emoji = parts[0]
     remainder = parts[1] if len(parts) == 2 else ""
     meta = PURCHASABLE_BUILDINGS.get(resource, {})
-    name = meta.get("label") or remainder or formatted
+    fallback = meta.get("fallback_label") if isinstance(meta, dict) else None
+    if not fallback:
+        fallback = formatted
+    name = remainder or fallback
     return emoji, name
 
 
@@ -2356,7 +2375,7 @@ def _build_country_view_keyboard(
         if cost is None:
             continue
         building_emoji, building_name = _building_label_parts(
-            resource, resource_emojis
+            resource, resource_emojis, translator=translate
         )
         money_emoji = _resource_emoji("money", resource_emojis)
         cost_display = f"{cost}{money_emoji}" if money_emoji else str(cost)
@@ -2518,8 +2537,10 @@ async def _handle_country_purchase(
     db.update(mutator)
     status = result.get("status")
     emoji_map = _resource_emojis(context)
-    building_label = format_resource_label(resource, emoji_map)
-    money_label = format_resource_label("money", emoji_map)
+    building_label = format_resource_label(
+        resource, emoji_map, translator=translate
+    )
+    money_label = format_resource_label("money", emoji_map, translator=translate)
     cost_display = f"{cost} {money_label}".strip()
     if status == "insufficient":
         alert_text = translate(
@@ -5726,7 +5747,8 @@ async def _admin_resource_caps(
         caps_snapshot = _runtime_resource_caps(context, config, db)
         _apply_caps_to_all_countries(db, caps_snapshot)
         highlight = (
-            f"<i>{escape(format_resource_label(resource, emoji_map))} cap removed.</i>"
+            f"<i>{escape(format_resource_label(resource, emoji_map, translator=translate))}"
+            " cap removed.</i>"
         )
         state["stage"] = "list"
         state.pop("resource", None)
@@ -5735,7 +5757,7 @@ async def _admin_resource_caps(
         return
 
     if command in {"set_min", "set_max"}:
-        label = format_resource_label(resource, emoji_map)
+        label = format_resource_label(resource, emoji_map, translator=translate)
         field_label = "minimum" if command == "set_min" else "maximum"
         header = f"Enter a {field_label} value for <b>{escape(label)}</b>:"
         state["stage"] = "detail"
@@ -5841,7 +5863,11 @@ async def _admin_resource_caps(
             _apply_caps_to_all_countries(db, caps_snapshot)
             state["stage"] = "detail"
             state.pop("ratio_base", None)
-            highlight = f"<i>Ratio for {escape(format_resource_label(base_resource, emoji_map))} removed.</i>"
+            highlight = (
+                "<i>Ratio for "
+                f"{escape(format_resource_label(base_resource, emoji_map, translator=translate))}"
+                " removed.</i>"
+            )
             await _render_resource_cap_detail(context, state, db, resource, query=query, highlight=highlight)
             return
         if action == "edit":
@@ -5849,8 +5875,10 @@ async def _admin_resource_caps(
             if not base_resource:
                 await query.answer("Select a ratio first", show_alert=True)
                 return
-            label = format_resource_label(resource, emoji_map)
-            base_label = format_resource_label(base_resource, emoji_map)
+            label = format_resource_label(resource, emoji_map, translator=translate)
+            base_label = format_resource_label(
+                base_resource, emoji_map, translator=translate
+            )
             header = (
                 "Enter a new ratio for <b>{target}</b> per <b>{base}</b>:"
             ).format(target=escape(label), base=escape(base_label))
@@ -5878,6 +5906,7 @@ async def _apply_resource_cap_add(
     context, config: BotConfig, db: Database, value_text: str, user_message=None
 ) -> None:
     state = _admin_state(context)
+    translate = state.get("translator")
     raw_name = value_text.strip().lower()
     normalized = re.sub(r"[^a-z0-9_\s-]", "", raw_name)
     normalized = normalized.replace("-", " ")
@@ -5898,7 +5927,9 @@ async def _apply_resource_cap_add(
         state["resource"] = normalized
         state["stage"] = "detail"
         highlight = (
-            f"<i>{escape(format_resource_label(normalized, emoji_map))} already exists.</i>"
+            "<i>"
+            f"{escape(format_resource_label(normalized, emoji_map, translator=translate))}"
+            " already exists.</i>"
         )
         await _render_resource_cap_detail(context, state, db, normalized, highlight=highlight)
         return
@@ -5911,7 +5942,9 @@ async def _apply_resource_cap_add(
     state["resource"] = normalized
     state["stage"] = "detail"
     highlight = (
-        f"<i>{escape(format_resource_label(normalized, emoji_map))} cap created.</i>"
+        "<i>"
+        f"{escape(format_resource_label(normalized, emoji_map, translator=translate))}"
+        " cap created.</i>"
     )
     await _render_resource_cap_detail(context, state, db, normalized, highlight=highlight)
 
@@ -5953,6 +5986,7 @@ async def _apply_resource_cap_ratio_add(
     context, config: BotConfig, db: Database, value_text: str, user_message=None
 ) -> None:
     state = _admin_state(context)
+    translate = state.get("translator")
     resource = state.get("resource")
     if not resource:
         _clear_awaiting_input(context)
@@ -6008,7 +6042,9 @@ async def _apply_resource_cap_ratio_add(
     _clear_awaiting_input(context)
     emoji_map = _resource_emojis(context)
     highlight = (
-        f"<i>Ratio for {escape(format_resource_label(base_token, emoji_map))} set to "
+        "<i>Ratio for "
+        f"{escape(format_resource_label(base_token, emoji_map, translator=translate))}"
+        " set to "
         f"<code>{escape(_format_ratio_value(ratio_value))}</code>.</i>"
     )
     state["stage"] = "detail"

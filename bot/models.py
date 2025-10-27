@@ -86,11 +86,11 @@ class Country:
         none_label = _label("general", "none", "None")
 
         resource_lines = [
-            f"{escape(format_resource_label(key, resource_emojis))}: {value}"
+            f"{escape(format_resource_label(key, resource_emojis, translator=translator))}: {value}"
             for key, value in self.all_resources().items()
         ]
         disabled_entries = [
-            f"{escape(format_resource_label(name, resource_emojis))} (<code>{escape(name)}</code>)"
+            f"{escape(format_resource_label(name, resource_emojis, translator=translator))} (<code>{escape(name)}</code>)"
             for name in sorted(self.disabled_resources)
         ]
         disabled_text = ", ".join(disabled_entries) if disabled_entries else none_label
