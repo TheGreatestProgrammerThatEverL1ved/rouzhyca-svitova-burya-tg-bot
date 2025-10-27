@@ -2328,6 +2328,7 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
     text = country.describe(
         snapshot.get("global_variables", {}),
         resource_emojis=emoji_map,
+        translator=translate,
     )
     keyboard = _build_country_view_keyboard(
         config,
@@ -4914,9 +4915,11 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 await query.answer("Country not found", show_alert=True)
                 return
             country = build_country(record)
+            admin_translate = _admin_translator(context, query.from_user.id)
             description = country.describe(
                 snapshot.get("global_variables", {}),
                 resource_emojis=_resource_emojis(context),
+                translator=admin_translate,
             )
             state.update({"stage": "detail", "country": country_name})
             reply_markup = InlineKeyboardMarkup(
