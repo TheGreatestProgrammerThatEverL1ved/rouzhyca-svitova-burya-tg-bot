@@ -1108,15 +1108,25 @@ def _clear_custom_country_state(state: Dict) -> None:
     state.pop("custom_message", None)
 
 
-def _custom_country_creation_keyboard() -> InlineKeyboardMarkup:
+def _custom_country_creation_keyboard(translate: Translator) -> InlineKeyboardMarkup:
+    back_to_templates = translate(
+        "admin_create_country",
+        "keyboard_back_to_templates",
+        default="⬅️ Back to templates",
+    )
+    admin_button = translate(
+        "admin_create_country",
+        "keyboard_admin_panel",
+        default="🏠 Admin",
+    )
     return InlineKeyboardMarkup(
         [
             [
                 InlineKeyboardButton(
-                    text="⬅️ Back to templates", callback_data="admin:create_country:cancel"
+                    text=back_to_templates, callback_data="admin:create_country:cancel"
                 )
             ],
-            [InlineKeyboardButton(text="🏠 Admin", callback_data="admin:panel:back")],
+            [InlineKeyboardButton(text=admin_button, callback_data="admin:panel:back")],
         ]
     )
 
@@ -1141,6 +1151,7 @@ async def _handle_custom_country_input(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
     state: Dict,
+    translate: Translator,
     config: BotConfig,
     db: Database,
 ) -> None:
@@ -1148,36 +1159,66 @@ async def _handle_custom_country_input(
     if not message:
         return
     if message.text is None:
-        await message.reply_text("Please send text input for this step.")
+        await message.reply_text(
+            translate(
+                "admin_create_country",
+                "message_non_text",
+                default="Please send text input for this step.",
+            )
+        )
         return
 
     text = message.text.strip()
     if not text:
-        await message.reply_text("Input cannot be empty. Please try again.")
+        await message.reply_text(
+            translate(
+                "admin_create_country",
+                "message_empty_input",
+                default="Input cannot be empty. Please try again.",
+            )
+        )
         return
 
     stage = state.get("custom_stage")
     if stage == "name":
         snapshot = db.snapshot()
         if text in snapshot.get("countries", {}):
-            await message.reply_text("A country with that name already exists. Please choose another name.")
+            await message.reply_text(
+                translate(
+                    "admin_create_country",
+                    "message_name_exists",
+                    default="A country with that name already exists. Please choose another name.",
+                )
+            )
             return
 
         state.setdefault("custom_data", {})["name"] = text
         state["custom_stage"] = "flag"
-        prompt = (
-            "✏️ <b>Custom country creation</b>\n\n"
-            f"Name: <b>{escape(text)}</b>\n"
-            "Send the flag emoji or text for this country."
+        prompt = translate(
+            "admin_create_country",
+            "prompt_flag",
+            default=(
+                "✏️ <b>Custom country creation</b>\n\n"
+                "Name: <b>{name}</b>\n"
+                "Send the flag emoji or text for this country."
+            ),
+            name=escape(text),
         )
         await _update_custom_country_message(
             context,
             state,
             prompt,
-            reply_markup=_custom_country_creation_keyboard(),
+            reply_markup=_custom_country_creation_keyboard(translate),
         )
         await message.reply_text(
-            f"Name set to <b>{escape(text)}</b>. Now send the flag emoji or text.",
+            translate(
+                "admin_create_country",
+                "message_name_set",
+                default=(
+                    "Name set to <b>{name}</b>. Now send the flag emoji or text."
+                ),
+                name=escape(text),
+            ),
             parse_mode=ParseMode.HTML,
         )
         return
@@ -1187,17 +1228,27 @@ async def _handle_custom_country_input(
         if not name:
             state["custom_stage"] = "name"
             state["custom_data"] = {}
-            prompt = (
-                "✏️ <b>Custom country creation</b>\n\n"
-                "Send the name for the new country as a text message."
+            prompt = translate(
+                "admin_create_country",
+                "prompt_name",
+                default=(
+                    "✏️ <b>Custom country creation</b>\n\n"
+                    "Send the name for the new country as a text message."
+                ),
             )
             await _update_custom_country_message(
                 context,
                 state,
                 prompt,
-                reply_markup=_custom_country_creation_keyboard(),
+                reply_markup=_custom_country_creation_keyboard(translate),
             )
-            await message.reply_text("Country name missing. Please provide the name first.")
+            await message.reply_text(
+                translate(
+                    "admin_create_country",
+                    "message_name_missing",
+                    default="Country name missing. Please provide the name first.",
+                )
+            )
             return
 
         flag_value = text
@@ -1205,18 +1256,28 @@ async def _handle_custom_country_input(
         if name in snapshot.get("countries", {}):
             state["custom_stage"] = "name"
             state["custom_data"] = {}
-            prompt = (
-                "✏️ <b>Custom country creation</b>\n\n"
-                "The chosen name is already in use. Send a new name for the country."
+            prompt = translate(
+                "admin_create_country",
+                "prompt_name_in_use",
+                default=(
+                    "✏️ <b>Custom country creation</b>\n\n"
+                    "The chosen name is already in use. Send a new name for the country."
+                ),
             )
             await _update_custom_country_message(
                 context,
                 state,
                 prompt,
-                reply_markup=_custom_country_creation_keyboard(),
+                reply_markup=_custom_country_creation_keyboard(translate),
             )
             await message.reply_text(
-                "A country with that name already exists. Please provide a different name.",
+                translate(
+                    "admin_create_country",
+                    "message_name_in_use",
+                    default=(
+                        "A country with that name already exists. Please provide a different name."
+                    ),
+                )
             )
             return
 
@@ -1230,10 +1291,16 @@ async def _handle_custom_country_input(
             "players": [],
         }
         db.create_country(name, country_data)
-        summary = (
-            "✅ <b>Country created</b>\n\n"
-            f"Name: <b>{escape(name)}</b>\n"
-            f"Flag: {escape(flag_value)}"
+        summary = translate(
+            "admin_create_country",
+            "summary_created",
+            default=(
+                "✅ <b>Country created</b>\n\n"
+                "Name: <b>{name}</b>\n"
+                "Flag: {flag}"
+            ),
+            name=escape(name),
+            flag=escape(flag_value),
         )
         await _update_custom_country_message(
             context,
@@ -1247,15 +1314,27 @@ async def _handle_custom_country_input(
             ),
         )
         await message.reply_text(
-            "Country <b>{name}</b> ({flag}) created with default resources and modifiers.".format(
-                name=escape(name), flag=escape(flag_value)
+            translate(
+                "admin_create_country",
+                "message_country_created",
+                default=(
+                    "Country <b>{name}</b> ({flag}) created with default resources and modifiers."
+                ),
+                name=escape(name),
+                flag=escape(flag_value),
             ),
             parse_mode=ParseMode.HTML,
         )
         _clear_admin_state(context)
         return
 
-    await message.reply_text("Unexpected step. Please use the admin menu to start again.")
+    await message.reply_text(
+        translate(
+            "admin_create_country",
+            "message_unexpected_step",
+            default="Unexpected step. Please use the admin menu to start again.",
+        )
+    )
     _clear_custom_country_state(state)
 
 def _sorted_countries(snapshot: Dict[str, Dict]) -> List[Dict]:
@@ -2871,7 +2950,11 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         and state.get("custom_stage") in {"name", "flag"}
         and is_admin(update.effective_user.id, config, db)
     ):
-        await _handle_custom_country_input(update, context, state, config, db)
+        translate = state.get("translator") or _get_translator(
+            context, update.effective_user.id if update and update.effective_user else None
+        )
+        state["translator"] = translate
+        await _handle_custom_country_input(update, context, state, translate, config, db)
         return
 
     if "awaiting_amount" in context.user_data:
@@ -3122,16 +3205,26 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
         message = query.message
         if message:
             state["custom_message"] = {"chat_id": message.chat_id, "message_id": message.message_id}
-        prompt = (
-            "✏️ <b>Custom country creation</b>\n\n"
-            "Send the name for the new country as a text message."
+        prompt = translate(
+            "admin_create_country",
+            "prompt_name",
+            default=(
+                "✏️ <b>Custom country creation</b>\n\n"
+                "Send the name for the new country as a text message."
+            ),
         )
         await query.edit_message_text(
             prompt,
             parse_mode=ParseMode.HTML,
-            reply_markup=_custom_country_creation_keyboard(),
+            reply_markup=_custom_country_creation_keyboard(translate),
         )
-        await query.answer("Awaiting name input")
+        await query.answer(
+            translate(
+                "admin_create_country",
+                "awaiting_name",
+                default="Awaiting name input",
+            )
+        )
         return
 
     if params and params[0] == "cancel":
@@ -3168,13 +3261,57 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
         if total_pages > 1:
             rows.append(_build_pagination_row("admin:create_country", current_page, total_pages))
     else:
-        rows.append([InlineKeyboardButton(text="All templates created", callback_data="admin:noop")])
-    rows.append([InlineKeyboardButton(text="🆕 Default country", callback_data="admin:create_country:blank")])
-    rows.append([InlineKeyboardButton(text="✏️ Custom country", callback_data="admin:create_country:custom")])
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")])
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=translate(
+                        "admin_create_country",
+                        "template_list_empty",
+                        default="All templates created",
+                    ),
+                    callback_data="admin:noop",
+                )
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=translate(
+                    "admin_create_country",
+                    "default_country_button",
+                    default="🆕 Default country",
+                ),
+                callback_data="admin:create_country:blank",
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=translate(
+                    "admin_create_country",
+                    "custom_country_button",
+                    default="✏️ Custom country",
+                ),
+                callback_data="admin:create_country:custom",
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=translate("general", "back", default="⬅️ Back"),
+                callback_data="admin:panel:back",
+            )
+        ]
+    )
     state.update({"flow": "create_country"})
     await query.edit_message_text(
-        "Select a configured template to create a country or use the default setup:",
+        translate(
+            "admin_create_country",
+            "prompt_template_selection",
+            default="Select a configured template to create a country or use the default setup:",
+        ),
         parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup(rows),
     )

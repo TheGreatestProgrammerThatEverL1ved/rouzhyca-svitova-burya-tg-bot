@@ -104,6 +104,55 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
         "admin": {
             "next_move_executed": "Next move executed for all countries.",
         },
+        "admin_create_country": {
+            "keyboard_back_to_templates": "⬅️ Back to templates",
+            "keyboard_admin_panel": "🏠 Admin",
+            "prompt_name": (
+                "✏️ <b>Custom country creation</b>\n\n"
+                "Send the name for the new country as a text message."
+            ),
+            "prompt_flag": (
+                "✏️ <b>Custom country creation</b>\n\n"
+                "Name: <b>{name}</b>\n"
+                "Send the flag emoji or text for this country."
+            ),
+            "prompt_name_in_use": (
+                "✏️ <b>Custom country creation</b>\n\n"
+                "The chosen name is already in use. Send a new name for the country."
+            ),
+            "message_non_text": "Please send text input for this step.",
+            "message_empty_input": "Input cannot be empty. Please try again.",
+            "message_name_exists": (
+                "A country with that name already exists. Please choose another name."
+            ),
+            "message_name_set": (
+                "Name set to <b>{name}</b>. Now send the flag emoji or text."
+            ),
+            "message_name_missing": (
+                "Country name missing. Please provide the name first."
+            ),
+            "message_name_in_use": (
+                "A country with that name already exists. Please provide a different name."
+            ),
+            "summary_created": (
+                "✅ <b>Country created</b>\n\n"
+                "Name: <b>{name}</b>\n"
+                "Flag: {flag}"
+            ),
+            "message_country_created": (
+                "Country <b>{name}</b> ({flag}) created with default resources and modifiers."
+            ),
+            "message_unexpected_step": (
+                "Unexpected step. Please use the admin menu to start again."
+            ),
+            "awaiting_name": "Awaiting name input",
+            "template_list_empty": "All templates created",
+            "default_country_button": "🆕 Default country",
+            "custom_country_button": "✏️ Custom country",
+            "prompt_template_selection": (
+                "Select a configured template to create a country or use the default setup:"
+            ),
+        },
     },
     "uk": {
         "welcome": {
@@ -192,6 +241,55 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
         },
         "admin": {
             "next_move_executed": "Наступний хід виконано для всіх країн.",
+        },
+        "admin_create_country": {
+            "keyboard_back_to_templates": "⬅️ Назад до шаблонів",
+            "keyboard_admin_panel": "🏠 Адмін",
+            "prompt_name": (
+                "✏️ <b>Створення власної країни</b>\n\n"
+                "Надішліть назву нової країни текстовим повідомленням."
+            ),
+            "prompt_flag": (
+                "✏️ <b>Створення власної країни</b>\n\n"
+                "Назва: <b>{name}</b>\n"
+                "Надішліть емодзі прапора або текст для цієї країни."
+            ),
+            "prompt_name_in_use": (
+                "✏️ <b>Створення власної країни</b>\n\n"
+                "Обрану назву вже використано. Надішліть іншу назву для країни."
+            ),
+            "message_non_text": "Будь ласка, надішліть текст для цього кроку.",
+            "message_empty_input": "Поле не може бути порожнім. Спробуйте ще раз.",
+            "message_name_exists": (
+                "Країна з такою назвою вже існує. Будь ласка, оберіть іншу назву."
+            ),
+            "message_name_set": (
+                "Назву встановлено на <b>{name}</b>. Тепер надішліть емодзі прапора або текст."
+            ),
+            "message_name_missing": (
+                "Назву країни не вказано. Спочатку, будь ласка, надайте назву."
+            ),
+            "message_name_in_use": (
+                "Країна з такою назвою вже існує. Будь ласка, надайте іншу назву."
+            ),
+            "summary_created": (
+                "✅ <b>Країну створено</b>\n\n"
+                "Назва: <b>{name}</b>\n"
+                "Прапор: {flag}"
+            ),
+            "message_country_created": (
+                "Країну <b>{name}</b> ({flag}) створено з типовими ресурсами та модифікаторами."
+            ),
+            "message_unexpected_step": (
+                "Неочікуваний крок. Скористайтеся меню адміністратора, щоб почати знову."
+            ),
+            "awaiting_name": "Очікуємо на введення назви",
+            "template_list_empty": "Усі шаблони вже створено",
+            "default_country_button": "🆕 Типова країна",
+            "custom_country_button": "✏️ Власна країна",
+            "prompt_template_selection": (
+                "Оберіть налаштований шаблон для створення країни або скористайтеся типовою конфігурацією:"
+            ),
         },
     },
 }
