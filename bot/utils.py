@@ -107,6 +107,13 @@ def enforce_caps(country: Country, resource_caps: Dict[str, float]) -> None:
     if country.resources.get("ships", 0) > ship_cap:
         country.resources["ships"] = ship_cap
 
+    happiness = country.resources.get("happiness")
+    if happiness is not None:
+        if happiness < 0:
+            country.resources["happiness"] = 0
+        elif happiness > 100:
+            country.resources["happiness"] = 100
+
 
 def trade_from_record(record: Dict) -> Trade:
     return Trade(
