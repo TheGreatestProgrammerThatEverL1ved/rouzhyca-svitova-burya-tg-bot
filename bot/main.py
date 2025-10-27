@@ -1349,6 +1349,64 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         await show_trade_creation(query, context, draft)
         return
 
+    if action == "open" and len(parts) > 1:
+        trade_id = parts[1]
+        trade_record = snapshot.get("trades", {}).get(trade_id)
+        if not trade_record:
+            await query.answer("Trade no longer exists", show_alert=True)
+            return
+
+        trade = trade_from_record(trade_record)
+        if not origin_country or origin_country not in trade.signatures:
+            await query.answer("You are not part of this trade.", show_alert=True)
+            return
+
+        user_signature: Optional[bool] = None
+        for players in trade.signatures.values():
+            if user_id in players:
+                user_signature = players[user_id]
+                break
+
+        if user_signature is None:
+            await query.answer("You are not part of this trade.", show_alert=True)
+            return
+
+        players_lookup = _collect_player_names(snapshot)
+        country_flags = _collect_country_flags(snapshot)
+        emoji_map = _resource_emojis(context)
+        player_buttons = signature_buttons(
+            {
+                pid: signed
+                for entries in trade.signatures.values()
+                for pid, signed in entries.items()
+            },
+            players_lookup,
+        )
+
+        summary_text = trade.summary(
+            country_flags=country_flags,
+            player_names=players_lookup,
+            resource_emojis=emoji_map,
+        )
+        chat_id = query.message.chat_id if query.message else query.from_user.id
+        message = await context.bot.send_message(
+            chat_id=chat_id,
+            text=summary_text,
+            reply_markup=trade_notification_keyboard(
+                trade.trade_id,
+                user_signature,
+                player_buttons,
+            ),
+        )
+
+        notification_entry = {"chat_id": message.chat.id, "message_id": message.message_id}
+        if notification_entry not in trade.notifications:
+            trade.notifications.append(notification_entry)
+            db.upsert_trade(trade.trade_id, trade_to_record(trade))
+
+        await query.answer()
+        return
+
     if action == "add" and len(parts) > 1:
         side = parts[1]
         if not draft or not draft.get("target"):
@@ -1592,7 +1650,7 @@ async def show_current_trades(query, context, snapshot: Dict, origin_country: Op
         )
         return
 
-    relevant = []
+    relevant: List[Tuple[Trade, str]] = []
     country_flags = _collect_country_flags(snapshot)
     player_names = _collect_player_names(snapshot)
     emoji_map = _resource_emojis(context)
@@ -1600,17 +1658,38 @@ async def show_current_trades(query, context, snapshot: Dict, origin_country: Op
         if origin_country in trade_record.get("signatures", {}):
             trade = trade_from_record(trade_record)
             relevant.append(
-                trade.summary(
-                    country_flags=country_flags,
-                    player_names=player_names,
-                    resource_emojis=emoji_map,
+                (
+                    trade,
+                    trade.summary(
+                        country_flags=country_flags,
+                        player_names=player_names,
+                        resource_emojis=emoji_map,
+                    ),
                 )
             )
     if not relevant:
         text = "📭 No active trades for your country."
+        reply_markup = trades_menu()
     else:
-        text = "\n\n".join(relevant)
-    await query.edit_message_text(text, reply_markup=trades_menu())
+        summaries = [summary for _, summary in relevant]
+        text = "\n\n".join(summaries)
+        trade_buttons = [
+            [
+                InlineKeyboardButton(
+                    text=f"Open Trade #{trade.trade_id}",
+                    callback_data=f"trade:open:{trade.trade_id}",
+                )
+            ]
+            for trade, _ in relevant
+        ]
+        trade_buttons.append(
+            [InlineKeyboardButton(text="📨 Send Trade", callback_data="trade:start")]
+        )
+        trade_buttons.append(
+            [InlineKeyboardButton(text="⬅️ Back", callback_data="menu:trades")]
+        )
+        reply_markup = InlineKeyboardMarkup(trade_buttons)
+    await query.edit_message_text(text, reply_markup=reply_markup)
 
 
 async def toggle_trade_signature(query, context, config: BotConfig, db: Database, trade_id: str) -> None:
