@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Mapping, Optional
 
 from pydantic import BaseModel, Field, ValidationError, root_validator, validator
 
-from models import DEFAULT_TRADABLE_RESOURCES
+from .models import DEFAULT_TRADABLE_RESOURCES
 
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
 LOGGER = logging.getLogger(__name__)

@@ -1,25 +1,16 @@
+import importlib
 import json
 import sys
-from importlib import util
 from pathlib import Path
 
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PROJECT_ROOT))
-DATABASE_PATH = PROJECT_ROOT / "bot" / "database.py"
-CONFIG_PATH = PROJECT_ROOT / "bot" / "config.py"
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-config_spec = util.spec_from_file_location("config", CONFIG_PATH)
-assert config_spec and config_spec.loader
-config_module = util.module_from_spec(config_spec)
-sys.modules["config"] = config_module
-config_spec.loader.exec_module(config_module)
-
-db_spec = util.spec_from_file_location("bot.database", DATABASE_PATH)
-assert db_spec and db_spec.loader
-database_module = util.module_from_spec(db_spec)
-db_spec.loader.exec_module(database_module)
+config_module = importlib.import_module("bot.config")
+database_module = importlib.import_module("bot.database")
 
 Database = database_module.Database
 initialise_from_config = database_module.initialise_from_config

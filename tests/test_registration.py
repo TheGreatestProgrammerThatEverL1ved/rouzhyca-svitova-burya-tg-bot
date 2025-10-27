@@ -1,4 +1,4 @@
-import importlib.util
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,32 +10,10 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
-BOT_ROOT = PROJECT_ROOT / "bot"
-if str(BOT_ROOT) not in sys.path:
-    sys.path.append(str(BOT_ROOT))
 
-MODULE_PATH = BOT_ROOT / "main.py"
-DATABASE_PATH = BOT_ROOT / "database.py"
-CONFIG_PATH = BOT_ROOT / "config.py"
-
-
-config_spec = importlib.util.spec_from_file_location("config", CONFIG_PATH)
-assert config_spec and config_spec.loader
-config_module = importlib.util.module_from_spec(config_spec)
-sys.modules["config"] = config_module
-config_spec.loader.exec_module(config_module)
-
-database_spec = importlib.util.spec_from_file_location("database", DATABASE_PATH)
-assert database_spec and database_spec.loader
-database_module = importlib.util.module_from_spec(database_spec)
-sys.modules["database"] = database_module
-database_spec.loader.exec_module(database_module)
-
-main_spec = importlib.util.spec_from_file_location("bot.main", MODULE_PATH)
-assert main_spec and main_spec.loader
-main = importlib.util.module_from_spec(main_spec)
-sys.modules["bot.main"] = main
-main_spec.loader.exec_module(main)
+config_module = importlib.import_module("bot.config")
+database_module = importlib.import_module("bot.database")
+main = importlib.import_module("bot.main")
 
 
 Database = database_module.Database

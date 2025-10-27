@@ -1,5 +1,5 @@
 import asyncio
-import importlib.util
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,31 +10,10 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
-BOT_ROOT = PROJECT_ROOT / "bot"
-if str(BOT_ROOT) not in sys.path:
-    sys.path.append(str(BOT_ROOT))
 
-CONFIG_PATH = BOT_ROOT / "config.py"
-MAIN_PATH = BOT_ROOT / "main.py"
-MODELS_PATH = BOT_ROOT / "models.py"
-
-config_spec = importlib.util.spec_from_file_location("config", CONFIG_PATH)
-assert config_spec and config_spec.loader
-config_module = importlib.util.module_from_spec(config_spec)
-sys.modules["config"] = config_module
-config_spec.loader.exec_module(config_module)
-
-main_spec = importlib.util.spec_from_file_location("bot.main", MAIN_PATH)
-assert main_spec and main_spec.loader
-main = importlib.util.module_from_spec(main_spec)
-sys.modules["bot.main"] = main
-main_spec.loader.exec_module(main)
-
-models_spec = importlib.util.spec_from_file_location("models", MODELS_PATH)
-assert models_spec and models_spec.loader
-models_module = importlib.util.module_from_spec(models_spec)
-sys.modules["models"] = models_module
-models_spec.loader.exec_module(models_module)
+config_module = importlib.import_module("bot.config")
+main = importlib.import_module("bot.main")
+models_module = importlib.import_module("bot.models")
 
 Database = main.Database
 BotConfig = config_module.BotConfig

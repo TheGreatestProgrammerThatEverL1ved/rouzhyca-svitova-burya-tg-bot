@@ -1,5 +1,5 @@
 import asyncio
-import importlib.util
+import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,24 +9,9 @@ from unittest.mock import AsyncMock
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
-BOT_ROOT = PROJECT_ROOT / "bot"
-if str(BOT_ROOT) not in sys.path:
-    sys.path.append(str(BOT_ROOT))
 
-MODULE_PATH = PROJECT_ROOT / "bot" / "main.py"
-CONFIG_PATH = PROJECT_ROOT / "bot" / "config.py"
-
-config_spec = importlib.util.spec_from_file_location("config", CONFIG_PATH)
-assert config_spec and config_spec.loader
-config_module = importlib.util.module_from_spec(config_spec)
-sys.modules["config"] = config_module
-config_spec.loader.exec_module(config_module)
-
-spec = importlib.util.spec_from_file_location("bot.main", MODULE_PATH)
-assert spec and spec.loader
-main = importlib.util.module_from_spec(spec)
-sys.modules["bot.main"] = main
-spec.loader.exec_module(main)
+config_module = importlib.import_module("bot.config")
+main = importlib.import_module("bot.main")
 
 
 ADMIN_ID = 12345

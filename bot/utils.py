@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Any, Dict, Mapping, Optional, Tuple
 
-from models import BASE_RESOURCES, Country, Trade, DEFAULT_RESOURCE_EMOJIS
+from .models import BASE_RESOURCES, Country, Trade, DEFAULT_RESOURCE_EMOJIS
 
 
 def _resolved_resource_emojis(

@@ -5,8 +5,8 @@ from typing import Dict, Iterable, List, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from models import DEFAULT_RESOURCE_EMOJIS, DEFAULT_TRADABLE_RESOURCES
-from utils import format_resource_label
+from .models import DEFAULT_RESOURCE_EMOJIS, DEFAULT_TRADABLE_RESOURCES
+from .utils import format_resource_label
 
 
 def main_menu(is_admin: bool) -> InlineKeyboardMarkup:

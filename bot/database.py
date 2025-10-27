@@ -8,7 +8,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
-from config import (
+from .config import (
     BotConfig,
     CountryConfig,
     CountryModifiers,

@@ -23,9 +23,13 @@ from telegram.ext import (
     filters,
 )
 
-from config import BotConfig, load_config, resource_caps_to_dict
-from database import Database, country_record_from_template, initialise_from_config
-from keyboards import (
+from .config import BotConfig, load_config, resource_caps_to_dict
+from .database import (
+    Database,
+    country_record_from_template,
+    initialise_from_config,
+)
+from .keyboards import (
     admin_panel_keyboard,
     countries_keyboard,
     main_menu,
@@ -35,19 +39,19 @@ from keyboards import (
     tradable_resource_keyboard,
     trades_menu,
 )
-from models import (
+from .models import (
     BASE_RESOURCES,
     Country,
     DEFAULT_TRADABLE_RESOURCES,
     Trade,
     DEFAULT_RESOURCE_EMOJIS,
 )
-from resource_filters import (
+from .resource_filters import (
     all_resource_names as _all_resource_names,
     resource_list_for_country,
     shared_base_resources as _shared_base_resources,
 )
-from utils import (
+from .utils import (
     build_country,
     calculate_production,
     enforce_caps,
