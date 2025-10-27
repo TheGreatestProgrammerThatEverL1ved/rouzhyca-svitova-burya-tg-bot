@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple
 
 from .models import BASE_RESOURCES, Country, Trade, DEFAULT_RESOURCE_EMOJIS
 from .i18n import Translator
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    from .i18n import I18nManager
 
 
 def _resolved_resource_emojis(
@@ -28,11 +31,28 @@ def _humanize_resource_name(resource: str) -> str:
 
 
 def format_resource_label(
-    resource: str, resource_emojis: Optional[Dict[str, str]] = None
+    resource: str,
+    resource_emojis: Optional[Dict[str, str]] = None,
+    *,
+    translator: Optional[Translator] = None,
+    i18n: Optional["I18nManager"] = None,
+    language: Optional[str] = None,
 ) -> str:
     emoji_map = _resolved_resource_emojis(resource_emojis)
     emoji = emoji_map.get(resource, "⚙️")
-    label = _humanize_resource_name(resource)
+
+    if translator is None and i18n is not None:
+        translator = i18n.get_translator(language)
+
+    label = ""
+    if translator:
+        translated = translator("resources", resource)
+        if translated and translated != resource:
+            label = translated
+
+    if not label:
+        label = _humanize_resource_name(resource)
+
     return f"{emoji} {label}".strip()
 
 
@@ -84,7 +104,7 @@ def _format_trade_block(
 
     if resources:
         for resource, amount in resources.items():
-            label = format_resource_label(resource, emoji_map)
+            label = format_resource_label(resource, emoji_map, translator=translator)
             resource_context = {
                 **context,
                 "label": label,
@@ -118,6 +138,7 @@ def format_trade_offer(
     to_country: str,
     country_flags: Optional[Dict[str, str]] = None,
     resource_emojis: Optional[Dict[str, str]] = None,
+    translator: Optional[Translator] = None,
 ) -> str:
     country_flags = country_flags or {}
 
@@ -128,12 +149,14 @@ def format_trade_offer(
                 offer_from,
                 country_flags=country_flags,
                 resource_emojis=resource_emojis,
+                translator=translator,
             ),
             _format_trade_block(
                 to_country,
                 offer_to,
                 country_flags=country_flags,
                 resource_emojis=resource_emojis,
+                translator=translator,
             ),
         ]
     )

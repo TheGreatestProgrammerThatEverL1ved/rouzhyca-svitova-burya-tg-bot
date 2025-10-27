@@ -32,6 +32,15 @@ def test_format_resource_label_override() -> None:
     assert label == "💧 Oil"
 
 
+def test_format_resource_label_uses_translator() -> None:
+    manager = _build_i18n_manager()
+    translator = manager.get_translator("uk")
+    label = utils_module.format_resource_label(
+        "steel", translator=translator
+    )
+    assert label == "🔩 Сталь"
+
+
 def test_format_trade_offer_uses_emojis() -> None:
     text = utils_module.format_trade_offer(
         {"mystery_metal": 3},
@@ -113,7 +122,7 @@ def test_trade_block_uses_translator() -> None:
 
     assert "==== 🇺🇦 Україна ====\n➡️ Надсилає:" in text
     assert "🚫" not in text
-    assert "🔧 Steel: 5" in text
+    assert "🔧 Сталь: 5" in text
 
 
 def test_country_describe_uses_translator() -> None:
