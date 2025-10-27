@@ -137,6 +137,17 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "resource_caps": "📏 Resource caps",
             "global_rules": "⚖️ Global rules",
             "change_password": "🔐 Change password",
+            "heading": "🛠️ Admin Panel",
+            "not_admin": "You are not an administrator.",
+            "template_not_found": "⚠️ Template not found.",
+            "country_exists": "⚠️ A country with this template already exists.",
+            "country_created": "✅ Country <b>{country}</b> created.",
+            "country_created_default": (
+                "✅ Country <b>{country}</b> created with the default configuration."
+            ),
+            "country_unavailable": "⚠️ Selected country is no longer available.",
+            "country_removed": "🗑️ Country <b>{country}</b> removed.",
+            "resource_adjustment_expired": "⏳ Resource adjustment session expired.",
         },
         "errors": {
             "not_admin": "You are not an administrator.",
@@ -316,6 +327,17 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "resource_caps": "📏 Межі ресурсів",
             "global_rules": "⚖️ Глобальні правила",
             "change_password": "🔐 Змінити пароль",
+            "heading": "🛠️ Панель адміністратора",
+            "not_admin": "Ви не є адміністратором.",
+            "template_not_found": "⚠️ Шаблон не знайдено.",
+            "country_exists": "⚠️ Країна з таким шаблоном вже існує.",
+            "country_created": "✅ Країну <b>{country}</b> створено.",
+            "country_created_default": (
+                "✅ Країну <b>{country}</b> створено з типовою конфігурацією."
+            ),
+            "country_unavailable": "⚠️ Обрана країна більше недоступна.",
+            "country_removed": "🗑️ Країну <b>{country}</b> видалено.",
+            "resource_adjustment_expired": "⏳ Сесію зміни ресурсів завершено.",
         },
         "errors": {
             "not_admin": "Ви не є адміністратором.",
