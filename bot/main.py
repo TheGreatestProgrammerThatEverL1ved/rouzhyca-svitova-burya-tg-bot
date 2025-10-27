@@ -1265,20 +1265,26 @@ async def _handle_country_purchase(
     db.update(mutator)
     status = result.get("status")
     emoji_map = _resource_emojis(context)
-    building_emoji, building_name = _building_label_parts(resource, emoji_map)
-    building_display = " ".join(part for part in [building_emoji, building_name] if part)
+    building_label = format_resource_label(resource, emoji_map)
     money_label = format_resource_label("money", emoji_map)
-    money_emoji = money_label.split(" ", 1)[0] if money_label else ""
-    cost_display = f"{cost}{money_emoji}" if money_emoji else str(cost)
+    cost_display = f"{cost} {money_label}".strip()
     if status == "insufficient":
         await query.answer(
-            f"Not enough {money_label} to buy {building_display}. Need {cost_display}.",
+            f"Not enough {money_label} to buy {building_label}. Need {cost_display}.",
             show_alert=True,
         )
+        if query.message:
+            await query.message.reply_text(
+                f"❌ Insufficient {money_label} to purchase {building_label}. Need {cost_display}."
+            )
     elif status == "missing":
         await query.answer("Country not available.", show_alert=True)
     elif status == "success":
-        await query.answer(f"Purchased {building_display} for {cost_display}.")
+        await query.answer(f"Purchased {building_label} for {cost_display}.")
+        if query.message:
+            await query.message.reply_text(
+                f"✅ Purchased {building_label} for {cost_display}."
+            )
     else:
         await query.answer("Unable to process purchase.", show_alert=True)
     await show_country_view(query, context, config, db)
