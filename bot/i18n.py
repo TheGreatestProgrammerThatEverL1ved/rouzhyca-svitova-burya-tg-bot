@@ -40,11 +40,18 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "my_country": "🏰 My Country",
             "trades": "🔁 Trades",
             "admin_panel": "🛠️ Admin Panel",
+            "language_settings": "🌐 Language",
             "trade_hub_title": "🔁 Trade Hub",
         },
         "general": {
             "back": "⬅️ Back",
             "cancel": "❌ Cancel",
+        },
+        "language": {
+            "feature_disabled": "🌐 Language selection is currently disabled.",
+            "prompt": "🌐 Choose your preferred language:",
+            "updated": "✅ Language updated to {language_name}.",
+            "current_suffix": " (current)",
         },
         "trade": {
             "send_trade": "📨 Send Trade",
@@ -122,11 +129,18 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "my_country": "🏰 Моя країна",
             "trades": "🔁 Угоди",
             "admin_panel": "🛠️ Панель адміністратора",
+            "language_settings": "🌐 Мова",
             "trade_hub_title": "🔁 Центр угод",
         },
         "general": {
             "back": "⬅️ Назад",
             "cancel": "❌ Скасувати",
+        },
+        "language": {
+            "feature_disabled": "🌐 Вибір мови наразі вимкнено.",
+            "prompt": "🌐 Оберіть бажану мову:",
+            "updated": "✅ Мову змінено на {language_name}.",
+            "current_suffix": " (поточна)",
         },
         "trade": {
             "send_trade": "📨 Надіслати угоду",
