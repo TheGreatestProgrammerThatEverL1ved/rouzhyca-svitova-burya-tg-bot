@@ -65,8 +65,8 @@
   },
   "countries": [
     {
-      "name": "Template Nation",
-      "flag": "🏳️",
+      "name": "Exampleland",
+      "flag": "\uD83C\uDDFA\uD83C\uDDF3",
       "resources": {
         "money": 1000,
         "happiness": 85,

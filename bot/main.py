@@ -1204,7 +1204,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             await message_target.reply_text(
                 (
                     f"{WELCOME_TEXT}\n\n"
-                    "To get started, please register using /password <password>."
+                    "To get started, please register using <code>/password &lt;your_password&gt;</code>."
                 ),
                 parse_mode=ParseMode.HTML,
             )
@@ -1214,7 +1214,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 await chat.send_message(
                     (
                         f"{WELCOME_TEXT}\n\n"
-                        "To get started, please register using /password <password>."
+                        "To get started, please register using <code>/password &lt;your_password&gt;</code>."
                     ),
                     parse_mode=ParseMode.HTML,
                 )
