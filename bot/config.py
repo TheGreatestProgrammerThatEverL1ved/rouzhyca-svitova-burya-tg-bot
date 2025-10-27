@@ -176,8 +176,8 @@ DEFAULT_CONFIG = {
     },
     "countries": [
         {
-            "name": "Template Nation",
-            "flag": "🏳️",
+            "name": "Exampleland",
+            "flag": "🇺🇳",
             "resources": dict(_DEFAULT_COUNTRY_RESOURCES),
             "extra_resources": {},
             "disabled_resources": [],
