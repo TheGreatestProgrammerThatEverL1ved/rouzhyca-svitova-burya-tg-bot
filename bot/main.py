@@ -223,6 +223,7 @@ def _build_list_keyboard(
     *,
     token_prefix: str = "t",
     namespace: Optional[str] = None,
+    back_label: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     visible, total_pages, current_page = _paginate(list(items), page)
@@ -246,7 +247,13 @@ def _build_list_keyboard(
             rows.append(_build_pagination_row(prefix, current_page, total_pages))
     else:
         rows.append([InlineKeyboardButton(text=empty_label, callback_data="admin:noop")])
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data=back_callback)])
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=back_label or "⬅️ Back", callback_data=back_callback
+            )
+        ]
+    )
     return InlineKeyboardMarkup(rows)
 
 
@@ -1934,6 +1941,8 @@ async def _show_country_list(
     prefix: str,
     back_callback: str,
     prompt: str,
+    *,
+    back_label: Optional[str] = None,
 ) -> None:
     snapshot = db.snapshot()
     countries = _sorted_countries(snapshot)
@@ -1946,6 +1955,7 @@ async def _show_country_list(
         label_builder=_country_label_builder,
         empty_label="No countries available",
         token_prefix="c",
+        back_label=back_label,
     )
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
@@ -1961,7 +1971,10 @@ def _build_player_keyboard(
     prefix: str,
     back_callback: str,
     include_manual: bool,
+    *,
     highlight_ids: Optional[Iterable[int]] = None,
+    manual_label: Optional[str] = None,
+    back_label: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     visible, total_pages, current_page = _paginate(players, page)
@@ -1986,8 +1999,21 @@ def _build_player_keyboard(
     else:
         rows.append([InlineKeyboardButton(text="No known players", callback_data="admin:noop")])
     if include_manual:
-        rows.append([InlineKeyboardButton(text="✍️ Enter ID", callback_data=f"{prefix}:manual")])
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data=back_callback)])
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=manual_label or "✍️ Enter ID",
+                    callback_data=f"{prefix}:manual",
+                )
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=back_label or "⬅️ Back", callback_data=back_callback
+            )
+        ]
+    )
     return InlineKeyboardMarkup(rows)
 def _build_resource_keyboard(
     context,
@@ -4136,9 +4162,20 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
 async def _admin_add_player(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id)
+    state["translator"] = translate
+    back_label = translate(
+        "admin_assign_player", "back_button", default="⬅️ Back"
+    )
+    country_prompt = translate(
+        "admin_assign_player",
+        "select_country_prompt",
+        default="Select a country to assign a player to:",
+    )
+
     if not params or not params[0]:
         state.clear()
         state.update({"flow": "add_player", "stage": "country", "country_page": 0})
+        state["translator"] = translate
         await _show_country_list(
             query,
             context,
@@ -4146,7 +4183,8 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             page=0,
             prefix="admin:add_player:country",
             back_callback="admin:panel:back",
-            prompt="Select a country to assign a player to:",
+            prompt=country_prompt,
+            back_label=back_label,
         )
         return
 
@@ -4158,6 +4196,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             except ValueError:
                 page = 0
             state.update({"flow": "add_player", "stage": "country", "country_page": page})
+            state["translator"] = translate
             await _show_country_list(
                 query,
                 context,
@@ -4165,7 +4204,8 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 page=page,
                 prefix="admin:add_player:country",
                 back_callback="admin:panel:back",
-                prompt="Select a country to assign a player to:",
+                prompt=country_prompt,
+                back_label=back_label,
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
@@ -4174,7 +4214,14 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 context, "admin:add_player:country", token
             )
             if not country:
-                await query.answer("Country not available", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_assign_player",
+                        "country_unavailable_alert",
+                        default="Country not available",
+                    ),
+                    show_alert=True,
+                )
                 return
             state.update(
                 {
@@ -4184,17 +4231,30 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                     "player_page": 0,
                 }
             )
+            state["translator"] = translate
             snapshot = db.snapshot()
             players = _sorted_players(snapshot)
+            assign_prompt = translate(
+                "admin_assign_player",
+                "assign_player_prompt",
+                default="Assign a player to <b>{country}</b>:",
+                country=escape(country),
+            )
             keyboard = _build_player_keyboard(
                 players,
                 page=0,
                 prefix="admin:add_player:player",
                 back_callback="admin:add_player:country:back",
                 include_manual=True,
+                manual_label=translate(
+                    "admin_assign_player",
+                    "manual_entry_button",
+                    default="✍️ Enter ID",
+                ),
+                back_label=back_label,
             )
             await query.edit_message_text(
-                f"Assign a player to <b>{country}</b>:",
+                assign_prompt,
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
             )
@@ -4211,7 +4271,8 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 page=page,
                 prefix="admin:add_player:country",
                 back_callback="admin:panel:back",
-                prompt="Select a country to assign a player to:",
+                prompt=country_prompt,
+                back_label=back_label,
             )
             return
 
@@ -4221,7 +4282,14 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
     if stage == "player":
         country = state.get("country")
         if not country:
-            await query.answer("Select a country first", show_alert=True)
+            await query.answer(
+                translate(
+                    "admin_assign_player",
+                    "select_country_first_alert",
+                    default="Select a country first",
+                ),
+                show_alert=True,
+            )
             return
         if len(params) > 1 and params[1] == "page" and len(params) > 2:
             try:
@@ -4231,15 +4299,27 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             snapshot = db.snapshot()
             players = _sorted_players(snapshot)
             state["player_page"] = page
+            assign_prompt = translate(
+                "admin_assign_player",
+                "assign_player_prompt",
+                default="Assign a player to <b>{country}</b>:",
+                country=escape(country),
+            )
             keyboard = _build_player_keyboard(
                 players,
                 page=page,
                 prefix="admin:add_player:player",
                 back_callback="admin:add_player:country:back",
                 include_manual=True,
+                manual_label=translate(
+                    "admin_assign_player",
+                    "manual_entry_button",
+                    default="✍️ Enter ID",
+                ),
+                back_label=back_label,
             )
             await query.edit_message_text(
-                f"Assign a player to <b>{country}</b>:",
+                assign_prompt,
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
             )
@@ -4248,14 +4328,31 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             try:
                 user_id = int(params[2])
             except ValueError:
-                await query.answer("Invalid player", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_assign_player",
+                        "invalid_player_alert",
+                        default="Invalid player",
+                    ),
+                    show_alert=True,
+                )
+                return
+            snapshot = db.snapshot()
+            player_info = snapshot.get("players", {}).get(str(user_id))
+            if player_info and player_info.get("country") == country:
+                await query.answer(
+                    translate(
+                        "admin_assign_player",
+                        "already_assigned_alert",
+                        default="Player is already assigned to this country.",
+                    ),
+                    show_alert=True,
+                )
                 return
             try:
                 chat = await context.bot.get_chat(user_id)
                 name = chat.full_name
             except Exception:
-                snapshot = db.snapshot()
-                player_info = snapshot.get("players", {}).get(str(user_id))
                 name = (player_info or {}).get("name") or str(user_id)
             db.assign_player(user_id, country, name=name)
             _clear_admin_state(context)
@@ -4272,7 +4369,12 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             )
             return
         if len(params) > 1 and params[1] == "manual":
-            header = f"Enter the Telegram user ID to assign to <b>{country}</b>."
+            header = translate(
+                "admin_assign_player",
+                "manual_entry_header",
+                default="Enter the Telegram user ID to assign to <b>{country}</b>.",
+                country=escape(country),
+            )
             state.update(
                 {
                     "stage": "manual",
@@ -4281,6 +4383,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                     "input_cancel_callback": "admin:panel:back",
                 }
             )
+            state["translator"] = translate
             _set_awaiting_input(
                 context,
                 {
@@ -4304,12 +4407,22 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 page=page,
                 prefix="admin:add_player:country",
                 back_callback="admin:panel:back",
-                prompt="Select a country to assign a player to:",
+                prompt=country_prompt,
+                back_label=back_label,
             )
             return
 
     if stage == "manual":
-        header = state.get("input_header", "Enter the user ID")
+        header = state.get("input_header")
+        if not header:
+            country = state.get("country", "")
+            header = translate(
+                "admin_assign_player",
+                "manual_entry_header",
+                default="Enter the Telegram user ID to assign to <b>{country}</b>.",
+                country=escape(str(country)),
+            )
+            state["input_header"] = header
         await _display_input_prompt(context, state, header, query=query)
         return
 
@@ -4317,7 +4430,18 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
 
 
 async def _admin_remove_player(query, params: List[str], context, config: BotConfig, db: Database) -> None:
+    state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id)
+    state["translator"] = translate
+    prompt = translate(
+        "admin_remove_player",
+        "prompt",
+        default="Select a player to unassign from their country:",
+    )
+    back_label = translate(
+        "admin_remove_player", "back_button", default="⬅️ Back"
+    )
+
     page = 0
     if params and params[0] == "page" and len(params) > 1:
         try:
@@ -4328,7 +4452,14 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
         try:
             user_id = int(params[1])
         except ValueError:
-            await query.answer("Invalid player", show_alert=True)
+            await query.answer(
+                translate(
+                    "admin_remove_player",
+                    "invalid_player_alert",
+                    default="Invalid player",
+                ),
+                show_alert=True,
+            )
             return
         db.unassign_player(user_id)
         _clear_admin_state(context)
@@ -4352,10 +4483,11 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
         prefix="admin:remove_player",
         back_callback="admin:panel:back",
         include_manual=False,
+        back_label=back_label,
     )
-    _admin_state(context).update({"flow": "remove_player"})
+    state.update({"flow": "remove_player"})
     await query.edit_message_text(
-        "Select a player to unassign from their country:",
+        prompt,
         parse_mode=ParseMode.HTML,
         reply_markup=keyboard,
     )
@@ -5580,12 +5712,26 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
 
 async def _admin_add_admin(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id)
+    state["translator"] = translate
     existing_admins = set(config.admins)
     existing_admins.update(db.list_admins())
+    prompt = translate(
+        "admin_add_admin",
+        "prompt",
+        default="Promote a player to admin (highlighted entries are already admins):",
+    )
+    manual_label = translate(
+        "admin_add_admin", "manual_entry_button", default="✍️ Enter ID"
+    )
+    back_label = translate(
+        "admin_add_admin", "back_button", default="⬅️ Back"
+    )
 
     if not params or not params[0]:
         state.clear()
         state.update({"flow": "add_admin", "page": 0})
+        state["translator"] = translate
         snapshot = db.snapshot()
         players = _sorted_players(snapshot)
         keyboard = _build_player_keyboard(
@@ -5595,9 +5741,11 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
             back_callback="admin:panel:back",
             include_manual=True,
             highlight_ids=existing_admins,
+            manual_label=manual_label,
+            back_label=back_label,
         )
         await query.edit_message_text(
-            "Promote a player to admin (highlighted entries are already admins):",
+            prompt,
             parse_mode=ParseMode.HTML,
             reply_markup=keyboard,
         )
@@ -5620,9 +5768,11 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
                 back_callback="admin:panel:back",
                 include_manual=True,
                 highlight_ids=existing_admins,
+                manual_label=manual_label,
+                back_label=back_label,
             )
             await query.edit_message_text(
-                "Promote a player to admin (highlighted entries are already admins):",
+                prompt,
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
             )
@@ -5631,15 +5781,33 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
             try:
                 user_id = int(params[2])
             except ValueError:
-                await query.answer("Invalid player", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_add_admin",
+                        "invalid_player_alert",
+                        default="Invalid player",
+                    ),
+                    show_alert=True,
+                )
                 return
             if user_id in existing_admins:
-                await query.answer("Already an admin")
+                await query.answer(
+                    translate(
+                        "admin_add_admin",
+                        "already_admin_alert",
+                        default="Already an admin",
+                    ),
+                    show_alert=True,
+                )
                 return
             await _apply_admin_promotion(context, config, db, user_id, query=query)
             return
         if len(params) > 1 and params[1] == "manual":
-            header = "Enter the Telegram user ID to grant admin rights."
+            header = translate(
+                "admin_add_admin",
+                "manual_entry_header",
+                default="Enter the Telegram user ID to grant admin rights.",
+            )
             state.update(
                 {
                     "stage": "manual",
@@ -5648,6 +5816,7 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
                     "input_cancel_callback": "admin:panel:back",
                 }
             )
+            state["translator"] = translate
             _set_awaiting_input(
                 context,
                 {
@@ -5660,6 +5829,7 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
             return
         if len(params) > 1 and params[1] == "back":
             state["stage"] = "list"
+            state["translator"] = translate
             _clear_awaiting_input(context)
             keyboard = _build_player_keyboard(
                 players,
@@ -5668,9 +5838,11 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
                 back_callback="admin:panel:back",
                 include_manual=True,
                 highlight_ids=existing_admins,
+                manual_label=manual_label,
+                back_label=back_label,
             )
             await query.edit_message_text(
-                "Promote a player to admin (highlighted entries are already admins):",
+                prompt,
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
             )
@@ -5678,7 +5850,14 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
         return
 
     if stage == "manual":
-        header = state.get("input_header", "Enter the admin ID")
+        header = state.get("input_header")
+        if not header:
+            header = translate(
+                "admin_add_admin",
+                "manual_entry_header",
+                default="Enter the Telegram user ID to grant admin rights.",
+            )
+            state["input_header"] = header
         await _display_input_prompt(context, state, header, query=query)
         return
 
