@@ -781,6 +781,16 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_removed": "🗑️ Країну <b>{country}</b> видалено.",
             "resource_adjustment_expired": "⏳ Сесію зміни ресурсів завершено.",
         },
+        "admin_tradable_resources": {
+            "heading": "<b>Торгові ресурси</b>",
+            "highlight_enabled": "<i>{label}</i> увімкнено для торгівлі.",
+            "highlight_disabled": "<i>{label}</i> вимкнено для торгівлі.",
+            "currently_enabled": "Зараз увімкнено:",
+            "empty_state": "Наразі не увімкнено жодного торгового ресурсу.",
+            "instruction": "Оберіть ресурс нижче, щоб перемкнути його торговий статус.",
+            "no_resources": "Немає доступних ресурсів",
+            "resource_not_available": "Ресурс недоступний",
+        },
         "admin_resource_adjust": {
             "notification_player": (
                 "📢 Оновлено ресурси для <b>{country}</b>: {resource} {before} → {after} ({delta})."

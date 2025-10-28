@@ -37,6 +37,8 @@ def _config():
         seed_countries=[],
         seed_players=[],
         seed_global_variables={},
+        enable_i18n=True,
+        default_language="uk",
     )
 
 
@@ -51,6 +53,7 @@ def _query(user_id=ADMIN_ID):
 
 
 def _context(db, config):
+    manager = main.I18nManager(config)
     return SimpleNamespace(
         user_data={},
         application=SimpleNamespace(
@@ -59,6 +62,7 @@ def _context(db, config):
                 "db": db,
                 "tradable_resources": db.list_tradable_resources(),
                 "resource_emojis": {"uranium": "☢️"},
+                "i18n": manager,
             }
         ),
     )
@@ -81,7 +85,7 @@ def _seed_country_with_extra(db):
 
 def test_admin_toggle_tradable_resource_updates_db_and_cache(tmp_path):
     config = _config()
-    db = main.Database(path=tmp_path / "db.json")  # type: ignore[attr-defined]
+    db = main.Database(path=tmp_path / "db.json", default_language="uk")  # type: ignore[attr-defined]
     db.set_tradable_resources(["money", "steel"])
     _seed_country_with_extra(db)
 
@@ -123,12 +127,15 @@ def test_admin_toggle_tradable_resource_updates_db_and_cache(tmp_path):
     assert context.application.bot_data["tradable_resources"] == updated
 
     overview_text = toggle_query.edit_message_text.call_args.args[0]
-    assert "enabled" in overview_text.lower()
+    assert "<b>Торгові ресурси</b>" in overview_text
+    assert "Зараз увімкнено:" in overview_text
+    assert "увімкнено для торгівлі" in overview_text
+    assert "enabled" not in overview_text.lower()
 
 
 def test_trade_resource_validation_respects_runtime_list(tmp_path):
     config = _config()
-    db = main.Database(path=tmp_path / "db.json")  # type: ignore[attr-defined]
+    db = main.Database(path=tmp_path / "db.json", default_language="uk")  # type: ignore[attr-defined]
     db.set_tradable_resources(["money"])
     db.update(
         lambda data: data.update(
