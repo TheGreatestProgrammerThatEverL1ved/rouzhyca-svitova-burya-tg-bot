@@ -1432,24 +1432,65 @@ def _tradable_resources_overview(
     *,
     highlight: Optional[Tuple[str, bool]] = None,
     resource_emojis: Optional[Dict[str, str]] = None,
+    translate: Optional[Translator] = None,
 ) -> str:
-    lines = ["<b>Tradable resources</b>"]
+    heading = (
+        translate("admin_tradable_resources", "heading", default="<b>Tradable resources</b>")
+        if translate
+        else "<b>Tradable resources</b>"
+    )
+    lines = [heading]
     if highlight is not None:
         name, enabled_state = highlight
         label = format_resource_label(name, resource_emojis)
-        action = "enabled" if enabled_state else "disabled"
-        lines.append(f"<i>{escape(label)}</i> {action} for trading.")
+        key = "highlight_enabled" if enabled_state else "highlight_disabled"
+        lines.append(
+            translate(
+                "admin_tradable_resources",
+                key,
+                default=(
+                    f"<i>{escape(label)}</i> {'enabled' if enabled_state else 'disabled'} for trading."
+                ),
+                label=escape(label),
+            )
+            if translate
+            else f"<i>{escape(label)}</i> {'enabled' if enabled_state else 'disabled'} for trading."
+        )
         lines.append("")
 
     if enabled:
-        lines.append("Currently enabled:")
+        lines.append(
+            translate(
+                "admin_tradable_resources",
+                "currently_enabled",
+                default="Currently enabled:",
+            )
+            if translate
+            else "Currently enabled:"
+        )
         for resource in enabled:
             lines.append(f"• {escape(format_resource_label(resource, resource_emojis))}")
     else:
-        lines.append("No tradable resources are currently enabled.")
+        lines.append(
+            translate(
+                "admin_tradable_resources",
+                "empty_state",
+                default="No tradable resources are currently enabled.",
+            )
+            if translate
+            else "No tradable resources are currently enabled."
+        )
 
     lines.append("")
-    lines.append("Select a resource below to toggle its tradable status.")
+    lines.append(
+        translate(
+            "admin_tradable_resources",
+            "instruction",
+            default="Select a resource below to toggle its tradable status.",
+        )
+        if translate
+        else "Select a resource below to toggle its tradable status."
+    )
     return "\n".join(lines)
 
 
@@ -1459,6 +1500,7 @@ def _build_tradable_resource_keyboard(
     enabled: Iterable[str],
     *,
     resource_emojis: Optional[Dict[str, str]] = None,
+    translate: Optional[Translator] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     enabled_set = set(enabled)
@@ -1483,9 +1525,21 @@ def _build_tradable_resource_keyboard(
         )
 
     if not has_resources:
-        rows.append([InlineKeyboardButton(text="No resources available", callback_data="admin:noop")])
+        empty_label = (
+            translate(
+                "admin_tradable_resources",
+                "no_resources",
+                default="No resources available",
+            )
+            if translate
+            else "No resources available"
+        )
+        rows.append([InlineKeyboardButton(text=empty_label, callback_data="admin:noop")])
 
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")])
+    back_label = (
+        translate("general", "back", default="⬅️ Back") if translate else "⬅️ Back"
+    )
+    rows.append([InlineKeyboardButton(text=back_label, callback_data="admin:panel:back")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -4278,6 +4332,7 @@ async def _admin_tradable_resources(
     state = _admin_state(context)
     _store_message_context(state, query)
     state.update({"flow": "tradable_resources"})
+    translate = _admin_translator(context, query.from_user.id if query and query.from_user else None)
 
     snapshot = db.snapshot()
     available = _collect_tradable_resource_candidates(config, snapshot)
@@ -4288,7 +4343,14 @@ async def _admin_tradable_resources(
         token = params[1]
         resource = _resolve_keyboard_token(context, "admin:tradable_resources", token)
         if not resource:
-            await query.answer("Resource not available", show_alert=True)
+            await query.answer(
+                translate(
+                    "admin_tradable_resources",
+                    "resource_not_available",
+                    default="Resource not available",
+                ),
+                show_alert=True,
+            )
             return
         enabled_set = set(current)
         toggled_on = resource not in enabled_set
@@ -4309,13 +4371,17 @@ async def _admin_tradable_resources(
 
     resource_emojis = _resource_emojis(context)
     overview = _tradable_resources_overview(
-        list(current), highlight=highlight, resource_emojis=resource_emojis
+        list(current),
+        highlight=highlight,
+        resource_emojis=resource_emojis,
+        translate=translate,
     )
     keyboard = _build_tradable_resource_keyboard(
         context,
         available,
         current,
         resource_emojis=resource_emojis,
+        translate=translate,
     )
     await query.edit_message_text(
         overview,
