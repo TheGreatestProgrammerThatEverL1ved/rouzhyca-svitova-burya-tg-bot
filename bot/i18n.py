@@ -394,6 +394,51 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
                 "Current value: <code>{value}</code>"
             ),
             "ratio_help": "Use the buttons below to update or remove this ratio.",
+            "alerts.selection_expired": "Resource selection expired",
+            "alerts.not_available": "Resource cap not available",
+            "alerts.select_first": "Select a resource first",
+            "alerts.already_removed": "Resource cap already removed",
+            "alerts.minimum_not_set": "Minimum not set",
+            "alerts.maximum_not_set": "Maximum not set",
+            "alerts.ratio_not_available": "Ratio not available",
+            "alerts.ratio_select_first": "Select a ratio first",
+            "alerts.ratio_not_found": "Ratio not found",
+            "alerts.selection_invalid": (
+                "Resource selection is no longer valid. Please reopen the admin panel."
+            ),
+            "alerts.ratio_selection_invalid": (
+                "Ratio selection is no longer valid. Please reopen the admin panel."
+            ),
+            "inputs.add_header": (
+                "Enter the resource name to configure caps for:\n"
+                "Use lowercase words separated by spaces or underscores."
+            ),
+            "inputs.set_min_header": "Enter a minimum value for <b>{label}</b>:",
+            "inputs.set_max_header": "Enter a maximum value for <b>{label}</b>:",
+            "inputs.ratio_add_header": (
+                "Enter the base resource and ratio (e.g. <code>steel 1.5</code>):"
+            ),
+            "inputs.ratio_edit_header": (
+                "Enter a new ratio for <b>{target}</b> per <b>{base}</b>:"
+            ),
+            "ratio.input_prompt": "Enter the ratio",
+            "ratio.instructions": (
+                "Please provide a base resource and ratio, e.g. <code>steel 1.5</code>."
+            ),
+            "ratio.base_required": "Please specify a valid base resource name.",
+            "ratio.number_required": "Ratio must be a number, e.g. <code>1.25</code>.",
+            "highlights.cap_removed": "<i>{label} cap removed.</i>",
+            "highlights.minimum_cleared": "<i>Minimum removed.</i>",
+            "highlights.maximum_cleared": "<i>Maximum removed.</i>",
+            "highlights.minimum_set": "<i>Minimum set to <code>{value}</code>.</i>",
+            "highlights.maximum_set": "<i>Maximum set to <code>{value}</code>.</i>",
+            "highlights.ratio_removed": "<i>Ratio for {base} removed.</i>",
+            "highlights.ratio_set": (
+                "<i>Ratio for {base} set to <code>{value}</code>.</i>"
+            ),
+            "highlights.ratio_updated": (
+                "<i>Ratio updated to <code>{value}</code>.</i>"
+            ),
         },
         "errors": {
             "not_admin": "You are not an administrator.",
