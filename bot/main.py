@@ -6049,11 +6049,38 @@ async def _admin_countries_table(
 ) -> None:
     snapshot = db.snapshot()
     countries = _sorted_countries(snapshot)
+    translator: Optional[Translator]
+    if context is not None:
+        user_id = getattr(getattr(query, "from_user", None), "id", None) if query else None
+        translator = _admin_translator(context, user_id)
+    else:
+        translator = _get_translator(context)
+
+    def _translate(context_key: str, key: str, default: str, **kwargs: Any) -> str:
+        if translator is not None:
+            text = translator(context_key, key, default=default, **kwargs)
+        else:
+            text = default
+        if text:
+            return text
+        if kwargs:
+            try:
+                return default.format(**kwargs)
+            except Exception:
+                return default
+        return default
+
+    empty_state = _translate(
+        "admin_countries_table",
+        "empty",
+        "No countries are currently registered.",
+    )
+    back_label = _translate("general", "back", "⬅️ Back")
     if not countries:
         await query.edit_message_text(
-            "No countries are currently registered.",
+            empty_state,
             reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")]]
+                [[InlineKeyboardButton(text=back_label, callback_data="admin:panel:back")]]
             ),
         )
         return
@@ -6064,9 +6091,15 @@ async def _admin_countries_table(
         emoji_map = dict(DEFAULT_RESOURCE_EMOJIS)
         emoji_map.update(config.resource_emojis)
 
-    lines = ["<b>Countries overview</b>"]
+    title = _translate(
+        "admin_countries_table", "title", "<b>Countries overview</b>"
+    )
+    lines = [title or "<b>Countries overview</b>"]
     for info in countries:
-        name = info.get("name", "Unknown")
+        name = info.get(
+            "name",
+            _translate("admin_countries_table", "unknown_country", "Unknown"),
+        )
         flag = info.get("flag", "🏳️")
         resources = info.get("resources", {})
         lines.append(f"{flag} <b>{name}</b>")
@@ -6083,16 +6116,30 @@ async def _admin_countries_table(
         }
         if extra:
             extras = _format_extra_mapping(extra, emoji_map)
-            lines.append(f"Extra: {extras}")
+            lines.append(
+                _translate(
+                    "admin_countries_table",
+                    "extras_label",
+                    "Extra: {extras}",
+                    extras=extras,
+                )
+            )
         if disabled:
             disabled_text = _format_resource_names(disabled, emoji_map)
-            lines.append(f"Disabled: {disabled_text}")
+            lines.append(
+                _translate(
+                    "admin_countries_table",
+                    "disabled_label",
+                    "Disabled: {resources}",
+                    resources=disabled_text,
+                )
+            )
     text = "\n".join(lines)
     await query.edit_message_text(
         text,
         parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")]]
+            [[InlineKeyboardButton(text=back_label, callback_data="admin:panel:back")]]
         ),
     )
 

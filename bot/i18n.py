@@ -56,6 +56,13 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
         "admin_country_list": {
             "empty": "No countries available",
         },
+        "admin_countries_table": {
+            "title": "<b>Countries overview</b>",
+            "empty": "No countries are currently registered.",
+            "unknown_country": "Unknown",
+            "extras_label": "Extra: {extras}",
+            "disabled_label": "Disabled: {resources}",
+        },
         "resources": {
             "money": "Money",
             "happiness": "Happiness",
@@ -616,6 +623,13 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
         },
         "admin_country_list": {
             "empty": "Немає доступних країн",
+        },
+        "admin_countries_table": {
+            "title": "<b>Огляд країн</b>",
+            "empty": "Наразі жодної країни не зареєстровано.",
+            "unknown_country": "Невідомо",
+            "extras_label": "Додаткові: {extras}",
+            "disabled_label": "Вимкнені: {resources}",
         },
         "resources": {
             "money": "Гроші",
