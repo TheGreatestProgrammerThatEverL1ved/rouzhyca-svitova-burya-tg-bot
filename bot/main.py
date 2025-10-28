@@ -2162,12 +2162,22 @@ def _build_resource_keyboard(
     page: int = 0,
     *,
     namespace: Optional[str] = None,
+    translate: Optional[Translator] = None,
+    back_label: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     state = _admin_state(context)
     token_namespace = namespace or prefix
     _reset_keyboard_tokens(state, token_namespace)
     emoji_map = _resource_emojis(context)
+    if translate is not None:
+        no_resources_label = translate(
+            "admin_resource_adjust",
+            "no_resources",
+            default="No resources",
+        )
+    else:
+        no_resources_label = "No resources"
     if resources:
         visible, total_pages, current_page = _paginate(resources, page)
         for resource in visible:
@@ -2185,8 +2195,14 @@ def _build_resource_keyboard(
         if total_pages > 1:
             rows.append(_build_pagination_row(prefix, current_page, total_pages))
     else:
-        rows.append([InlineKeyboardButton(text="No resources", callback_data="admin:noop")])
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data=back_callback)])
+        rows.append(
+            [InlineKeyboardButton(text=no_resources_label, callback_data="admin:noop")]
+        )
+    if translate is not None and back_label is None:
+        back_label = translate("general", "back", default="⬅️ Back")
+    rows.append([
+        InlineKeyboardButton(text=back_label or "⬅️ Back", callback_data=back_callback)
+    ])
     return InlineKeyboardMarkup(rows)
 
 
@@ -2198,9 +2214,18 @@ async def _show_resource_list(
     back_callback: str,
     prompt: str,
     page: int,
+    *,
+    translate: Optional[Translator] = None,
+    back_label: Optional[str] = None,
 ) -> None:
     keyboard = _build_resource_keyboard(
-        context, resources, prefix=prefix, back_callback=back_callback, page=page
+        context,
+        resources,
+        prefix=prefix,
+        back_callback=back_callback,
+        page=page,
+        translate=translate,
+        back_label=back_label,
     )
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
@@ -5085,6 +5110,7 @@ async def _admin_resource_adjust(
                 back_callback="admin:panel:back",
                 prompt=prompt,
                 page=0,
+                translate=translate,
             )
         return
 
@@ -5152,6 +5178,7 @@ async def _admin_resource_adjust(
                 back_callback="admin:resource_adjust:country:back",
                 prompt=prompt,
                 page=0,
+                translate=translate,
             )
             return
         if len(params) > 1 and params[1] == "back":
@@ -5220,6 +5247,7 @@ async def _admin_resource_adjust(
                 back_callback=back_target,
                 prompt=prompt,
                 page=page,
+                translate=translate,
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
@@ -5313,11 +5341,13 @@ async def _admin_resource_adjust(
             _clear_awaiting_input(context)
             await _show_resource_list(
                 query,
+                context,
                 resources,
                 prefix="admin:resource_adjust:resource",
                 back_callback=back_target,
                 prompt=prompt,
                 page=page,
+                translate=translate,
             )
             return
         return
