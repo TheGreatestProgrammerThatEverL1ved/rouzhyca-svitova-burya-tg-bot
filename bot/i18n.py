@@ -185,6 +185,32 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_removed": "🗑️ Country <b>{country}</b> removed.",
             "resource_adjustment_expired": "⏳ Resource adjustment session expired.",
         },
+        "admin_assign_player": {
+            "select_country_prompt": "Select a country to assign a player to:",
+            "assign_player_prompt": "Assign a player to <b>{country}</b>:",
+            "manual_entry_header": (
+                "Enter the Telegram user ID to assign to <b>{country}</b>."
+            ),
+            "manual_entry_button": "✍️ Enter ID",
+            "back_button": "⬅️ Back",
+            "country_unavailable_alert": "Country not available",
+            "select_country_first_alert": "Select a country first",
+            "invalid_player_alert": "Invalid player",
+            "already_assigned_alert": "Player is already assigned to this country.",
+        },
+        "admin_remove_player": {
+            "prompt": "Select a player to unassign from their country:",
+            "invalid_player_alert": "Invalid player",
+            "back_button": "⬅️ Back",
+        },
+        "admin_add_admin": {
+            "prompt": "Promote a player to admin (highlighted entries are already admins):",
+            "manual_entry_header": "Enter the Telegram user ID to grant admin rights.",
+            "manual_entry_button": "✍️ Enter ID",
+            "back_button": "⬅️ Back",
+            "invalid_player_alert": "Invalid player",
+            "already_admin_alert": "Already an admin",
+        },
         "admin_resource_adjust": {
             "verb_give": "give",
             "verb_take": "take",
