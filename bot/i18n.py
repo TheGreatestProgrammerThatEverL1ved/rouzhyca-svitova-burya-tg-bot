@@ -232,6 +232,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "back_button": "⬅️ Back",
             "country_unavailable_alert": "Country not available",
             "select_country_first_alert": "Select a country first",
+            "select_country_before_assign": "Select a country before assigning a player.",
             "invalid_player_alert": "Invalid player",
             "already_assigned_alert": "Player is already assigned to this country.",
         },
@@ -247,6 +248,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "back_button": "⬅️ Back",
             "invalid_player_alert": "Invalid player",
             "already_admin_alert": "Already an admin",
+            "already_admin_reply": "User is already an admin.",
         },
         "admin_resource_adjust": {
             "verb_give": "give",
@@ -294,6 +296,25 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             ),
             "notification_player": (
                 "📢 <b>{country}</b>: {resource} {before} → {after} ({delta})."
+            ),
+        },
+        "admin_modifiers": {
+            "prompt_country": "Select a country to adjust modifiers:",
+            "prompt_modifier": "Select a modifier for <b>{country}</b>:",
+            "country_unavailable": "Country not available.",
+            "modifier_unavailable": "Modifier not available.",
+            "selection_invalid": "Modifier selection is no longer valid. Please try again.",
+            "input_header_value": (
+                "Set the value for <b>{modifier}</b> in <b>{country}</b> (current: {current})."
+            ),
+            "input_header_manual": "Type the modifier key to adjust for <b>{country}</b>.",
+            "input_header_manual_default": "Enter the modifier key",
+            "input_header_value_default": "Enter a value",
+            "error_value_between": "Please provide a value between {min} and {max}.",
+            "error_value_min": "Please provide a value greater than or equal to {min}.",
+            "error_value_max": "Please provide a value less than or equal to {max}.",
+            "update_confirmation": (
+                "Modifier <b>{modifier}</b> for <b>{country}</b> set to <b>{value}</b>."
             ),
         },
         "admin_extra_resources": {
@@ -399,6 +420,25 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "toggle_disable": "❌ Disable rule",
             "no_modifiers_available": "No modifiers available",
             "back_to_list": "⬅️ Rule list",
+            "selection_invalid": "Rule selection is no longer valid. Please reopen the admin panel.",
+            "selection_expired": "Rule selection expired",
+            "rule_unavailable": "Rule not available",
+            "rule_not_found": "Rule not found",
+            "modifier_unavailable": "Modifier not available",
+            "status_toggle_highlight": "<i>Rule is now {status}.</i>",
+            "modifier_unset": "unset",
+            "input_header_modifier": (
+                "Enter a new value for <b>{modifier}</b> in <b>{rule}</b> (current: <code>{current}</code>)."
+            ),
+            "input_header_default": "Enter a value",
+            "error_value_min": "Value must be at least {min}.",
+            "error_value_max": "Value must be at most {max}.",
+            "rule_missing_message": "Rule no longer exists. Please reopen the admin panel.",
+            "rule_missing_highlight": "is no longer available",
+            "modifier_update_confirmation": (
+                "<b>{modifier}</b> for <b>{rule}</b> set to <code>{value}</code>."
+            ),
+            "modifier_update_highlight": "<i>{modifier} updated to <code>{value}</code>.</i>",
         },
         "admin_resource_caps": {
             "overview_heading": "<b>Resource caps</b>",
@@ -732,6 +772,46 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "empty_list": "Немає відомих гравців",
             "manual_entry_button": "✍️ Ввести ID",
         },
+        "admin_assign_player": {
+            "select_country_prompt": "Оберіть країну, щоб призначити до неї гравця:",
+            "assign_player_prompt": "Призначте гравця до <b>{country}</b>:",
+            "manual_entry_header": "Вкажіть ID користувача Telegram для призначення до <b>{country}</b>.",
+            "manual_entry_button": "✍️ Ввести ID",
+            "back_button": "⬅️ Назад",
+            "country_unavailable_alert": "Країна недоступна",
+            "select_country_first_alert": "Спершу оберіть країну",
+            "select_country_before_assign": "Спершу оберіть країну, щоб призначити гравця.",
+            "invalid_player_alert": "Некоректний гравець",
+            "already_assigned_alert": "Гравця вже призначено до цієї країни.",
+        },
+        "admin_add_admin": {
+            "prompt": "Підвищіть гравця до адміністратора (позначені записи вже адміністратори):",
+            "manual_entry_header": "Вкажіть ID користувача Telegram для надання прав адміністратора.",
+            "manual_entry_button": "✍️ Ввести ID",
+            "back_button": "⬅️ Назад",
+            "invalid_player_alert": "Некоректний гравець",
+            "already_admin_alert": "Вже адміністратор",
+            "already_admin_reply": "Користувач уже є адміністратором.",
+        },
+        "admin_modifiers": {
+            "prompt_country": "Оберіть країну для налаштування модифікаторів:",
+            "prompt_modifier": "Оберіть модифікатор для <b>{country}</b>:",
+            "country_unavailable": "Країна недоступна.",
+            "modifier_unavailable": "Модифікатор недоступний.",
+            "selection_invalid": "Вибір модифікатора більше не дійсний. Будь ласка, спробуйте ще раз.",
+            "input_header_value": (
+                "Задайте значення для <b>{modifier}</b> у <b>{country}</b> (поточне: {current})."
+            ),
+            "input_header_manual": "Введіть ключ модифікатора для налаштування <b>{country}</b>.",
+            "input_header_manual_default": "Введіть ключ модифікатора",
+            "input_header_value_default": "Введіть значення",
+            "error_value_between": "Вкажіть значення між {min} та {max}.",
+            "error_value_min": "Вкажіть значення не менше {min}.",
+            "error_value_max": "Вкажіть значення не більше {max}.",
+            "update_confirmation": (
+                "Модифікатор <b>{modifier}</b> для <b>{country}</b> встановлено на <b>{value}</b>."
+            ),
+        },
         "admin_rules": {
             "overview_title": "<b>Глобальні правила</b>",
             "no_rules": "Правила ще не налаштовані.",
@@ -743,6 +823,25 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "toggle_disable": "❌ Вимкнути правило",
             "no_modifiers_available": "Немає доступних модифікаторів",
             "back_to_list": "⬅️ Список правил",
+            "selection_invalid": "Вибір правила більше не дійсний. Відкрийте панель адміністратора знову.",
+            "selection_expired": "Вибір правила застарів",
+            "rule_unavailable": "Правило недоступне",
+            "rule_not_found": "Правило не знайдено",
+            "modifier_unavailable": "Модифікатор недоступний",
+            "status_toggle_highlight": "<i>Правило тепер {status}.</i>",
+            "modifier_unset": "не задано",
+            "input_header_modifier": (
+                "Вкажіть нове значення для <b>{modifier}</b> у <b>{rule}</b> (поточне: <code>{current}</code>)."
+            ),
+            "input_header_default": "Вкажіть значення",
+            "error_value_min": "Значення має бути не менше {min}.",
+            "error_value_max": "Значення має бути не більше {max}.",
+            "rule_missing_message": "Правила більше не існує. Відкрийте панель адміністратора знову.",
+            "rule_missing_highlight": "більше недоступне",
+            "modifier_update_confirmation": (
+                "<b>{modifier}</b> для <b>{rule}</b> встановлено на <code>{value}</code>."
+            ),
+            "modifier_update_highlight": "<i>{modifier} оновлено до <code>{value}</code>.</i>",
         },
         "errors": {
             "not_admin": "Ви не є адміністратором.",

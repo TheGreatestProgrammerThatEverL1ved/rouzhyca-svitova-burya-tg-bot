@@ -1335,16 +1335,21 @@ async def _render_rule_detail(
 ) -> None:
     snapshot = db.snapshot()
     info = snapshot.get("rules", {}).get(rule_name)
+    translate = _admin_translator(context)
     if not isinstance(info, dict):
+        message = translate(
+            "admin_rules",
+            "rule_missing_highlight",
+            default="is no longer available",
+        )
         await _render_rules_menu(
             context,
             state,
             db,
             query=query,
-            highlight=(rule_name, "is no longer available"),
+            highlight=(rule_name, message),
         )
         return
-    translate = _admin_translator(context)
     text = _rule_detail_text(translate, rule_name, info, highlight=highlight)
     keyboard = _build_rule_detail_keyboard(context, translate, rule_name, info)
     if query is not None:
@@ -5524,7 +5529,12 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
             page=0,
             prefix="admin:modifiers:country",
             back_callback="admin:panel:back",
-            prompt="Select a country to adjust modifiers:",
+            prompt=translate(
+                "admin_modifiers",
+                "prompt_country",
+                default="Select a country to adjust modifiers:",
+            ),
+            translate=translate,
         )
         return
 
@@ -5543,7 +5553,12 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 page=page,
                 prefix="admin:modifiers:country",
                 back_callback="admin:panel:back",
-                prompt="Select a country to adjust modifiers:",
+                prompt=translate(
+                    "admin_modifiers",
+                    "prompt_country",
+                    default="Select a country to adjust modifiers:",
+                ),
+                translate=translate,
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
@@ -5552,7 +5567,14 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 context, "admin:modifiers:country", token
             )
             if not country:
-                await query.answer("Country not available", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_modifiers",
+                        "country_unavailable",
+                        default="Country not available.",
+                    ),
+                    show_alert=True,
+                )
                 return
             snapshot = db.snapshot()
             names = _modifier_names(snapshot, country, config)
@@ -5575,7 +5597,12 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 page=0,
             )
             await query.edit_message_text(
-                f"Select a modifier for <b>{country}</b>:",
+                translate(
+                    "admin_modifiers",
+                    "prompt_modifier",
+                    default="Select a modifier for <b>{country}</b>:",
+                    country=escape(str(country)),
+                ),
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
             )
@@ -5594,7 +5621,12 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 page=page,
                 prefix="admin:modifiers:country",
                 back_callback="admin:panel:back",
-                prompt="Select a country to adjust modifiers:",
+                prompt=translate(
+                    "admin_modifiers",
+                    "prompt_country",
+                    default="Select a country to adjust modifiers:",
+                ),
+                translate=translate,
             )
             return
         return
@@ -5618,7 +5650,12 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 page=page,
             )
             await query.edit_message_text(
-                f"Select a modifier for <b>{country}</b>:",
+                translate(
+                    "admin_modifiers",
+                    "prompt_modifier",
+                    default="Select a modifier for <b>{country}</b>:",
+                    country=escape(str(country)),
+                ),
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
             )
@@ -5629,10 +5666,24 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 context, "admin:modifiers:modifier", token
             )
             if not modifier:
-                await query.answer("Modifier not available", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_modifiers",
+                        "modifier_unavailable",
+                        default="Modifier not available.",
+                    ),
+                    show_alert=True,
+                )
                 return
             current_value = values.get(modifier, config.default_modifiers.dict().get(modifier, 1.0))
-            header = f"Set the value for <b>{modifier}</b> in <b>{country}</b> (current: {current_value})."
+            header = translate(
+                "admin_modifiers",
+                "input_header_value",
+                default="Set the value for <b>{modifier}</b> in <b>{country}</b> (current: {current}).",
+                modifier=escape(str(modifier)),
+                country=escape(str(country)),
+                current=escape(_format_global_variable_value(current_value)),
+            )
             state.update(
                 {
                     "stage": "value",
@@ -5653,7 +5704,12 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
             await _display_input_prompt(context, state, header, query=query)
             return
         if len(params) > 1 and params[1] == "manual":
-            header = f"Type the modifier key to adjust for <b>{country}</b>."
+            header = translate(
+                "admin_modifiers",
+                "input_header_manual",
+                default="Type the modifier key to adjust for <b>{country}</b>.",
+                country=escape(str(country)),
+            )
             state.update(
                 {
                     "stage": "manual",
@@ -5687,7 +5743,12 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 page=state.get("modifier_page", 0),
             )
             await query.edit_message_text(
-                f"Select a modifier for <b>{country}</b>:",
+                translate(
+                    "admin_modifiers",
+                    "prompt_modifier",
+                    default="Select a modifier for <b>{country}</b>:",
+                    country=escape(str(country)),
+                ),
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
             )
@@ -5695,12 +5756,20 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
         return
 
     if stage == "manual":
-        header = state.get("input_header", "Enter the modifier key")
+        header = state.get("input_header") or translate(
+            "admin_modifiers",
+            "input_header_manual_default",
+            default="Enter the modifier key",
+        )
         await _display_input_prompt(context, state, header, query=query)
         return
 
     if stage == "value":
-        header = state.get("input_header", "Enter a value")
+        header = state.get("input_header") or translate(
+            "admin_modifiers",
+            "input_header_value_default",
+            default="Enter a value",
+        )
         await _display_input_prompt(context, state, header, query=query)
         return
 
@@ -7816,9 +7885,16 @@ async def _apply_modifier_update(
     state = _admin_state(context)
     country = state.get("country")
     modifier = state.get("modifier")
+    translate = _admin_translator(context)
     if not country or not modifier:
         if user_message is not None:
-            await user_message.reply_text("Modifier selection is no longer valid. Please try again.")
+            await user_message.reply_text(
+                translate(
+                    "admin_modifiers",
+                    "selection_invalid",
+                    default="Modifier selection is no longer valid. Please try again.",
+                )
+            )
         _clear_admin_state(context)
         return
 
@@ -7831,8 +7907,15 @@ async def _apply_modifier_update(
 
     db.update(mutator)
     message_context = state.get("message_context")
-    text = f"Modifier <b>{modifier}</b> for <b>{country}</b> set to <b>{value:g}</b>."
-    translate = _admin_translator(context)
+    value_display = f"{value:g}"
+    text = translate(
+        "admin_modifiers",
+        "update_confirmation",
+        default="Modifier <b>{modifier}</b> for <b>{country}</b> set to <b>{value}</b>.",
+        modifier=escape(str(modifier)),
+        country=escape(str(country)),
+        value=escape(value_display),
+    )
     _clear_admin_state(context)
     if message_context:
         await context.bot.edit_message_text(
@@ -7857,10 +7940,15 @@ async def _apply_rule_modifier_update(
     state = _admin_state(context)
     rule_name = state.get("rule")
     modifier = state.get("modifier")
+    translate = _admin_translator(context)
     if not rule_name or not modifier:
         if user_message is not None:
             await user_message.reply_text(
-                "Rule selection is no longer valid. Please reopen the admin panel.",
+                translate(
+                    "admin_rules",
+                    "selection_invalid",
+                    default="Rule selection is no longer valid. Please reopen the admin panel.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
         _clear_awaiting_input(context)
@@ -7881,18 +7969,40 @@ async def _apply_rule_modifier_update(
     if min_value is not None and numeric_value < min_value:
         if user_message is not None:
             await user_message.reply_text(
-                error_prompt or f"Value must be at least {min_value}.",
+                error_prompt
+                or translate(
+                    "admin_rules",
+                    "error_value_min",
+                    default="Value must be at least {min}.",
+                    min=escape(str(min_value)),
+                ),
                 parse_mode=ParseMode.HTML,
             )
-        await _display_input_prompt(context, state, state.get("input_header", "Enter a value"))
+        header = state.get("input_header") or translate(
+            "admin_rules",
+            "input_header_default",
+            default="Enter a value",
+        )
+        await _display_input_prompt(context, state, header)
         return
     if max_value is not None and numeric_value > max_value:
         if user_message is not None:
             await user_message.reply_text(
-                error_prompt or f"Value must be at most {max_value}.",
+                error_prompt
+                or translate(
+                    "admin_rules",
+                    "error_value_max",
+                    default="Value must be at most {max}.",
+                    max=escape(str(max_value)),
+                ),
                 parse_mode=ParseMode.HTML,
             )
-        await _display_input_prompt(context, state, state.get("input_header", "Enter a value"))
+        header = state.get("input_header") or translate(
+            "admin_rules",
+            "input_header_default",
+            default="Enter a value",
+        )
+        await _display_input_prompt(context, state, header)
         return
 
     result = {"status": "missing"}
@@ -7909,7 +8019,11 @@ async def _apply_rule_modifier_update(
     if result["status"] != "ok":
         if user_message is not None:
             await user_message.reply_text(
-                "Rule no longer exists. Please reopen the admin panel.",
+                translate(
+                    "admin_rules",
+                    "rule_missing_message",
+                    default="Rule no longer exists. Please reopen the admin panel.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
         _clear_awaiting_input(context)
@@ -7921,16 +8035,25 @@ async def _apply_rule_modifier_update(
     display_value = _format_global_variable_value(numeric_value)
     rule_label = _rule_label(rule_name)
     modifier_label = _rule_modifier_label(rule_name, modifier)
-    confirmation = (
-        f"<b>{escape(modifier_label)}</b> for <b>{escape(rule_label)}</b> "
-        f"set to <code>{escape(display_value)}</code>."
+    confirmation = translate(
+        "admin_rules",
+        "modifier_update_confirmation",
+        default=(
+            "<b>{modifier}</b> for <b>{rule}</b> set to <code>{value}</code>."
+        ),
+        modifier=escape(modifier_label),
+        rule=escape(rule_label),
+        value=escape(display_value),
     )
     if user_message is not None:
         await user_message.reply_text(confirmation, parse_mode=ParseMode.HTML)
 
-    highlight = (
-        f"<i>{escape(modifier_label)} updated to "
-        f"<code>{escape(display_value)}</code>.</i>"
+    highlight = translate(
+        "admin_rules",
+        "modifier_update_highlight",
+        default="<i>{modifier} updated to <code>{value}</code>.</i>",
+        modifier=escape(modifier_label),
+        value=escape(display_value),
     )
     state["stage"] = "detail"
     await _render_rule_detail(context, state, db, rule_name, highlight=highlight)
@@ -7940,9 +8063,16 @@ async def _apply_player_assignment(
 ) -> None:
     state = _admin_state(context)
     country = state.get("country")
+    translate = _admin_translator(context)
     if not country:
         if user_message is not None:
-            await user_message.reply_text("Select a country before assigning a player.")
+            await user_message.reply_text(
+                translate(
+                    "admin_assign_player",
+                    "select_country_before_assign",
+                    default="Select a country before assigning a player.",
+                )
+            )
         return
     actor = actor_from_user(getattr(user_message, "from_user", None), role="admin")
     timestamp = time.time()
@@ -7976,7 +8106,6 @@ async def _apply_player_assignment(
         logger=game_logger,
     )
     message_context = state.get("message_context")
-    translate = _admin_translator(context)
     text = translate(
         "admin_panel",
         "player_assigned",
@@ -8008,11 +8137,24 @@ async def _apply_admin_promotion(
 ) -> None:
     existing_admins = set(config.admins)
     existing_admins.update(db.list_admins())
+    translate = _admin_translator(context)
     if user_id in existing_admins:
         if query is not None:
-            await query.answer("Already an admin")
+            await query.answer(
+                translate(
+                    "admin_add_admin",
+                    "already_admin_alert",
+                    default="Already an admin",
+                )
+            )
         elif message is not None:
-            await message.reply_text("User is already an admin.")
+            await message.reply_text(
+                translate(
+                    "admin_add_admin",
+                    "already_admin_reply",
+                    default="User is already an admin.",
+                )
+            )
         return
     initiator = getattr(query, "from_user", None) or getattr(message, "from_user", None)
     actor = actor_from_user(initiator, role="admin")
@@ -8024,7 +8166,6 @@ async def _apply_admin_promotion(
         display = chat.full_name
     except Exception:
         display = str(user_id)
-    translate = _admin_translator(context)
     db.add_admin(user_id)
     updated_admins = db.list_admins()
     log_game_event(
@@ -8077,6 +8218,8 @@ async def _admin_rules(query, params: List[str], context, config: BotConfig, db:
     state.pop("modifier", None)
     state.pop("modifier_constraints", None)
     state.pop("modifier_error", None)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
 
     if not params:
         state["stage"] = "list"
@@ -8095,7 +8238,14 @@ async def _admin_rules(query, params: List[str], context, config: BotConfig, db:
     if command == "detail":
         rule_name = state.get("rule")
         if not rule_name:
-            await query.answer("Rule selection expired", show_alert=True)
+            await query.answer(
+                translate(
+                    "admin_rules",
+                    "selection_expired",
+                    default="Rule selection expired",
+                ),
+                show_alert=True,
+            )
             await _render_rules_menu(context, state, db, query=query)
             return
         await _render_rule_detail(context, state, db, rule_name, query=query)
@@ -8105,7 +8255,14 @@ async def _admin_rules(query, params: List[str], context, config: BotConfig, db:
         token = params[1]
         rule_name = _resolve_keyboard_token(context, "admin:rules", token)
         if not rule_name:
-            await query.answer("Rule not available", show_alert=True)
+            await query.answer(
+                translate(
+                    "admin_rules",
+                    "rule_unavailable",
+                    default="Rule not available",
+                ),
+                show_alert=True,
+            )
             return
         state["stage"] = "detail"
         state["rule"] = rule_name
@@ -8126,14 +8283,20 @@ async def _admin_rules(query, params: List[str], context, config: BotConfig, db:
 
         db.update(mutator)
         if not result["updated"]:
-            await query.answer("Rule not found", show_alert=True)
+            await query.answer(
+                translate(
+                    "admin_rules",
+                    "rule_not_found",
+                    default="Rule not found",
+                ),
+                show_alert=True,
+            )
             await _render_rules_menu(context, state, db, query=query)
             return
 
         _refresh_rules_cache(context, db)
         state["stage"] = "detail"
         state["rule"] = rule_name
-        translate = _admin_translator(context)
         status_label = translate(
             "admin_rules",
             "status_enabled" if result["enabled"] else "status_disabled",
@@ -8144,7 +8307,12 @@ async def _admin_rules(query, params: List[str], context, config: BotConfig, db:
             if result["enabled"]
             else ADMIN_RULES_STATUS_DISABLED_SUMMARY
         )
-        highlight = f"<i>Rule is now {escape(status_text)}.</i>"
+        highlight = translate(
+            "admin_rules",
+            "status_toggle_highlight",
+            default="<i>Rule is now {status}.</i>",
+            status=escape(status_text),
+        )
         await _render_rule_detail(context, state, db, rule_name, query=query, highlight=highlight)
         return
 
@@ -8154,12 +8322,26 @@ async def _admin_rules(query, params: List[str], context, config: BotConfig, db:
         namespace = f"admin:rules:modifier:{rule_name}"
         modifier = _resolve_keyboard_token(context, namespace, token)
         if not modifier:
-            await query.answer("Modifier not available", show_alert=True)
+            await query.answer(
+                translate(
+                    "admin_rules",
+                    "modifier_unavailable",
+                    default="Modifier not available",
+                ),
+                show_alert=True,
+            )
             return
         snapshot = db.snapshot()
         info = snapshot.get("rules", {}).get(rule_name)
         if not isinstance(info, dict):
-            await query.answer("Rule not found", show_alert=True)
+            await query.answer(
+                translate(
+                    "admin_rules",
+                    "rule_not_found",
+                    default="Rule not found",
+                ),
+                show_alert=True,
+            )
             await _render_rules_menu(context, state, db, query=query)
             return
         modifiers = info.get("modifiers") if isinstance(info.get("modifiers"), dict) else {}
@@ -8169,20 +8351,27 @@ async def _admin_rules(query, params: List[str], context, config: BotConfig, db:
         current_display = (
             _format_global_variable_value(current_value)
             if current_value is not None
-            else "unset"
+            else translate(
+                "admin_rules",
+                "modifier_unset",
+                default="unset",
+            )
         )
         constraints = _rule_modifier_metadata(rule_name, modifier)
         input_type = constraints.get("type", "float")
         state["stage"] = "modifier"
         state["rule"] = rule_name
         state["modifier"] = modifier
-        header = (
-            "Enter a new value for <b>{modifier}</b> in <b>{rule}</b> "
-            "(current: <code>{current}</code>)."
-        ).format(
+        header = translate(
+            "admin_rules",
+            "input_header_modifier",
+            default=(
+                "Enter a new value for <b>{modifier}</b> in <b>{rule}</b> "
+                "(current: <code>{current}</code>)."
+            ),
             modifier=escape(modifier_label),
             rule=escape(rule_label),
-            current=escape(current_display),
+            current=escape(str(current_display)),
         )
         state["input_header"] = header
         state["input_back_callback"] = "admin:rules:detail"
@@ -8192,13 +8381,27 @@ async def _admin_rules(query, params: List[str], context, config: BotConfig, db:
         max_value = constraints.get("max")
         if min_value is not None or max_value is not None:
             if min_value is not None and max_value is not None:
-                error_prompt = (
-                    f"Please provide a value between {min_value} and {max_value}."
+                error_prompt = translate(
+                    "admin_modifiers",
+                    "error_value_between",
+                    default="Please provide a value between {min} and {max}.",
+                    min=escape(str(min_value)),
+                    max=escape(str(max_value)),
                 )
             elif min_value is not None:
-                error_prompt = f"Please provide a value greater than or equal to {min_value}."
+                error_prompt = translate(
+                    "admin_modifiers",
+                    "error_value_min",
+                    default="Please provide a value greater than or equal to {min}.",
+                    min=escape(str(min_value)),
+                )
             else:
-                error_prompt = f"Please provide a value less than or equal to {max_value}."
+                error_prompt = translate(
+                    "admin_modifiers",
+                    "error_value_max",
+                    default="Please provide a value less than or equal to {max}.",
+                    max=escape(str(max_value)),
+                )
             state["modifier_error"] = error_prompt
         else:
             state.pop("modifier_error", None)
