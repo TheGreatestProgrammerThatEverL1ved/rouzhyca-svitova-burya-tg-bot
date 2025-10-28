@@ -6608,6 +6608,9 @@ async def _admin_resource_caps(
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id if query else None)
     state["translator"] = translate
+    tr = lambda key, default, **kwargs: translate(
+        "admin_resource_caps", key, default=default, **kwargs
+    )
     state["flow"] = "resource_caps"
     emoji_map = _resource_emojis(context)
 
@@ -6630,7 +6633,10 @@ async def _admin_resource_caps(
     if command == "detail":
         resource = state.get("resource")
         if not resource:
-            await query.answer("Resource selection expired", show_alert=True)
+            await query.answer(
+                tr("alerts.selection_expired", "Resource selection expired"),
+                show_alert=True,
+            )
             await _render_resource_caps_menu(context, state, db, query=query)
             return
         state["stage"] = "detail"
@@ -6641,7 +6647,10 @@ async def _admin_resource_caps(
         token = params[1]
         resource = _resolve_keyboard_token(context, "admin:resource_caps", token)
         if not resource:
-            await query.answer("Resource cap not available", show_alert=True)
+            await query.answer(
+                tr("alerts.not_available", "Resource cap not available"),
+                show_alert=True,
+            )
             return
         state["stage"] = "detail"
         state["resource"] = resource
@@ -6650,9 +6659,12 @@ async def _admin_resource_caps(
         return
 
     if command == "add":
-        header = (
-            "Enter the resource name to configure caps for:\n"
-            "Use lowercase words separated by spaces or underscores."
+        header = tr(
+            "inputs.add_header",
+            (
+                "Enter the resource name to configure caps for:\n"
+                "Use lowercase words separated by spaces or underscores."
+            ),
         )
         state["stage"] = "add"
         state["input_header"] = header
@@ -6667,20 +6679,32 @@ async def _admin_resource_caps(
 
     resource = state.get("resource")
     if command != "ratio" and not resource:
-        await query.answer("Select a resource first", show_alert=True)
+        await query.answer(
+            tr("alerts.select_first", "Select a resource first"), show_alert=True
+        )
         return
 
     if command == "delete":
         if not db.delete_resource_cap(resource):
-            await query.answer("Resource cap already removed", show_alert=True)
+            await query.answer(
+                tr("alerts.already_removed", "Resource cap already removed"),
+                show_alert=True,
+            )
             await _render_resource_caps_menu(context, state, db, query=query)
             return
         _refresh_resource_caps_cache(context, db)
         caps_snapshot = _runtime_resource_caps(context, config, db)
         _apply_caps_to_all_countries(db, caps_snapshot)
         highlight = (
-            f"<i>{escape(format_resource_label(resource, emoji_map, translator=translate))}"
-            " cap removed.</i>"
+            tr(
+                "highlights.cap_removed",
+                "<i>{label} cap removed.</i>",
+                label=escape(
+                    format_resource_label(
+                        resource, emoji_map, translator=translate
+                    )
+                ),
+            )
         )
         state["stage"] = "list"
         state.pop("resource", None)
@@ -6690,8 +6714,18 @@ async def _admin_resource_caps(
 
     if command in {"set_min", "set_max"}:
         label = format_resource_label(resource, emoji_map, translator=translate)
-        field_label = "minimum" if command == "set_min" else "maximum"
-        header = f"Enter a {field_label} value for <b>{escape(label)}</b>:"
+        header_key = (
+            "inputs.set_min_header" if command == "set_min" else "inputs.set_max_header"
+        )
+        header = tr(
+            header_key,
+            (
+                "Enter a minimum value for <b>{label}</b>:"
+                if command == "set_min"
+                else "Enter a maximum value for <b>{label}</b>:"
+            ),
+            label=escape(label),
+        )
         state["stage"] = "detail"
         state["input_header"] = header
         state["input_back_callback"] = "admin:resource_caps:detail"
@@ -6708,10 +6742,14 @@ async def _admin_resource_caps(
         caps = db.get_resource_caps()
         entry = caps.get(resource)
         if not isinstance(entry, dict) or command == "clear_min" and "min" not in entry:
-            await query.answer("Minimum not set", show_alert=True)
+            await query.answer(
+                tr("alerts.minimum_not_set", "Minimum not set"), show_alert=True
+            )
             return
         if command == "clear_max" and (not isinstance(entry, dict) or "max" not in entry):
-            await query.answer("Maximum not set", show_alert=True)
+            await query.answer(
+                tr("alerts.maximum_not_set", "Maximum not set"), show_alert=True
+            )
             return
         updated = dict(entry)
         key = "min" if command == "clear_min" else "max"
@@ -6723,21 +6761,31 @@ async def _admin_resource_caps(
         caps_snapshot = _runtime_resource_caps(context, config, db)
         _apply_caps_to_all_countries(db, caps_snapshot)
         action = "Minimum" if command == "clear_min" else "Maximum"
-        highlight = f"<i>{action} removed.</i>"
+        highlight = tr(
+            "highlights.minimum_cleared"
+            if command == "clear_min"
+            else "highlights.maximum_cleared",
+            "<i>Minimum removed.</i>"
+            if command == "clear_min"
+            else "<i>Maximum removed.</i>",
+        )
         await _render_resource_cap_detail(context, state, db, resource, query=query, highlight=highlight)
         return
 
     if command == "ratio":
         if not resource:
-            await query.answer("Select a resource first", show_alert=True)
+            await query.answer(
+                tr("alerts.select_first", "Select a resource first"), show_alert=True
+            )
             return
         if len(params) < 2:
             await query.answer()
             return
         action = params[1]
         if action == "add":
-            header = (
-                "Enter the base resource and ratio (e.g. <code>steel 1.5</code>):"
+            header = tr(
+                "inputs.ratio_add_header",
+                "Enter the base resource and ratio (e.g. <code>steel 1.5</code>):",
             )
             state["stage"] = "detail"
             state["input_header"] = header
@@ -6758,7 +6806,10 @@ async def _admin_resource_caps(
             token = params[2]
             base_resource = _resolve_keyboard_token(context, namespace, token)
             if not base_resource:
-                await query.answer("Ratio not available", show_alert=True)
+                await query.answer(
+                    tr("alerts.ratio_not_available", "Ratio not available"),
+                    show_alert=True,
+                )
                 return
             state["stage"] = "ratio"
             state["ratio_base"] = base_resource
@@ -6772,16 +6823,23 @@ async def _admin_resource_caps(
         if action == "remove":
             base_resource = state.get("ratio_base")
             if not base_resource:
-                await query.answer("Select a ratio first", show_alert=True)
+                await query.answer(
+                    tr("alerts.ratio_select_first", "Select a ratio first"),
+                    show_alert=True,
+                )
                 return
             caps = db.get_resource_caps()
             entry = caps.get(resource)
             if not isinstance(entry, dict):
-                await query.answer("Ratio not found", show_alert=True)
+                await query.answer(
+                    tr("alerts.ratio_not_found", "Ratio not found"), show_alert=True
+                )
                 return
             ratios = dict(entry.get("per_resource", {}))
             if base_resource not in ratios:
-                await query.answer("Ratio not found", show_alert=True)
+                await query.answer(
+                    tr("alerts.ratio_not_found", "Ratio not found"), show_alert=True
+                )
                 return
             ratios.pop(base_resource, None)
             updated = dict(entry)
@@ -6796,24 +6854,36 @@ async def _admin_resource_caps(
             state["stage"] = "detail"
             state.pop("ratio_base", None)
             highlight = (
-                "<i>Ratio for "
-                f"{escape(format_resource_label(base_resource, emoji_map, translator=translate))}"
-                " removed.</i>"
+                tr(
+                    "highlights.ratio_removed",
+                    "<i>Ratio for {base} removed.</i>",
+                    base=escape(
+                        format_resource_label(
+                            base_resource, emoji_map, translator=translate
+                        )
+                    ),
+                )
             )
             await _render_resource_cap_detail(context, state, db, resource, query=query, highlight=highlight)
             return
         if action == "edit":
             base_resource = state.get("ratio_base")
             if not base_resource:
-                await query.answer("Select a ratio first", show_alert=True)
+                await query.answer(
+                    tr("alerts.ratio_select_first", "Select a ratio first"),
+                    show_alert=True,
+                )
                 return
             label = format_resource_label(resource, emoji_map, translator=translate)
             base_label = format_resource_label(
                 base_resource, emoji_map, translator=translate
             )
-            header = (
-                "Enter a new ratio for <b>{target}</b> per <b>{base}</b>:"
-            ).format(target=escape(label), base=escape(base_label))
+            header = tr(
+                "inputs.ratio_edit_header",
+                "Enter a new ratio for <b>{target}</b> per <b>{base}</b>:",
+                target=escape(label),
+                base=escape(base_label),
+            )
             state["stage"] = "ratio"
             state["input_header"] = header
             state["input_back_callback"] = "admin:resource_caps:ratio:back"
@@ -6890,12 +6960,20 @@ async def _apply_resource_cap_bound(
     user_message=None,
 ) -> None:
     state = _admin_state(context)
+    translate = state.get("translator") or _admin_translator(context)
+    state["translator"] = translate
     resource = state.get("resource")
     if not resource:
         _clear_awaiting_input(context)
         if user_message is not None:
             await user_message.reply_text(
-                "Resource selection is no longer valid. Please reopen the admin panel.",
+                translate(
+                    "admin_resource_caps",
+                    "alerts.selection_invalid",
+                    default=(
+                        "Resource selection is no longer valid. Please reopen the admin panel."
+                    ),
+                ),
                 parse_mode=ParseMode.HTML,
             )
         return
@@ -6909,8 +6987,17 @@ async def _apply_resource_cap_bound(
     caps_snapshot = _runtime_resource_caps(context, config, db)
     _apply_caps_to_all_countries(db, caps_snapshot)
     _clear_awaiting_input(context)
-    action = "Minimum" if field == "min" else "Maximum"
-    highlight = f"<i>{action} set to <code>{int(value)}</code>.</i>"
+    value_display = escape(str(int(value)))
+    highlight = translate(
+        "admin_resource_caps",
+        "highlights.minimum_set" if field == "min" else "highlights.maximum_set",
+        default=(
+            "<i>Minimum set to <code>{value}</code>.</i>"
+            if field == "min"
+            else "<i>Maximum set to <code>{value}</code>.</i>"
+        ),
+        value=value_display,
+    )
     await _render_resource_cap_detail(context, state, db, resource, highlight=highlight)
 
 
@@ -6918,13 +7005,20 @@ async def _apply_resource_cap_ratio_add(
     context, config: BotConfig, db: Database, value_text: str, user_message=None
 ) -> None:
     state = _admin_state(context)
-    translate = state.get("translator")
+    translate = state.get("translator") or _admin_translator(context)
+    state["translator"] = translate
+    tr = lambda key, default, **kwargs: translate(
+        "admin_resource_caps", key, default=default, **kwargs
+    )
     resource = state.get("resource")
     if not resource:
         _clear_awaiting_input(context)
         if user_message is not None:
             await user_message.reply_text(
-                "Resource selection is no longer valid. Please reopen the admin panel.",
+                tr(
+                    "alerts.selection_invalid",
+                    "Resource selection is no longer valid. Please reopen the admin panel.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
         return
@@ -6933,10 +7027,20 @@ async def _apply_resource_cap_ratio_add(
     if len(tokens) != 2:
         if user_message is not None:
             await user_message.reply_text(
-                "Please provide a base resource and ratio, e.g. <code>steel 1.5</code>.",
+                tr(
+                    "ratio.instructions",
+                    "Please provide a base resource and ratio, e.g. <code>steel 1.5</code>.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
-        await _display_input_prompt(context, state, state.get("input_header", "Enter the ratio"))
+        await _display_input_prompt(
+            context,
+            state,
+            state.get(
+                "input_header",
+                tr("ratio.input_prompt", "Enter the ratio"),
+            ),
+        )
         return
 
     base_token = re.sub(r"[^a-z0-9_\s-]", "", tokens[0].lower())
@@ -6945,9 +7049,17 @@ async def _apply_resource_cap_ratio_add(
     if not base_token:
         if user_message is not None:
             await user_message.reply_text(
-                "Please specify a valid base resource name.", parse_mode=ParseMode.HTML
+                tr("ratio.base_required", "Please specify a valid base resource name."),
+                parse_mode=ParseMode.HTML,
             )
-        await _display_input_prompt(context, state, state.get("input_header", "Enter the ratio"))
+        await _display_input_prompt(
+            context,
+            state,
+            state.get(
+                "input_header",
+                tr("ratio.input_prompt", "Enter the ratio"),
+            ),
+        )
         return
 
     ratio_text = tokens[1].replace(",", ".")
@@ -6956,9 +7068,20 @@ async def _apply_resource_cap_ratio_add(
     except ValueError:
         if user_message is not None:
             await user_message.reply_text(
-                "Ratio must be a number, e.g. <code>1.25</code>.", parse_mode=ParseMode.HTML
+                tr(
+                    "ratio.number_required",
+                    "Ratio must be a number, e.g. <code>1.25</code>.",
+                ),
+                parse_mode=ParseMode.HTML,
             )
-        await _display_input_prompt(context, state, state.get("input_header", "Enter the ratio"))
+        await _display_input_prompt(
+            context,
+            state,
+            state.get(
+                "input_header",
+                tr("ratio.input_prompt", "Enter the ratio"),
+            ),
+        )
         return
 
     caps = db.get_resource_caps()
@@ -6973,11 +7096,11 @@ async def _apply_resource_cap_ratio_add(
     _apply_caps_to_all_countries(db, caps_snapshot)
     _clear_awaiting_input(context)
     emoji_map = _resource_emojis(context)
-    highlight = (
-        "<i>Ratio for "
-        f"{escape(format_resource_label(base_token, emoji_map, translator=translate))}"
-        " set to "
-        f"<code>{escape(_format_ratio_value(ratio_value))}</code>.</i>"
+    highlight = tr(
+        "highlights.ratio_set",
+        "<i>Ratio for {base} set to <code>{value}</code>.</i>",
+        base=escape(format_resource_label(base_token, emoji_map, translator=translate)),
+        value=escape(_format_ratio_value(ratio_value)),
     )
     state["stage"] = "detail"
     state["ratio_base"] = base_token
@@ -6988,13 +7111,21 @@ async def _apply_resource_cap_ratio_update(
     context, config: BotConfig, db: Database, value: float, user_message=None
 ) -> None:
     state = _admin_state(context)
+    translate = state.get("translator") or _admin_translator(context)
+    state["translator"] = translate
+    tr = lambda key, default, **kwargs: translate(
+        "admin_resource_caps", key, default=default, **kwargs
+    )
     resource = state.get("resource")
     base_resource = state.get("ratio_base")
     if not resource or not base_resource:
         _clear_awaiting_input(context)
         if user_message is not None:
             await user_message.reply_text(
-                "Ratio selection is no longer valid. Please reopen the admin panel.",
+                tr(
+                    "alerts.ratio_selection_invalid",
+                    "Ratio selection is no longer valid. Please reopen the admin panel.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
         return
@@ -7010,7 +7141,11 @@ async def _apply_resource_cap_ratio_update(
     caps_snapshot = _runtime_resource_caps(context, config, db)
     _apply_caps_to_all_countries(db, caps_snapshot)
     _clear_awaiting_input(context)
-    highlight = f"<i>Ratio updated to <code>{escape(_format_ratio_value(value))}</code>.</i>"
+    highlight = tr(
+        "highlights.ratio_updated",
+        "<i>Ratio updated to <code>{value}</code>.</i>",
+        value=escape(_format_ratio_value(value)),
+    )
     await _render_resource_cap_ratio(context, state, db, resource, base_resource, highlight=highlight)
 
 
