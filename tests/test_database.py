@@ -262,3 +262,14 @@ def test_set_player_language_persists_choice(tmp_path: Path) -> None:
     assert db.get_player_language(5) == "uk"
     snapshot = db.snapshot()
     assert snapshot["players"]["5"]["language"] == "uk"
+
+
+def test_set_player_language_ignores_unknown_player(tmp_path: Path) -> None:
+    db_path = tmp_path / "database.json"
+    db = Database(path=db_path, default_language="en")
+
+    stored = db.set_player_language(999, "uk")
+
+    assert stored == "en"
+    snapshot = db.snapshot()
+    assert "999" not in snapshot.get("players", {})

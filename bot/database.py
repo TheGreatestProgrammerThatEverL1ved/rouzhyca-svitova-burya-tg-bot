@@ -367,14 +367,14 @@ class Database:
 
     def set_player_language(self, user_id: int, language: Optional[str]) -> str:
         normalized = (language or "").strip() or self.default_language
-
-        def mutator(data: Dict[str, Any]) -> None:
-            players = data.setdefault("players", {})
-            info = players.setdefault(str(user_id), {"user_id": user_id})
+        with self._lock:
+            players = self._data.setdefault("players", {})
+            info = players.get(str(user_id))
+            if not isinstance(info, dict):
+                return self.default_language
             info["language"] = normalized
-
-        self.update(mutator)
-        return normalized
+            self._write()
+            return normalized
 
     def set_tradable_resources(self, resources: Iterable[str]) -> List[str]:
         sequence: List[str] = []
