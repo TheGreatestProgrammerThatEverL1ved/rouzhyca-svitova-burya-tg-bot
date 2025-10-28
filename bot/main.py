@@ -74,6 +74,21 @@ WELCOME_REGISTRATION_HINT = (
 )
 
 
+ADMIN_RULES_OVERVIEW_TITLE = "<b>Global rules</b>"
+ADMIN_RULES_NO_RULES = "No rules configured."
+ADMIN_RULES_SELECT_PROMPT = "Select a rule to toggle it or edit its modifiers."
+ADMIN_RULES_STATUS_ENABLED = "Enabled"
+ADMIN_RULES_STATUS_DISABLED = "Disabled"
+ADMIN_RULES_STATUS_ENABLED_SUMMARY = ADMIN_RULES_STATUS_ENABLED.lower()
+ADMIN_RULES_STATUS_DISABLED_SUMMARY = ADMIN_RULES_STATUS_DISABLED.lower()
+ADMIN_RULES_NO_MODIFIERS = "No modifiers configured."
+ADMIN_RULES_NO_MODIFIERS_SUMMARY = "no modifiers"
+ADMIN_RULES_TOGGLE_ENABLE = "✅ Enable rule"
+ADMIN_RULES_TOGGLE_DISABLE = "❌ Disable rule"
+ADMIN_RULES_NO_MODIFIERS_AVAILABLE = "No modifiers available"
+ADMIN_RULES_BACK_TO_LIST = "⬅️ Rule list"
+
+
 def _get_translator(context, user_id: Optional[int] = None) -> Translator:
     application = context.application if context else None
     fallback: Translator = lambda *_args, **kwargs: kwargs.get("default", "")
@@ -961,12 +976,30 @@ def _rule_modifier_label(rule_name: str, modifier: str) -> str:
     return normalized.title() if normalized else modifier
 
 
+def _summarise_no_modifiers(text: str) -> str:
+    summary = (text or "").strip()
+    if not summary:
+        return ADMIN_RULES_NO_MODIFIERS_SUMMARY
+    summary = summary.rstrip(".!").strip()
+    lower_summary = summary.lower()
+    for suffix in (" configured",):
+        if lower_summary.endswith(suffix):
+            summary = summary[: -len(suffix)].strip()
+            break
+    if not summary:
+        return ADMIN_RULES_NO_MODIFIERS_SUMMARY
+    lowered = summary[:1].lower() + summary[1:]
+    return lowered
+
+
 def _rules_overview(
+    translate: Translator,
     rules: Dict[str, Any],
     *,
     highlight: Optional[Tuple[str, str]] = None,
 ) -> str:
-    lines = ["<b>Global rules</b>"]
+    title = translate("admin_rules", "overview_title", default=ADMIN_RULES_OVERVIEW_TITLE)
+    lines = [title or ADMIN_RULES_OVERVIEW_TITLE]
     if highlight is not None:
         rule_name, message = highlight
         lines.append(
@@ -975,6 +1008,16 @@ def _rules_overview(
         lines.append("")
 
     if rules:
+        enabled_label = translate(
+            "admin_rules", "status_enabled", default=ADMIN_RULES_STATUS_ENABLED
+        )
+        disabled_label = translate(
+            "admin_rules", "status_disabled", default=ADMIN_RULES_STATUS_DISABLED
+        )
+        no_modifiers_label = translate(
+            "admin_rules", "no_modifiers", default=ADMIN_RULES_NO_MODIFIERS
+        )
+        no_modifiers_summary = _summarise_no_modifiers(no_modifiers_label)
         for name in sorted(rules.keys()):
             info = rules.get(name)
             if not isinstance(info, dict):
@@ -990,19 +1033,32 @@ def _rules_overview(
                     )
                 modifiers_text = ", ".join(modifier_parts)
             else:
-                modifiers_text = "no modifiers"
+                modifiers_text = no_modifiers_summary or ADMIN_RULES_NO_MODIFIERS_SUMMARY
+            status_label = enabled_label if status == "enabled" else disabled_label
+            if status_label:
+                status_text = status_label.strip().lower()
+            else:
+                status_text = (
+                    ADMIN_RULES_STATUS_ENABLED_SUMMARY
+                    if status == "enabled"
+                    else ADMIN_RULES_STATUS_DISABLED_SUMMARY
+                )
             lines.append(
-                f"• <b>{escape(_rule_label(name))}</b>: {status} ({modifiers_text})"
+                f"• <b>{escape(_rule_label(name))}</b>: {status_text} ({modifiers_text})"
             )
     else:
-        lines.append("No rules configured.")
+        no_rules = translate("admin_rules", "no_rules", default=ADMIN_RULES_NO_RULES)
+        lines.append(no_rules or ADMIN_RULES_NO_RULES)
 
     lines.append("")
-    lines.append("Select a rule to toggle it or edit its modifiers.")
+    prompt = translate("admin_rules", "select_prompt", default=ADMIN_RULES_SELECT_PROMPT)
+    lines.append(prompt or ADMIN_RULES_SELECT_PROMPT)
     return "\n".join(lines)
 
 
-def _build_rules_keyboard(context, rules: Dict[str, Any]) -> InlineKeyboardMarkup:
+def _build_rules_keyboard(
+    context, rules: Dict[str, Any], translate: Translator
+) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     state = _admin_state(context)
     namespace = "admin:rules"
@@ -1025,12 +1081,22 @@ def _build_rules_keyboard(context, rules: Dict[str, Any]) -> InlineKeyboardMarku
             ]
         )
     if not has_rules:
-        rows.append([InlineKeyboardButton(text="No rules configured", callback_data="admin:noop")])
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")])
+        no_rules = translate("admin_rules", "no_rules", default=ADMIN_RULES_NO_RULES)
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=no_rules or ADMIN_RULES_NO_RULES,
+                    callback_data="admin:noop",
+                )
+            ]
+        )
+    back_label = translate("general", "back", default="⬅️ Back") or "⬅️ Back"
+    rows.append([InlineKeyboardButton(text=back_label, callback_data="admin:panel:back")])
     return InlineKeyboardMarkup(rows)
 
 
 def _rule_detail_text(
+    translate: Translator,
     rule_name: str,
     info: Dict[str, Any],
     *,
@@ -1040,8 +1106,14 @@ def _rule_detail_text(
     if highlight:
         lines.append(highlight)
         lines.append("")
-    status = "Enabled" if bool(info.get("enabled", False)) else "Disabled"
-    lines.append(f"Status: <b>{status}</b>.")
+    enabled = bool(info.get("enabled", False))
+    status_label = translate(
+        "admin_rules",
+        "status_enabled" if enabled else "status_disabled",
+        default=ADMIN_RULES_STATUS_ENABLED if enabled else ADMIN_RULES_STATUS_DISABLED,
+    )
+    default_status = ADMIN_RULES_STATUS_ENABLED if enabled else ADMIN_RULES_STATUS_DISABLED
+    lines.append(f"Status: <b>{escape(status_label or default_status)}</b>.")
     modifiers = info.get("modifiers") if isinstance(info.get("modifiers"), dict) else {}
     if modifiers:
         lines.append("")
@@ -1054,7 +1126,10 @@ def _rule_detail_text(
             )
     else:
         lines.append("")
-        lines.append("No modifiers configured.")
+        no_modifiers = translate(
+            "admin_rules", "no_modifiers", default=ADMIN_RULES_NO_MODIFIERS
+        )
+        lines.append(no_modifiers or ADMIN_RULES_NO_MODIFIERS)
     lines.append("")
     lines.append("Use the buttons below to toggle the rule or edit its modifiers.")
     return "\n".join(lines)
@@ -1062,16 +1137,22 @@ def _rule_detail_text(
 
 def _build_rule_detail_keyboard(
     context,
+    translate: Translator,
     rule_name: str,
     info: Dict[str, Any],
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     enabled = bool(info.get("enabled", False))
-    toggle_label = "❌ Disable rule" if enabled else "✅ Enable rule"
+    toggle_label = translate(
+        "admin_rules",
+        "toggle_disable" if enabled else "toggle_enable",
+        default=ADMIN_RULES_TOGGLE_DISABLE if enabled else ADMIN_RULES_TOGGLE_ENABLE,
+    )
+    default_toggle = ADMIN_RULES_TOGGLE_DISABLE if enabled else ADMIN_RULES_TOGGLE_ENABLE
     rows.append(
         [
             InlineKeyboardButton(
-                text=toggle_label,
+                text=toggle_label or default_toggle,
                 callback_data=f"admin:rules:toggle:{rule_name}",
             )
         ]
@@ -1093,8 +1174,28 @@ def _build_rule_detail_keyboard(
                 ]
             )
     else:
-        rows.append([InlineKeyboardButton(text="No modifiers available", callback_data="admin:noop")])
-    rows.append([InlineKeyboardButton(text="⬅️ Rule list", callback_data="admin:rules:back")])
+        empty_label = translate(
+            "admin_rules", "no_modifiers_available", default=ADMIN_RULES_NO_MODIFIERS_AVAILABLE
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=empty_label or ADMIN_RULES_NO_MODIFIERS_AVAILABLE,
+                    callback_data="admin:noop",
+                )
+            ]
+        )
+    back_label = translate(
+        "admin_rules", "back_to_list", default=ADMIN_RULES_BACK_TO_LIST
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=back_label or ADMIN_RULES_BACK_TO_LIST,
+                callback_data="admin:rules:back",
+            )
+        ]
+    )
     return InlineKeyboardMarkup(rows)
 
 
@@ -1114,8 +1215,9 @@ async def _render_rules_menu(
 ) -> None:
     snapshot = db.snapshot()
     rules = snapshot.get("rules", {}) if isinstance(snapshot.get("rules"), dict) else {}
-    text = _rules_overview(rules, highlight=highlight)
-    keyboard = _build_rules_keyboard(context, rules)
+    translate = _admin_translator(context)
+    text = _rules_overview(translate, rules, highlight=highlight)
+    keyboard = _build_rules_keyboard(context, rules, translate)
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
@@ -1151,8 +1253,9 @@ async def _render_rule_detail(
             highlight=(rule_name, "is no longer available"),
         )
         return
-    text = _rule_detail_text(rule_name, info, highlight=highlight)
-    keyboard = _build_rule_detail_keyboard(context, rule_name, info)
+    translate = _admin_translator(context)
+    text = _rule_detail_text(translate, rule_name, info, highlight=highlight)
+    keyboard = _build_rule_detail_keyboard(context, translate, rule_name, info)
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
@@ -6361,8 +6464,18 @@ async def _admin_rules(query, params: List[str], context, config: BotConfig, db:
         _refresh_rules_cache(context, db)
         state["stage"] = "detail"
         state["rule"] = rule_name
-        status_text = "enabled" if result["enabled"] else "disabled"
-        highlight = f"<i>Rule is now {status_text}.</i>"
+        translate = _admin_translator(context)
+        status_label = translate(
+            "admin_rules",
+            "status_enabled" if result["enabled"] else "status_disabled",
+            default=ADMIN_RULES_STATUS_ENABLED if result["enabled"] else ADMIN_RULES_STATUS_DISABLED,
+        )
+        status_text = status_label.strip().lower() if status_label else (
+            ADMIN_RULES_STATUS_ENABLED_SUMMARY
+            if result["enabled"]
+            else ADMIN_RULES_STATUS_DISABLED_SUMMARY
+        )
+        highlight = f"<i>Rule is now {escape(status_text)}.</i>"
         await _render_rule_detail(context, state, db, rule_name, query=query, highlight=highlight)
         return
 
