@@ -185,6 +185,16 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_removed": "🗑️ Country <b>{country}</b> removed.",
             "resource_adjustment_expired": "⏳ Resource adjustment session expired.",
         },
+        "admin_tradable_resources": {
+            "heading": "<b>Tradable resources</b>",
+            "highlight_enabled": "<i>{label}</i> enabled for trading.",
+            "highlight_disabled": "<i>{label}</i> disabled for trading.",
+            "currently_enabled": "Currently enabled:",
+            "empty_state": "No tradable resources are currently enabled.",
+            "instruction": "Select a resource below to toggle its tradable status.",
+            "no_resources": "No resources available",
+            "resource_not_available": "Resource not available",
+        },
         "admin_globals": {
             "overview_title": "<b>Global variables</b>",
             "highlight": "<i>{name}</i> set to {value}.",
