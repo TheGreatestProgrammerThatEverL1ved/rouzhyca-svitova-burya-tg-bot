@@ -4,7 +4,7 @@ import sys
 from html import escape
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -76,6 +76,8 @@ def test_give_resources_flow_prompts_for_amount(tmp_path):
     _seed_country(db, config)
 
     context = _context(config)
+    logger_mock = Mock()
+    main.game_logger = logger_mock
 
     query = _query()
     asyncio.run(
@@ -312,6 +314,8 @@ def test_apply_resource_adjustment_notifies_single_country(tmp_path):
         send_message=AsyncMock(),
         edit_message_text=AsyncMock(),
     )
+    logger_mock = Mock()
+    main.game_logger = logger_mock
 
     state = main._admin_state(context)
     state.update(
@@ -334,6 +338,12 @@ def test_apply_resource_adjustment_notifies_single_country(tmp_path):
     assert "10 → 15" in call_kwargs["text"]
     assert "(+5)" in call_kwargs["text"]
     assert call_kwargs["parse_mode"] == main.ParseMode.HTML
+    assert logger_mock.info.call_count == 1
+    event = logger_mock.info.call_args.kwargs["extra"]["event"]
+    assert event["action"] == "admin_resource_adjustment"
+    assert event["target_country"] == country_name
+    assert event["resources_after"]["money"] == 15
+    assert event["metadata"]["resource"] == "money"
 
 
 def test_apply_resource_adjustment_notifies_global_players(tmp_path):
@@ -353,6 +363,8 @@ def test_apply_resource_adjustment_notifies_global_players(tmp_path):
         send_message=AsyncMock(),
         edit_message_text=AsyncMock(),
     )
+    logger_mock = Mock()
+    main.game_logger = logger_mock
 
     state = main._admin_state(context)
     state.update(
@@ -378,3 +390,10 @@ def test_apply_resource_adjustment_notifies_global_players(tmp_path):
     assert "(-2)" in texts_by_player[second_player]
     for call in send_calls:
         assert call.kwargs["parse_mode"] == main.ParseMode.HTML
+    assert logger_mock.info.call_count == 2
+    events = [call.kwargs["extra"]["event"] for call in logger_mock.info.call_args_list]
+    countries = {event["target_country"] for event in events}
+    assert {first_country, second_country} == countries
+    for event in events:
+        assert event["metadata"]["resource"] == "steel"
+        assert event["resources_after"]["steel"] == 3
