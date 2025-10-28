@@ -1,6 +1,7 @@
 import asyncio
 import importlib
 import sys
+from html import escape
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -39,8 +40,12 @@ def _config():
     )
 
 
-def _context():
-    return SimpleNamespace(user_data={}, application=SimpleNamespace(bot_data={}))
+def _context(config):
+    manager = main.I18nManager(config)
+    return SimpleNamespace(
+        user_data={},
+        application=SimpleNamespace(bot_data={"i18n": manager}),
+    )
 
 
 def _query():
@@ -70,7 +75,7 @@ def test_give_resources_flow_prompts_for_amount(tmp_path):
     db = main.Database(path=tmp_path / "db.json")
     _seed_country(db, config)
 
-    context = _context()
+    context = _context(config)
 
     query = _query()
     asyncio.run(
@@ -78,7 +83,23 @@ def test_give_resources_flow_prompts_for_amount(tmp_path):
     )
 
     prompt = query.edit_message_text.call_args.args[0]
-    assert "Select a country to give resources" in prompt
+    state = context.user_data.get("admin_state", {})
+    translate = state.get("translator")
+    assert callable(translate)
+    verb = translate(
+        "admin_resource_adjust",
+        "verb_give",
+        default="give",
+    )
+    expected_prompt = translate(
+        "admin_resource_adjust",
+        "prompt_country_single",
+        default=(
+            "Select a country to {verb} resources (extras can only be adjusted per country):"
+        ),
+        verb=verb,
+    )
+    assert prompt == expected_prompt
     keyboard = query.edit_message_text.call_args.kwargs["reply_markup"]
     country_token = keyboard.inline_keyboard[0][0].callback_data.split(":")[-1]
 
@@ -97,7 +118,18 @@ def test_give_resources_flow_prompts_for_amount(tmp_path):
     )
 
     prompt = query.edit_message_text.call_args.args[0]
-    assert "Select a resource (base or extra) to give for" in prompt
+    state = context.user_data.get("admin_state", {})
+    translate = state.get("translator")
+    assert callable(translate)
+    country_name = state.get("country")
+    expected_resource_prompt = translate(
+        "admin_resource_adjust",
+        "prompt_resource_single",
+        default="Select a resource (base or extra) to {verb} for <b>{country}</b>:",
+        verb=verb,
+        country=escape(country_name or ""),
+    )
+    assert prompt == expected_resource_prompt
     keyboard = query.edit_message_text.call_args.kwargs["reply_markup"]
     resource_token = keyboard.inline_keyboard[0][0].callback_data.split(":")[-1]
 
@@ -113,8 +145,29 @@ def test_give_resources_flow_prompts_for_amount(tmp_path):
     )
 
     instructions = query.edit_message_text.call_args.args[0]
-    assert "Enter the amount to give for" in instructions
-    assert "Send the value as a message." in instructions
+    state = context.user_data.get("admin_state", {})
+    translate = state.get("translator")
+    assert callable(translate)
+    selected_country = state.get("country") or ""
+    selected_resource = state.get("resource") or ""
+    expected_header = translate(
+        "admin_resource_adjust",
+        "prompt_input_single",
+        default=(
+            "Enter the amount to {verb} for <b>{country}</b> (<code>{resource}</code>)."
+            " Extras are managed per country."
+        ),
+        verb=verb,
+        country=escape(selected_country),
+        resource=escape(selected_resource),
+    )
+    expected_instructions = translate(
+        "admin_flow",
+        "input_instructions",
+        default=f"{expected_header}\n\nSend the value as a message.",
+        header=expected_header,
+    )
+    assert instructions == expected_instructions
 
     state = context.user_data.get("admin_state", {})
     assert state.get("message_context") == {"chat_id": CHAT_ID, "message_id": MESSAGE_ID}
@@ -128,7 +181,7 @@ def test_admin_check_country_lists_players(tmp_path):
     db.assign_player(1001, country_name, name="Alpha & Beta")
     db.assign_player(1002, country_name, name="<Gamma>")
 
-    context = _context()
+    context = _context(config)
 
     query = _query()
     asyncio.run(
@@ -160,7 +213,15 @@ def test_admin_check_country_lists_players(tmp_path):
     )
 
     detail_text = query.edit_message_text.call_args.args[0]
-    assert "<b>Players</b>" in detail_text
+    state = context.user_data.get("admin_state", {})
+    translate = state.get("translator")
+    assert callable(translate)
+    players_heading = translate(
+        "admin_check_country",
+        "players_heading",
+        default="<b>Players</b>",
+    )
+    assert players_heading in detail_text
     assert "Alpha &amp; Beta" in detail_text
     assert "&lt;Gamma&gt;" in detail_text
 
@@ -169,7 +230,7 @@ def test_give_all_flow_prompts_for_amount(tmp_path):
     db = main.Database(path=tmp_path / "db.json")
     _seed_country(db, config)
 
-    context = _context()
+    context = _context(config)
 
     query = _query()
     asyncio.run(
@@ -177,7 +238,23 @@ def test_give_all_flow_prompts_for_amount(tmp_path):
     )
 
     prompt = query.edit_message_text.call_args.args[0]
-    assert "Select a base resource to give across eligible countries" in prompt
+    state = context.user_data.get("admin_state", {})
+    translate = state.get("translator")
+    assert callable(translate)
+    verb = translate(
+        "admin_resource_adjust",
+        "verb_give",
+        default="give",
+    )
+    expected_prompt = translate(
+        "admin_resource_adjust",
+        "prompt_resource_global",
+        default=(
+            "Select a base resource to {verb} across eligible countries (disabled entries are skipped):"
+        ),
+        verb=verb,
+    )
+    assert prompt == expected_prompt
     keyboard = query.edit_message_text.call_args.kwargs["reply_markup"]
     resource_token = keyboard.inline_keyboard[0][0].callback_data.split(":")[-1]
 
@@ -196,8 +273,27 @@ def test_give_all_flow_prompts_for_amount(tmp_path):
     )
 
     instructions = query.edit_message_text.call_args.args[0]
-    assert "Enter the amount to give across eligible countries" in instructions
-    assert "Send the value as a message." in instructions
+    state = context.user_data.get("admin_state", {})
+    translate = state.get("translator")
+    assert callable(translate)
+    selected_resource = state.get("resource") or ""
+    expected_header = translate(
+        "admin_resource_adjust",
+        "prompt_input_global",
+        default=(
+            "Enter the amount to {verb} across eligible countries (<code>{resource}</code>)."
+            " Disabled countries will be skipped."
+        ),
+        verb=verb,
+        resource=escape(selected_resource),
+    )
+    expected_instructions = translate(
+        "admin_flow",
+        "input_instructions",
+        default=f"{expected_header}\n\nSend the value as a message.",
+        header=expected_header,
+    )
+    assert instructions == expected_instructions
 
     state = context.user_data.get("admin_state", {})
     assert state.get("message_context") == {"chat_id": CHAT_ID, "message_id": MESSAGE_ID}
@@ -211,7 +307,7 @@ def test_apply_resource_adjustment_notifies_single_country(tmp_path):
     player_id = 777
     db.assign_player(player_id, country_name, name="Player One")
 
-    context = _context()
+    context = _context(config)
     context.bot = SimpleNamespace(
         send_message=AsyncMock(),
         edit_message_text=AsyncMock(),
@@ -252,7 +348,7 @@ def test_apply_resource_adjustment_notifies_global_players(tmp_path):
     db.assign_player(first_player, first_country, name="First")
     db.assign_player(second_player, second_country, name="Second")
 
-    context = _context()
+    context = _context(config)
     context.bot = SimpleNamespace(
         send_message=AsyncMock(),
         edit_message_text=AsyncMock(),

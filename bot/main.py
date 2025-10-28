@@ -202,14 +202,72 @@ def _paginate(items: Iterable, page: int, per_page: int = ADMIN_PAGE_SIZE) -> Tu
     return sequence[start:end], total_pages, current_page
 
 
-def _build_pagination_row(prefix: str, current_page: int, total_pages: int) -> List[InlineKeyboardButton]:
+def _build_pagination_row(
+    prefix: str,
+    current_page: int,
+    total_pages: int,
+    *,
+    translate: Optional[Translator] = None,
+) -> List[InlineKeyboardButton]:
     row: List[InlineKeyboardButton] = []
+    prev_text = (
+        translate(
+            "admin_list_navigation",
+            "prev",
+            default="⬅️ Prev",
+        )
+        if translate
+        else "⬅️ Prev"
+    )
+    next_text = (
+        translate(
+            "admin_list_navigation",
+            "next",
+            default="Next ➡️",
+        )
+        if translate
+        else "Next ➡️"
+    )
+    indicator_text = (
+        translate(
+            "admin_list_navigation",
+            "page_indicator",
+            default="{current}/{total}",
+            current=current_page + 1,
+            total=total_pages,
+        )
+        if translate
+        else f"{current_page + 1}/{total_pages}"
+    )
     if current_page > 0:
-        row.append(InlineKeyboardButton(text="⬅️ Prev", callback_data=f"{prefix}:page:{current_page - 1}"))
-    row.append(InlineKeyboardButton(text=f"{current_page + 1}/{total_pages}", callback_data="admin:noop"))
+        row.append(
+            InlineKeyboardButton(
+                text=prev_text, callback_data=f"{prefix}:page:{current_page - 1}"
+            )
+        )
+    row.append(InlineKeyboardButton(text=indicator_text, callback_data="admin:noop"))
     if current_page < total_pages - 1:
-        row.append(InlineKeyboardButton(text="Next ➡️", callback_data=f"{prefix}:page:{current_page + 1}"))
+        row.append(
+            InlineKeyboardButton(
+                text=next_text, callback_data=f"{prefix}:page:{current_page + 1}"
+            )
+        )
     return row
+
+
+def _resolve_admin_translator(
+    context, translate: Optional[Translator] = None
+) -> Optional[Translator]:
+    if translate is not None:
+        return translate
+    if context is None:
+        return None
+    state = context.user_data.get("admin_state")
+    if isinstance(state, dict):
+        candidate = state.get("translator")
+        if callable(candidate):
+            return candidate
+    return None
 
 
 def _build_list_keyboard(
@@ -224,12 +282,14 @@ def _build_list_keyboard(
     token_prefix: str = "t",
     namespace: Optional[str] = None,
     back_label: Optional[str] = None,
+    translate: Optional[Translator] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     visible, total_pages, current_page = _paginate(list(items), page)
     state = _admin_state(context)
     token_namespace = namespace or prefix
     _reset_keyboard_tokens(state, token_namespace)
+    translator = _resolve_admin_translator(context, translate)
     if visible:
         for item in visible:
             text, value = label_builder(item)
@@ -244,9 +304,19 @@ def _build_list_keyboard(
                 ]
             )
         if total_pages > 1:
-            rows.append(_build_pagination_row(prefix, current_page, total_pages))
+            rows.append(
+                _build_pagination_row(
+                    prefix, current_page, total_pages, translate=translator
+                )
+            )
     else:
         rows.append([InlineKeyboardButton(text=empty_label, callback_data="admin:noop")])
+    if back_label is None:
+        back_label = (
+            translator("general", "back", default="⬅️ Back")
+            if translator
+            else "⬅️ Back"
+        )
     rows.append(
         [
             InlineKeyboardButton(
@@ -1943,9 +2013,26 @@ async def _show_country_list(
     prompt: str,
     *,
     back_label: Optional[str] = None,
+    translate: Optional[Translator] = None,
+    empty_label: Optional[str] = None,
 ) -> None:
     snapshot = db.snapshot()
     countries = _sorted_countries(snapshot)
+    translator = _resolve_admin_translator(context, translate)
+    if translator is None and query is not None:
+        user = getattr(query, "from_user", None)
+        user_id = getattr(user, "id", None)
+        if user_id is not None:
+            translator = _admin_translator(context, user_id)
+    if translator is not None:
+        back_label = back_label or translator("general", "back", default="⬅️ Back")
+        empty_label = empty_label or translator(
+            "admin_country_list",
+            "empty",
+            default="No countries available",
+        )
+    if empty_label is None:
+        empty_label = "No countries available"
     keyboard = _build_list_keyboard(
         context,
         countries,
@@ -1953,9 +2040,10 @@ async def _show_country_list(
         prefix=prefix,
         back_callback=back_callback,
         label_builder=_country_label_builder,
-        empty_label="No countries available",
+        empty_label=empty_label,
         token_prefix="c",
         back_label=back_label,
+        translate=translator,
     )
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
@@ -1975,10 +2063,19 @@ def _build_player_keyboard(
     highlight_ids: Optional[Iterable[int]] = None,
     manual_label: Optional[str] = None,
     back_label: Optional[str] = None,
+    translate: Optional[Translator] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     visible, total_pages, current_page = _paginate(players, page)
     highlight_set = set(int(pid) for pid in highlight_ids or [])
+    if translate is not None:
+        no_players_label = translate(
+            "admin_players",
+            "empty_list",
+            default="No known players",
+        )
+    else:
+        no_players_label = "No known players"
     if visible:
         for info in visible:
             user_id = info.get("user_id") or int(info.get("id", 0))
@@ -1995,9 +2092,21 @@ def _build_player_keyboard(
                 ]
             )
         if total_pages > 1:
-            rows.append(_build_pagination_row(prefix, current_page, total_pages))
+            rows.append(
+                _build_pagination_row(
+                    prefix, current_page, total_pages, translate=translate
+                )
+            )
     else:
-        rows.append([InlineKeyboardButton(text="No known players", callback_data="admin:noop")])
+        rows.append(
+            [InlineKeyboardButton(text=no_players_label, callback_data="admin:noop")]
+        )
+    if translate is not None and manual_label is None and include_manual:
+        manual_label = translate(
+            "admin_players",
+            "manual_entry_button",
+            default="✍️ Enter ID",
+        )
     if include_manual:
         rows.append(
             [
@@ -2007,6 +2116,8 @@ def _build_player_keyboard(
                 )
             ]
         )
+    if translate is not None and back_label is None:
+        back_label = translate("general", "back", default="⬅️ Back")
     rows.append(
         [
             InlineKeyboardButton(
@@ -4401,6 +4512,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                     default="✍️ Enter ID",
                 ),
                 back_label=back_label,
+                translate=translate,
             )
             await query.edit_message_text(
                 assign_prompt,
@@ -4466,6 +4578,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                     default="✍️ Enter ID",
                 ),
                 back_label=back_label,
+                translate=translate,
             )
             await query.edit_message_text(
                 assign_prompt,
@@ -4633,6 +4746,7 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
         back_callback="admin:panel:back",
         include_manual=False,
         back_label=back_label,
+        translate=translate,
     )
     state.update({"flow": "remove_player"})
     await query.edit_message_text(
@@ -5731,6 +5845,13 @@ async def _admin_countries_table(
 
 async def _admin_check_country(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
+    prompt = translate(
+        "admin_check_country",
+        "prompt_select",
+        default="Choose a country to inspect:",
+    )
     if not params or not params[0]:
         state.clear()
         state.update({"flow": "check_country", "stage": "list", "page": 0})
@@ -5741,7 +5862,7 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
             page=0,
             prefix="admin:check_country:list",
             back_callback="admin:panel:back",
-            prompt="Choose a country to inspect:",
+            prompt=prompt,
         )
         return
 
@@ -5756,7 +5877,7 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 page=page,
                 prefix="admin:check_country:list",
                 back_callback="admin:panel:back",
-                prompt="Choose a country to inspect:",
+                prompt=prompt,
             )
             return
         if len(params) > 1 and params[1] == "page" and len(params) > 2:
@@ -5772,7 +5893,7 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 page=page,
                 prefix="admin:check_country:list",
                 back_callback="admin:panel:back",
-                prompt="Choose a country to inspect:",
+                prompt=prompt,
             )
             return
         if len(params) > 1 and params[1] == "back":
@@ -5784,7 +5905,7 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 page=page,
                 prefix="admin:check_country:list",
                 back_callback="admin:panel:back",
-                prompt="Choose a country to inspect:",
+                prompt=prompt,
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
@@ -5793,12 +5914,26 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 context, "admin:check_country:list", token
             )
             if not country_name:
-                await query.answer("Country not available", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_check_country",
+                        "country_unavailable",
+                        default="Country not available",
+                    ),
+                    show_alert=True,
+                )
                 return
             snapshot = db.snapshot()
             record = snapshot.get("countries", {}).get(country_name)
             if not record:
-                await query.answer("Country not found", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_check_country",
+                        "country_missing",
+                        default="Country not found",
+                    ),
+                    show_alert=True,
+                )
                 return
             country = build_country(record)
             admin_translate = _admin_translator(context, query.from_user.id)
@@ -5893,7 +6028,7 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
             page=page,
             prefix="admin:check_country:list",
             back_callback="admin:panel:back",
-            prompt="Choose a country to inspect:",
+            prompt=prompt,
         )
         return
 
@@ -5933,6 +6068,7 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
             highlight_ids=existing_admins,
             manual_label=manual_label,
             back_label=back_label,
+            translate=translate,
         )
         await query.edit_message_text(
             prompt,
@@ -5960,6 +6096,7 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
                 highlight_ids=existing_admins,
                 manual_label=manual_label,
                 back_label=back_label,
+                translate=translate,
             )
             await query.edit_message_text(
                 prompt,
@@ -6030,6 +6167,7 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
                 highlight_ids=existing_admins,
                 manual_label=manual_label,
                 back_label=back_label,
+                translate=translate,
             )
             await query.edit_message_text(
                 prompt,
