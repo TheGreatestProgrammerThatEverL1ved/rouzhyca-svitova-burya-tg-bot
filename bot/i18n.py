@@ -185,6 +185,32 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_removed": "🗑️ Country <b>{country}</b> removed.",
             "resource_adjustment_expired": "⏳ Resource adjustment session expired.",
         },
+        "admin_globals": {
+            "overview_title": "<b>Global variables</b>",
+            "highlight": "<i>{name}</i> set to {value}.",
+            "empty_state": "No global variables defined.",
+            "select_prompt": "Select a variable to update or add a new entry.",
+            "variable_entry": "• <code>{name}</code>: {value}",
+            "variable_button": "{name} ({value})",
+            "empty_keyboard": "No variables yet",
+            "add_button": "➕ Add variable",
+            "back_button": "⬅️ Back",
+            "enter_name": "Enter the name for the global variable.",
+            "enter_value": "Enter the value for the global variable.",
+            "set_value_existing": "Set the value for <b>{name}</b> (current: {value}).",
+            "set_value_new": "Set the value for new variable <b>{name}</b>.",
+            "value_updated": "Global variable <b>{name}</b> set to {value}.",
+            "selection_expired": (
+                "Global variable selection expired. Please reopen the admin menu."
+            ),
+            "variable_unavailable": "Variable not available",
+            "unset": "unset",
+        },
+        "admin_password": {
+            "enter_new": "Enter the new registration password.",
+            "updated": "Registration password updated.",
+            "expired": "Password update session expired. Please reopen the admin panel.",
+        },
         "admin_rules": {
             "overview_title": "<b>Global rules</b>",
             "no_rules": "No rules configured.",
