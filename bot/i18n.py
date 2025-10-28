@@ -688,6 +688,27 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "resource_line": "{label}: {amount}",
             "nothing": "🚫 Нічого не пропонує",
         },
+        "admin_globals": {
+            "overview_title": "<b>Глобальні змінні</b>",
+            "highlight": "<i>{name}</i> встановлено на {value}.",
+            "empty_state": "Глобальні змінні не визначено.",
+            "select_prompt": "Оберіть змінну для оновлення або додайте новий запис.",
+            "variable_entry": "• <code>{name}</code>: {value}",
+            "variable_button": "{name} ({value})",
+            "empty_keyboard": "Змінних поки немає",
+            "add_button": "➕ Додати змінну",
+            "back_button": "⬅️ Назад",
+            "enter_name": "Вкажіть назву глобальної змінної.",
+            "enter_value": "Вкажіть значення глобальної змінної.",
+            "set_value_existing": "Встановіть значення для <b>{name}</b> (поточне: {value}).",
+            "set_value_new": "Встановіть значення для нової змінної <b>{name}</b>.",
+            "value_updated": "Глобальну змінну <b>{name}</b> встановлено на {value}.",
+            "selection_expired": (
+                "Вибір глобальної змінної прострочено. Відкрийте меню адміністратора знову."
+            ),
+            "variable_unavailable": "Змінна недоступна",
+            "unset": "не встановлено",
+        },
         "trade_summary": {
             "title": "Угода №{trade_id}",
             "countries_line": "{from_flag} {from_country} ⇄ {to_flag} {to_country}",
