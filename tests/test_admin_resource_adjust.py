@@ -120,6 +120,50 @@ def test_give_resources_flow_prompts_for_amount(tmp_path):
     assert state.get("message_context") == {"chat_id": CHAT_ID, "message_id": MESSAGE_ID}
 
 
+def test_admin_check_country_lists_players(tmp_path):
+    config = _config()
+    db = main.Database(path=tmp_path / "db.json")
+    country_name = "Rosterland"
+    _seed_country(db, config, name=country_name)
+    db.assign_player(1001, country_name, name="Alpha & Beta")
+    db.assign_player(1002, country_name, name="<Gamma>")
+
+    context = _context()
+
+    query = _query()
+    asyncio.run(
+        main.handle_admin_actions(query, "check_country", context, config, db)  # type: ignore[attr-defined]
+    )
+
+    keyboard = query.edit_message_text.call_args.kwargs["reply_markup"]
+    country_token = None
+    for row in keyboard.inline_keyboard:
+        for button in row:
+            data = getattr(button, "callback_data", "")
+            if data and data.startswith("admin:check_country:list:select:"):
+                country_token = data.split(":")[-1]
+                break
+        if country_token:
+            break
+
+    assert country_token, "Country selection token not found"
+
+    query = _query()
+    asyncio.run(
+        main.handle_admin_actions(  # type: ignore[attr-defined]
+            query,
+            f"check_country:list:select:{country_token}",
+            context,
+            config,
+            db,
+        )
+    )
+
+    detail_text = query.edit_message_text.call_args.args[0]
+    assert "<b>Players</b>" in detail_text
+    assert "Alpha &amp; Beta" in detail_text
+    assert "&lt;Gamma&gt;" in detail_text
+
 def test_give_all_flow_prompts_for_amount(tmp_path):
     config = _config()
     db = main.Database(path=tmp_path / "db.json")

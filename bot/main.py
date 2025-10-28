@@ -5778,6 +5778,47 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 resource_emojis=_resource_emojis(context),
                 translator=admin_translate,
             )
+            players_lookup = _collect_player_names(snapshot)
+            roster_ids = record.get("players") or []
+            players_heading = admin_translate(
+                "admin_check_country",
+                "players_heading",
+                default="<b>Players</b>",
+            )
+            no_players_text = admin_translate(
+                "admin_check_country",
+                "no_players",
+                default="No players assigned.",
+            )
+            roster_lines = []
+            for raw_player_id in roster_ids:
+                if isinstance(raw_player_id, int):
+                    player_name = players_lookup.get(raw_player_id)
+                elif isinstance(raw_player_id, str):
+                    try:
+                        player_name = players_lookup.get(int(raw_player_id))
+                    except ValueError:
+                        player_name = None
+                else:
+                    player_name = None
+
+                if not player_name:
+                    player_name = str(raw_player_id)
+
+                roster_lines.append(
+                    admin_translate(
+                        "admin_check_country",
+                        "player_entry",
+                        name=escape(str(player_name)),
+                        default="• {name}",
+                    )
+                )
+
+            roster_text = "\n".join(roster_lines) if roster_lines else no_players_text
+            if players_heading:
+                description = f"{description}\n\n{players_heading}\n{roster_text}"
+            else:
+                description = f"{description}\n\n{roster_text}"
             state.update({"stage": "detail", "country": country_name})
             back_text = admin_translate(
                 "country_view",

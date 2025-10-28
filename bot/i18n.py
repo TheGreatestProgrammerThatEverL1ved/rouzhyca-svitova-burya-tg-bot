@@ -201,6 +201,11 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_removed": "🗑️ Country <b>{country}</b> removed.",
             "resource_adjustment_expired": "⏳ Resource adjustment session expired.",
         },
+        "admin_check_country": {
+            "players_heading": "<b>Players</b>",
+            "no_players": "No players assigned.",
+            "player_entry": "• {name}",
+        },
         "admin_assign_player": {
             "select_country_prompt": "Select a country to assign a player to:",
             "assign_player_prompt": "Assign a player to <b>{country}</b>:",
@@ -681,6 +686,11 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_unavailable": "⚠️ Обрана країна більше недоступна.",
             "country_removed": "🗑️ Країну <b>{country}</b> видалено.",
             "resource_adjustment_expired": "⏳ Сесію зміни ресурсів завершено.",
+        },
+        "admin_check_country": {
+            "players_heading": "<b>Гравці</b>",
+            "no_players": "Гравців не призначено.",
+            "player_entry": "• {name}",
         },
         "admin_rules": {
             "overview_title": "<b>Глобальні правила</b>",
