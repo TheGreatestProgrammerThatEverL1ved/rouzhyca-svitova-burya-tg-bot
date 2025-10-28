@@ -201,3 +201,84 @@ def test_give_all_flow_prompts_for_amount(tmp_path):
 
     state = context.user_data.get("admin_state", {})
     assert state.get("message_context") == {"chat_id": CHAT_ID, "message_id": MESSAGE_ID}
+
+
+def test_apply_resource_adjustment_notifies_single_country(tmp_path):
+    config = _config()
+    db = main.Database(path=tmp_path / "db.json")
+    country_name = "Testland"
+    _seed_country(db, config, name=country_name)
+    player_id = 777
+    db.assign_player(player_id, country_name, name="Player One")
+
+    context = _context()
+    context.bot = SimpleNamespace(
+        send_message=AsyncMock(),
+        edit_message_text=AsyncMock(),
+    )
+
+    state = main._admin_state(context)
+    state.update(
+        {
+            "resource": "money",
+            "scope": "single",
+            "mode": "give",
+            "country": country_name,
+            "message_context": {"chat_id": CHAT_ID, "message_id": MESSAGE_ID},
+        }
+    )
+
+    asyncio.run(main._apply_resource_adjustment(context, config, db, 5))
+
+    send_calls = context.bot.send_message.await_args_list
+    assert len(send_calls) == 1
+    call_kwargs = send_calls[0].kwargs
+    assert call_kwargs["chat_id"] == player_id
+    assert "<b>Testland</b>" in call_kwargs["text"]
+    assert "10 → 15" in call_kwargs["text"]
+    assert "(+5)" in call_kwargs["text"]
+    assert call_kwargs["parse_mode"] == main.ParseMode.HTML
+
+
+def test_apply_resource_adjustment_notifies_global_players(tmp_path):
+    config = _config()
+    db = main.Database(path=tmp_path / "db.json")
+    first_country = "Testland"
+    second_country = "Allied"
+    _seed_country(db, config, name=first_country)
+    _seed_country(db, config, name=second_country)
+    first_player = 1001
+    second_player = 1002
+    db.assign_player(first_player, first_country, name="First")
+    db.assign_player(second_player, second_country, name="Second")
+
+    context = _context()
+    context.bot = SimpleNamespace(
+        send_message=AsyncMock(),
+        edit_message_text=AsyncMock(),
+    )
+
+    state = main._admin_state(context)
+    state.update(
+        {
+            "resource": "steel",
+            "scope": "global",
+            "mode": "take",
+            "skip_disabled": True,
+            "message_context": {"chat_id": CHAT_ID, "message_id": MESSAGE_ID},
+        }
+    )
+
+    asyncio.run(main._apply_resource_adjustment(context, config, db, 2))
+
+    send_calls = context.bot.send_message.await_args_list
+    assert len(send_calls) == 2
+    texts_by_player = {call.kwargs["chat_id"]: call.kwargs["text"] for call in send_calls}
+    assert first_player in texts_by_player
+    assert second_player in texts_by_player
+    assert "5 → 3" in texts_by_player[first_player]
+    assert "5 → 3" in texts_by_player[second_player]
+    assert "(-2)" in texts_by_player[first_player]
+    assert "(-2)" in texts_by_player[second_player]
+    for call in send_calls:
+        assert call.kwargs["parse_mode"] == main.ParseMode.HTML

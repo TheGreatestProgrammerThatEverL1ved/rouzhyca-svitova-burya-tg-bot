@@ -276,6 +276,9 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_expired": (
                 "Country selection is no longer valid. Please reopen the admin panel."
             ),
+            "notification_player": (
+                "📢 <b>{country}</b>: {resource} {before} → {after} ({delta})."
+            ),
         },
         "admin_extra_resources": {
             "prompt_country": "Select a country to manage extra resources:",
@@ -686,6 +689,11 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_unavailable": "⚠️ Обрана країна більше недоступна.",
             "country_removed": "🗑️ Країну <b>{country}</b> видалено.",
             "resource_adjustment_expired": "⏳ Сесію зміни ресурсів завершено.",
+        },
+        "admin_resource_adjust": {
+            "notification_player": (
+                "📢 Оновлено ресурси для <b>{country}</b>: {resource} {before} → {after} ({delta})."
+            ),
         },
         "admin_check_country": {
             "players_heading": "<b>Гравці</b>",

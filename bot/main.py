@@ -6316,6 +6316,7 @@ async def _apply_resource_adjustment(
 
     caps = _runtime_resource_caps(context, config, db)
     caps_active = bool(caps)
+    changes: Dict[str, Tuple[int, int]] = {}
 
     if scope == "single":
         country = state.get("country")
@@ -6327,13 +6328,22 @@ async def _apply_resource_adjustment(
             if not country_data:
                 return
             resources = country_data.setdefault("resources", {})
-            resources[resource] = resources.get(resource, 0) + delta
+            try:
+                before_value = int(resources.get(resource, 0))
+            except (TypeError, ValueError):
+                before_value = 0
+            resources[resource] = before_value + delta
             if caps_active:
                 payload = dict(country_data)
                 payload.setdefault("name", country)
                 country_obj = build_country(payload)
                 enforce_caps(country_obj, caps)
                 resources.update(country_obj.resources)
+            try:
+                after_value = int(resources.get(resource, 0))
+            except (TypeError, ValueError):
+                after_value = before_value + delta
+            changes[country] = (before_value, after_value)
 
         db.update(mutator)
         action_key = "action_added" if delta > 0 else "action_removed"
@@ -6387,13 +6397,23 @@ async def _apply_resource_adjustment(
                 if skip_disabled and resource in disabled:
                     continue
                 resources = country_data.setdefault("resources", {})
-                resources[resource] = resources.get(resource, 0) + delta
+                try:
+                    before_value = int(resources.get(resource, 0))
+                except (TypeError, ValueError):
+                    before_value = 0
+                resources[resource] = before_value + delta
                 if caps_active:
                     payload = dict(country_data)
                     payload.setdefault("name", country_name)
                     country_obj = build_country(payload)
                     enforce_caps(country_obj, caps)
                     resources.update(country_obj.resources)
+                try:
+                    after_value = int(resources.get(resource, 0))
+                except (TypeError, ValueError):
+                    after_value = before_value + delta
+                if before_value != after_value:
+                    changes[country_name] = (before_value, after_value)
                 applied += 1
 
         db.update(mutator)
@@ -6447,6 +6467,59 @@ async def _apply_resource_adjustment(
     message_context = state.get("message_context")
     translate = translate or _admin_translator(context)
     _clear_admin_state(context)
+
+    bot = getattr(context, "bot", None)
+    notifications: List[Tuple[int, str]] = []
+    if bot is not None and changes:
+        emoji_map = _resource_emojis(context)
+        for country_name, change in changes.items():
+            before_value, after_value = change
+            if before_value == after_value:
+                continue
+            try:
+                player_ids = db.list_players_for_country(country_name)
+            except Exception as exc:  # pragma: no cover - defensive
+                logger.warning(
+                    "Failed to list players for country %s: %s", country_name, exc
+                )
+                continue
+            if not player_ids:
+                continue
+            delta_display = f"{after_value - before_value:+d}"
+            escaped_country = escape(country_name)
+            for player_id in player_ids:
+                player_translator = _get_translator(context, player_id)
+                resource_label = format_resource_label(
+                    resource,
+                    emoji_map,
+                    translator=player_translator,
+                )
+                message_text = player_translator(
+                    "admin_resource_adjust",
+                    "notification_player",
+                    default="📢 <b>{country}</b>: {resource} {before} → {after} ({delta}).",
+                    country=escaped_country,
+                    resource=escape(resource_label),
+                    before=before_value,
+                    after=after_value,
+                    delta=delta_display,
+                )
+                notifications.append((player_id, message_text))
+
+    if bot is not None and notifications:
+        for player_id, text in notifications:
+            try:
+                await bot.send_message(
+                    chat_id=player_id,
+                    text=text,
+                    parse_mode=ParseMode.HTML,
+                )
+            except Exception as exc:  # pragma: no cover - defensive
+                logger.warning(
+                    "Failed to notify player %s about resource adjustment: %s",
+                    player_id,
+                    exc,
+                )
     if message_context:
         await context.bot.edit_message_text(
             result_text,
