@@ -2369,6 +2369,18 @@ async def language(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
 
+    snapshot = db.snapshot()
+    player_entry = snapshot.get("players", {}).get(str(user.id))
+    if not isinstance(player_entry, dict):
+        await message.reply_text(
+            translate(
+                "language",
+                "registration_required",
+                default="Please register before choosing a language.",
+            )
+        )
+        return
+
     history = _menu_history(context)
     if not history:
         history.append("main")
@@ -2595,6 +2607,23 @@ async def handle_language_actions(
             reply_markup=main_menu(is_admin(user_id, config, db), translate),
         )
         context.user_data["menu_history"] = ["main"]
+        return
+
+    snapshot = db.snapshot()
+    player_entry = snapshot.get("players", {}).get(str(user_id))
+    if not isinstance(player_entry, dict):
+        registration_prompt = translate(
+            "language",
+            "registration_required",
+            default="Please register before choosing a language.",
+        )
+        await query.answer(registration_prompt, show_alert=True)
+        context.user_data["menu_history"] = ["main"]
+        await query.edit_message_text(
+            _welcome_intro_text(translate),
+            parse_mode=ParseMode.HTML,
+            reply_markup=main_menu(is_admin(user_id, config, db), translate),
+        )
         return
 
     action = parts[1] if len(parts) > 1 else ""

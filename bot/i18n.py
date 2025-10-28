@@ -67,6 +67,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "prompt": "🌐 Choose your preferred language:",
             "updated": "✅ Language updated to {language_name}.",
             "current_suffix": " (current)",
+            "registration_required": "Please register before choosing a language.",
         },
         "validation": {
             "invalid_integer": "Please provide a valid integer.",
@@ -572,6 +573,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "prompt": "🌐 Оберіть бажану мову:",
             "updated": "✅ Мову змінено на {language_name}.",
             "current_suffix": " (поточна)",
+            "registration_required": "Зареєструйтеся, перш ніж обирати мову.",
         },
         "validation": {
             "invalid_integer": "Будь ласка, вкажіть коректне ціле число.",

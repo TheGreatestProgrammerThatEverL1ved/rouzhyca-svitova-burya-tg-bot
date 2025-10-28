@@ -66,6 +66,7 @@ async def test_language_command_disabled(tmp_path):
 async def test_language_selection_updates_preference(tmp_path):
     config = BotConfig(bot_token="token", admins=[], enable_i18n=True)
     db = Database(path=tmp_path / "database.json")
+    db.register_player(1, name="Test User")
     message = DummyMessage()
     update = _make_update(message=message)
     context = _make_context(config, db)
@@ -105,3 +106,47 @@ async def test_language_selection_updates_preference(tmp_path):
     await main.start(followup_update, context)  # type: ignore[attr-defined]
 
     assert any("Ласкаво" in reply["text"] for reply in followup_message.replies)
+
+
+@pytest.mark.anyio("asyncio")
+async def test_language_command_requires_registration(tmp_path):
+    config = BotConfig(bot_token="token", admins=[], enable_i18n=True)
+    db = Database(path=tmp_path / "database.json")
+    message = DummyMessage()
+    update = _make_update(message=message)
+    context = _make_context(config, db)
+
+    await main.language(update, context)  # type: ignore[attr-defined]
+
+    assert message.replies
+    response = message.replies[-1]
+    assert "register" in response["text"].lower()
+    assert "reply_markup" not in response["kwargs"]
+
+
+@pytest.mark.anyio("asyncio")
+async def test_language_action_requires_registration(tmp_path):
+    config = BotConfig(bot_token="token", admins=[], enable_i18n=True)
+    db = Database(path=tmp_path / "database.json")
+    context = _make_context(config, db)
+
+    query = SimpleNamespace(
+        data="language:set:uk",
+        from_user=SimpleNamespace(id=1),
+        edit_message_text=AsyncMock(),
+        answer=AsyncMock(),
+        message=SimpleNamespace(chat_id=1, message_id=1),
+    )
+
+    await main.handle_language_actions(
+        query, ["language", "set", "uk"], context, config, db
+    )  # type: ignore[attr-defined]
+
+    assert context.user_data.get("menu_history") == ["main"]
+    assert query.answer.await_args.kwargs.get("show_alert") is True
+    alert_text = query.answer.await_args.args[0]
+    assert "register" in alert_text.lower()
+    assert query.edit_message_text.await_count == 1
+    edit_args = query.edit_message_text.await_args
+    assert "reply_markup" in edit_args.kwargs
+    assert edit_args.kwargs.get("parse_mode") == main.ParseMode.HTML
