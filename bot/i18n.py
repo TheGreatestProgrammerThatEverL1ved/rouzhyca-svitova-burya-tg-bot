@@ -287,6 +287,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
                 "Global adjustments are limited to base resources. Please start over and pick a base resource."
             ),
             "nothing_to_change": "Nothing to change.",
+            "no_resources": "No resources",
             "no_countries": "No countries registered to adjust.",
             "action_added": "added to",
             "action_removed": "removed from",
@@ -806,6 +807,50 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "resource_not_available": "Ресурс недоступний",
         },
         "admin_resource_adjust": {
+            "verb_give": "надати",
+            "verb_take": "забрати",
+            "prompt_country_single": (
+                "Оберіть країну, щоб {verb} ресурси (додаткові можна змінювати лише для окремих країн):"
+            ),
+            "prompt_country": "Оберіть країну, щоб {verb} ресурси:",
+            "prompt_resource_single": (
+                "Оберіть ресурс (базовий або додатковий), щоб {verb} для <b>{country}</b>:"
+            ),
+            "prompt_resource_global": (
+                "Оберіть базовий ресурс, щоб {verb} у відповідних країнах (вимкнені записи буде пропущено):"
+            ),
+            "prompt_input_single": (
+                "Вкажіть кількість, щоб {verb} для <b>{country}</b> (<code>{resource}</code>)."
+                " Додаткові ресурси керуються окремо для кожної країни."
+            ),
+            "prompt_input_global": (
+                "Вкажіть кількість, щоб {verb} у відповідних країнах (<code>{resource}</code>)."
+                " Вимкнені країни буде пропущено."
+            ),
+            "prompt_input_default": "Введіть кількість.",
+            "prompt_value_default": "Введіть значення.",
+            "country_unavailable": "Країна недоступна.",
+            "country_missing": "Країну не знайдено.",
+            "resource_unavailable": "Ресурс недоступний.",
+            "global_base_only": (
+                "Глобальні зміни доступні лише для базових ресурсів. Почніть спочатку та оберіть базовий ресурс."
+            ),
+            "nothing_to_change": "Немає чого змінювати.",
+            "no_resources": "Немає ресурсів",
+            "no_countries": "Немає зареєстрованих країн для зміни.",
+            "action_added": "додано для",
+            "action_removed": "забрано у",
+            "noun_country": "відповідної країни",
+            "noun_countries": "відповідних країн",
+            "result_single": "{amount} {resource} {action} <b>{country}</b>.",
+            "result_global": "{amount} {resource} {action} усіх країн.",
+            "result_global_limited": "{amount} {resource} {action} {count} {noun}.",
+            "result_global_disabled": (
+                "Немає відповідних країн для зміни — <b>{resource}</b> вимкнено всюди."
+            ),
+            "country_expired": (
+                "Вибір країни більше не дійсний. Відкрийте панель адміністратора знову."
+            ),
             "notification_player": (
                 "📢 Оновлено ресурси для <b>{country}</b>: {resource} {before} → {after} ({delta})."
             ),

@@ -14,6 +14,18 @@ def _context() -> SimpleNamespace:
     return SimpleNamespace(user_data={}, application=SimpleNamespace(bot_data={}))
 
 
+def _translate_factory(no_resources: str, back_label: str):
+    def _translate(context: str, key: str, **kwargs) -> str:
+        default = kwargs.get("default", "")
+        if context == "admin_resource_adjust" and key == "no_resources":
+            return no_resources
+        if context == "general" and key == "back":
+            return back_label
+        return default
+
+    return _translate
+
+
 def test_country_token_lookup_handles_emojis() -> None:
     context = _context()
     countries = [{"name": "🚀 Orbital", "flag": "🚀"}]
@@ -71,6 +83,22 @@ def test_resource_token_lookup_handles_emojis() -> None:
     )
 
     assert resolved == "uranium"
+
+
+def test_resource_keyboard_localizes_empty_state_and_back_button() -> None:
+    context = _context()
+    translate = _translate_factory("Ресурсів немає", "⬅️ Назад")
+
+    keyboard = main._build_resource_keyboard(  # type: ignore[attr-defined]
+        context,
+        [],
+        prefix="admin:resource_adjust:resource",
+        back_callback="admin:panel:back",
+        translate=translate,
+    )
+
+    assert keyboard.inline_keyboard[0][0].text == "Ресурсів немає"
+    assert keyboard.inline_keyboard[-1][0].text == "⬅️ Назад"
 
 
 def test_tradable_resource_keyboard_uses_custom_emojis() -> None:
