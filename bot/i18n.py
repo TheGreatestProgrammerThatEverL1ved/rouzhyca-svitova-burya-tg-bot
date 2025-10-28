@@ -109,7 +109,23 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "select_resource_side": "📦 Select Resource for Side {side}:",
             "input_amount": "Input the amount",
             "trade_sent": "📨 Trade #{trade_id} sent to {target}.",
+            "open_trade": "Open Trade #{trade_id}",
             "no_active_trades": "📭 No active trades for your country.",
+        },
+        "trade_errors": {
+            "trade_missing": "Trade no longer exists",
+            "not_part_of_trade": "You are not part of this trade.",
+            "invalid_resource": "Invalid resource",
+            "status_only": "Status only",
+            "draft_incomplete": "Add resources before sending the trade.",
+        },
+        "trade_notifications": {
+            "timeout_expired": "Trade expired without all signatures.",
+            "missing_country": "Trade failed due to missing country.",
+            "no_resources_exchanged": "Trade executed (no resources exchanged).",
+            "insufficient_resources": "Trade failed because a country lacks offered resources.",
+            "executed_success": "Trade executed successfully!",
+            "signature_updated": "Signature updated",
         },
         "trade_templates": {
             "section_header": "==== {flag} {country} ====",

@@ -2998,12 +2998,26 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         trade_id = parts[1]
         trade_record = snapshot.get("trades", {}).get(trade_id)
         if not trade_record:
-            await query.answer("Trade no longer exists", show_alert=True)
+            await query.answer(
+                translate(
+                    "trade_errors",
+                    "trade_missing",
+                    default="Trade no longer exists",
+                ),
+                show_alert=True,
+            )
             return
 
         trade = trade_from_record(trade_record)
         if not origin_country or origin_country not in trade.signatures:
-            await query.answer("You are not part of this trade.", show_alert=True)
+            await query.answer(
+                translate(
+                    "trade_errors",
+                    "not_part_of_trade",
+                    default="You are not part of this trade.",
+                ),
+                show_alert=True,
+            )
             return
 
         user_signature: Optional[bool] = None
@@ -3013,7 +3027,14 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
                 break
 
         if user_signature is None:
-            await query.answer("You are not part of this trade.", show_alert=True)
+            await query.answer(
+                translate(
+                    "trade_errors",
+                    "not_part_of_trade",
+                    default="You are not part of this trade.",
+                ),
+                show_alert=True,
+            )
             return
 
         players_lookup = _collect_player_names(snapshot)
@@ -3088,7 +3109,13 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         side, resource = parts[1], parts[2]
         allowed_resources = set(_tradable_resources(context))
         if resource not in allowed_resources:
-            await query.answer("Invalid resource")
+            await query.answer(
+                translate(
+                    "trade_errors",
+                    "invalid_resource",
+                    default="Invalid resource",
+                )
+            )
             return
         context.user_data["awaiting_amount"] = {"side": side, "resource": resource}
         context.user_data["trade_message"] = {
@@ -3127,7 +3154,14 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         return
 
     if action == "noop":
-        await query.answer("Status only", show_alert=False)
+        await query.answer(
+            translate(
+                "trade_errors",
+                "status_only",
+                default="Status only",
+            ),
+            show_alert=False,
+        )
         return
 
 
@@ -3195,7 +3229,13 @@ async def finalize_trade(
         return
 
     if not _trade_send_enabled(draft):
-        await query.answer("Add resources before sending the trade.")
+        await query.answer(
+            translator(
+                "trade_errors",
+                "draft_incomplete",
+                default="Add resources before sending the trade.",
+            )
+        )
         return
 
     snapshot = db.snapshot()
@@ -3309,10 +3349,22 @@ async def trade_timeout_job(context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     db.delete_trade(trade_id)
-    await notify_trade_state(context, trade, "Trade expired without all signatures.")
+    await notify_trade_state(
+        context,
+        trade,
+        "timeout_expired",
+        default="Trade expired without all signatures.",
+    )
 
 
-async def notify_trade_state(context, trade: Trade, message: str) -> None:
+async def notify_trade_state(
+    context,
+    trade: Trade,
+    message_key: str,
+    *,
+    default: str,
+    **kwargs,
+) -> None:
     db: Database = context.application.bot_data["db"]
     snapshot = db.snapshot()
     players_lookup = _collect_player_names(snapshot)
@@ -3320,6 +3372,14 @@ async def notify_trade_state(context, trade: Trade, message: str) -> None:
     emoji_map = _resource_emojis(context)
     for notification in trade.notifications:
         try:
+            translator = _get_translator(context, notification["chat_id"])
+            localized = translator(
+                "trade_notifications",
+                message_key,
+                default=default,
+                **kwargs,
+            )
+            message = localized or default
             summary_text = trade.summary(
                 country_flags=country_flags,
                 player_names=players_lookup,
@@ -3377,17 +3437,36 @@ async def show_current_trades(query, context, snapshot: Dict, origin_country: Op
         trade_buttons = [
             [
                 InlineKeyboardButton(
-                    text=f"Open Trade #{trade.trade_id}",
+                    text=translate(
+                        "trade",
+                        "open_trade",
+                        default=f"Open Trade #{trade.trade_id}",
+                        trade_id=trade.trade_id,
+                    ),
                     callback_data=f"trade:open:{trade.trade_id}",
                 )
             ]
             for trade, _ in relevant
         ]
         trade_buttons.append(
-            [InlineKeyboardButton(text="📨 Send Trade", callback_data="trade:start")]
+            [
+                InlineKeyboardButton(
+                    text=translate(
+                        "trade",
+                        "send_trade",
+                        default="📨 Send Trade",
+                    ),
+                    callback_data="trade:start",
+                )
+            ]
         )
         trade_buttons.append(
-            [InlineKeyboardButton(text="⬅️ Back", callback_data="menu:trades")]
+            [
+                InlineKeyboardButton(
+                    text=translate("general", "back", default="⬅️ Back"),
+                    callback_data="menu:trades",
+                )
+            ]
         )
         reply_markup = InlineKeyboardMarkup(trade_buttons)
     await query.edit_message_text(text, reply_markup=reply_markup)
@@ -3396,15 +3475,30 @@ async def show_current_trades(query, context, snapshot: Dict, origin_country: Op
 async def toggle_trade_signature(query, context, config: BotConfig, db: Database, trade_id: str) -> None:
     snapshot = db.snapshot()
     trade_record = snapshot.get("trades", {}).get(trade_id)
+    translate = _get_translator(context, query.from_user.id)
     if not trade_record:
-        await query.answer("Trade no longer exists", show_alert=True)
+        await query.answer(
+            translate(
+                "trade_errors",
+                "trade_missing",
+                default="Trade no longer exists",
+            ),
+            show_alert=True,
+        )
         return
 
     trade = trade_from_record(trade_record)
     user_id = query.from_user.id
     country = player_country(snapshot, user_id)
     if not country or country not in trade.signatures:
-        await query.answer("You are not part of this trade.", show_alert=True)
+        await query.answer(
+            translate(
+                "trade_errors",
+                "not_part_of_trade",
+                default="You are not part of this trade.",
+            ),
+            show_alert=True,
+        )
         return
 
     current_state = trade.signatures[country].get(user_id, False)
@@ -3416,7 +3510,13 @@ async def toggle_trade_signature(query, context, config: BotConfig, db: Database
     if trade.is_fully_signed():
         await execute_trade(context, config, db, trade)
     else:
-        await query.answer("Signature updated")
+        await query.answer(
+            translate(
+                "trade_notifications",
+                "signature_updated",
+                default="Signature updated",
+            )
+        )
 
 
 async def update_trade_notifications(context, trade: Trade) -> None:
@@ -3462,12 +3562,22 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
     from_country = snapshot["countries"].get(trade.from_country)
     to_country = snapshot["countries"].get(trade.to_country)
     if not from_country or not to_country:
-        await notify_trade_state(context, trade, "Trade failed due to missing country.")
+        await notify_trade_state(
+            context,
+            trade,
+            "missing_country",
+            default="Trade failed due to missing country.",
+        )
         db.delete_trade(trade.trade_id)
         return
 
     if not trade.offer_from and not trade.offer_to:
-        await notify_trade_state(context, trade, "Trade executed (no resources exchanged).")
+        await notify_trade_state(
+            context,
+            trade,
+            "no_resources_exchanged",
+            default="Trade executed (no resources exchanged).",
+        )
         db.delete_trade(trade.trade_id)
         return
 
@@ -3478,7 +3588,12 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
         return True
 
     if not has_enough(from_country, trade.offer_from) or not has_enough(to_country, trade.offer_to):
-        await notify_trade_state(context, trade, "Trade failed because a country lacks offered resources.")
+        await notify_trade_state(
+            context,
+            trade,
+            "insufficient_resources",
+            default="Trade failed because a country lacks offered resources.",
+        )
         db.delete_trade(trade.trade_id)
         return
 
@@ -3511,7 +3626,12 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
         )
 
     db.delete_trade(trade.trade_id)
-    await notify_trade_state(context, trade, "Trade executed successfully!")
+    await notify_trade_state(
+        context,
+        trade,
+        "executed_success",
+        default="Trade executed successfully!",
+    )
 
 
 async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
