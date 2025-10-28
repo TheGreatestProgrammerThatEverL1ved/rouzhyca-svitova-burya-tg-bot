@@ -41,6 +41,13 @@ from .keyboards import (
     tradable_resource_keyboard,
     trades_menu,
 )
+from .logging_utils import (
+    actor_from_user,
+    configure_game_logger,
+    get_game_logger,
+    log_game_event,
+    system_actor,
+)
 from .models import (
     BASE_RESOURCES,
     Country,
@@ -1931,7 +1938,23 @@ async def _handle_custom_country_input(
             "modifiers": config.default_modifiers.dict(),
             "players": [],
         }
+        actor = actor_from_user(getattr(message, "from_user", None), role="admin")
+        timestamp = time.time()
         db.create_country(name, country_data)
+        log_game_event(
+            "admin_country_create",
+            actor=actor,
+            target_country=name,
+            resources_before={},
+            resources_after=country_data.get("resources", {}),
+            metadata={
+                "mode": "custom",
+                "flag": flag_value,
+                "handler": "_admin_create_country",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
+        )
         summary = translate(
             "admin_create_country",
             "summary_created",
@@ -2314,6 +2337,7 @@ def _build_modifier_keyboard(
     return InlineKeyboardMarkup(rows)
 
 logger = logging.getLogger(__name__)
+game_logger = get_game_logger()
 
 
 def _menu_history(context) -> List[str]:
@@ -2356,6 +2380,7 @@ def _initialise_tradable_resources(database: Database, config: BotConfig) -> Lis
 
 
 def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # type: ignore[name-defined]
+    configure_game_logger()
     i18n_manager = I18nManager(config)
     database = Database(default_language=config.default_language)
     initialise_from_config(config, database)
@@ -2963,6 +2988,9 @@ async def _handle_country_purchase(
         return
 
     result: Dict[str, str] = {"status": "pending"}
+    audit_snapshot: Dict[str, Dict[str, int]] = {}
+    actor = actor_from_user(query.from_user)
+    timestamp = time.time()
 
     def mutator(data: Dict[str, Dict]) -> None:
         countries = data.setdefault("countries", {})
@@ -2972,11 +3000,21 @@ async def _handle_country_purchase(
             return
         resources = country_data.setdefault("resources", {})
         current_money = int(resources.get("money", 0))
+        current_buildings = int(resources.get(resource, 0))
+        audit_snapshot["before"] = {
+            "money": current_money,
+            resource: current_buildings,
+        }
         if current_money < cost:
             result["status"] = "insufficient"
+            audit_snapshot["after"] = dict(audit_snapshot["before"])
             return
         resources["money"] = current_money - cost
-        resources[resource] = int(resources.get(resource, 0)) + 1
+        resources[resource] = current_buildings + 1
+        audit_snapshot["after"] = {
+            "money": resources["money"],
+            resource: resources[resource],
+        }
         result["status"] = "success"
 
     db.update(mutator)
@@ -3049,6 +3087,24 @@ async def _handle_country_purchase(
             ),
             show_alert=True,
         )
+
+    if audit_snapshot:
+        log_game_event(
+            "country_purchase",
+            actor=actor,
+            target_country=country_name,
+            resources_before=audit_snapshot.get("before", {}),
+            resources_after=audit_snapshot.get("after", {}),
+            metadata={
+                "resource": resource,
+                "cost": cost,
+                "status": status,
+                "handler": "_handle_country_purchase",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
+        )
+
     await show_country_view(query, context, config, db)
 
 
@@ -3698,10 +3754,23 @@ async def update_trade_notifications(context, trade: Trade) -> None:
 
 
 async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) -> None:
+    timestamp = time.time()
+    actor = system_actor("trade_execution")
     snapshot = db.snapshot()
     from_country = snapshot["countries"].get(trade.from_country)
     to_country = snapshot["countries"].get(trade.to_country)
     if not from_country or not to_country:
+        log_game_event(
+            "trade_execution_failed",
+            actor=actor,
+            metadata={
+                "trade_id": trade.trade_id,
+                "reason": "missing_country",
+                "handler": "execute_trade",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
+        )
         await notify_trade_state(
             context,
             trade,
@@ -3712,6 +3781,16 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
         return
 
     if not trade.offer_from and not trade.offer_to:
+        log_game_event(
+            "trade_execution_noop",
+            actor=actor,
+            metadata={
+                "trade_id": trade.trade_id,
+                "handler": "execute_trade",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
+        )
         await notify_trade_state(
             context,
             trade,
@@ -3728,6 +3807,17 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
         return True
 
     if not has_enough(from_country, trade.offer_from) or not has_enough(to_country, trade.offer_to):
+        log_game_event(
+            "trade_execution_failed",
+            actor=actor,
+            metadata={
+                "trade_id": trade.trade_id,
+                "reason": "insufficient_resources",
+                "handler": "execute_trade",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
+        )
         await notify_trade_state(
             context,
             trade,
@@ -3736,6 +3826,17 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
         )
         db.delete_trade(trade.trade_id)
         return
+
+    resources_of_interest = set(trade.offer_from.keys()) | set(trade.offer_to.keys())
+    before_states: Dict[str, Dict[str, int]] = {}
+    for country_name, info in (
+        (trade.from_country, from_country),
+        (trade.to_country, to_country),
+    ):
+        resources = info.get("resources", {}) if info else {}
+        before_states[country_name] = {
+            key: int(resources.get(key, 0)) for key in resources_of_interest
+        }
 
     def mutator(data: Dict[str, Dict]) -> None:
         fc = data["countries"][trade.from_country]
@@ -3763,6 +3864,37 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
             lambda data, country=country_name, resources=country_obj.resources: data["countries"][country]["resources"].update(
                 resources
             )
+        )
+
+    post_caps_snapshot = db.snapshot()
+    after_states: Dict[str, Dict[str, int]] = {}
+    for country_name in (trade.from_country, trade.to_country):
+        info = post_caps_snapshot.get("countries", {}).get(country_name, {})
+        resources = info.get("resources", {}) if isinstance(info, dict) else {}
+        after_states[country_name] = {
+            key: int(resources.get(key, 0)) for key in resources_of_interest
+        }
+
+    for country_name, role in (
+        (trade.from_country, "from_country"),
+        (trade.to_country, "to_country"),
+    ):
+        log_game_event(
+            "trade_execution",
+            actor=actor,
+            target_country=country_name,
+            resources_before=before_states.get(country_name, {}),
+            resources_after=after_states.get(country_name, {}),
+            metadata={
+                "trade_id": trade.trade_id,
+                "counterparty": trade.to_country if country_name == trade.from_country else trade.from_country,
+                "offer_from": trade.offer_from,
+                "offer_to": trade.offer_to,
+                "role": role,
+                "handler": "execute_trade",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
         )
 
     db.delete_trade(trade.trade_id)
@@ -4199,7 +4331,23 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
             )
             return
         country_data = country_record_from_template(template, config.default_modifiers)
+        actor = actor_from_user(query.from_user, role="admin")
+        timestamp = time.time()
         db.create_country(template.name, country_data)
+        log_game_event(
+            "admin_country_create",
+            actor=actor,
+            target_country=template.name,
+            resources_before={},
+            resources_after=country_data.get("resources", {}),
+            metadata={
+                "mode": "template",
+                "template": template.name,
+                "handler": "_admin_create_country",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
+        )
         _clear_admin_state(context)
         await query.edit_message_text(
             translate(
@@ -4230,7 +4378,22 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
             "modifiers": config.default_modifiers.dict(),
             "players": [],
         }
+        actor = actor_from_user(query.from_user, role="admin")
+        timestamp = time.time()
         db.create_country(candidate, country_data)
+        log_game_event(
+            "admin_country_create",
+            actor=actor,
+            target_country=candidate,
+            resources_before={},
+            resources_after=country_data.get("resources", {}),
+            metadata={
+                "mode": "blank",
+                "handler": "_admin_create_country",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
+        )
         _clear_admin_state(context)
         await query.edit_message_text(
             translate(
@@ -4373,7 +4536,29 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
                 show_alert=True,
             )
             return
+        actor = actor_from_user(query.from_user, role="admin")
+        timestamp = time.time()
+        snapshot = db.snapshot()
+        country_info = snapshot.get("countries", {}).get(country_name, {})
+        resources_before = (
+            dict(country_info.get("resources", {}))
+            if isinstance(country_info, dict)
+            else {}
+        )
         db.delete_country(country_name)
+        log_game_event(
+            "admin_country_remove",
+            actor=actor,
+            target_country=country_name,
+            resources_before=resources_before,
+            resources_after={},
+            metadata={
+                "players_removed": country_info.get("players", []) if isinstance(country_info, dict) else [],
+                "handler": "_admin_remove_country",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
+        )
         _clear_admin_state(context)
         await query.edit_message_text(
             translate(
@@ -6484,6 +6669,8 @@ async def _apply_resource_adjustment(
     caps = _runtime_resource_caps(context, config, db)
     caps_active = bool(caps)
     changes: Dict[str, Tuple[int, int]] = {}
+    actor = actor_from_user(getattr(user_message, "from_user", None), role="admin")
+    timestamp = time.time()
 
     if scope == "single":
         country = state.get("country")
@@ -6687,6 +6874,26 @@ async def _apply_resource_adjustment(
                     player_id,
                     exc,
                 )
+    if changes:
+        for country_name, change in changes.items():
+            before_value, after_value = change
+            log_game_event(
+                "admin_resource_adjustment",
+                actor=actor,
+                target_country=country_name,
+                resources_before={resource: before_value},
+                resources_after={resource: after_value},
+                metadata={
+                    "mode": mode,
+                    "scope": scope,
+                    "resource": resource,
+                    "delta": delta,
+                    "skip_disabled": state.get("skip_disabled", False),
+                    "handler": "_apply_resource_adjustment",
+                },
+                timestamp=timestamp,
+                logger=game_logger,
+            )
     if message_context:
         await context.bot.edit_message_text(
             result_text,
@@ -6724,6 +6931,11 @@ async def _apply_extra_resources(
             )
         return
 
+    actor = actor_from_user(getattr(user_message, "from_user", None), role="admin")
+    timestamp = time.time()
+    before_snapshot = db.snapshot()
+    before_info = before_snapshot.get("countries", {}).get(country, {})
+    before_disabled = list(before_info.get("disabled_resources", [])) if isinstance(before_info, dict) else []
     tokens = [chunk.strip() for chunk in re.split(r"[\n,]+", text_value) if chunk.strip()]
     if not tokens:
         if user_message is not None:
@@ -6748,6 +6960,11 @@ async def _apply_extra_resources(
         return
 
     updates: List[Tuple[str, int]] = []
+    actor = actor_from_user(getattr(user_message, "from_user", None), role="admin")
+    timestamp = time.time()
+    before_snapshot = db.snapshot()
+    before_info = before_snapshot.get("countries", {}).get(country, {})
+    before_extras = dict(before_info.get("extra_resources", {})) if isinstance(before_info, dict) else {}
     for token in tokens:
         normalized = re.sub(r"[:=]", " ", token)
         parts = [segment for segment in normalized.split() if segment]
@@ -6850,6 +7067,34 @@ async def _apply_extra_resources(
             ),
             parse_mode=ParseMode.HTML,
         )
+    after_extras = {}
+    try:
+        for key, value in info.get("extra_resources", {}).items():
+            after_extras[key] = int(value)
+    except Exception:
+        after_extras = {
+            key: value
+            for key, value in info.get("extra_resources", {}).items()
+        }
+    before_payload: Dict[str, int] = {}
+    for key, value in before_extras.items():
+        try:
+            before_payload[key] = int(value)
+        except (TypeError, ValueError):
+            continue
+    log_game_event(
+        "admin_extra_resources_update",
+        actor=actor,
+        target_country=country,
+        resources_before=before_payload,
+        resources_after=after_extras,
+        metadata={
+            "updates": updates,
+            "handler": "_apply_extra_resources",
+        },
+        timestamp=timestamp,
+        logger=game_logger,
+    )
     await _display_input_prompt(context, state, header)
 
 
@@ -7000,6 +7245,21 @@ async def _apply_disabled_resources(
             ),
             parse_mode=ParseMode.HTML,
         )
+    after_disabled = list(info.get("disabled_resources", []))
+    log_game_event(
+        "admin_disabled_resources_update",
+        actor=actor,
+        target_country=country,
+        resources_before={name: True for name in before_disabled},
+        resources_after={name: True for name in after_disabled},
+        metadata={
+            "actions": actions,
+            "cleared": clear_requested,
+            "handler": "_apply_disabled_resources",
+        },
+        timestamp=timestamp,
+        logger=game_logger,
+    )
     await _display_input_prompt(context, state, header)
 
 
@@ -7684,6 +7944,11 @@ async def _apply_player_assignment(
         if user_message is not None:
             await user_message.reply_text("Select a country before assigning a player.")
         return
+    actor = actor_from_user(getattr(user_message, "from_user", None), role="admin")
+    timestamp = time.time()
+    snapshot_before = db.snapshot()
+    previous_entry = snapshot_before.get("players", {}).get(str(user_id), {})
+    previous_country = previous_entry.get("country")
     try:
         chat = await context.bot.get_chat(user_id)
         name = chat.full_name
@@ -7692,6 +7957,24 @@ async def _apply_player_assignment(
         player_info = snapshot.get("players", {}).get(str(user_id))
         name = (player_info or {}).get("name") or str(user_id)
     db.assign_player(user_id, country, name=name)
+    snapshot_after = db.snapshot()
+    new_entry = snapshot_after.get("players", {}).get(str(user_id), {})
+    log_game_event(
+        "admin_player_assignment",
+        actor=actor,
+        target_country=country,
+        resources_before={},
+        resources_after={},
+        metadata={
+            "player_id": user_id,
+            "player_name": name,
+            "previous_country": previous_country,
+            "new_country": new_entry.get("country"),
+            "handler": "_apply_player_assignment",
+        },
+        timestamp=timestamp,
+        logger=game_logger,
+    )
     message_context = state.get("message_context")
     translate = _admin_translator(context)
     text = translate(
@@ -7731,6 +8014,11 @@ async def _apply_admin_promotion(
         elif message is not None:
             await message.reply_text("User is already an admin.")
         return
+    initiator = getattr(query, "from_user", None) or getattr(message, "from_user", None)
+    actor = actor_from_user(initiator, role="admin")
+    timestamp = time.time()
+    snapshot_before = db.snapshot()
+    previous_admins = snapshot_before.get("admins", []) if isinstance(snapshot_before, dict) else []
     try:
         chat = await context.bot.get_chat(user_id)
         display = chat.full_name
@@ -7738,6 +8026,22 @@ async def _apply_admin_promotion(
         display = str(user_id)
     translate = _admin_translator(context)
     db.add_admin(user_id)
+    updated_admins = db.list_admins()
+    log_game_event(
+        "admin_promotion",
+        actor=actor,
+        target_country=None,
+        resources_before={},
+        resources_after={},
+        metadata={
+            "promoted_user": user_id,
+            "previous_admins": previous_admins,
+            "updated_admins": updated_admins,
+            "handler": "_apply_admin_promotion",
+        },
+        timestamp=timestamp,
+        logger=game_logger,
+    )
     text = translate(
         "admin_panel",
         "admin_added",
@@ -7912,6 +8216,8 @@ async def _admin_rules(query, params: List[str], context, config: BotConfig, db:
     await query.answer()
 
 async def perform_next_move(context, config: BotConfig, db: Database) -> None:
+    timestamp = time.time()
+    actor = system_actor("next_move")
     rules_source: Dict[str, Any] = {}
     if context.application:
         rules_value = context.application.bot_data.get("rules")
@@ -7919,6 +8225,15 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
             rules_source = dict(rules_value)
     if not rules_source and config.rules:
         rules_source = {name: rule.dict() for name, rule in config.rules.items()}
+
+    before_snapshot = db.snapshot()
+    tracked_resources = {"money", "divisions", "ships"}
+    before_states: Dict[str, Dict[str, int]] = {}
+    for name, info in before_snapshot.get("countries", {}).items():
+        resources = info.get("resources", {}) if isinstance(info, dict) else {}
+        before_states[name] = {
+            key: int(resources.get(key, 0)) for key in tracked_resources
+        }
 
     def mutator(data: Dict[str, Dict]) -> None:
         for name, info in data["countries"].items():
@@ -7943,6 +8258,26 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                 resources
             )
         )
+
+    final_snapshot = db.snapshot()
+    for name, info in final_snapshot.get("countries", {}).items():
+        resources = info.get("resources", {}) if isinstance(info, dict) else {}
+        after_values = {key: int(resources.get(key, 0)) for key in tracked_resources}
+        before_values = before_states.get(name, {key: 0 for key in tracked_resources})
+        if before_values != after_values:
+            log_game_event(
+                "next_move_production",
+                actor=actor,
+                target_country=name,
+                resources_before=before_values,
+                resources_after=after_values,
+                metadata={
+                    "rules_applied": list(rules_source.keys()),
+                    "handler": "perform_next_move",
+                },
+                timestamp=timestamp,
+                logger=game_logger,
+            )
 
 
 def main(config_path: Optional[Path] = None) -> None:

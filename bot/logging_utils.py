@@ -1,0 +1,157 @@
+"""Utilities for structured audit logging of gameplay events."""
+from __future__ import annotations
+
+import json
+import logging
+import time
+from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from typing import Any, Dict, Mapping, Optional
+
+
+GAME_LOGGER_NAME = "bot.gameplay"
+DEFAULT_AUDIT_LOG_PATH = Path("data") / "audit.log"
+
+
+class StructuredAuditFormatter(logging.Formatter):
+    """Render log records as single-line JSON payloads."""
+
+    def format(self, record: logging.LogRecord) -> str:  # pragma: no cover - thin wrapper
+        payload: Dict[str, Any]
+        event = getattr(record, "event", None)
+        if isinstance(event, Mapping):
+            payload = dict(event)
+        else:
+            payload = {"message": record.getMessage()}
+        payload.setdefault("action", record.getMessage())
+        payload.setdefault("timestamp", _isoformat(record.created))
+        payload.setdefault("level", record.levelname)
+        payload.setdefault("logger", record.name)
+        if record.exc_info:
+            payload["exc_info"] = self.formatException(record.exc_info)
+        return json.dumps(payload, ensure_ascii=False, sort_keys=True)
+
+
+def get_game_logger() -> logging.Logger:
+    return logging.getLogger(GAME_LOGGER_NAME)
+
+
+def configure_game_logger(
+    log_path: Optional[Path] = None,
+    *,
+    max_bytes: int = 1_000_000,
+    backup_count: int = 5,
+    logger: Optional[logging.Logger] = None,
+) -> logging.Logger:
+    """Configure the gameplay audit logger with a rotating JSON handler."""
+
+    logger = logger or get_game_logger()
+    log_path = Path(log_path or DEFAULT_AUDIT_LOG_PATH)
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+
+    handler = RotatingFileHandler(
+        log_path,
+        maxBytes=max_bytes,
+        backupCount=backup_count,
+        encoding="utf-8",
+    )
+    handler.setFormatter(StructuredAuditFormatter())
+    handler.setLevel(logging.INFO)
+
+    existing_handlers = [
+        h
+        for h in logger.handlers
+        if isinstance(h, RotatingFileHandler)
+        and getattr(h, "baseFilename", None) == str(log_path)
+    ]
+    for h in existing_handlers:
+        logger.removeHandler(h)
+
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    return logger
+
+
+def actor_from_user(user: Any, *, role: str = "player") -> Dict[str, Any]:
+    """Create a serialisable actor payload from a Telegram user-like object."""
+
+    if user is None:
+        return {"type": role}
+    actor: Dict[str, Any] = {"type": role}
+    for attr in ("id", "username", "full_name", "first_name", "last_name"):
+        value = getattr(user, attr, None)
+        if value is not None:
+            actor[attr] = value
+    is_bot = getattr(user, "is_bot", None)
+    if is_bot is not None:
+        actor["is_bot"] = bool(is_bot)
+    return actor
+
+
+def system_actor(source: str) -> Dict[str, Any]:
+    return {"type": "system", "source": source}
+
+
+def log_game_event(
+    action: str,
+    *,
+    actor: Optional[Mapping[str, Any]] = None,
+    target_country: Optional[str] = None,
+    resources_before: Optional[Mapping[str, Any]] = None,
+    resources_after: Optional[Mapping[str, Any]] = None,
+    metadata: Optional[Mapping[str, Any]] = None,
+    timestamp: Optional[float] = None,
+    logger: Optional[logging.Logger] = None,
+) -> None:
+    """Emit a structured audit event describing a gameplay mutation."""
+
+    payload: Dict[str, Any] = {
+        "action": action,
+        "timestamp": _isoformat(timestamp),
+    }
+    if actor is not None:
+        payload["actor"] = dict(actor)
+    if target_country is not None:
+        payload["target_country"] = target_country
+    if resources_before is not None:
+        payload["resources_before"] = _normalise_mapping(resources_before)
+    if resources_after is not None:
+        payload["resources_after"] = _normalise_mapping(resources_after)
+    if metadata:
+        payload["metadata"] = _normalise_mapping(metadata)
+
+    (logger or get_game_logger()).info(action, extra={"event": payload})
+
+
+def _normalise_mapping(values: Mapping[str, Any]) -> Dict[str, Any]:
+    normalised: Dict[str, Any] = {}
+    for key, value in values.items():
+        normalised[str(key)] = _normalise_value(value)
+    return normalised
+
+
+def _normalise_value(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return _normalise_mapping(value)
+    if isinstance(value, (list, tuple, set)):
+        return [_normalise_value(v) for v in value]
+    if isinstance(value, (int, float)):
+        if isinstance(value, bool):
+            return bool(value)
+        return value
+    if isinstance(value, (str, type(None))):
+        return value
+    try:
+        return int(value)
+    except Exception:
+        return str(value)
+
+
+def _isoformat(timestamp: Optional[float] = None) -> str:
+    if timestamp is None:
+        timestamp = time.time()
+    dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
+    return dt.isoformat().replace("+00:00", "Z")
+
