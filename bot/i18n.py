@@ -185,6 +185,107 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_removed": "🗑️ Country <b>{country}</b> removed.",
             "resource_adjustment_expired": "⏳ Resource adjustment session expired.",
         },
+        "admin_resource_adjust": {
+            "verb_give": "give",
+            "verb_take": "take",
+            "prompt_country_single": (
+                "Select a country to {verb} resources (extras can only be adjusted per country):"
+            ),
+            "prompt_country": "Select a country to {verb} resources:",
+            "prompt_resource_single": (
+                "Select a resource (base or extra) to {verb} for <b>{country}</b>:"
+            ),
+            "prompt_resource_global": (
+                "Select a base resource to {verb} across eligible countries (disabled entries are skipped):"
+            ),
+            "prompt_input_single": (
+                "Enter the amount to {verb} for <b>{country}</b> (<code>{resource}</code>)."
+                " Extras are managed per country."
+            ),
+            "prompt_input_global": (
+                "Enter the amount to {verb} across eligible countries (<code>{resource}</code>)."
+                " Disabled countries will be skipped."
+            ),
+            "prompt_input_default": "Enter the amount.",
+            "prompt_value_default": "Enter a value.",
+            "country_unavailable": "Country not available.",
+            "country_missing": "Country not found.",
+            "resource_unavailable": "Resource not available.",
+            "global_base_only": (
+                "Global adjustments are limited to base resources. Please start over and pick a base resource."
+            ),
+            "nothing_to_change": "Nothing to change.",
+            "no_countries": "No countries registered to adjust.",
+            "action_added": "added to",
+            "action_removed": "removed from",
+            "noun_country": "country",
+            "noun_countries": "countries",
+            "result_single": "{amount} {resource} {action} <b>{country}</b>.",
+            "result_global": "{amount} {resource} {action} all countries.",
+            "result_global_limited": "{amount} {resource} {action} {count} eligible {noun}.",
+            "result_global_disabled": (
+                "No eligible countries to adjust — <b>{resource}</b> is disabled everywhere."
+            ),
+            "country_expired": (
+                "Country selection is no longer valid. Please reopen the admin panel."
+            ),
+        },
+        "admin_extra_resources": {
+            "prompt_country": "Select a country to manage extra resources:",
+            "country_unavailable": "Country not available.",
+            "country_missing": "Country not found.",
+            "input_header": (
+                "<b>{country}</b> – extra resources.\n"
+                "Current extras: {extras}.\n"
+                "Disabled resources: {disabled}.\n"
+                "Active resources: {active}.\n\n"
+                "Send updates as <code>resource amount</code> pairs separated by commas or new lines. "
+                "You can also use <code>resource:amount</code>. Use zero or negative values to remove an entry."
+            ),
+            "input_header_default": "Enter resource updates.",
+            "parse_missing": "Provide at least one resource and amount, e.g. <code>uranium 5</code>.",
+            "parse_invalid_entry": (
+                "Couldn't parse entry <code>{token}</code>. Use 'resource amount'."
+            ),
+            "parse_invalid_amount": (
+                "Amounts must be integers. Example: <code>aluminium 3</code>."
+            ),
+            "country_expired": (
+                "Country selection is no longer valid. Please reopen the admin panel."
+            ),
+            "country_removed": (
+                "Country no longer exists. Returning to the admin panel."
+            ),
+            "update_success": (
+                "Extra resources for <b>{country}</b> updated. Current extras: {extras}."
+            ),
+        },
+        "admin_disabled_resources": {
+            "prompt_country": "Select a country to manage disabled resources:",
+            "country_unavailable": "Country not available.",
+            "country_missing": "Country not found.",
+            "input_header": (
+                "<b>{country}</b> – disabled resources.\n"
+                "Currently disabled: {disabled}.\n"
+                "Active resources: {active}.\n\n"
+                "Send resource names separated by commas or new lines to toggle their disabled state. "
+                "Prefix with '-' to re-enable a resource or '+' to disable explicitly. Send 'clear' to remove all disabled entries."
+            ),
+            "input_header_default": "Enter resource names.",
+            "parse_missing_name": "Please specify resource names to disable or enable.",
+            "parse_missing_entries": (
+                "Provide resource names separated by commas or use 'clear' to remove all."
+            ),
+            "country_expired": (
+                "Country selection is no longer valid. Please reopen the admin panel."
+            ),
+            "country_removed": (
+                "Country no longer exists. Returning to the admin panel."
+            ),
+            "update_success": (
+                "Disabled resources for <b>{country}</b> updated: {disabled}."
+            ),
+        },
         "admin_tradable_resources": {
             "heading": "<b>Tradable resources</b>",
             "highlight_enabled": "<i>{label}</i> enabled for trading.",

@@ -91,7 +91,14 @@ ADMIN_RULES_BACK_TO_LIST = "⬅️ Rule list"
 
 def _get_translator(context, user_id: Optional[int] = None) -> Translator:
     application = context.application if context else None
-    fallback: Translator = lambda *_args, **kwargs: kwargs.get("default", "")
+    def fallback(*_args, **kwargs):
+        default_value = kwargs.get("default", "")
+        if not isinstance(default_value, str):
+            return default_value
+        try:
+            return default_value.format(**{k: v for k, v in kwargs.items() if k != "default"})
+        except Exception:
+            return default_value
     if application is None:
         return fallback
     manager = application.bot_data.get("i18n")
@@ -2057,6 +2064,7 @@ def _extra_resource_prompt(
     country: str,
     snapshot: Dict[str, Dict],
     emoji_map: Optional[Dict[str, str]] = None,
+    translate: Optional[Translator] = None,
 ) -> str:
     info = snapshot.get("countries", {}).get(country, {})
     extras = info.get("extra_resources", {})
@@ -2065,13 +2073,29 @@ def _extra_resource_prompt(
     extras_text = _format_extra_mapping(extras, emoji_map)
     disabled_text = _format_resource_names(disabled, emoji_map)
     active_text = _format_resource_names(active, emoji_map)
-    return (
-        f"<b>{escape(country)}</b> – extra resources.\n"
-        f"Current extras: {extras_text}.\n"
-        f"Disabled resources: {disabled_text}.\n"
-        f"Active resources: {active_text}.\n\n"
+    default_prompt = (
+        "<b>{country}</b> – extra resources.\n"
+        "Current extras: {extras}.\n"
+        "Disabled resources: {disabled}.\n"
+        "Active resources: {active}.\n\n"
         "Send updates as <code>resource amount</code> pairs separated by commas or new lines. "
         "You can also use <code>resource:amount</code>. Use zero or negative values to remove an entry."
+    )
+    if translate is not None:
+        return translate(
+            "admin_extra_resources",
+            "input_header",
+            default=default_prompt,
+            country=escape(country),
+            extras=extras_text,
+            disabled=disabled_text,
+            active=active_text,
+        )
+    return default_prompt.format(
+        country=escape(country),
+        extras=extras_text,
+        disabled=disabled_text,
+        active=active_text,
     )
 
 
@@ -2079,18 +2103,33 @@ def _disabled_resource_prompt(
     country: str,
     snapshot: Dict[str, Dict],
     emoji_map: Optional[Dict[str, str]] = None,
+    translate: Optional[Translator] = None,
 ) -> str:
     info = snapshot.get("countries", {}).get(country, {})
     disabled = info.get("disabled_resources", [])
     active = resource_list_for_country(snapshot, country)
     disabled_text = _format_resource_names(disabled, emoji_map)
     active_text = _format_resource_names(active, emoji_map)
-    return (
-        f"<b>{escape(country)}</b> – disabled resources.\n"
-        f"Currently disabled: {disabled_text}.\n"
-        f"Active resources: {active_text}.\n\n"
+    default_prompt = (
+        "<b>{country}</b> – disabled resources.\n"
+        "Currently disabled: {disabled}.\n"
+        "Active resources: {active}.\n\n"
         "Send resource names separated by commas or new lines to toggle their disabled state. "
         "Prefix with '-' to re-enable a resource or '+' to disable explicitly. Send 'clear' to remove all disabled entries."
+    )
+    if translate is not None:
+        return translate(
+            "admin_disabled_resources",
+            "input_header",
+            default=default_prompt,
+            country=escape(country),
+            disabled=disabled_text,
+            active=active_text,
+        )
+    return default_prompt.format(
+        country=escape(country),
+        disabled=disabled_text,
+        active=active_text,
     )
 
 
@@ -3604,10 +3643,10 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             await _display_input_prompt(context, admin_state, header)
             return
         if handler == "extra_resources":
-            await _apply_extra_resource_updates(context, config, db, text_value, message)
+            await _apply_extra_resources(context, config, db, text_value, message)
             return
         if handler == "disabled_resources":
-            await _apply_disabled_resource_updates(context, config, db, text_value, message)
+            await _apply_disabled_resources(context, config, db, text_value, message)
             return
         if handler == "global_variable_name":
             await _handle_global_variable_name_input(context, db, text_value, message)
@@ -4400,15 +4439,31 @@ async def _admin_resource_adjust(
     scope: str,
 ) -> None:
     state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
     _store_message_context(state, query)
-    verb = "give" if mode == "give" else "take"
+    verb_default = "give" if mode == "give" else "take"
+    verb = translate(
+        "admin_resource_adjust",
+        f"verb_{mode}",
+        default=verb_default,
+    )
 
     if not params or not params[0]:
         state.clear()
+        state["translator"] = translate
         _store_message_context(state, query)
         state.update({"flow": "resource_adjust", "mode": mode, "scope": scope})
         if scope == "single":
             state.update({"stage": "country", "country_page": 0})
+            prompt = translate(
+                "admin_resource_adjust",
+                "prompt_country_single",
+                default=(
+                    "Select a country to {verb} resources (extras can only be adjusted per country):"
+                ),
+                verb=verb,
+            )
             await _show_country_list(
                 query,
                 context,
@@ -4416,9 +4471,7 @@ async def _admin_resource_adjust(
                 page=0,
                 prefix="admin:resource_adjust:country",
                 back_callback="admin:panel:back",
-                prompt=(
-                    f"Select a country to {verb} resources (extras can only be adjusted per country):"
-                ),
+                prompt=prompt,
             )
         else:
             snapshot = db.snapshot()
@@ -4431,16 +4484,21 @@ async def _admin_resource_adjust(
                     "skip_disabled": True,
                 }
             )
+            prompt = translate(
+                "admin_resource_adjust",
+                "prompt_resource_global",
+                default=(
+                    "Select a base resource to {verb} across eligible countries (disabled entries are skipped):"
+                ),
+                verb=verb,
+            )
             await _show_resource_list(
                 query,
                 context,
                 resources,
                 prefix="admin:resource_adjust:resource",
                 back_callback="admin:panel:back",
-                prompt=(
-                    "Select a base resource to "
-                    f"{verb} across eligible countries (disabled entries are skipped):"
-                ),
+                prompt=prompt,
                 page=0,
             )
         return
@@ -4453,6 +4511,12 @@ async def _admin_resource_adjust(
             except ValueError:
                 page = 0
             state["country_page"] = page
+            prompt = translate(
+                "admin_resource_adjust",
+                "prompt_country",
+                default="Select a country to {verb} resources:",
+                verb=verb,
+            )
             await _show_country_list(
                 query,
                 context,
@@ -4460,7 +4524,7 @@ async def _admin_resource_adjust(
                 page=page,
                 prefix="admin:resource_adjust:country",
                 back_callback="admin:panel:back",
-                prompt=f"Select a country to {verb} resources:",
+                prompt=prompt,
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
@@ -4469,7 +4533,14 @@ async def _admin_resource_adjust(
                 context, "admin:resource_adjust:country", token
             )
             if not country:
-                await query.answer("Country not available", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_resource_adjust",
+                        "country_unavailable",
+                        default="Country not available.",
+                    ),
+                    show_alert=True,
+                )
                 return
             snapshot = db.snapshot()
             resources = resource_list_for_country(snapshot, country)
@@ -4481,16 +4552,20 @@ async def _admin_resource_adjust(
                     "resources": resources,
                 }
             )
+            prompt = translate(
+                "admin_resource_adjust",
+                "prompt_resource_single",
+                default="Select a resource (base or extra) to {verb} for <b>{country}</b>:",
+                verb=verb,
+                country=escape(country),
+            )
             await _show_resource_list(
                 query,
                 context,
                 resources,
                 prefix="admin:resource_adjust:resource",
                 back_callback="admin:resource_adjust:country:back",
-                prompt=(
-                    "Select a resource (base or extra) to "
-                    f"{verb} for <b>{country}</b>:"
-                ),
+                prompt=prompt,
                 page=0,
             )
             return
@@ -4500,6 +4575,12 @@ async def _admin_resource_adjust(
             state.pop("resource", None)
             state["stage"] = "country"
             page = state.get("country_page", 0)
+            prompt = translate(
+                "admin_resource_adjust",
+                "prompt_country",
+                default="Select a country to {verb} resources:",
+                verb=verb,
+            )
             await _show_country_list(
                 query,
                 context,
@@ -4507,7 +4588,7 @@ async def _admin_resource_adjust(
                 page=page,
                 prefix="admin:resource_adjust:country",
                 back_callback="admin:panel:back",
-                prompt=f"Select a country to {verb} resources:",
+                prompt=prompt,
             )
             return
         return
@@ -4525,13 +4606,25 @@ async def _admin_resource_adjust(
                 if scope == "single"
                 else "admin:panel:back"
             )
+            country_name = state.get("country")
             prompt = (
-                "Select a resource (base or extra) to "
-                f"{verb} for <b>{state.get('country')}</b>:"
+                translate(
+                    "admin_resource_adjust",
+                    "prompt_resource_single",
+                    default=(
+                        "Select a resource (base or extra) to {verb} for <b>{country}</b>:"
+                    ),
+                    verb=verb,
+                    country=escape(country_name or ""),
+                )
                 if scope == "single"
-                else (
-                    "Select a base resource to "
-                    f"{verb} across eligible countries (disabled entries are skipped):"
+                else translate(
+                    "admin_resource_adjust",
+                    "prompt_resource_global",
+                    default=(
+                        "Select a base resource to {verb} across eligible countries (disabled entries are skipped):"
+                    ),
+                    verb=verb,
                 )
             )
             await _show_resource_list(
@@ -4550,18 +4643,39 @@ async def _admin_resource_adjust(
                 context, "admin:resource_adjust:resource", token
             )
             if not resource:
-                await query.answer("Resource not available", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_resource_adjust",
+                        "resource_unavailable",
+                        default="Resource not available.",
+                    ),
+                    show_alert=True,
+                )
                 return
             state.update({"resource": resource, "stage": "amount"})
+            country_name = state.get("country")
             header = (
-                "Enter the amount to "
-                f"{verb} for <b>{state.get('country')}</b> (<code>{resource}</code>)."
-                " Extras are managed per country."
+                translate(
+                    "admin_resource_adjust",
+                    "prompt_input_single",
+                    default=(
+                        "Enter the amount to {verb} for <b>{country}</b> (<code>{resource}</code>)."
+                        " Extras are managed per country."
+                    ),
+                    verb=verb,
+                    country=escape(country_name or ""),
+                    resource=escape(resource),
+                )
                 if scope == "single"
-                else (
-                    "Enter the amount to "
-                    f"{verb} across eligible countries (<code>{resource}</code>)."
-                    " Disabled countries will be skipped."
+                else translate(
+                    "admin_resource_adjust",
+                    "prompt_input_global",
+                    default=(
+                        "Enter the amount to {verb} across eligible countries (<code>{resource}</code>)."
+                        " Disabled countries will be skipped."
+                    ),
+                    verb=verb,
+                    resource=escape(resource),
                 )
             )
             state.update(
@@ -4587,13 +4701,25 @@ async def _admin_resource_adjust(
                 if scope == "single"
                 else "admin:panel:back"
             )
+            country_name = state.get("country")
             prompt = (
-                "Select a resource (base or extra) to "
-                f"{verb} for <b>{state.get('country')}</b>:"
+                translate(
+                    "admin_resource_adjust",
+                    "prompt_resource_single",
+                    default=(
+                        "Select a resource (base or extra) to {verb} for <b>{country}</b>:"
+                    ),
+                    verb=verb,
+                    country=escape(country_name or ""),
+                )
                 if scope == "single"
-                else (
-                    "Select a base resource to "
-                    f"{verb} across eligible countries (disabled entries are skipped):"
+                else translate(
+                    "admin_resource_adjust",
+                    "prompt_resource_global",
+                    default=(
+                        "Select a base resource to {verb} across eligible countries (disabled entries are skipped):"
+                    ),
+                    verb=verb,
                 )
             )
             page = state.get("resource_page", 0)
@@ -4612,7 +4738,14 @@ async def _admin_resource_adjust(
         return
 
     if stage == "amount":
-        header = state.get("input_header", "Enter the amount")
+        header = state.get(
+            "input_header",
+            translate(
+                "admin_resource_adjust",
+                "prompt_input_default",
+                default="Enter the amount.",
+            ),
+        )
         await _display_input_prompt(context, state, header, query=query)
         return
 
@@ -5000,6 +5133,7 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
     state["translator"] = translate
     if not params or not params[0]:
         state.clear()
+        state["translator"] = translate
         state.update({"flow": "extra_resources", "stage": "country", "country_page": 0})
         await _show_country_list(
             query,
@@ -5008,7 +5142,11 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
             page=0,
             prefix="admin:extra_resources:country",
             back_callback="admin:panel:back",
-            prompt="Select a country to manage extra resources:",
+            prompt=translate(
+                "admin_extra_resources",
+                "prompt_country",
+                default="Select a country to manage extra resources:",
+            ),
         )
         return
 
@@ -5027,7 +5165,11 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
                 page=page,
                 prefix="admin:extra_resources:country",
                 back_callback="admin:panel:back",
-                prompt="Select a country to manage extra resources:",
+                prompt=translate(
+                    "admin_extra_resources",
+                    "prompt_country",
+                    default="Select a country to manage extra resources:",
+                ),
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
@@ -5036,14 +5178,28 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
                 context, "admin:extra_resources:country", token
             )
             if not country:
-                await query.answer("Country not available", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_extra_resources",
+                        "country_unavailable",
+                        default="Country not available.",
+                    ),
+                    show_alert=True,
+                )
                 return
             snapshot = db.snapshot()
             if country not in snapshot.get("countries", {}):
-                await query.answer("Country not found", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_extra_resources",
+                        "country_missing",
+                        default="Country not found.",
+                    ),
+                    show_alert=True,
+                )
                 return
             emoji_map = _resource_emojis(context)
-            header = _extra_resource_prompt(country, snapshot, emoji_map)
+            header = _extra_resource_prompt(country, snapshot, emoji_map, translate)
             state.update(
                 {
                     "country": country,
@@ -5081,13 +5237,24 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
                 page=page,
                 prefix="admin:extra_resources:country",
                 back_callback="admin:panel:back",
-                prompt="Select a country to manage extra resources:",
+                prompt=translate(
+                    "admin_extra_resources",
+                    "prompt_country",
+                    default="Select a country to manage extra resources:",
+                ),
             )
             return
         return
 
     if stage == "input":
-        header = state.get("input_header", "Enter resource updates")
+        header = state.get(
+            "input_header",
+            translate(
+                "admin_extra_resources",
+                "input_header_default",
+                default="Enter resource updates.",
+            ),
+        )
         await _display_input_prompt(context, state, header, query=query)
         return
 
@@ -5100,6 +5267,7 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
     state["translator"] = translate
     if not params or not params[0]:
         state.clear()
+        state["translator"] = translate
         state.update({"flow": "disabled_resources", "stage": "country", "country_page": 0})
         await _show_country_list(
             query,
@@ -5108,7 +5276,11 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
             page=0,
             prefix="admin:disabled_resources:country",
             back_callback="admin:panel:back",
-            prompt="Select a country to manage disabled resources:",
+            prompt=translate(
+                "admin_disabled_resources",
+                "prompt_country",
+                default="Select a country to manage disabled resources:",
+            ),
         )
         return
 
@@ -5127,7 +5299,11 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
                 page=page,
                 prefix="admin:disabled_resources:country",
                 back_callback="admin:panel:back",
-                prompt="Select a country to manage disabled resources:",
+                prompt=translate(
+                    "admin_disabled_resources",
+                    "prompt_country",
+                    default="Select a country to manage disabled resources:",
+                ),
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
@@ -5136,14 +5312,28 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
                 context, "admin:disabled_resources:country", token
             )
             if not country:
-                await query.answer("Country not available", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_disabled_resources",
+                        "country_unavailable",
+                        default="Country not available.",
+                    ),
+                    show_alert=True,
+                )
                 return
             snapshot = db.snapshot()
             if country not in snapshot.get("countries", {}):
-                await query.answer("Country not found", show_alert=True)
+                await query.answer(
+                    translate(
+                        "admin_disabled_resources",
+                        "country_missing",
+                        default="Country not found.",
+                    ),
+                    show_alert=True,
+                )
                 return
             emoji_map = _resource_emojis(context)
-            header = _disabled_resource_prompt(country, snapshot, emoji_map)
+            header = _disabled_resource_prompt(country, snapshot, emoji_map, translate)
             state.update(
                 {
                     "country": country,
@@ -5181,13 +5371,24 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
                 page=page,
                 prefix="admin:disabled_resources:country",
                 back_callback="admin:panel:back",
-                prompt="Select a country to manage disabled resources:",
+                prompt=translate(
+                    "admin_disabled_resources",
+                    "prompt_country",
+                    default="Select a country to manage disabled resources:",
+                ),
             )
             return
         return
 
     if stage == "input":
-        header = state.get("input_header", "Enter resource names")
+        header = state.get(
+            "input_header",
+            translate(
+                "admin_disabled_resources",
+                "input_header_default",
+                default="Enter resource names.",
+            ),
+        )
         await _display_input_prompt(context, state, header, query=query)
         return
 
@@ -5738,6 +5939,13 @@ async def _apply_resource_adjustment(
     context, config: BotConfig, db: Database, amount: int, user_message=None
 ) -> None:
     state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
     resource = state.get("resource")
     scope = state.get("scope")
     mode = state.get("mode")
@@ -5747,8 +5955,23 @@ async def _apply_resource_adjustment(
     delta = magnitude if mode == "give" else -magnitude
     if delta == 0:
         if user_message is not None:
-            await user_message.reply_text("Nothing to change.")
-        await _display_input_prompt(context, state, state.get("input_header", "Enter value"))
+            await user_message.reply_text(
+                translate(
+                    "admin_resource_adjust",
+                    "nothing_to_change",
+                    default="Nothing to change.",
+                )
+            )
+        default_header = translate(
+            "admin_resource_adjust",
+            "prompt_value_default",
+            default="Enter a value.",
+        )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header", default_header),
+        )
         return
 
     caps = _runtime_resource_caps(context, config, db)
@@ -5773,19 +5996,44 @@ async def _apply_resource_adjustment(
                 resources.update(country_obj.resources)
 
         db.update(mutator)
-        result_text = (
-            f"{abs(delta)} {resource} {'added to' if delta > 0 else 'removed from'} <b>{country}</b>."
+        action_key = "action_added" if delta > 0 else "action_removed"
+        action_text = translate(
+            "admin_resource_adjust",
+            action_key,
+            default="added to" if delta > 0 else "removed from",
+        )
+        result_text = translate(
+            "admin_resource_adjust",
+            "result_single",
+            default="{amount} {resource} {action} <b>{country}</b>.",
+            amount=abs(delta),
+            resource=escape(resource),
+            action=action_text,
+            country=escape(country),
         )
     else:
         skip_disabled = state.get("skip_disabled", True)
         if resource not in BASE_RESOURCES:
-            warning = (
-                "Global adjustments are limited to base resources. "
-                "Please start over and pick a base resource."
+            warning = translate(
+                "admin_resource_adjust",
+                "global_base_only",
+                default=(
+                    "Global adjustments are limited to base resources. "
+                    "Please start over and pick a base resource."
+                ),
             )
             if user_message is not None:
                 await user_message.reply_text(warning, parse_mode=ParseMode.HTML)
-            await _display_input_prompt(context, state, state.get("input_header", "Enter value"))
+            default_header = translate(
+                "admin_resource_adjust",
+                "prompt_value_default",
+                default="Enter a value.",
+            )
+            await _display_input_prompt(
+                context,
+                state,
+                state.get("input_header", default_header),
+            )
             return
 
         applied = 0
@@ -5809,26 +6057,55 @@ async def _apply_resource_adjustment(
                 applied += 1
 
         db.update(mutator)
+        action_key = "action_added" if delta > 0 else "action_removed"
+        action_text = translate(
+            "admin_resource_adjust",
+            action_key,
+            default="added to" if delta > 0 else "removed from",
+        )
         if skip_disabled:
             if total_countries == 0:
-                result_text = "No countries registered to adjust."
+                result_text = translate(
+                    "admin_resource_adjust",
+                    "no_countries",
+                    default="No countries registered to adjust.",
+                )
             elif applied:
-                noun = "country" if applied == 1 else "countries"
-                result_text = (
-                    f"{abs(delta)} {resource} {'added to' if delta > 0 else 'removed from'} "
-                    f"{applied} eligible {noun}."
+                noun_key = "noun_country" if applied == 1 else "noun_countries"
+                noun = translate(
+                    "admin_resource_adjust",
+                    noun_key,
+                    default="country" if applied == 1 else "countries",
+                )
+                result_text = translate(
+                    "admin_resource_adjust",
+                    "result_global_limited",
+                    default="{amount} {resource} {action} {count} eligible {noun}.",
+                    amount=abs(delta),
+                    resource=escape(resource),
+                    action=action_text,
+                    count=applied,
+                    noun=noun,
                 )
             else:
-                result_text = (
-                    f"No eligible countries to adjust — <b>{resource}</b> is disabled everywhere."
+                result_text = translate(
+                    "admin_resource_adjust",
+                    "result_global_disabled",
+                    default="No eligible countries to adjust — <b>{resource}</b> is disabled everywhere.",
+                    resource=escape(resource),
                 )
         else:
-            result_text = (
-                f"{abs(delta)} {resource} {'added to' if delta > 0 else 'removed from'} all countries."
+            result_text = translate(
+                "admin_resource_adjust",
+                "result_global",
+                default="{amount} {resource} {action} all countries.",
+                amount=abs(delta),
+                resource=escape(resource),
+                action=action_text,
             )
 
     message_context = state.get("message_context")
-    translate = _admin_translator(context)
+    translate = translate or _admin_translator(context)
     _clear_admin_state(context)
     if message_context:
         await context.bot.edit_message_text(
@@ -5842,16 +6119,27 @@ async def _apply_resource_adjustment(
         await user_message.reply_text(result_text, parse_mode=ParseMode.HTML)
 
 
-async def _apply_extra_resource_updates(
+async def _apply_extra_resources(
     context, config: BotConfig, db: Database, text_value: str, user_message=None
 ) -> None:
     state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
     country = state.get("country")
     if not country:
         _clear_admin_state(context)
         if user_message is not None:
             await user_message.reply_text(
-                "Country selection is no longer valid. Please reopen the admin panel.",
+                translate(
+                    "admin_extra_resources",
+                    "country_expired",
+                    default="Country selection is no longer valid. Please reopen the admin panel.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
         return
@@ -5860,10 +6148,23 @@ async def _apply_extra_resource_updates(
     if not tokens:
         if user_message is not None:
             await user_message.reply_text(
-                "Provide at least one resource and amount, e.g. <code>uranium 5</code>.",
+                translate(
+                    "admin_extra_resources",
+                    "parse_missing",
+                    default="Provide at least one resource and amount, e.g. <code>uranium 5</code>.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
-        await _display_input_prompt(context, state, state.get("input_header", "Enter resource updates"))
+        default_header = translate(
+            "admin_extra_resources",
+            "input_header_default",
+            default="Enter resource updates.",
+        )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header", default_header),
+        )
         return
 
     updates: List[Tuple[str, int]] = []
@@ -5873,10 +6174,24 @@ async def _apply_extra_resource_updates(
         if len(parts) != 2:
             if user_message is not None:
                 await user_message.reply_text(
-                    "Couldn't parse entry <code>{escape(token)}</code>. Use 'resource amount'.",
+                    translate(
+                        "admin_extra_resources",
+                        "parse_invalid_entry",
+                        default="Couldn't parse entry <code>{token}</code>. Use 'resource amount'.",
+                        token=escape(token),
+                    ),
                     parse_mode=ParseMode.HTML,
                 )
-            await _display_input_prompt(context, state, state.get("input_header", "Enter resource updates"))
+            default_header = translate(
+                "admin_extra_resources",
+                "input_header_default",
+                default="Enter resource updates.",
+            )
+            await _display_input_prompt(
+                context,
+                state,
+                state.get("input_header", default_header),
+            )
             return
         resource_name = parts[0].strip().lower().replace(" ", "_")
         try:
@@ -5884,10 +6199,23 @@ async def _apply_extra_resource_updates(
         except ValueError:
             if user_message is not None:
                 await user_message.reply_text(
-                    "Amounts must be integers. Example: <code>aluminium 3</code>.",
+                    translate(
+                        "admin_extra_resources",
+                        "parse_invalid_amount",
+                        default="Amounts must be integers. Example: <code>aluminium 3</code>.",
+                    ),
                     parse_mode=ParseMode.HTML,
                 )
-            await _display_input_prompt(context, state, state.get("input_header", "Enter resource updates"))
+            default_header = translate(
+                "admin_extra_resources",
+                "input_header_default",
+                default="Enter resource updates.",
+            )
+            await _display_input_prompt(
+                context,
+                state,
+                state.get("input_header", default_header),
+            )
             return
         updates.append((resource_name, amount))
 
@@ -5918,33 +6246,54 @@ async def _apply_extra_resource_updates(
         _clear_admin_state(context)
         if user_message is not None:
             await user_message.reply_text(
-                "Country no longer exists. Returning to the admin panel.",
+                translate(
+                    "admin_extra_resources",
+                    "country_removed",
+                    default="Country no longer exists. Returning to the admin panel.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
         return
 
     emoji_map = _resource_emojis(context)
-    header = _extra_resource_prompt(country, snapshot, emoji_map)
+    header = _extra_resource_prompt(country, snapshot, emoji_map, translate)
     state["input_header"] = header
     extras_text = _format_extra_mapping(info.get("extra_resources", {}), emoji_map)
     if user_message is not None:
         await user_message.reply_text(
-            f"Extra resources for <b>{escape(country)}</b> updated. Current extras: {extras_text}.",
+            translate(
+                "admin_extra_resources",
+                "update_success",
+                default="Extra resources for <b>{country}</b> updated. Current extras: {extras}.",
+                country=escape(country),
+                extras=extras_text,
+            ),
             parse_mode=ParseMode.HTML,
         )
     await _display_input_prompt(context, state, header)
 
 
-async def _apply_disabled_resource_updates(
+async def _apply_disabled_resources(
     context, config: BotConfig, db: Database, text_value: str, user_message=None
 ) -> None:
     state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
     country = state.get("country")
     if not country:
         _clear_admin_state(context)
         if user_message is not None:
             await user_message.reply_text(
-                "Country selection is no longer valid. Please reopen the admin panel.",
+                translate(
+                    "admin_disabled_resources",
+                    "country_expired",
+                    default="Country selection is no longer valid. Please reopen the admin panel.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
         return
@@ -5966,20 +6315,46 @@ async def _apply_disabled_resource_updates(
         if not resource_name:
             if user_message is not None:
                 await user_message.reply_text(
-                    "Please specify resource names to disable or enable.",
+                    translate(
+                        "admin_disabled_resources",
+                        "parse_missing_name",
+                        default="Please specify resource names to disable or enable.",
+                    ),
                     parse_mode=ParseMode.HTML,
                 )
-            await _display_input_prompt(context, state, state.get("input_header", "Enter resource names"))
+            default_header = translate(
+                "admin_disabled_resources",
+                "input_header_default",
+                default="Enter resource names.",
+            )
+            await _display_input_prompt(
+                context,
+                state,
+                state.get("input_header", default_header),
+            )
             return
         actions.append((action, resource_name))
 
     if not actions and not clear_requested:
         if user_message is not None:
             await user_message.reply_text(
-                "Provide resource names separated by commas or use 'clear' to remove all.",
+                translate(
+                    "admin_disabled_resources",
+                    "parse_missing_entries",
+                    default="Provide resource names separated by commas or use 'clear' to remove all.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
-        await _display_input_prompt(context, state, state.get("input_header", "Enter resource names"))
+        default_header = translate(
+            "admin_disabled_resources",
+            "input_header_default",
+            default="Enter resource names.",
+        )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header", default_header),
+        )
         return
 
     snapshot = db.snapshot()
@@ -5988,7 +6363,11 @@ async def _apply_disabled_resource_updates(
         _clear_admin_state(context)
         if user_message is not None:
             await user_message.reply_text(
-                "Country no longer exists. Returning to the admin panel.",
+                translate(
+                    "admin_disabled_resources",
+                    "country_removed",
+                    default="Country no longer exists. Returning to the admin panel.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
         return
@@ -6015,20 +6394,30 @@ async def _apply_disabled_resource_updates(
         _clear_admin_state(context)
         if user_message is not None:
             await user_message.reply_text(
-                "Country no longer exists. Returning to the admin panel.",
+                translate(
+                    "admin_disabled_resources",
+                    "country_removed",
+                    default="Country no longer exists. Returning to the admin panel.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
         return
 
     emoji_map = _resource_emojis(context)
-    header = _disabled_resource_prompt(country, snapshot, emoji_map)
+    header = _disabled_resource_prompt(country, snapshot, emoji_map, translate)
     state["input_header"] = header
     disabled_text = _format_resource_names(
         info.get("disabled_resources", []), emoji_map
     )
     if user_message is not None:
         await user_message.reply_text(
-            f"Disabled resources for <b>{escape(country)}</b> updated: {disabled_text}.",
+            translate(
+                "admin_disabled_resources",
+                "update_success",
+                default="Disabled resources for <b>{country}</b> updated: {disabled}.",
+                country=escape(country),
+                disabled=disabled_text,
+            ),
             parse_mode=ParseMode.HTML,
         )
     await _display_input_prompt(context, state, header)
