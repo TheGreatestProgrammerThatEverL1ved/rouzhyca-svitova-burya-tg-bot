@@ -48,6 +48,14 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "cancel": "❌ Cancel",
             "none": "None",
         },
+        "admin_list_navigation": {
+            "prev": "⬅️ Prev",
+            "next": "Next ➡️",
+            "page_indicator": "{current}/{total}",
+        },
+        "admin_country_list": {
+            "empty": "No countries available",
+        },
         "resources": {
             "money": "Money",
             "happiness": "Happiness",
@@ -203,9 +211,16 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "resource_adjustment_expired": "⏳ Resource adjustment session expired.",
         },
         "admin_check_country": {
+            "prompt_select": "Choose a country to inspect:",
+            "country_unavailable": "Country not available",
+            "country_missing": "Country not found",
             "players_heading": "<b>Players</b>",
             "no_players": "No players assigned.",
             "player_entry": "• {name}",
+        },
+        "admin_players": {
+            "empty_list": "No known players",
+            "manual_entry_button": "✍️ Enter ID",
         },
         "admin_assign_player": {
             "select_country_prompt": "Select a country to assign a player to:",
@@ -554,6 +569,14 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "cancel": "❌ Скасувати",
             "none": "Немає",
         },
+        "admin_list_navigation": {
+            "prev": "⬅️ Поперед.",
+            "next": "Далі ➡️",
+            "page_indicator": "{current}/{total}",
+        },
+        "admin_country_list": {
+            "empty": "Немає доступних країн",
+        },
         "resources": {
             "money": "Гроші",
             "happiness": "Щастя",
@@ -698,9 +721,16 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             ),
         },
         "admin_check_country": {
+            "prompt_select": "Оберіть країну для перегляду:",
+            "country_unavailable": "Країна недоступна",
+            "country_missing": "Країну не знайдено",
             "players_heading": "<b>Гравці</b>",
             "no_players": "Гравців не призначено.",
             "player_entry": "• {name}",
+        },
+        "admin_players": {
+            "empty_list": "Немає відомих гравців",
+            "manual_entry_button": "✍️ Ввести ID",
         },
         "admin_rules": {
             "overview_title": "<b>Глобальні правила</b>",
