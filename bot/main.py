@@ -1270,10 +1270,15 @@ async def _render_rule_detail(
             reply_markup=keyboard,
         )
 def _build_global_variable_keyboard(
-    context, values: Dict[str, Any]
+    context, values: Dict[str, Any], translate: Optional[Translator] = None
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     state = _admin_state(context)
+    if translate is None:
+        translate = state.get("translator")
+        if translate is None:
+            translate = _admin_translator(context)
+            state["translator"] = translate
     namespace = "admin:globals:select"
     _reset_keyboard_tokens(state, namespace)
     if values:
@@ -1281,39 +1286,113 @@ def _build_global_variable_keyboard(
             value = values[name]
             display = _format_global_variable_value(value)
             token = _register_keyboard_token(state, namespace, name, prefix="g")
+            button_label = (
+                translate(
+                    "admin_globals",
+                    "variable_button",
+                    default=f"{name} ({display})",
+                    name=name,
+                    value=display,
+                )
+                if translate
+                else f"{name} ({display})"
+            )
             rows.append(
                 [
                     InlineKeyboardButton(
-                        text=f"{name} ({display})",
+                        text=button_label,
                         callback_data=f"admin:globals:select:{token}",
                     )
                 ]
             )
     else:
-        rows.append([InlineKeyboardButton(text="No variables yet", callback_data="admin:noop")])
-    rows.append([InlineKeyboardButton(text="➕ Add variable", callback_data="admin:globals:add")])
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data="admin:panel:back")])
+        empty_label = (
+            translate(
+                "admin_globals",
+                "empty_keyboard",
+                default="No variables yet",
+            )
+            if translate
+            else "No variables yet"
+        )
+        rows.append([InlineKeyboardButton(text=empty_label, callback_data="admin:noop")])
+    add_label = (
+        translate("admin_globals", "add_button", default="➕ Add variable")
+        if translate
+        else "➕ Add variable"
+    )
+    rows.append([InlineKeyboardButton(text=add_label, callback_data="admin:globals:add")])
+    back_label = (
+        translate("admin_globals", "back_button", default="⬅️ Back")
+        if translate
+        else "⬅️ Back"
+    )
+    rows.append([InlineKeyboardButton(text=back_label, callback_data="admin:panel:back")])
     return InlineKeyboardMarkup(rows)
 
 
-def _global_variable_overview(values: Dict[str, Any], *, highlight: Optional[Tuple[str, Any]] = None) -> str:
-    lines = ["<b>Global variables</b>"]
+def _global_variable_overview(
+    values: Dict[str, Any],
+    translate: Optional[Translator] = None,
+    *,
+    highlight: Optional[Tuple[str, Any]] = None,
+) -> str:
+    title = (
+        translate("admin_globals", "overview_title", default="<b>Global variables</b>")
+        if translate
+        else "<b>Global variables</b>"
+    )
+    lines = [title]
     if highlight is not None:
         name, value = highlight
-        lines.append(
-            f"<i>{escape(name)}</i> set to <code>{escape(_format_global_variable_value(value))}</code>."
+        value_html = f"<code>{escape(_format_global_variable_value(value))}</code>"
+        highlight_line = (
+            translate(
+                "admin_globals",
+                "highlight",
+                default=f"<i>{escape(name)}</i> set to {value_html}.",
+                name=escape(name),
+                value=value_html,
+            )
+            if translate
+            else f"<i>{escape(name)}</i> set to {value_html}."
         )
+        lines.append(highlight_line)
         lines.append("")
     if values:
         for name in sorted(values.keys()):
             value = values[name]
-            lines.append(
-                f"• <code>{escape(name)}</code>: <code>{escape(_format_global_variable_value(value))}</code>"
+            value_html = f"<code>{escape(_format_global_variable_value(value))}</code>"
+            entry = (
+                translate(
+                    "admin_globals",
+                    "variable_entry",
+                    default=f"• <code>{escape(name)}</code>: {value_html}",
+                    name=escape(name),
+                    value=value_html,
+                )
+                if translate
+                else f"• <code>{escape(name)}</code>: {value_html}"
             )
+            lines.append(entry)
     else:
-        lines.append("No global variables defined.")
+        empty = (
+            translate("admin_globals", "empty_state", default="No global variables defined.")
+            if translate
+            else "No global variables defined."
+        )
+        lines.append(empty)
     lines.append("")
-    lines.append("Select a variable to update or add a new entry.")
+    prompt = (
+        translate(
+            "admin_globals",
+            "select_prompt",
+            default="Select a variable to update or add a new entry.",
+        )
+        if translate
+        else "Select a variable to update or add a new entry."
+    )
+    lines.append(prompt)
     return "\n".join(lines)
 
 
@@ -1420,8 +1499,12 @@ async def _render_global_variable_menu(
 ) -> None:
     snapshot = db.snapshot()
     values = snapshot.get("global_variables", {})
-    text = _global_variable_overview(values, highlight=highlight)
-    keyboard = _build_global_variable_keyboard(context, values)
+    translate = state.get("translator")
+    if translate is None:
+        translate = _admin_translator(context)
+        state["translator"] = translate
+    text = _global_variable_overview(values, translate, highlight=highlight)
+    keyboard = _build_global_variable_keyboard(context, values, translate)
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
@@ -4498,21 +4581,37 @@ async def _admin_global_variables(
         token = params[1]
         variable = _resolve_keyboard_token(context, "admin:globals:select", token)
         if not variable:
-            await query.answer("Variable not available", show_alert=True)
+            await query.answer(
+                translate(
+                    "admin_globals",
+                    "variable_unavailable",
+                    default="Variable not available",
+                ),
+                show_alert=True,
+            )
             return
         snapshot = db.snapshot()
         values = snapshot.get("global_variables", {})
         current_value = values.get(variable)
-        current_display = (
-            _format_global_variable_value(current_value)
-            if current_value is not None
-            else "unset"
-        )
-        header = (
-            f"Set the value for <b>{escape(variable)}</b> (current: {escape(current_display)})."
-            if current_value is not None
-            else f"Set the value for new variable <b>{escape(variable)}</b>."
-        )
+        if current_value is not None:
+            value_html = f"<code>{escape(_format_global_variable_value(current_value))}</code>"
+            header = translate(
+                "admin_globals",
+                "set_value_existing",
+                default=(
+                    f"Set the value for <b>{escape(variable)}</b> "
+                    f"(current: {value_html})."
+                ),
+                name=escape(variable),
+                value=value_html,
+            )
+        else:
+            header = translate(
+                "admin_globals",
+                "set_value_new",
+                default=f"Set the value for new variable <b>{escape(variable)}</b>.",
+                name=escape(variable),
+            )
         state.update(
             {
                 "flow": "global_variables",
@@ -4540,7 +4639,11 @@ async def _admin_global_variables(
         return
 
     if params[0] == "add":
-        header = "Enter the name for the global variable."
+        header = translate(
+            "admin_globals",
+            "enter_name",
+            default="Enter the name for the global variable.",
+        )
         state.update(
             {
                 "flow": "global_variables",
@@ -4568,12 +4671,26 @@ async def _admin_global_variables(
         return
 
     if stage == "name":
-        header = state.get("input_header", "Enter the variable name")
+        header = state.get(
+            "input_header",
+            translate(
+                "admin_globals",
+                "enter_name",
+                default="Enter the name for the global variable.",
+            ),
+        )
         await _display_input_prompt(context, state, header, query=query)
         return
 
     if stage == "value":
-        header = state.get("input_header", "Enter the variable value")
+        header = state.get(
+            "input_header",
+            translate(
+                "admin_globals",
+                "enter_value",
+                default="Enter the value for the global variable.",
+            ),
+        )
         await _display_input_prompt(context, state, header, query=query)
         return
 
@@ -4585,7 +4702,11 @@ async def _admin_change_password(query, context, config: BotConfig, db: Database
     translate = _admin_translator(context, query.from_user.id if query else None)
     state["translator"] = translate
     _store_message_context(state, query)
-    header = "Enter the new registration password."
+    header = translate(
+        "admin_password",
+        "enter_new",
+        default="Enter the new registration password.",
+    )
     state.update(
         {
             "flow": "change_password",
@@ -5345,20 +5466,39 @@ async def _handle_global_variable_name_input(
                 )
             )
         await _display_input_prompt(
-            context, state, state.get("input_header", "Enter the variable name")
+            context,
+            state,
+            state.get(
+                "input_header",
+                translate(
+                    "admin_globals",
+                    "enter_name",
+                    default="Enter the name for the global variable.",
+                ),
+            ),
         )
         return
 
     snapshot = db.snapshot()
     current_value = snapshot.get("global_variables", {}).get(name)
-    current_display = (
-        _format_global_variable_value(current_value) if current_value is not None else "unset"
-    )
-    header = (
-        f"Set the value for <b>{escape(name)}</b> (current: {escape(current_display)})."
-        if current_value is not None
-        else f"Set the value for new variable <b>{escape(name)}</b>."
-    )
+    if current_value is not None:
+        value_html = f"<code>{escape(_format_global_variable_value(current_value))}</code>"
+        header = translate(
+            "admin_globals",
+            "set_value_existing",
+            default=(
+                f"Set the value for <b>{escape(name)}</b> (current: {value_html})."
+            ),
+            name=escape(name),
+            value=value_html,
+        )
+    else:
+        header = translate(
+            "admin_globals",
+            "set_value_new",
+            default=f"Set the value for new variable <b>{escape(name)}</b>.",
+            name=escape(name),
+        )
     state.update(
         {
             "flow": "global_variables",
@@ -5400,7 +5540,11 @@ async def _apply_global_variable_value(
     if not variable:
         if user_message is not None:
             await user_message.reply_text(
-                "Global variable selection expired. Please reopen the admin menu.",
+                translate(
+                    "admin_globals",
+                    "selection_expired",
+                    default="Global variable selection expired. Please reopen the admin menu.",
+                ),
                 parse_mode=ParseMode.HTML,
             )
         _clear_admin_state(context)
@@ -5416,16 +5560,31 @@ async def _apply_global_variable_value(
                 )
             )
         await _display_input_prompt(
-            context, state, state.get("input_header", "Enter the variable value")
+            context,
+            state,
+            state.get(
+                "input_header",
+                translate(
+                    "admin_globals",
+                    "enter_value",
+                    default="Enter the value for the global variable.",
+                ),
+            ),
         )
         return
 
     parsed_value = _parse_global_value(value_text)
     db.update_global({variable: parsed_value})
     highlight = (variable, parsed_value)
-    confirmation = (
-        f"Global variable <b>{escape(variable)}</b> set to "
-        f"<code>{escape(_format_global_variable_value(parsed_value))}</code>."
+    value_html = f"<code>{escape(_format_global_variable_value(parsed_value))}</code>"
+    confirmation = translate(
+        "admin_globals",
+        "value_updated",
+        default=(
+            f"Global variable <b>{escape(variable)}</b> set to {value_html}."
+        ),
+        name=escape(variable),
+        value=value_html,
     )
     if user_message is not None:
         await user_message.reply_text(confirmation, parse_mode=ParseMode.HTML)
@@ -5442,12 +5601,45 @@ async def _apply_registration_password(
     context, config: BotConfig, db: Database, password_text: str, *, message=None
 ) -> None:
     state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if message is not None and getattr(message, "from_user", None):
+            user_id = message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    if state.get("flow") != "change_password":
+        if message is not None:
+            await message.reply_text(
+                translate(
+                    "admin_password",
+                    "expired",
+                    default="Password update session expired. Please reopen the admin panel.",
+                )
+            )
+        _clear_admin_state(context)
+        return
     new_password = password_text.strip()
     if not new_password:
         if message is not None:
-            await message.reply_text("Password cannot be empty.")
+            await message.reply_text(
+                translate(
+                    "validation",
+                    "password_required",
+                    default="Password cannot be empty.",
+                )
+            )
         await _display_input_prompt(
-            context, state, state.get("input_header", "Enter the new password")
+            context,
+            state,
+            state.get(
+                "input_header",
+                translate(
+                    "admin_password",
+                    "enter_new",
+                    default="Enter the new registration password.",
+                ),
+            ),
         )
         return
 
@@ -5457,9 +5649,12 @@ async def _apply_registration_password(
         cfg = context.application.bot_data.get("config")
         if isinstance(cfg, BotConfig):
             cfg.registration_password = new_password
-    confirmation = "Registration password updated."
+    confirmation = translate(
+        "admin_password",
+        "updated",
+        default="Registration password updated.",
+    )
     message_context = state.get("message_context")
-    translate = _admin_translator(context)
     _clear_admin_state(context)
     if message is not None:
         await message.reply_text(confirmation)
