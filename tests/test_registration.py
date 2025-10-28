@@ -14,10 +14,12 @@ if str(PROJECT_ROOT) not in sys.path:
 config_module = importlib.import_module("bot.config")
 database_module = importlib.import_module("bot.database")
 main = importlib.import_module("bot.main")
+i18n_module = importlib.import_module("bot.i18n")
 
 
 Database = database_module.Database
 BotConfig = config_module.BotConfig
+I18nManager = i18n_module.I18nManager
 
 
 class DummyMessage:
@@ -63,6 +65,12 @@ def anyio_backend():
     return "asyncio"
 
 
+@pytest.fixture()
+def translate(config):
+    manager = I18nManager(config)
+    return manager.get_translator()
+
+
 @pytest.mark.anyio("asyncio")
 async def test_start_instructs_unregistered_users(db, config):
     message = DummyMessage()
@@ -78,7 +86,7 @@ async def test_start_instructs_unregistered_users(db, config):
 
 
 @pytest.mark.anyio("asyncio")
-async def test_password_rejects_incorrect_token(db, config):
+async def test_password_rejects_incorrect_token(db, config, translate):
     message = DummyMessage()
     update = _make_update(message=message)
     context = _make_context(config, db, args=["Wrong"])
@@ -89,11 +97,12 @@ async def test_password_rejects_incorrect_token(db, config):
     assert str(update.effective_user.id) not in snapshot.get("players", {})
     stored = snapshot.get("settings", {}).get("registration_password")
     assert stored == "Secret"
-    assert "Incorrect" in message.replies[-1]["text"]
+    expected = translate("registration", "incorrect_password")
+    assert expected in message.replies[-1]["text"]
 
 
 @pytest.mark.anyio("asyncio")
-async def test_password_registers_on_correct_token(db, config):
+async def test_password_registers_on_correct_token(db, config, translate):
     message = DummyMessage()
     update = _make_update(message=message)
     context = _make_context(config, db, args=["Secret"])
@@ -103,11 +112,12 @@ async def test_password_registers_on_correct_token(db, config):
     snapshot = db.snapshot()
     player = snapshot.get("players", {}).get(str(update.effective_user.id))
     assert player and player.get("user_id") == update.effective_user.id
-    assert "Registration successful" in message.replies[-1]["text"]
+    expected = translate("registration", "success")
+    assert expected in message.replies[-1]["text"]
 
 
 @pytest.mark.anyio("asyncio")
-async def test_password_handles_already_registered_user(db, config):
+async def test_password_handles_already_registered_user(db, config, translate):
     db.register_player(1, name="Existing")
     db.set_registration_password("Secret")
 
@@ -120,11 +130,12 @@ async def test_password_handles_already_registered_user(db, config):
     snapshot = db.snapshot()
     player = snapshot.get("players", {}).get(str(update.effective_user.id))
     assert player and player.get("name") == "Updated"
-    assert "already registered" in message.replies[-1]["text"].lower()
+    expected = translate("registration", "already_registered")
+    assert expected in message.replies[-1]["text"]
 
 
 @pytest.mark.anyio("asyncio")
-async def test_admin_change_password_updates_database(tmp_path, config):
+async def test_admin_change_password_updates_database(tmp_path, config, translate):
     db = Database(path=tmp_path / "database.json")
     db.set_registration_password("Secret")
 
@@ -155,4 +166,5 @@ async def test_admin_change_password_updates_database(tmp_path, config):
     assert snapshot.get("settings", {}).get("registration_password") == "NewSecret"
     assert context.application.bot_data.get("registration_password") == "NewSecret"
     assert config.registration_password == "NewSecret"
-    assert any("updated" in reply["text"].lower() for reply in message.replies)
+    expected = translate("admin_password", "updated")
+    assert any(expected in reply["text"] for reply in message.replies)
