@@ -709,6 +709,11 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "variable_unavailable": "Змінна недоступна",
             "unset": "не встановлено",
         },
+        "admin_password": {
+            "enter_new": "Введіть новий реєстраційний пароль.",
+            "updated": "Реєстраційний пароль оновлено.",
+            "expired": "Сесію зміни пароля завершено. Відкрийте панель адміністратора знову.",
+        },
         "trade_summary": {
             "title": "Угода №{trade_id}",
             "countries_line": "{from_flag} {from_country} ⇄ {to_flag} {to_country}",
