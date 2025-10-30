@@ -216,6 +216,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_unavailable": "⚠️ Selected country is no longer available.",
             "country_removed": "🗑️ Country <b>{country}</b> removed.",
             "resource_adjustment_expired": "⏳ Resource adjustment session expired.",
+            "player_unassigned": "Player <b>{player}</b> unassigned from their country.",
         },
         "admin_check_country": {
             "prompt_select": "Choose a country to inspect:",
@@ -245,7 +246,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
         },
         "admin_remove_player": {
             "prompt": "Select a player to unassign from their country:",
-            "invalid_player_alert": "Invalid player",
+            "errors.invalid_player": "Invalid player",
             "back_button": "⬅️ Back",
         },
         "admin_add_admin": {
@@ -795,6 +796,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_unavailable": "⚠️ Обрана країна більше недоступна.",
             "country_removed": "🗑️ Країну <b>{country}</b> видалено.",
             "resource_adjustment_expired": "⏳ Сесію зміни ресурсів завершено.",
+            "player_unassigned": "Гравця <b>{player}</b> відкріплено від країни.",
         },
         "admin_tradable_resources": {
             "heading": "<b>Торгові ресурси</b>",
@@ -878,6 +880,11 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "select_country_before_assign": "Спершу оберіть країну, щоб призначити гравця.",
             "invalid_player_alert": "Некоректний гравець",
             "already_assigned_alert": "Гравця вже призначено до цієї країни.",
+        },
+        "admin_remove_player": {
+            "prompt": "Оберіть гравця, якого відкріпити від країни:",
+            "errors.invalid_player": "Некоректний гравець",
+            "back_button": "⬅️ Назад",
         },
         "admin_add_admin": {
             "prompt": "Підвищіть гравця до адміністратора (позначені записи вже адміністратори):",
