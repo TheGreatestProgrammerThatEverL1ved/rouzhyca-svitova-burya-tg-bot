@@ -422,6 +422,8 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             ),
             "variable_unavailable": "Variable not available",
             "unset": "unset",
+            "boolean_true": "true",
+            "boolean_false": "false",
         },
         "admin_password": {
             "enter_new": "Enter the new registration password.",
@@ -734,6 +736,8 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             ),
             "variable_unavailable": "Змінна недоступна",
             "unset": "не встановлено",
+            "boolean_true": "так",
+            "boolean_false": "ні",
         },
         "admin_password": {
             "enter_new": "Введіть новий реєстраційний пароль.",

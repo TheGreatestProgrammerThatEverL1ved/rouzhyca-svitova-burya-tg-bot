@@ -1029,7 +1029,18 @@ def _tradable_resources(context) -> List[str]:
     return list(DEFAULT_TRADABLE_RESOURCES)
 
 
-def _format_global_variable_value(value: Any) -> str:
+def _format_global_variable_value(
+    value: Any, translate: Optional[Translator] = None
+) -> str:
+    if translate is not None:
+        if value is None:
+            unset = translate("admin_globals", "unset", default="unset")
+            return unset or "unset"
+        if isinstance(value, bool):
+            key = "boolean_true" if value else "boolean_false"
+            default = "true" if value else "false"
+            translated = translate("admin_globals", key, default=default)
+            return translated or default
     if isinstance(value, float):
         return f"{value:g}"
     return str(value)
@@ -1380,7 +1391,7 @@ def _build_global_variable_keyboard(
     if values:
         for name in sorted(values.keys()):
             value = values[name]
-            display = _format_global_variable_value(value)
+            display = _format_global_variable_value(value, translate)
             token = _register_keyboard_token(state, namespace, name, prefix="g")
             button_label = (
                 translate(
@@ -1441,7 +1452,8 @@ def _global_variable_overview(
     lines = [title]
     if highlight is not None:
         name, value = highlight
-        value_html = f"<code>{escape(_format_global_variable_value(value))}</code>"
+        display_value = _format_global_variable_value(value, translate)
+        value_html = f"<code>{escape(display_value)}</code>"
         highlight_line = (
             translate(
                 "admin_globals",
@@ -1458,7 +1470,8 @@ def _global_variable_overview(
     if values:
         for name in sorted(values.keys()):
             value = values[name]
-            value_html = f"<code>{escape(_format_global_variable_value(value))}</code>"
+            display_value = _format_global_variable_value(value, translate)
+            value_html = f"<code>{escape(display_value)}</code>"
             entry = (
                 translate(
                     "admin_globals",
@@ -1651,8 +1664,11 @@ async def _render_global_variable_menu(
     values = snapshot.get("global_variables", {})
     translate = state.get("translator")
     if translate is None:
-        translate = _admin_translator(context)
+        user_id = state.get("user_id")
+        translate = _admin_translator(context, user_id)
         state["translator"] = translate
+        if user_id is None and query is not None and getattr(query, "from_user", None):
+            state["user_id"] = query.from_user.id
     text = _global_variable_overview(values, translate, highlight=highlight)
     keyboard = _build_global_variable_keyboard(context, values, translate)
     if query is not None:
@@ -5445,11 +5461,21 @@ async def _admin_global_variables(
     query, params: List[str], context, config: BotConfig, db: Database
 ) -> None:
     state = _admin_state(context)
-    translate = _admin_translator(context, query.from_user.id if query else None)
+    user_id = query.from_user.id if query else state.get("user_id")
+    translate = _admin_translator(context, user_id)
     state["translator"] = translate
+    if user_id is not None:
+        state["user_id"] = user_id
     if not params or not params[0]:
         state.clear()
-        state.update({"flow": "global_variables", "stage": "list"})
+        state.update(
+            {
+                "translator": translate,
+                "user_id": user_id,
+                "flow": "global_variables",
+                "stage": "list",
+            }
+        )
         await _render_global_variable_menu(context, state, db, query=query)
         return
 
@@ -5482,7 +5508,8 @@ async def _admin_global_variables(
         values = snapshot.get("global_variables", {})
         current_value = values.get(variable)
         if current_value is not None:
-            value_html = f"<code>{escape(_format_global_variable_value(current_value))}</code>"
+            display_value = _format_global_variable_value(current_value, translate)
+            value_html = f"<code>{escape(display_value)}</code>"
             header = translate(
                 "admin_globals",
                 "set_value_existing",
@@ -6667,7 +6694,8 @@ async def _handle_global_variable_name_input(
     snapshot = db.snapshot()
     current_value = snapshot.get("global_variables", {}).get(name)
     if current_value is not None:
-        value_html = f"<code>{escape(_format_global_variable_value(current_value))}</code>"
+        display_value = _format_global_variable_value(current_value, translate)
+        value_html = f"<code>{escape(display_value)}</code>"
         header = translate(
             "admin_globals",
             "set_value_existing",
@@ -6761,7 +6789,8 @@ async def _apply_global_variable_value(
     parsed_value = _parse_global_value(value_text)
     db.update_global({variable: parsed_value})
     highlight = (variable, parsed_value)
-    value_html = f"<code>{escape(_format_global_variable_value(parsed_value))}</code>"
+    display_value = _format_global_variable_value(parsed_value, translate)
+    value_html = f"<code>{escape(display_value)}</code>"
     confirmation = translate(
         "admin_globals",
         "value_updated",
