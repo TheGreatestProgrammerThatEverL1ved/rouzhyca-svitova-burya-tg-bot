@@ -2339,11 +2339,35 @@ def _build_modifier_keyboard(
     page: int,
     *,
     namespace: Optional[str] = None,
+    back_label: Optional[str] = None,
+    translate: Optional[Translator] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     state = _admin_state(context)
     token_namespace = namespace or prefix
     _reset_keyboard_tokens(state, token_namespace)
+    translator = _resolve_admin_translator(context, translate)
+    if translator:
+        empty_label = translator(
+            "admin_modifiers",
+            "keyboard_empty",
+            default="No modifiers",
+        )
+        manual_label = translator(
+            "admin_modifiers",
+            "keyboard_manual_entry",
+            default="⌨️ Enter modifier key",
+        )
+        default_back_label = translator(
+            "admin_modifiers",
+            "keyboard_back",
+            default=translator("general", "back", default="⬅️ Back"),
+        )
+    else:
+        empty_label = "No modifiers"
+        manual_label = "⌨️ Enter modifier key"
+        default_back_label = "⬅️ Back"
+    back_text = back_label or default_back_label
     if modifier_names:
         visible, total_pages, current_page = _paginate(modifier_names, page)
         for name in visible:
@@ -2359,11 +2383,21 @@ def _build_modifier_keyboard(
                 ]
             )
         if total_pages > 1:
-            rows.append(_build_pagination_row(prefix, current_page, total_pages))
+            rows.append(
+                _build_pagination_row(
+                    prefix, current_page, total_pages, translate=translator
+                )
+            )
     else:
-        rows.append([InlineKeyboardButton(text="No modifiers", callback_data="admin:noop")])
-    rows.append([InlineKeyboardButton(text="⌨️ Enter modifier key", callback_data=f"{prefix}:manual")])
-    rows.append([InlineKeyboardButton(text="⬅️ Back", callback_data=back_callback)])
+        rows.append([InlineKeyboardButton(text=empty_label, callback_data="admin:noop")])
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=manual_label, callback_data=f"{prefix}:manual"
+            )
+        ]
+    )
+    rows.append([InlineKeyboardButton(text=back_text, callback_data=back_callback)])
     return InlineKeyboardMarkup(rows)
 
 logger = logging.getLogger(__name__)
@@ -5635,6 +5669,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 prefix="admin:modifiers:modifier",
                 back_callback="admin:modifiers:country:back",
                 page=0,
+                translate=translate,
             )
             await query.edit_message_text(
                 translate(
@@ -5688,6 +5723,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 prefix="admin:modifiers:modifier",
                 back_callback="admin:modifiers:country:back",
                 page=page,
+                translate=translate,
             )
             await query.edit_message_text(
                 translate(
@@ -5776,11 +5812,13 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
         if len(params) > 1 and params[1] == "back":
             _clear_awaiting_input(context)
             keyboard = _build_modifier_keyboard(
+                context,
                 modifiers,
                 values,
                 prefix="admin:modifiers:modifier",
                 back_callback="admin:modifiers:country:back",
                 page=state.get("modifier_page", 0),
+                translate=translate,
             )
             await query.edit_message_text(
                 translate(
