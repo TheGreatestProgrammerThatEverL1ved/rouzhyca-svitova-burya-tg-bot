@@ -42,3 +42,29 @@ def test_translate_returns_requested_language() -> None:
     manager = I18nManager(config)
     translator = manager.get_translator("uk")
     assert "Надіслати" in translator("trade", "send_trade")
+
+
+def test_admin_remove_player_translations() -> None:
+    config = build_config(enable_i18n=True, default_language="en")
+    manager = I18nManager(config)
+
+    en = manager.get_translator("en")
+    assert en("admin_remove_player", "prompt").startswith(
+        "Select a player to unassign"
+    )
+    assert (
+        en("admin_remove_player", "errors.invalid_player")
+        == "Invalid player"
+    )
+    assert (
+        en("admin_panel", "player_unassigned", player="Alice")
+        == "Player <b>Alice</b> unassigned from their country."
+    )
+
+    uk = manager.get_translator("uk")
+    assert "Оберіть" in uk("admin_remove_player", "prompt")
+    assert (
+        uk("admin_remove_player", "errors.invalid_player")
+        == "Некоректний гравець"
+    )
+    assert "відкріплено" in uk("admin_panel", "player_unassigned", player="Боб")

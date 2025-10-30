@@ -4932,7 +4932,7 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
             await query.answer(
                 translate(
                     "admin_remove_player",
-                    "invalid_player_alert",
+                    "errors.invalid_player",
                     default="Invalid player",
                 ),
                 show_alert=True,
