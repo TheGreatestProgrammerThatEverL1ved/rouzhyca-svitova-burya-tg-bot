@@ -1608,7 +1608,7 @@ def _build_tradable_resource_keyboard(
     has_resources = False
     for resource in resources:
         has_resources = True
-        label = format_resource_label(resource, emoji_map)
+        label = format_resource_label(resource, emoji_map, translator=translate)
         prefix = "✅" if resource in enabled_set else "❌"
         token = _register_keyboard_token(state, namespace, resource, prefix="r")
         rows.append(
@@ -2243,23 +2243,41 @@ async def _show_resource_list(
 
 
 def _format_resource_names(
-    names: Iterable[str], emoji_map: Optional[Dict[str, str]] = None
+    names: Iterable[str],
+    emoji_map: Optional[Dict[str, str]] = None,
+    *,
+    translate: Optional[Translator] = None,
 ) -> str:
     values = [
-        f"{escape(format_resource_label(name, emoji_map))} (<code>{escape(name)}</code>)"
+        f"{escape(format_resource_label(name, emoji_map, translator=translate))} (<code>{escape(name)}</code>)"
         for name in sorted(set(names))
     ]
-    return ", ".join(values) if values else "None"
+    if values:
+        return ", ".join(values)
+    if translate is not None:
+        fallback = translate("general", "none", default="None")
+        if fallback:
+            return escape(fallback)
+    return "None"
 
 
 def _format_extra_mapping(
-    values: Dict[str, int], emoji_map: Optional[Dict[str, str]] = None
+    values: Dict[str, int],
+    emoji_map: Optional[Dict[str, str]] = None,
+    *,
+    translate: Optional[Translator] = None,
 ) -> str:
     entries = [
-        f"{escape(format_resource_label(name, emoji_map))}: {amount}"
+        f"{escape(format_resource_label(name, emoji_map, translator=translate))}: {amount}"
         for name, amount in sorted(values.items())
     ]
-    return ", ".join(entries) if entries else "None"
+    if entries:
+        return ", ".join(entries)
+    if translate is not None:
+        fallback = translate("general", "none", default="None")
+        if fallback:
+            return escape(fallback)
+    return "None"
 
 
 def _extra_resource_prompt(
@@ -2272,9 +2290,9 @@ def _extra_resource_prompt(
     extras = info.get("extra_resources", {})
     disabled = info.get("disabled_resources", [])
     active = resource_list_for_country(snapshot, country)
-    extras_text = _format_extra_mapping(extras, emoji_map)
-    disabled_text = _format_resource_names(disabled, emoji_map)
-    active_text = _format_resource_names(active, emoji_map)
+    extras_text = _format_extra_mapping(extras, emoji_map, translate=translate)
+    disabled_text = _format_resource_names(disabled, emoji_map, translate=translate)
+    active_text = _format_resource_names(active, emoji_map, translate=translate)
     default_prompt = (
         "<b>{country}</b> – extra resources.\n"
         "Current extras: {extras}.\n"
@@ -2310,8 +2328,8 @@ def _disabled_resource_prompt(
     info = snapshot.get("countries", {}).get(country, {})
     disabled = info.get("disabled_resources", [])
     active = resource_list_for_country(snapshot, country)
-    disabled_text = _format_resource_names(disabled, emoji_map)
-    active_text = _format_resource_names(active, emoji_map)
+    disabled_text = _format_resource_names(disabled, emoji_map, translate=translate)
+    active_text = _format_resource_names(active, emoji_map, translate=translate)
     default_prompt = (
         "<b>{country}</b> – disabled resources.\n"
         "Currently disabled: {disabled}.\n"
@@ -6194,7 +6212,7 @@ async def _admin_countries_table(
         resources = info.get("resources", {})
         lines.append(f"{flag} <b>{name}</b>")
         summary_parts = [
-            f"{escape(format_resource_label(res, emoji_map))}: {resources.get(res, 0)}"
+            f"{escape(format_resource_label(res, emoji_map, translator=translator))}: {resources.get(res, 0)}"
             for res in resources
         ]
         lines.append(" • ".join(summary_parts))
@@ -6205,7 +6223,7 @@ async def _admin_countries_table(
             if key not in disabled
         }
         if extra:
-            extras = _format_extra_mapping(extra, emoji_map)
+            extras = _format_extra_mapping(extra, emoji_map, translate=translator)
             lines.append(
                 _translate(
                     "admin_countries_table",
@@ -6215,7 +6233,9 @@ async def _admin_countries_table(
                 )
             )
         if disabled:
-            disabled_text = _format_resource_names(disabled, emoji_map)
+            disabled_text = _format_resource_names(
+                disabled, emoji_map, translate=translator
+            )
             lines.append(
                 _translate(
                     "admin_countries_table",
@@ -7261,7 +7281,9 @@ async def _apply_extra_resources(
     emoji_map = _resource_emojis(context)
     header = _extra_resource_prompt(country, snapshot, emoji_map, translate)
     state["input_header"] = header
-    extras_text = _format_extra_mapping(info.get("extra_resources", {}), emoji_map)
+    extras_text = _format_extra_mapping(
+        info.get("extra_resources", {}), emoji_map, translate=translate
+    )
     if user_message is not None:
         await user_message.reply_text(
             translate(
@@ -7438,7 +7460,7 @@ async def _apply_disabled_resources(
     header = _disabled_resource_prompt(country, snapshot, emoji_map, translate)
     state["input_header"] = header
     disabled_text = _format_resource_names(
-        info.get("disabled_resources", []), emoji_map
+        info.get("disabled_resources", []), emoji_map, translate=translate
     )
     if user_message is not None:
         await user_message.reply_text(
