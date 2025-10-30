@@ -2171,10 +2171,11 @@ def _build_resource_keyboard(
     _reset_keyboard_tokens(state, token_namespace)
     emoji_map = _resource_emojis(context)
     if translate is not None:
+        none_fallback = translate("general", "none", default="No resources")
         no_resources_label = translate(
             "admin_resource_adjust",
             "no_resources",
-            default="No resources",
+            default=none_fallback or "No resources",
         )
     else:
         no_resources_label = "No resources"
@@ -2187,13 +2188,24 @@ def _build_resource_keyboard(
             rows.append(
                 [
                     InlineKeyboardButton(
-                        text=format_resource_label(resource, emoji_map),
+                        text=format_resource_label(
+                            resource,
+                            emoji_map,
+                            translator=translate,
+                        ),
                         callback_data=f"{prefix}:select:{token}"
                     )
                 ]
             )
         if total_pages > 1:
-            rows.append(_build_pagination_row(prefix, current_page, total_pages))
+            rows.append(
+                _build_pagination_row(
+                    prefix,
+                    current_page,
+                    total_pages,
+                    translate=translate,
+                )
+            )
     else:
         rows.append(
             [InlineKeyboardButton(text=no_resources_label, callback_data="admin:noop")]
