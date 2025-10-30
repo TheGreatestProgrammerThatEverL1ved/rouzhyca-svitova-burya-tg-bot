@@ -218,6 +218,13 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "resource_adjustment_expired": "⏳ Resource adjustment session expired.",
             "player_unassigned": "Player <b>{player}</b> unassigned from their country.",
         },
+        "admin_remove_country": {
+            "prompt": (
+                "Select a country to remove (players and trades linked to it will also be removed):"
+            ),
+            "empty_state": "No countries available",
+            "confirmation": "🗑️ Country <b>{country}</b> removed.",
+        },
         "admin_check_country": {
             "prompt_select": "Choose a country to inspect:",
             "country_unavailable": "Country not available",
@@ -797,6 +804,13 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_removed": "🗑️ Країну <b>{country}</b> видалено.",
             "resource_adjustment_expired": "⏳ Сесію зміни ресурсів завершено.",
             "player_unassigned": "Гравця <b>{player}</b> відкріплено від країни.",
+        },
+        "admin_remove_country": {
+            "prompt": (
+                "Оберіть країну для видалення (пов'язані з нею гравці та угоди також будуть видалені):"
+            ),
+            "empty_state": "Немає доступних країн",
+            "confirmation": "🗑️ Країну <b>{country}</b> видалено.",
         },
         "admin_tradable_resources": {
             "heading": "<b>Торгові ресурси</b>",
