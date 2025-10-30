@@ -14,14 +14,18 @@ def _context() -> SimpleNamespace:
     return SimpleNamespace(user_data={}, application=SimpleNamespace(bot_data={}))
 
 
-def _translate_factory(no_resources: str, back_label: str):
+def _translate_factory(mapping):
     def _translate(context: str, key: str, **kwargs) -> str:
         default = kwargs.get("default", "")
-        if context == "admin_resource_adjust" and key == "no_resources":
-            return no_resources
-        if context == "general" and key == "back":
-            return back_label
-        return default
+        value = mapping.get((context, key))
+        if value is None:
+            return default
+        if callable(value):
+            return value(**{k: v for k, v in kwargs.items() if k != "default"})
+        try:
+            return value.format(**{k: v for k, v in kwargs.items() if k != "default"})
+        except Exception:
+            return value
 
     return _translate
 
@@ -64,18 +68,28 @@ def test_resource_token_lookup_handles_emojis() -> None:
         token_prefix="c",
     )
 
+    translate = _translate_factory(
+        {
+            ("resources", "uranium"): "Уран",
+            ("resources", "oil"): "Нафта",
+            ("resources", "mystery_alloy"): "Таємничий сплав",
+            ("general", "back"): "⬅️ Назад",
+        }
+    )
+
     resource_keyboard = main._build_resource_keyboard(  # type: ignore[attr-defined]
         context,
         ["uranium", "oil", "mystery_alloy"],
         prefix="admin:resource_adjust:resource",
         back_callback="admin:panel:back",
+        translate=translate,
     )
 
     resource_rows = resource_keyboard.inline_keyboard[:-1]
     button_texts = [row[0].text for row in resource_rows]
-    assert button_texts[0] == "☢️ Uranium"
-    assert button_texts[1] == "🛢️ Oil"
-    assert button_texts[2] == "⚙️ Mystery Alloy"
+    assert button_texts[0] == "☢️ Уран"
+    assert button_texts[1] == "🛢️ Нафта"
+    assert button_texts[2] == "⚙️ Таємничий сплав"
 
     token = resource_rows[0][0].callback_data.split(":")[-1]
     resolved = main._resolve_keyboard_token(
@@ -87,7 +101,10 @@ def test_resource_token_lookup_handles_emojis() -> None:
 
 def test_resource_keyboard_localizes_empty_state_and_back_button() -> None:
     context = _context()
-    translate = _translate_factory("Ресурсів немає", "⬅️ Назад")
+    translate = _translate_factory({
+        ("general", "none"): "Немає",
+        ("general", "back"): "⬅️ Назад",
+    })
 
     keyboard = main._build_resource_keyboard(  # type: ignore[attr-defined]
         context,
@@ -97,22 +114,31 @@ def test_resource_keyboard_localizes_empty_state_and_back_button() -> None:
         translate=translate,
     )
 
-    assert keyboard.inline_keyboard[0][0].text == "Ресурсів немає"
+    assert keyboard.inline_keyboard[0][0].text == "Немає"
     assert keyboard.inline_keyboard[-1][0].text == "⬅️ Назад"
 
 
 def test_tradable_resource_keyboard_uses_custom_emojis() -> None:
+    translate = _translate_factory(
+        {
+            ("resources", "oil"): "Нафта",
+            ("resources", "steel"): "Сталь",
+            ("general", "back"): "⬅️ Назад",
+        }
+    )
+
     keyboard = main.tradable_resource_keyboard(  # type: ignore[attr-defined]
         "from",
         resource_emojis={"oil": "💧"},
         resources=["oil", "steel"],
+        translate=translate,
     )
 
     resource_rows = keyboard.inline_keyboard[:-1]
-    oil_button = next(button for row in resource_rows for button in row if "Oil" in button.text)
+    oil_button = next(button for row in resource_rows for button in row if "Нафта" in button.text)
     steel_button = next(
-        button for row in resource_rows for button in row if "Steel" in button.text
+        button for row in resource_rows for button in row if "Сталь" in button.text
     )
 
-    assert oil_button.text == "💧 Oil"
-    assert steel_button.text == "🔩 Steel"
+    assert oil_button.text == "💧 Нафта"
+    assert steel_button.text == "🔩 Сталь"
