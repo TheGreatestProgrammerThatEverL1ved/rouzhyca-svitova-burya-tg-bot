@@ -825,6 +825,86 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "no_resources": "Немає доступних ресурсів",
             "resource_not_available": "Ресурс недоступний",
         },
+        "admin_resource_caps": {
+            "overview_heading": "<b>Межі ресурсів</b>",
+            "overview_empty": "Межі ресурсів ще не налаштовано. Скористайтеся кнопкою нижче, щоб додати.",
+            "overview_current_heading": "Поточні межі:",
+            "summary_line": "• <b>{label}</b>: {detail}",
+            "summary_min": "мін <code>{value}</code>",
+            "summary_max": "макс <code>{value}</code>",
+            "summary_ratios_prefix": "співвідношення: ",
+            "summary_ratio_item": "{base} × <code>{value}</code>",
+            "summary_no_limits": "Обмеження не налаштовані",
+            "detail_heading": "<b>Налаштування межі для {label}</b>:",
+            "detail_min_set": "• Мінімум: <code>{value}</code>",
+            "detail_min_unset": "• Мінімум: <i>не задано</i>",
+            "detail_max_set": "• Максимум: <code>{value}</code>",
+            "detail_max_unset": "• Максимум: <i>не задано</i>",
+            "detail_ratios_heading": "• Співвідношення:",
+            "detail_ratio_item": "&nbsp;&nbsp;• {base} × <code>{value}</code>",
+            "detail_ratios_empty": "• Співвідношення: <i>немає</i>",
+            "list_empty": "Межі ресурсів відсутні",
+            "list_add_button": "➕ Додати межу",
+            "detail_ratio_button": "{base} × {value}",
+            "detail_add_ratio_button": "➕ Додати співвідн.",
+            "detail_remove_button": "🗑️ Видалити межу",
+            "button_set_min": "Встановити мін.",
+            "button_clear_min": "Скинути мін.",
+            "button_set_max": "Встановити макс.",
+            "button_clear_max": "Скинути макс.",
+            "button_set_ratio": "Встановити співвідн.",
+            "button_remove_ratio": "Прибрати співвідн.",
+            "ratio_heading": (
+                "Змінити співвідношення межі для <b>{target}</b> на основі <b>{base}</b>.\n"
+                "Поточне значення: <code>{value}</code>"
+            ),
+            "ratio_help": "Використайте кнопки нижче, щоб оновити або прибрати це співвідношення.",
+            "alerts.selection_expired": "Вибір ресурсу застарів",
+            "alerts.not_available": "Межа ресурсу недоступна",
+            "alerts.select_first": "Спершу оберіть ресурс",
+            "alerts.already_removed": "Межу ресурсу вже видалено",
+            "alerts.minimum_not_set": "Мінімум не задано",
+            "alerts.maximum_not_set": "Максимум не задано",
+            "alerts.ratio_not_available": "Співвідношення недоступне",
+            "alerts.ratio_select_first": "Спершу оберіть співвідношення",
+            "alerts.ratio_not_found": "Співвідношення не знайдено",
+            "alerts.selection_invalid": (
+                "Вибір ресурсу більше не дійсний. Відкрийте панель адміністратора знову."
+            ),
+            "alerts.ratio_selection_invalid": (
+                "Вибір співвідношення більше не дійсний. Відкрийте панель адміністратора знову."
+            ),
+            "inputs.add_header": (
+                "Вкажіть назву ресурсу, щоб налаштувати межі:\n"
+                "Використовуйте малі літери, слова розділяйте пробілами або підкресленням."
+            ),
+            "inputs.set_min_header": "Вкажіть мінімальне значення для <b>{label}</b>:",
+            "inputs.set_max_header": "Вкажіть максимальне значення для <b>{label}</b>:",
+            "inputs.ratio_add_header": (
+                "Вкажіть базовий ресурс і співвідношення (наприклад, <code>steel 1.5</code>):"
+            ),
+            "inputs.ratio_edit_header": (
+                "Вкажіть нове співвідношення для <b>{target}</b> на одиницю <b>{base}</b>:"
+            ),
+            "ratio.input_prompt": "Вкажіть співвідношення",
+            "ratio.instructions": (
+                "Будь ласка, вкажіть базовий ресурс і співвідношення, наприклад <code>steel 1.5</code>."
+            ),
+            "ratio.base_required": "Будь ласка, зазначте коректну назву базового ресурсу.",
+            "ratio.number_required": "Співвідношення має бути числом, наприклад <code>1.25</code>.",
+            "highlights.cap_removed": "<i>Межу для {label} видалено.</i>",
+            "highlights.minimum_cleared": "<i>Мінімум скасовано.</i>",
+            "highlights.maximum_cleared": "<i>Максимум скасовано.</i>",
+            "highlights.minimum_set": "<i>Мінімум встановлено на <code>{value}</code>.</i>",
+            "highlights.maximum_set": "<i>Максимум встановлено на <code>{value}</code>.</i>",
+            "highlights.ratio_removed": "<i>Співвідношення з {base} видалено.</i>",
+            "highlights.ratio_set": (
+                "<i>Співвідношення з {base} встановлено на <code>{value}</code>.</i>"
+            ),
+            "highlights.ratio_updated": (
+                "<i>Співвідношення оновлено до <code>{value}</code>.</i>"
+            ),
+        },
         "admin_resource_adjust": {
             "verb_give": "надати",
             "verb_take": "забрати",

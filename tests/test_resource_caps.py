@@ -45,15 +45,19 @@ def _config_with_caps():
         resource_caps={
             "happiness": ResourceCapConfig(min=0, max=100),
         },
+        enable_i18n=True,
+        default_language="uk",
     )
 
 
 def _context(config, db):
+    manager = main.I18nManager(config)
     bot_data = {
         "config": config,
         "db": db,
         "resource_emojis": {},
         "resource_caps": db.get_resource_caps(),
+        "i18n": manager,
     }
     return SimpleNamespace(
         user_data={},
@@ -158,7 +162,13 @@ def test_admin_resource_caps_flow(tmp_path):
     query = _query()
     asyncio.run(main.handle_admin_actions(query, "resource_caps", context, config, db))
     text = query.edit_message_text.call_args.args[0]
-    assert "Resource caps" in text
+    translate = main._get_translator(context, ADMIN_ID)
+    expected_heading = translate(
+        "admin_resource_caps",
+        "overview_heading",
+        default="<b>Resource caps</b>",
+    )
+    assert expected_heading in text
     keyboard = query.edit_message_text.call_args.kwargs["reply_markup"]
     add_callback = keyboard.inline_keyboard[-2][0].callback_data
     assert add_callback == "admin:resource_caps:add"
