@@ -68,3 +68,33 @@ def test_admin_remove_player_translations() -> None:
         == "Некоректний гравець"
     )
     assert "відкріплено" in uk("admin_panel", "player_unassigned", player="Боб")
+
+
+def test_admin_remove_country_translations() -> None:
+    config = build_config(enable_i18n=True, default_language="en")
+    manager = I18nManager(config)
+
+    en = manager.get_translator("en")
+    assert (
+        en("admin_remove_country", "prompt")
+        == "Select a country to remove (players and trades linked to it will also be removed):"
+    )
+    assert (
+        en("admin_remove_country", "empty_state")
+        == "No countries available"
+    )
+    assert (
+        en("admin_remove_country", "confirmation", country="Test")
+        == "🗑️ Country <b>Test</b> removed."
+    )
+
+    uk = manager.get_translator("uk")
+    assert "Оберіть" in uk("admin_remove_country", "prompt")
+    assert (
+        uk("admin_remove_country", "empty_state")
+        == "Немає доступних країн"
+    )
+    assert (
+        uk("admin_remove_country", "confirmation", country="Тест")
+        == "🗑️ Країну <b>Тест</b> видалено."
+    )

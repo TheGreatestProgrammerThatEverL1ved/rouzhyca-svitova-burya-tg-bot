@@ -4592,8 +4592,8 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
         _clear_admin_state(context)
         await query.edit_message_text(
             translate(
-                "admin_panel",
-                "country_removed",
+                "admin_remove_country",
+                "confirmation",
                 default="Country <b>{country}</b> removed.",
                 country=escape(country_name),
             ),
@@ -4623,12 +4623,22 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
         prefix="admin:remove_country",
         back_callback="admin:panel:back",
         label_builder=label_builder,
-        empty_label="No countries available",
+        empty_label=translate(
+            "admin_remove_country",
+            "empty_state",
+            default="No countries available",
+        ),
         token_prefix="c",
     )
     _admin_state(context).update({"flow": "remove_country"})
     await query.edit_message_text(
-        "Select a country to remove (players and trades linked to it will also be removed):",
+        translate(
+            "admin_remove_country",
+            "prompt",
+            default=(
+                "Select a country to remove (players and trades linked to it will also be removed):"
+            ),
+        ),
         parse_mode=ParseMode.HTML,
         reply_markup=keyboard,
     )
