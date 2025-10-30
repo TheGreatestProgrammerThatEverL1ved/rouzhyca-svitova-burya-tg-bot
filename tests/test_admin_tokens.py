@@ -142,3 +142,44 @@ def test_tradable_resource_keyboard_uses_custom_emojis() -> None:
 
     assert oil_button.text == "💧 Нафта"
     assert steel_button.text == "🔩 Сталь"
+
+
+def test_admin_tradable_resource_keyboard_localizes_labels() -> None:
+    context = _context()
+    translate = _translate_factory(
+        {
+            ("resources", "oil"): "Нафта",
+            ("general", "back"): "⬅️ Назад",
+        }
+    )
+
+    keyboard = main._build_tradable_resource_keyboard(  # type: ignore[attr-defined]
+        context,
+        ["oil"],
+        [],
+        resource_emojis={"oil": "💧"},
+        translate=translate,
+    )
+
+    first_button = keyboard.inline_keyboard[0][0]
+    assert first_button.text == "❌ 💧 Нафта"
+    back_button = keyboard.inline_keyboard[-1][0]
+    assert back_button.text == "⬅️ Назад"
+
+
+def test_format_helpers_localize_empty_state() -> None:
+    translate = _translate_factory({("general", "none"): "Немає"})
+
+    empty_names = main._format_resource_names(  # type: ignore[attr-defined]
+        [],
+        {},
+        translate=translate,
+    )
+    empty_mapping = main._format_extra_mapping(  # type: ignore[attr-defined]
+        {},
+        {},
+        translate=translate,
+    )
+
+    assert empty_names == "Немає"
+    assert empty_mapping == "Немає"

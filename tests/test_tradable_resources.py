@@ -102,13 +102,14 @@ def test_admin_toggle_tradable_resource_updates_db_and_cache(tmp_path):
     uranium_button = None
     for row in keyboard.inline_keyboard:
         for button in row:
-            if "Uranium" in button.text:
+            if "Уран" in button.text:
                 uranium_button = button
                 break
         if uranium_button:
             break
 
     assert uranium_button is not None
+    assert "☢️ Уран" in uranium_button.text
     token = uranium_button.callback_data.split(":")[-1]
 
     toggle_query = _query()
@@ -131,6 +132,43 @@ def test_admin_toggle_tradable_resource_updates_db_and_cache(tmp_path):
     assert "Зараз увімкнено:" in overview_text
     assert "увімкнено для торгівлі" in overview_text
     assert "enabled" not in overview_text.lower()
+
+
+def test_admin_countries_table_localizes_resource_labels(tmp_path):
+    config = _config()
+    db = main.Database(path=tmp_path / "db.json", default_language="uk")  # type: ignore[attr-defined]
+    db.update(
+        lambda data: data.update(
+            {
+                "countries": {
+                    "Testland": {
+                        "name": "Testland",
+                        "flag": "🏳️",
+                        "resources": {"money": 5},
+                        "extra_resources": {"uranium": 2},
+                        "disabled_resources": ["steel"],
+                        "modifiers": {},
+                        "players": [],
+                    }
+                }
+            }
+        )
+    )
+
+    context = _context(db, config)
+    query = _query()
+
+    asyncio.run(
+        main._admin_countries_table(  # type: ignore[attr-defined]
+            query, config, db, context
+        )
+    )
+
+    text = query.edit_message_text.await_args.args[0]
+    assert "💰 Гроші" in text
+    assert "☢️ Уран" in text
+    assert "🔩 Сталь" in text
+    assert "<code>steel</code>" in text
 
 
 def test_trade_resource_validation_respects_runtime_list(tmp_path):
