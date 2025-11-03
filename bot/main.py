@@ -3359,6 +3359,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             country_flags=country_flags,
             player_names=players_lookup,
             resource_emojis=emoji_map,
+            translator=translate,
         )
         chat_id = query.message.chat_id if query.message else query.from_user.id
         message = await context.bot.send_message(
@@ -3644,13 +3645,15 @@ async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
         for player_id in players.keys():
             try:
                 translator = _get_translator(context, player_id)
+                summary_text = trade.summary(
+                    country_flags=country_flags,
+                    player_names=players_lookup,
+                    resource_emojis=emoji_map,
+                    translator=translator,
+                )
                 message = await context.bot.send_message(
                     chat_id=player_id,
-                    text=trade.summary(
-                        country_flags=country_flags,
-                        player_names=players_lookup,
-                        resource_emojis=emoji_map,
-                    ),
+                    text=summary_text,
                     reply_markup=trade_notification_keyboard(
                         trade.trade_id,
                         players[player_id],
@@ -3716,6 +3719,7 @@ async def notify_trade_state(
                 country_flags=country_flags,
                 player_names=players_lookup,
                 resource_emojis=emoji_map,
+                translator=translator,
             )
             await context.bot.edit_message_text(
                 chat_id=notification["chat_id"],
@@ -3753,6 +3757,7 @@ async def show_current_trades(query, context, snapshot: Dict, origin_country: Op
                         country_flags=country_flags,
                         player_names=player_names,
                         resource_emojis=emoji_map,
+                        translator=translate,
                     ),
                 )
             )
@@ -3880,6 +3885,7 @@ async def update_trade_notifications(context, trade: Trade) -> None:
                     country_flags=country_flags,
                     player_names=players_lookup,
                     resource_emojis=emoji_map,
+                    translator=translator,
                 ),
                 reply_markup=trade_notification_keyboard(
                     trade.trade_id, has_signed, player_buttons, translator
