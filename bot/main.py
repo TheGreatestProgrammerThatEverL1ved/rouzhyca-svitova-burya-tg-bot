@@ -3477,18 +3477,40 @@ def _trade_send_enabled(draft: Optional[Dict]) -> bool:
     return bool(draft.get("offer_from")) or bool(draft.get("offer_to"))
 
 
-def _trade_draft_description(context, draft: Dict) -> str:
-    origin = draft.get("origin") or "Unknown"
-    target = draft.get("target") or "Unknown"
+def _trade_draft_description(
+    context, draft: Dict, translate: Optional[Translator] = None
+) -> str:
+    translator = translate
+
+    def _resolve(context_key: str, key: str, default: str) -> str:
+        if translator:
+            value = translator(context_key, key, default=default)
+            if value:
+                return value
+        return default
+
+    origin_key = draft.get("origin")
+    target_key = draft.get("target")
+    origin = origin_key or _resolve("trade_draft", "unknown_country", "Unknown")
+    target = target_key or _resolve("trade_draft", "unknown_country", "Unknown")
     flags: Dict[str, str] = {}
     db: Optional[Database] = context.application.bot_data.get("db") if context.application else None
     if db:
         snapshot = db.snapshot()
         flags = _collect_country_flags(snapshot)
-    header = (
-        "🤝 Trade Draft\n"
-        f"{flags.get(origin, '🏳️')} <b>{origin}</b> ⇄ {flags.get(target, '🏳️')} <b>{target}</b>"
+    header_title = _resolve("trade_draft", "heading", "🤝 Trade Draft")
+    header_line_template = _resolve(
+        "trade_draft",
+        "countries_line",
+        "{origin_flag} <b>{origin}</b> ⇄ {target_flag} <b>{target}</b>",
     )
+    header_line = header_line_template.format(
+        origin_flag=flags.get(origin_key, "🏳️"),
+        origin=origin,
+        target_flag=flags.get(target_key, "🏳️"),
+        target=target,
+    )
+    header = f"{header_title}\n{header_line}"
     offer_text = format_trade_offer(
         draft.get("offer_from", {}),
         draft.get("offer_to", {}),
@@ -3496,6 +3518,7 @@ def _trade_draft_description(context, draft: Dict) -> str:
         to_country=target,
         country_flags=flags,
         resource_emojis=_resource_emojis(context),
+        translator=translator,
     )
     return f"{header}\n\n{offer_text}"
 
@@ -3503,13 +3526,16 @@ def _trade_draft_description(context, draft: Dict) -> str:
 async def show_trade_creation(
     query, context, draft: Dict, translate: Optional[Translator] = None
 ) -> None:
-    description = _trade_draft_description(context, draft)
+    translator = translate or _get_translator(
+        context, query.from_user.id if query and query.from_user else None
+    )
+    description = _trade_draft_description(context, draft, translator)
     await query.edit_message_text(
         description,
         parse_mode=ParseMode.HTML,
         reply_markup=trade_creation_keyboard(
             send_enabled=_trade_send_enabled(draft),
-            translate=translate,
+            translate=translator,
         ),
     )
     context.user_data["trade_message"] = {
@@ -4264,27 +4290,36 @@ async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAUL
     draft[offer_key][resource] = amount
     context.user_data.pop("awaiting_amount", None)
     side_label = "1" if side == "from" else "2"
+    resource_label = format_resource_label(
+        resource,
+        _resource_emojis(context),
+        translator=translate,
+    )
     await update.message.reply_text(
         translate(
             "trade_flow",
             "resource_added",
-            default=f"Added {amount} {resource} to side {side_label}.",
+            default=f"Added {amount} {resource_label} to side {side_label}.",
             amount=amount,
             resource=resource,
+            resource_label=resource_label,
             side=side_label,
         )
     )
 
     message_info = context.user_data.get("trade_message")
     if message_info:
-        description = _trade_draft_description(context, draft)
+        description = _trade_draft_description(context, draft, translate)
         try:
             await context.bot.edit_message_text(
                 chat_id=message_info["chat_id"],
                 message_id=message_info["message_id"],
                 text=description,
                 parse_mode=ParseMode.HTML,
-                reply_markup=trade_creation_keyboard(send_enabled=_trade_send_enabled(draft)),
+                reply_markup=trade_creation_keyboard(
+                    send_enabled=_trade_send_enabled(draft),
+                    translate=translate,
+                ),
             )
         except Exception as exc:  # pragma: no cover
             logger.warning("Failed to refresh trade draft message: %s", exc)
