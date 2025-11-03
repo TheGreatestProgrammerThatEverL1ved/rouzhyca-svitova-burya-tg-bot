@@ -103,7 +103,12 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "use_menu_buttons": "Use the menu buttons to interact with the bot.",
         },
         "trade_flow": {
-            "resource_added": "Added {amount} {resource} to side {side}.",
+            "resource_added": "Added {amount} {resource_label} to side {side}.",
+        },
+        "trade_draft": {
+            "heading": "🤝 Trade Draft",
+            "countries_line": "{origin_flag} <b>{origin}</b> ⇄ {target_flag} <b>{target}</b>",
+            "unknown_country": "Unknown",
         },
         "trade": {
             "send_trade": "📨 Send Trade",
@@ -685,7 +690,12 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "use_menu_buttons": "Скористайтеся кнопками меню для взаємодії з ботом.",
         },
         "trade_flow": {
-            "resource_added": "Додано {amount} {resource} до сторони {side}.",
+            "resource_added": "Додано {amount} {resource_label} до сторони {side}.",
+        },
+        "trade_draft": {
+            "heading": "🤝 Чернетка угоди",
+            "countries_line": "{origin_flag} <b>{origin}</b> ⇄ {target_flag} <b>{target}</b>",
+            "unknown_country": "Невідомо",
         },
         "trade": {
             "send_trade": "📨 Надіслати угоду",
