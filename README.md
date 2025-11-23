@@ -106,29 +106,21 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
 ### Optional CloudCube backup/restore
 
-CloudCube credentials let the bot mirror its critical files to S3 without changing local behavior. Set the following config vars
-on Heroku (or in your local `.env`) to enable the sync layer:
+CloudCube credentials let the bot mirror its critical files to S3 without changing local behavior. Set the following config vars on Heroku (or in your local `.env`) to enable the sync layer:
 
-- `CLOUDCUBE_URL` – the bucket URL provided by the add-on (for example `https://cloud-cube-eu.s3.amazonaws.com/abcd`). The
-  first label of the host is treated as the bucket name (`cloud-cube-eu` in the example), and the path segment becomes the
-  object prefix (`abcd`).
+- `CLOUDCUBE_URL` – the bucket URL provided by the add-on (for example `https://cloud-cube-eu.s3.amazonaws.com/abcd`). The first label of the host is treated as the bucket name (`cloud-cube-eu` in the example), and the path segment becomes the object prefix (`abcd`). Any extra prefix (for example to separate environments) is appended automatically.
 - `CLOUDCUBE_ACCESS_KEY_ID` – access key from the CloudCube dashboard.
 - `CLOUDCUBE_SECRET_ACCESS_KEY` – secret key from the CloudCube dashboard.
 
 When all three variables are present, the bot will:
 
-- Restore `data/database.json` from CloudCube at startup if the object exists, then continue writing locally while uploading
-  every change back to the same key (`data/database.json`).
-- Continue writing gameplay audit logs to `data/audit.log` with rotation, while also mirroring the current log file to
-  `logs/audit.log` in the CloudCube bucket at regular intervals.
+- Restore `data/database.json` from CloudCube at startup if the object exists, then continue writing locally while uploading every change back to the same key (`data/database.json`).
+- Continue writing gameplay audit logs to `data/audit.log` with rotation, while also mirroring the current log file to `logs/audit.log` in the CloudCube bucket at regular intervals.
 
-> The bot verifies the CloudCube bucket exists during startup. If the bucket name derived from `CLOUDCUBE_URL` is missing or
-> invalid, CloudCube syncing is skipped and the bot continues using the local `data/database.json` as the source of truth.
+The CloudCube helper detects missing credentials, unknown buckets, or 403 *AccessDenied* responses and logs why remote sync was skipped before continuing with local files. This means:
 
-If any credential is missing, the bucket is unreachable, or the object is absent, the bot logs the issue and continues using the local `data/database.json` so gameplay is unaffected. This means:
-
-- **Heroku:** Persistence survives dyno restarts only when valid CloudCube credentials are present; otherwise state resets with each dyno cycle.
-- **Local development:** The bot behaves as before, keeping `data/database.json` on disk and uploading to CloudCube as a best-effort backup when configured.
+- **Heroku:** The JSON database is read from CloudCube during startup and each write is pushed back. If the add-on is missing or permissions are denied, state resets with each dyno cycle because only the local file system is available.
+- **Local development:** The bot keeps `data/database.json` on disk as before and mirrors to CloudCube when credentials exist. If the bucket is unreachable or credentials are wrong, the failure is logged and the app continues using only local persistence.
 
 ## Game loop highlights
 

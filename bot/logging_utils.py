@@ -61,6 +61,17 @@ def configure_game_logger(
     log_path.parent.mkdir(parents=True, exist_ok=True)
     storage = cloudcube_storage or CloudCubeStorage.from_env()
 
+    if storage:
+        logging.getLogger(__name__).info(
+            "CloudCube audit log mirroring enabled for bucket %s with prefix %s",
+            storage.config.bucket,
+            storage.config.prefix or "<root>",
+        )
+    else:
+        logging.getLogger(__name__).info(
+            "CloudCube audit log mirroring disabled or misconfigured; writing to local files only"
+        )
+
     handler_cls = CloudCubeLogHandler if storage else RotatingFileHandler
     handler_kwargs = {
         "maxBytes": max_bytes,
