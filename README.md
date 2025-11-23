@@ -10,7 +10,8 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 - **Admin control panel** – Create/remove countries, manage players, adjust resources, tweak modifiers, and trigger the global "next move" production tick.
 - **Inline admin workflows** – Paginated selectors, numeric keypads, and quick mass actions keep country management fast and entirely button-driven.
 - **Configurable rules** – A single `config.json` file controls rules, optional modifiers, default resources, and admin IDs.
-- **Durable storage** – Game state lives in `data/database.json`. Writes are atomic to guard against corruption.
+- **Durable storage** – Game state lives in `data/database.json`. Writes are atomic to guard against corruption and can be
+  mirrored to a CloudCube bucket when credentials are provided.
 
 ## Project layout
 
@@ -76,10 +77,10 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
 1. **Set config vars**
 
-   - `BOT_TOKEN` – your Telegram bot token. Setting this Heroku config var allows `config.json` to omit the `token` entry entirely.
-   - `WEBHOOK_URL` – the public HTTPS endpoint exposed by your dyno (e.g., `https://<app>.herokuapp.com`). The bot appends the bot token to this base when registering the webhook. Add it as a Heroku config var alongside `BOT_TOKEN`.
-   - `ADMIN_IDS` – a comma-separated or space-separated list of Telegram user IDs who can access the admin panel (for example `12345,67890`). This merges with any `admins` listed in `config.json` and removes duplicates.
-   - Any other configuration (modifiers, rules) still lives in `config.json`. Check it into the repo or attach it during deployment. Local `.env` files are ignored on Heroku, so ensure the config vars are set in the dashboard or via the CLI.
+- `BOT_TOKEN` – your Telegram bot token. Setting this Heroku config var allows `config.json` to omit the `token` entry entirely.
+- `WEBHOOK_URL` – the public HTTPS endpoint exposed by your dyno (e.g., `https://<app>.herokuapp.com`). The bot appends the bot token to this base when registering the webhook. Add it as a Heroku config var alongside `BOT_TOKEN`.
+- `ADMIN_IDS` – a comma-separated or space-separated list of Telegram user IDs who can access the admin panel (for example `12345,67890`). This merges with any `admins` listed in `config.json` and removes duplicates.
+- Any other configuration (modifiers, rules) still lives in `config.json`. Check it into the repo or attach it during deployment. Local `.env` files are ignored on Heroku, so ensure the config vars are set in the dashboard or via the CLI.
 
 2. **Choose the dyno type**
 
@@ -88,7 +89,26 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 3. **Database path expectations**
 
    - Game state is stored in `data/database.json`. Heroku’s filesystem is ephemeral, so changes will reset on dyno restart unless you back the file with persistent storage (e.g., mounting an add-on or syncing to an external store). Locally, this file is written next to the repo and will persist between runs (including when secrets are loaded from `.env`).
-   - Ensure the `data/` directory exists at deploy time so the bot can create or update `database.json` without permission issues.
+- Ensure the `data/` directory exists at deploy time so the bot can create or update `database.json` without permission issues.
+
+### Optional CloudCube backup/restore
+
+CloudCube credentials let the bot mirror its critical files to S3 without changing local behavior. Set the following config vars
+on Heroku (or in your local `.env`) to enable the sync layer:
+
+- `CLOUDCUBE_URL` – the bucket URL provided by the add-on (for example `https://cloud-cube-eu.s3.amazonaws.com/abcd`).
+- `CLOUDCUBE_ACCESS_KEY_ID` – access key from the CloudCube dashboard.
+- `CLOUDCUBE_SECRET_ACCESS_KEY` – secret key from the CloudCube dashboard.
+
+When these variables are present, the bot will:
+
+- Restore `data/database.json` from CloudCube at startup if the object exists, then continue writing locally while uploading
+  changes back to the same key (`data/database.json`).
+- Continue writing gameplay audit logs to `data/audit.log` with rotation, while also mirroring the current log file to
+  `logs/audit.log` in the CloudCube bucket at regular intervals.
+
+Local runs still read and write `data/database.json` as before; CloudCube simply layers on as a backup/restore target when the
+credentials are available.
 
 ## Game loop highlights
 

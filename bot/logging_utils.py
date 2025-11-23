@@ -9,9 +9,12 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
+from .storage import CloudCubeStorage
+
 
 GAME_LOGGER_NAME = "bot.gameplay"
 DEFAULT_AUDIT_LOG_PATH = Path("data") / "audit.log"
+CLOUDCUBE_AUDIT_LOG_KEY = "logs/audit.log"
 
 
 class StructuredAuditFormatter(logging.Formatter):
@@ -43,19 +46,37 @@ def configure_game_logger(
     max_bytes: int = 1_000_000,
     backup_count: int = 5,
     logger: Optional[logging.Logger] = None,
+    cloudcube_storage: Optional[CloudCubeStorage] = None,
+    cloudcube_log_key: str = CLOUDCUBE_AUDIT_LOG_KEY,
+    upload_interval_seconds: int = 30,
 ) -> logging.Logger:
-    """Configure the gameplay audit logger with a rotating JSON handler."""
+    """Configure the gameplay audit logger with a rotating JSON handler.
+
+    When CloudCube credentials are available, a CloudCube-enabled handler is
+    installed that mirrors the local log file to S3 on a timed cadence.
+    """
 
     logger = logger or get_game_logger()
     log_path = Path(log_path or DEFAULT_AUDIT_LOG_PATH)
     log_path.parent.mkdir(parents=True, exist_ok=True)
+    storage = cloudcube_storage or CloudCubeStorage.from_env()
 
-    handler = RotatingFileHandler(
-        log_path,
-        maxBytes=max_bytes,
-        backupCount=backup_count,
-        encoding="utf-8",
-    )
+    handler_cls = CloudCubeLogHandler if storage else RotatingFileHandler
+    handler_kwargs = {
+        "maxBytes": max_bytes,
+        "backupCount": backup_count,
+        "encoding": "utf-8",
+    }
+    if storage:
+        handler_kwargs.update(
+            {
+                "storage": storage,
+                "remote_key": cloudcube_log_key,
+                "upload_interval_seconds": upload_interval_seconds,
+            }
+        )
+
+    handler = handler_cls(log_path, **handler_kwargs)
     handler.setFormatter(StructuredAuditFormatter())
     handler.setLevel(logging.INFO)
 
@@ -72,6 +93,56 @@ def configure_game_logger(
     logger.setLevel(logging.INFO)
     logger.propagate = False
     return logger
+
+
+class CloudCubeLogHandler(RotatingFileHandler):
+    """Rotating file handler that mirrors log files to CloudCube."""
+
+    def __init__(
+        self,
+        filename: Path,
+        *,
+        storage: CloudCubeStorage,
+        remote_key: str,
+        upload_interval_seconds: int,
+        maxBytes: int,
+        backupCount: int,
+        encoding: str,
+    ) -> None:
+        super().__init__(
+            filename,
+            maxBytes=maxBytes,
+            backupCount=backupCount,
+            encoding=encoding,
+        )
+        self.storage = storage
+        self.remote_key = remote_key
+        self.upload_interval_seconds = max(upload_interval_seconds, 1)
+        self._last_upload = 0.0
+
+    def emit(self, record: logging.LogRecord) -> None:  # pragma: no cover - thin wrapper
+        super().emit(record)
+        try:
+            self._maybe_upload()
+        except Exception:
+            self.handleError(record)
+
+    def doRollover(self) -> None:  # pragma: no cover - thin wrapper
+        super().doRollover()
+        try:
+            self._upload(force=True)
+        except Exception:
+            # No record available here; log to root logger instead of raising.
+            logging.getLogger(__name__).exception("Failed to sync audit log to CloudCube")
+
+    def _maybe_upload(self) -> None:
+        now = time.monotonic()
+        if now - self._last_upload >= self.upload_interval_seconds:
+            self._upload()
+
+    def _upload(self, *, force: bool = False) -> None:
+        self.storage.upload_file(Path(self.baseFilename), self.remote_key)
+        self._last_upload = time.monotonic()
 
 
 def actor_from_user(user: Any, *, role: str = "player") -> Dict[str, Any]:

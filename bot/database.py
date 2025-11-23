@@ -17,8 +17,10 @@ from .config import (
     resource_cap_to_dict,
     resource_caps_to_dict,
 )
+from .storage import CloudCubeStorage
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "database.json"
+CLOUDCUBE_DB_KEY = "data/database.json"
 
 
 logger = logging.getLogger(__name__)
@@ -46,7 +48,11 @@ class Database:
     """Simple JSON database with file locking and atomic writes."""
 
     def __init__(
-        self, path: Optional[Path] = None, *, default_language: str = "en"
+        self,
+        path: Optional[Path] = None,
+        *,
+        default_language: str = "en",
+        cloud_storage: Optional[CloudCubeStorage] = None,
     ) -> None:
         self.path = path or DATA_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -54,6 +60,8 @@ class Database:
         self._had_tradable_resources_key = False
         self._pending_write_after_load = False
         self.default_language = (default_language or "en").strip() or "en"
+        self.cloud_storage = cloud_storage or CloudCubeStorage.from_env()
+        self._restore_from_cloudcube()
         self._data = self._load()
         if self._pending_write_after_load:
             self._write()
@@ -172,6 +180,25 @@ class Database:
         with tmp_path.open("w", encoding="utf-8") as fh:
             json.dump(self._data, fh, indent=2, ensure_ascii=False)
         tmp_path.replace(self.path)
+        self._sync_to_cloudcube()
+
+    def _restore_from_cloudcube(self) -> None:
+        if not self.cloud_storage:
+            return
+        try:
+            restored = self.cloud_storage.download_to_file(CLOUDCUBE_DB_KEY, self.path)
+            if restored:
+                logger.info("Restored database from CloudCube into %s", self.path)
+        except Exception:
+            logger.exception("CloudCube restore skipped due to error")
+
+    def _sync_to_cloudcube(self) -> None:
+        if not self.cloud_storage:
+            return
+        try:
+            self.cloud_storage.upload_file(self.path, CLOUDCUBE_DB_KEY)
+        except Exception:
+            logger.exception("Failed to sync database to CloudCube")
 
     # ------------------------------------------------------------------
     # Public API
