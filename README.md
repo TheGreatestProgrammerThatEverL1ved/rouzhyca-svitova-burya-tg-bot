@@ -57,21 +57,34 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
 4. **Run the bot**
 
-   Provide your Telegram bot token and webhook URL via environment variables or a `.env` file. A minimal `.env` example:
+   The entrypoint automatically chooses a startup mode:
+
+   - **Polling (default for local development):** If neither `USE_WEBHOOK=true` nor `WEBHOOK_URL` is present, the bot polls Telegram for updates. Only `BOT_TOKEN` is required.
+   - **Webhook (for Heroku/public hosts):** Supplying `WEBHOOK_URL` (or setting `USE_WEBHOOK=true`) switches to webhook mode. In this case `WEBHOOK_URL` is mandatory and should already be reachable from Telegram.
+
+   **Polling example (.env):**
 
    ```env
    BOT_TOKEN=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11
-   WEBHOOK_URL=https://<your-public-host>/<path>
-   PORT=8443
+   ADMIN_IDS=12345,67890
    ```
 
-   > `.env` is optional; you can also `export BOT_TOKEN=... WEBHOOK_URL=...` in your shell before running the bot. When `BOT_TOKEN` is provided through the environment, `config.json` can omit the `token` field entirely.
+   Run with:
 
    ```bash
    python -m bot.main
    ```
 
-   The bot will start a webhook listener bound to `PORT` (defaulting to `8443`) and register the webhook at `WEBHOOK_URL/<bot_token>`. Installing dependencies via `requirements.txt` pulls in the [`rate-limiter` extra](https://docs.python-telegram-bot.org/en/stable/telegram.ext.aioratelimiter.html) needed by the default configuration. If you previously installed dependencies before this change, reinstall them so that `aiolimiter` is available. Running the command with the placeholder token from `config.json` (or without `BOT_TOKEN`) will exit early with an `InvalidToken` error until you provide a real bot token. Game progress persists to `data/database.json`; keep this file under version control or back it up if you want to preserve state between runs.
+   **Webhook example (.env):**
+
+   ```env
+   BOT_TOKEN=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11
+   WEBHOOK_URL=https://<your-public-host>/<path>
+   PORT=8443  # Optional; defaults to 8443. Heroku injects PORT automatically.
+   USE_WEBHOOK=true  # Optional when WEBHOOK_URL is set, required to force webhook without it.
+   ```
+
+   The bot binds the webhook listener to `PORT` on `0.0.0.0` and registers `WEBHOOK_URL/<bot_token>` with Telegram. Installing dependencies via `requirements.txt` pulls in the [`rate-limiter` extra](https://docs.python-telegram-bot.org/en/stable/telegram.ext.aioratelimiter.html) needed by the default configuration. If you previously installed dependencies before this change, reinstall them so that `aiolimiter` is available. Running the command with the placeholder token from `config.json` (or without `BOT_TOKEN`) will exit early with an `InvalidToken` error until you provide a real bot token. Game progress persists to `data/database.json`; keep this file under version control or back it up if you want to preserve state between runs.
 
 ## Deploying to Heroku
 
