@@ -26,6 +26,8 @@ idna==3.11
     #   httpx
 pydantic==1.10.13
     # via -r /tmp/requirements.in
+python-dotenv==1.0.1
+    # via -r /tmp/requirements.in
 python-telegram-bot[job-queue,rate-limiter]==20.7
     # via -r /tmp/requirements.in
 pytz==2025.2
