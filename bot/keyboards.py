@@ -408,6 +408,14 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                 ),
                 InlineKeyboardButton(
                     text=_resolve_text(
+                        translate, "admin_panel", "i18n_settings", "🌐 Language selection"
+                    ),
+                    callback_data="admin:i18n",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
                         translate, "admin_panel", "next_move", "⏭️ Next move"
                     ),
                     callback_data="admin:next_move",
