@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import math
 import re
 import time
 from collections import defaultdict
 from html import escape
 from pathlib import Path
+import signal
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -8716,7 +8718,24 @@ def main(config_path: Optional[Path] = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     config = load_config(config_path)
     _, application = build_application(config)
-    application.run_polling()
+    webhook_url = os.getenv("WEBHOOK_URL")
+    if not webhook_url:
+        raise RuntimeError("WEBHOOK_URL environment variable is required for webhook mode")
+
+    port = int(os.getenv("PORT", "8443"))
+    webhook_url = webhook_url.rstrip("/")
+    webhook_path = config.bot_token
+    full_webhook_url = f"{webhook_url}/{webhook_path}"
+
+    logger.info("Starting webhook listener on port %s", port)
+    application.run_webhook(
+        listen="0.0.0.0",
+        port=port,
+        url_path=webhook_path,
+        webhook_url=full_webhook_url,
+        stop_signals=(signal.SIGINT, signal.SIGTERM),
+        drop_pending_updates=True,
+    )
 
 
 if __name__ == "__main__":
