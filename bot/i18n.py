@@ -287,7 +287,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "language_unavailable": "Language not available.",
             "updated_enabled": "Language selection enabled.",
             "updated_disabled": "Language selection disabled.",
-            "default_updated": "Default language updated to {language}.",
+            "default_updated": "Default language updated to {language_name}.",
         },
         "admin_resource_adjust": {
             "verb_give": "give",
@@ -1042,7 +1042,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "language_unavailable": "Мова недоступна.",
             "updated_enabled": "Вибір мови увімкнено.",
             "updated_disabled": "Вибір мови вимкнено.",
-            "default_updated": "Мову за замовчуванням змінено на {language}.",
+            "default_updated": "Мову за замовчуванням змінено на {language_name}.",
         },
         "admin_modifiers": {
             "prompt_country": "Оберіть країну для налаштування модифікаторів:",
