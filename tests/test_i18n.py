@@ -57,8 +57,13 @@ def test_admin_remove_player_translations() -> None:
         == "Invalid player"
     )
     assert (
-        en("admin_panel", "player_unassigned", player="Alice")
-        == "Player <b>Alice</b> unassigned from their country."
+        en(
+            "admin_panel",
+            "player_unassigned",
+            player="Alice",
+            country="Testland",
+        )
+        == "Player <b>Alice</b> unassigned from <b>Testland</b>."
     )
 
     uk = manager.get_translator("uk")
@@ -113,3 +118,14 @@ def test_admin_modifier_keyboard_translations() -> None:
     assert uk("admin_modifiers", "keyboard_empty") == "Немає модифікаторів"
     assert uk("admin_modifiers", "keyboard_manual_entry") == "⌨️ Ввести ключ модифікатора"
     assert uk("admin_modifiers", "keyboard_back") == "⬅️ Назад"
+
+
+def test_admin_i18n_default_messages_use_language_name_placeholder() -> None:
+    config = build_config(enable_i18n=True, default_language="en")
+    manager = I18nManager(config)
+
+    for contexts in manager.available_translations().values():
+        admin_i18n = contexts.get("admin_i18n", {})
+        for key in ("default_language", "default_updated"):
+            message = admin_i18n.get(key, "")
+            assert "{language}" not in message
