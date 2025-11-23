@@ -56,19 +56,29 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
 4. **Run the bot**
 
-   ```bash
-   WEBHOOK_URL=https://<your-public-host>/<path> PORT=8443 python -m bot.main
+   Provide your Telegram bot token and webhook URL via environment variables or a `.env` file. A minimal `.env` example:
+
+   ```env
+   BOT_TOKEN=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11
+   WEBHOOK_URL=https://<your-public-host>/<path>
+   PORT=8443
    ```
 
-   The bot will start a webhook listener bound to `PORT` (defaulting to `8443`) and register the webhook at `WEBHOOK_URL/<bot_token>`. Installing dependencies via `requirements.txt` pulls in the [`rate-limiter` extra](https://docs.python-telegram-bot.org/en/stable/telegram.ext.aioratelimiter.html) needed by the default configuration. If you previously installed dependencies before this change, reinstall them so that `aiolimiter` is available. Running the command with the placeholder token from `config.json` will exit early with an `InvalidToken` error until you provide a real bot token.
+   > `.env` is optional; you can also `export BOT_TOKEN=... WEBHOOK_URL=...` in your shell before running the bot. When `BOT_TOKEN` is provided through the environment, `config.json` can omit the `token` field entirely.
+
+   ```bash
+   python -m bot.main
+   ```
+
+   The bot will start a webhook listener bound to `PORT` (defaulting to `8443`) and register the webhook at `WEBHOOK_URL/<bot_token>`. Installing dependencies via `requirements.txt` pulls in the [`rate-limiter` extra](https://docs.python-telegram-bot.org/en/stable/telegram.ext.aioratelimiter.html) needed by the default configuration. If you previously installed dependencies before this change, reinstall them so that `aiolimiter` is available. Running the command with the placeholder token from `config.json` (or without `BOT_TOKEN`) will exit early with an `InvalidToken` error until you provide a real bot token. Game progress persists to `data/database.json`; keep this file under version control or back it up if you want to preserve state between runs.
 
 ## Deploying to Heroku
 
 1. **Set config vars**
 
-   - `BOT_TOKEN` – your Telegram bot token. The bot reads its token from `config.json`, so update the file with the same value or set the Heroku config var and generate `config.json` during deployment.
-   - `WEBHOOK_URL` – the public HTTPS endpoint exposed by your dyno (e.g., `https://<app>.herokuapp.com`). The bot appends the bot token to this base when registering the webhook.
-   - Any other configuration (admin IDs, modifiers, rules) still lives in `config.json`. Check it into the repo or attach it during deployment.
+   - `BOT_TOKEN` – your Telegram bot token. Setting this Heroku config var allows `config.json` to omit the `token` entry entirely.
+   - `WEBHOOK_URL` – the public HTTPS endpoint exposed by your dyno (e.g., `https://<app>.herokuapp.com`). The bot appends the bot token to this base when registering the webhook. Add it as a Heroku config var alongside `BOT_TOKEN`.
+   - Any other configuration (admin IDs, modifiers, rules) still lives in `config.json`. Check it into the repo or attach it during deployment. Local `.env` files are ignored on Heroku, so ensure the config vars are set in the dashboard or via the CLI.
 
 2. **Choose the dyno type**
 
@@ -76,7 +86,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
 3. **Database path expectations**
 
-   - Game state is stored in `data/database.json`. Heroku’s filesystem is ephemeral, so changes will reset on dyno restart unless you back the file with persistent storage (e.g., mounting an add-on or syncing to an external store).
+   - Game state is stored in `data/database.json`. Heroku’s filesystem is ephemeral, so changes will reset on dyno restart unless you back the file with persistent storage (e.g., mounting an add-on or syncing to an external store). Locally, this file is written next to the repo and will persist between runs (including when secrets are loaded from `.env`).
    - Ensure the `data/` directory exists at deploy time so the bot can create or update `database.json` without permission issues.
 
 ## Game loop highlights
