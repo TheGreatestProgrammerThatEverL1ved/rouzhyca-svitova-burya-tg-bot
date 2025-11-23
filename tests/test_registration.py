@@ -86,6 +86,26 @@ async def test_start_instructs_unregistered_users(db, config):
 
 
 @pytest.mark.anyio("asyncio")
+async def test_start_autoregisters_admins(db, config):
+    admin_id = 99
+    config.admins = [admin_id]
+    message = DummyMessage()
+    update = _make_update(user_id=admin_id, full_name="Admin User", message=message)
+    context = _make_context(config, db)
+
+    await main.start(update, context)  # type: ignore[attr-defined]
+
+    snapshot = db.snapshot()
+    player = snapshot.get("players", {}).get(str(admin_id))
+    assert player and player.get("user_id") == admin_id
+    assert player.get("name") == "Admin User"
+    assert admin_id in snapshot.get("admins", [])
+    assert message.replies, "Expected a greeting reply"
+    assert "/password" not in message.replies[0]["text"]
+    assert message.replies[0]["kwargs"].get("reply_markup") is not None
+
+
+@pytest.mark.anyio("asyncio")
 async def test_password_rejects_incorrect_token(db, config, translate):
     message = DummyMessage()
     update = _make_update(message=message)

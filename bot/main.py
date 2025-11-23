@@ -2584,9 +2584,16 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     config: BotConfig = context.application.bot_data["config"]
     db: Database = context.application.bot_data["db"]
     translate = _get_translator(context, user.id)
+    admin_user = is_admin(user.id, config, db)
 
     snapshot = db.snapshot()
     player_entry = snapshot.get("players", {}).get(str(user.id))
+
+    if admin_user and not player_entry:
+        db.register_player(user.id, name=user.full_name)
+        db.add_admin(user.id)
+        snapshot = db.snapshot()
+        player_entry = snapshot.get("players", {}).get(str(user.id))
 
     if not player_entry:
         message_target = update.message or (
@@ -2619,7 +2626,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         db.update(mutator)
 
-    reply_markup = main_menu(is_admin(user.id, config, db), translate)
+    reply_markup = main_menu(admin_user, translate)
     welcome_intro = _welcome_intro_text(translate)
     context.user_data["menu_history"] = ["main"]
     if update.message:
