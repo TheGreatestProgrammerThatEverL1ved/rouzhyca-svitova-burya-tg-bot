@@ -222,7 +222,10 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_unavailable": "⚠️ Selected country is no longer available.",
             "country_removed": "🗑️ Country <b>{country}</b> removed.",
             "resource_adjustment_expired": "⏳ Resource adjustment session expired.",
-            "player_unassigned": "Player <b>{player}</b> unassigned from their country.",
+            "player_assigned": "Player <b>{player}</b> assigned to <b>{country}</b>.",
+            "player_unassigned": (
+                "Player <b>{player}</b> unassigned from <b>{country}</b>."
+            ),
         },
         "admin_remove_country": {
             "prompt": (
@@ -837,7 +840,10 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "country_unavailable": "⚠️ Обрана країна більше недоступна.",
             "country_removed": "🗑️ Країну <b>{country}</b> видалено.",
             "resource_adjustment_expired": "⏳ Сесію зміни ресурсів завершено.",
-            "player_unassigned": "Гравця <b>{player}</b> відкріплено від країни.",
+            "player_assigned": "Гравця <b>{player}</b> закріплено за <b>{country}</b>.",
+            "player_unassigned": (
+                "Гравця <b>{player}</b> відкріплено від <b>{country}</b>."
+            ),
         },
         "admin_remove_country": {
             "prompt": (
@@ -1283,7 +1289,10 @@ class I18nManager:
                 return message
 
         if default is not None:
-            return default
+            try:
+                return default.format(**kwargs)
+            except (KeyError, IndexError):  # pragma: no cover - defensive
+                return default
         return key
 
     def get_translator(self, preferred: Optional[str] = None) -> Translator:
