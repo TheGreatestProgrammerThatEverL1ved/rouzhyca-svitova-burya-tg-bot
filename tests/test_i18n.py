@@ -44,6 +44,20 @@ def test_translate_returns_requested_language() -> None:
     assert "Надіслати" in translator("trade", "send_trade")
 
 
+def test_translate_formats_default_when_missing_key() -> None:
+    config = build_config(enable_i18n=True, default_language="en")
+    manager = I18nManager(config)
+
+    result = manager.translate(
+        "nonexistent_context",
+        "missing_key",
+        default="Assigned to {name}",
+        name="Alice",
+    )
+
+    assert result == "Assigned to Alice"
+
+
 def test_admin_remove_player_translations() -> None:
     config = build_config(enable_i18n=True, default_language="en")
     manager = I18nManager(config)

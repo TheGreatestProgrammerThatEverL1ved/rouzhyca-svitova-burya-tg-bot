@@ -1291,7 +1291,7 @@ class I18nManager:
         if default is not None:
             try:
                 return default.format(**kwargs)
-            except (KeyError, IndexError):  # pragma: no cover - defensive
+            except (KeyError, IndexError, ValueError):  # pragma: no cover - defensive
                 return default
         return key
 
