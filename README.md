@@ -96,7 +96,9 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 CloudCube credentials let the bot mirror its critical files to S3 without changing local behavior. Set the following config vars
 on Heroku (or in your local `.env`) to enable the sync layer:
 
-- `CLOUDCUBE_URL` – the bucket URL provided by the add-on (for example `https://cloud-cube-eu.s3.amazonaws.com/abcd`).
+- `CLOUDCUBE_URL` – the bucket URL provided by the add-on (for example `https://cloud-cube-eu.s3.amazonaws.com/abcd`). The
+  first label of the host is treated as the bucket name (`cloud-cube-eu` in the example), and the path segment becomes the
+  object prefix (`abcd`).
 - `CLOUDCUBE_ACCESS_KEY_ID` – access key from the CloudCube dashboard.
 - `CLOUDCUBE_SECRET_ACCESS_KEY` – secret key from the CloudCube dashboard.
 
@@ -106,6 +108,9 @@ When these variables are present, the bot will:
   changes back to the same key (`data/database.json`).
 - Continue writing gameplay audit logs to `data/audit.log` with rotation, while also mirroring the current log file to
   `logs/audit.log` in the CloudCube bucket at regular intervals.
+
+> The bot verifies the CloudCube bucket exists during startup. If the bucket name derived from `CLOUDCUBE_URL` is missing or
+> invalid, CloudCube syncing is skipped and the bot continues using the local `data/database.json` as the source of truth.
 
 Local runs still read and write `data/database.json` as before; CloudCube simply layers on as a backup/restore target when the
 credentials are available.

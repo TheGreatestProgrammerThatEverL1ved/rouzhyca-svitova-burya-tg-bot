@@ -61,6 +61,8 @@ class Database:
         self._pending_write_after_load = False
         self.default_language = (default_language or "en").strip() or "en"
         self.cloud_storage = cloud_storage or CloudCubeStorage.from_env()
+        if not self.cloud_storage:
+            logger.info("CloudCube disabled; using local JSON storage only")
         self._restore_from_cloudcube()
         self._data = self._load()
         if self._pending_write_after_load:
@@ -186,9 +188,16 @@ class Database:
         if not self.cloud_storage:
             return
         try:
+            logger.info(
+                "Attempting to restore database from CloudCube bucket %s with prefix %s",
+                self.cloud_storage.config.bucket,
+                self.cloud_storage.config.prefix or "<root>",
+            )
             restored = self.cloud_storage.download_to_file(CLOUDCUBE_DB_KEY, self.path)
             if restored:
                 logger.info("Restored database from CloudCube into %s", self.path)
+            else:
+                logger.info("No CloudCube backup found; starting from local state at %s", self.path)
         except Exception:
             logger.exception("CloudCube restore skipped due to error")
 
@@ -196,7 +205,13 @@ class Database:
         if not self.cloud_storage:
             return
         try:
+            logger.info(
+                "Syncing database to CloudCube bucket %s with prefix %s",
+                self.cloud_storage.config.bucket,
+                self.cloud_storage.config.prefix or "<root>",
+            )
             self.cloud_storage.upload_file(self.path, CLOUDCUBE_DB_KEY)
+            logger.info("Database synced to CloudCube at key %s", CLOUDCUBE_DB_KEY)
         except Exception:
             logger.exception("Failed to sync database to CloudCube")
 
