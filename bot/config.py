@@ -432,12 +432,59 @@ DEFAULT_CONFIG = {
 }
 
 
+def _parse_admin_ids(raw_admins: Any, *, source: str) -> List[int]:
+    """Normalize admin identifiers from JSON or environment variables.
+
+    Accepts integers or strings (comma-separated or space-separated). Raises
+    ``ValueError`` when an entry cannot be coerced into an integer.
+    """
+
+    if raw_admins in (None, ""):
+        return []
+
+    candidates: List[Any]
+    if isinstance(raw_admins, str):
+        tokens = [token.strip() for token in raw_admins.replace(",", " ").split()]
+        candidates = [token for token in tokens if token]
+    elif isinstance(raw_admins, (list, tuple, set)):
+        candidates = list(raw_admins)
+    else:
+        candidates = [raw_admins]
+
+    admin_ids: List[int] = []
+    for value in candidates:
+        if value in (None, ""):
+            continue
+        try:
+            admin_ids.append(int(str(value).strip()))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Admin ID '{value}' from {source} must be an integer") from exc
+    return admin_ids
+
+
+def _merge_admin_ids(config_admins: List[int], env_admins: List[int]) -> List[int]:
+    seen = set()
+    merged: List[int] = []
+    for admin_id in [*config_admins, *env_admins]:
+        if admin_id in seen:
+            continue
+        seen.add(admin_id)
+        merged.append(admin_id)
+    return merged
+
+
 def load_config(path: Optional[Path] = None) -> BotConfig:
-    """Load the bot configuration from JSON and environment variables."""
+    """Load the bot configuration from JSON and environment variables.
+
+    Admin IDs can be provided via ``config.json`` or the ``ADMIN_IDS``
+    environment variable. Values may be comma-separated or space-separated and
+    are merged together before validation.
+    """
 
     load_dotenv()
 
     env_bot_token = os.getenv("BOT_TOKEN")
+    env_admin_ids = os.getenv("ADMIN_IDS")
 
     config_path = path or CONFIG_PATH
     payload: Optional[Dict[str, Any]] = None
@@ -462,6 +509,14 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
         resolved_payload = dict(config_payload)
         if env_bot_token:
             resolved_payload["bot_token"] = env_bot_token
+        try:
+            config_admins = _parse_admin_ids(
+                resolved_payload.get("admins"), source="config.json"
+            )
+            env_admins = _parse_admin_ids(env_admin_ids, source="ADMIN_IDS")
+            resolved_payload["admins"] = _merge_admin_ids(config_admins, env_admins)
+        except ValueError as exc:
+            raise RuntimeError(f"Invalid admin configuration: {exc}") from exc
         try:
             config = BotConfig(**resolved_payload)
         except ValidationError as exc:

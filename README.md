@@ -46,7 +46,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 2. **Configure the bot**
 
    - Edit `config.json` to set the Telegram bot token, admin IDs, default resource values, and any country-specific modifiers or unique resources you need.
-   - Environment variables declared in a local `.env` file are loaded automatically; setting `BOT_TOKEN` and `WEBHOOK_URL` there keeps secrets out of version control while still overriding `config.json` at runtime.
+   - Environment variables declared in a local `.env` file are loaded automatically; setting `BOT_TOKEN`, `WEBHOOK_URL`, and `ADMIN_IDS` there keeps secrets out of version control while still overriding `config.json` at runtime. `ADMIN_IDS` accepts either comma-separated or space-separated Telegram user IDs (for example `12345,67890` or `12345 67890`). Values from the environment are merged with the `admins` list in `config.json` and de-duplicated at startup.
    - Building purchases are configured through `purchase_prices` (base costs of 500 for civilian factories, 750 for military factories, and 900 for shipyards) and `purchase_price_modifiers` (global multipliers, defaulting to `1.0`). Per-country cost tweaks live beside other modifiers using keys such as `factory_cost_multiplier`, `military_factory_cost_multiplier`, and `shipyard_cost_multiplier` (all defaulting to `1.0`).
    - Optional rules (e.g., double income at 100% happiness) can be toggled in the same file.
 
@@ -78,7 +78,8 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
    - `BOT_TOKEN` – your Telegram bot token. Setting this Heroku config var allows `config.json` to omit the `token` entry entirely.
    - `WEBHOOK_URL` – the public HTTPS endpoint exposed by your dyno (e.g., `https://<app>.herokuapp.com`). The bot appends the bot token to this base when registering the webhook. Add it as a Heroku config var alongside `BOT_TOKEN`.
-   - Any other configuration (admin IDs, modifiers, rules) still lives in `config.json`. Check it into the repo or attach it during deployment. Local `.env` files are ignored on Heroku, so ensure the config vars are set in the dashboard or via the CLI.
+   - `ADMIN_IDS` – a comma-separated or space-separated list of Telegram user IDs who can access the admin panel (for example `12345,67890`). This merges with any `admins` listed in `config.json` and removes duplicates.
+   - Any other configuration (modifiers, rules) still lives in `config.json`. Check it into the repo or attach it during deployment. Local `.env` files are ignored on Heroku, so ensure the config vars are set in the dashboard or via the CLI.
 
 2. **Choose the dyno type**
 
