@@ -56,23 +56,22 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 4. **Run the bot**
 
    ```bash
-   python -m bot.main
+   WEBHOOK_URL=https://<your-public-host>/<path> PORT=8443 python -m bot.main
    ```
 
-   The bot will launch a polling loop, load configuration, and start serving inline menus in Telegram.
-   Installing dependencies via `requirements.txt` pulls in the [`rate-limiter` extra](https://docs.python-telegram-bot.org/en/stable/telegram.ext.aioratelimiter.html) needed by the default configuration. If you previously installed dependencies before this change, reinstall them so that `aiolimiter` is available. Running the command with the placeholder token from `config.json` will exit early with an `InvalidToken` error until you provide a real bot token.
+   The bot will start a webhook listener bound to `PORT` (defaulting to `8443`) and register the webhook at `WEBHOOK_URL/<bot_token>`. Installing dependencies via `requirements.txt` pulls in the [`rate-limiter` extra](https://docs.python-telegram-bot.org/en/stable/telegram.ext.aioratelimiter.html) needed by the default configuration. If you previously installed dependencies before this change, reinstall them so that `aiolimiter` is available. Running the command with the placeholder token from `config.json` will exit early with an `InvalidToken` error until you provide a real bot token.
 
 ## Deploying to Heroku
 
 1. **Set config vars**
 
    - `BOT_TOKEN` – your Telegram bot token. The bot reads its token from `config.json`, so update the file with the same value or set the Heroku config var and generate `config.json` during deployment.
+   - `WEBHOOK_URL` – the public HTTPS endpoint exposed by your dyno (e.g., `https://<app>.herokuapp.com`). The bot appends the bot token to this base when registering the webhook.
    - Any other configuration (admin IDs, modifiers, rules) still lives in `config.json`. Check it into the repo or attach it during deployment.
 
 2. **Choose the dyno type**
 
-   - This bot runs as a long-lived polling process. Provision a **worker** dyno, which is started via the `Procfile` entry `worker: python -m bot.main`.
-   - A `web` dyno is only necessary if you later switch to a webhook-based entrypoint.
+   - Deploy the bot as a **web** dyno so Heroku's router keeps it alive to receive Telegram webhook calls. The process is started via the `Procfile` entry `web: python -m bot.main`.
 
 3. **Database path expectations**
 
