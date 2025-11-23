@@ -5299,14 +5299,21 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
                 show_alert=True,
             )
             return
+        snapshot = db.snapshot()
+        player_info = snapshot.get("players", {}).get(str(user_id), {})
+        name = player_info.get("name") or str(user_id)
+        country = player_info.get("country") or translate(
+            "admin_countries_table", "unknown_country", default="Unknown"
+        )
         db.unassign_player(user_id)
         _clear_admin_state(context)
         await query.edit_message_text(
             translate(
                 "admin_panel",
                 "player_unassigned",
-                default="Player <b>{player}</b> unassigned from their country.",
-                player=escape(str(user_id)),
+                default="Player <b>{player}</b> unassigned from <b>{country}</b>.",
+                player=escape(str(name)),
+                country=escape(str(country)),
             ),
             parse_mode=ParseMode.HTML,
             reply_markup=admin_panel_keyboard(translate),
