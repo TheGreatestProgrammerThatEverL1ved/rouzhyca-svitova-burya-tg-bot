@@ -4454,8 +4454,8 @@ async def _render_admin_i18n_menu(
     default_line = translate(
         "admin_i18n",
         "default_language",
-        default="Default language: <b>{language}</b>.",
-        language=escape(default_label),
+        default="Default language: <b>{language_name}</b>.",
+        language_name=escape(default_label),
     )
     lines = [f"<b>{escape(heading)}</b>", status_label, default_line]
     if highlight:
