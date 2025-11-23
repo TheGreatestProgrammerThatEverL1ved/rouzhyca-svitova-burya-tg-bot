@@ -199,7 +199,7 @@ class Database:
             else:
                 logger.info("No CloudCube backup found; starting from local state at %s", self.path)
         except Exception:
-            logger.exception("CloudCube restore skipped due to error")
+            logger.exception("CloudCube restore skipped due to error; falling back to local data")
 
     def _sync_to_cloudcube(self) -> None:
         if not self.cloud_storage:
@@ -213,7 +213,7 @@ class Database:
             self.cloud_storage.upload_file(self.path, CLOUDCUBE_DB_KEY)
             logger.info("Database synced to CloudCube at key %s", CLOUDCUBE_DB_KEY)
         except Exception:
-            logger.exception("Failed to sync database to CloudCube")
+            logger.exception("Failed to sync database to CloudCube; continuing with local copy")
 
     # ------------------------------------------------------------------
     # Public API
