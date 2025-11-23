@@ -20,14 +20,26 @@ class CloudCubeConfig:
     bucket: str
     prefix: str
 
+    @staticmethod
+    def _bucket_from_netloc(netloc: str) -> str:
+        # CloudCube buckets follow the pattern ``cloud-cube-<region>`` with
+        # the host ``cloud-cube-<region>.s3.amazonaws.com`` (or regional
+        # variants). The first label is the bucket name.
+        bucket = (netloc or "").split(".", 1)[0]
+        return bucket
+
     @classmethod
     def from_url(cls, url: str, *, extra_prefix: Optional[str] = None) -> "CloudCubeConfig":
         parsed = urlparse(url)
-        bucket = parsed.netloc
+        bucket = cls._bucket_from_netloc(parsed.netloc)
         path = parsed.path.strip("/")
         parts = [p for p in (path, extra_prefix) if p]
         prefix = "/".join(parts)
         return cls(bucket=bucket, prefix=prefix)
+
+
+class CloudCubeBucketMissingError(RuntimeError):
+    """Raised when the configured CloudCube bucket cannot be found."""
 
 
 class CloudCubeStorage:
@@ -49,6 +61,8 @@ class CloudCubeStorage:
             aws_secret_access_key=secret_access_key,
             config=Config(signature_version="s3v4"),
         )
+        self._ensure_bucket_exists()
+        logger.info("Initialised CloudCube storage for bucket %s with prefix %s", self.config.bucket, self.config.prefix or "<root>")
 
     @classmethod
     def from_env(cls, *, extra_prefix: Optional[str] = None) -> Optional["CloudCubeStorage"]:
@@ -64,9 +78,25 @@ class CloudCubeStorage:
                 secret_access_key=secret_access_key,
                 extra_prefix=extra_prefix,
             )
+        except CloudCubeBucketMissingError:
+            logger.warning(
+                "CloudCube bucket %s does not exist; remote sync disabled", urlparse(url).netloc
+            )
+            return None
         except Exception:
             logger.exception("Failed to initialise CloudCube client")
             return None
+
+    def _ensure_bucket_exists(self) -> None:
+        try:
+            self._client.head_bucket(Bucket=self.config.bucket)
+        except ClientError as exc:
+            error_code = exc.response.get("Error", {}).get("Code") if hasattr(exc, "response") else None
+            if error_code in ("404", "NoSuchBucket"):
+                raise CloudCubeBucketMissingError(self.config.bucket) from exc
+            raise
+        except BotoCoreError as exc:
+            raise CloudCubeBucketMissingError(self.config.bucket) from exc
 
     def _full_key(self, key: str) -> str:
         cleaned = key.lstrip("/")
