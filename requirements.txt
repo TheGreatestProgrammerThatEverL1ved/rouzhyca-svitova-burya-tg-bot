@@ -28,7 +28,7 @@ pydantic==1.10.13
     # via -r requirements.in
 python-dotenv==1.0.1
     # via -r requirements.in
-python-telegram-bot[job-queue,rate-limiter]==20.7
+python-telegram-bot[job-queue,rate-limiter,webhooks]==20.7
     # via -r requirements.in
 pytz==2025.2
     # via
