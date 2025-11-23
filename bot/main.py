@@ -2491,10 +2491,45 @@ def _initialise_tradable_resources(database: Database, config: BotConfig) -> Lis
     return database.set_tradable_resources(configured)
 
 
+def _sync_i18n_settings(config: BotConfig, database: Database) -> None:
+    """Align persisted i18n settings with the live configuration."""
+
+    snapshot = database.snapshot()
+    settings = snapshot.get("settings") if isinstance(snapshot, dict) else {}
+    if not isinstance(settings, dict):
+        settings = {}
+
+    updated = False
+    stored_enable = settings.get("enable_i18n")
+    if isinstance(stored_enable, bool):
+        config.enable_i18n = stored_enable
+    else:
+        stored_enable = bool(config.enable_i18n)
+        updated = True
+
+    stored_default = settings.get("default_language")
+    if isinstance(stored_default, str) and stored_default.strip():
+        config.default_language = stored_default.strip()
+    else:
+        stored_default = (config.default_language or "en").strip() or "en"
+        updated = True
+
+    if updated:
+        def mutator(data: Dict[str, Any]) -> None:
+            settings = data.setdefault("settings", {})
+            settings["enable_i18n"] = stored_enable
+            settings["default_language"] = stored_default
+
+        database.update(mutator)
+
+    database.default_language = config.default_language
+
+
 def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # type: ignore[name-defined]
     configure_game_logger()
     i18n_manager = I18nManager(config)
     database = Database(default_language=config.default_language)
+    _sync_i18n_settings(config, database)
     initialise_from_config(config, database)
     tradable_resources = _initialise_tradable_resources(database, config)
     snapshot = database.snapshot()
@@ -4333,6 +4368,188 @@ async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAUL
             logger.warning("Failed to refresh trade draft message: %s", exc)
 
 
+def _format_language_label(code: str, config: BotConfig) -> str:
+    languages = config.languages or {}
+    meta = languages.get(code)
+    flag = getattr(meta, "flag", "") if meta else ""
+    name = getattr(meta, "name", code.upper()) if meta else code.upper()
+    label = f"{flag} {name}".strip()
+    return label or code.upper()
+
+
+def _admin_i18n_keyboard(config: BotConfig, translate: Translator) -> InlineKeyboardMarkup:
+    toggle_label = translate(
+        "admin_i18n",
+        "toggle_disable" if config.enable_i18n else "toggle_enable",
+        default=(
+            "❌ Disable language selection"
+            if config.enable_i18n
+            else "✅ Enable language selection"
+        ),
+    )
+
+    rows: List[List[InlineKeyboardButton]] = [
+        [InlineKeyboardButton(text=toggle_label, callback_data="admin:i18n:toggle")]
+    ]
+
+    if config.languages:
+        set_default_label = translate(
+            "admin_i18n",
+            "set_default",
+            default="🌐 Set default language",
+        )
+        rows.append(
+            [InlineKeyboardButton(text=set_default_label, callback_data="admin:i18n:default")]
+        )
+
+    back_label = translate("general", "back", default="⬅️ Back")
+    rows.append([InlineKeyboardButton(text=back_label, callback_data="admin:panel:back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _admin_default_language_keyboard(
+    config: BotConfig, translate: Translator
+) -> InlineKeyboardMarkup:
+    languages = config.languages or {}
+    current = (config.default_language or "en").strip()
+    rows: List[List[InlineKeyboardButton]] = []
+    for code in languages:
+        label = _format_language_label(code, config)
+        if code == current:
+            label = f"✅ {label}"
+        rows.append(
+            [InlineKeyboardButton(text=label, callback_data=f"admin:i18n:set:{code}")]
+        )
+
+    back_label = translate("general", "back", default="⬅️ Back")
+    rows.append([InlineKeyboardButton(text=back_label, callback_data="admin:i18n:back")])
+    return InlineKeyboardMarkup(rows)
+
+
+async def _render_admin_i18n_menu(
+    query,
+    translate: Translator,
+    config: BotConfig,
+    *,
+    highlight: Optional[str] = None,
+) -> None:
+    heading = translate("admin_i18n", "heading", default="🌐 Language selection")
+    status_label = translate(
+        "admin_i18n",
+        "status_enabled" if config.enable_i18n else "status_disabled",
+        default=(
+            "Language selection is currently enabled."
+            if config.enable_i18n
+            else "Language selection is currently disabled."
+        ),
+    )
+    default_label = _format_language_label(config.default_language, config)
+    default_line = translate(
+        "admin_i18n",
+        "default_language",
+        default="Default language: <b>{language}</b>.",
+        language=escape(default_label),
+    )
+    lines = [f"<b>{escape(heading)}</b>", status_label, default_line]
+    if highlight:
+        lines.append(highlight)
+    await query.edit_message_text(
+        "\n".join(lines),
+        parse_mode=ParseMode.HTML,
+        reply_markup=_admin_i18n_keyboard(config, translate),
+    )
+
+
+async def _admin_i18n(
+    query, params: List[str], context, config: BotConfig, db: Database
+) -> None:
+    state = _admin_state(context)
+    user_id = query.from_user.id if query else state.get("user_id")
+    translate = _admin_translator(context, user_id)
+    state["translator"] = translate
+    state["flow"] = "i18n"
+
+    if not params or not params[0]:
+        await _render_admin_i18n_menu(query, translate, config)
+        return
+
+    command = params[0]
+    if command == "back":
+        await _render_admin_i18n_menu(query, translate, config)
+        return
+
+    if command == "toggle":
+        enabled = db.set_enable_i18n(not config.enable_i18n)
+        config.enable_i18n = enabled
+        if context.application and isinstance(
+            context.application.bot_data.get("config"), BotConfig
+        ):
+            context.application.bot_data["config"].enable_i18n = enabled
+        highlight = translate(
+            "admin_i18n",
+            "updated_enabled" if enabled else "updated_disabled",
+            default=(
+                "Language selection enabled."
+                if enabled
+                else "Language selection disabled."
+            ),
+        )
+        await _render_admin_i18n_menu(query, translate, config, highlight=highlight)
+        return
+
+    if command == "default":
+        if not config.languages:
+            await query.answer(
+                translate(
+                    "admin_i18n",
+                    "languages_missing",
+                    default="No languages are configured.",
+                ),
+                show_alert=True,
+            )
+            await _render_admin_i18n_menu(query, translate, config)
+            return
+        prompt = translate(
+            "admin_i18n",
+            "choose_default",
+            default="Choose a default language:",
+        )
+        await query.edit_message_text(
+            prompt,
+            parse_mode=ParseMode.HTML,
+            reply_markup=_admin_default_language_keyboard(config, translate),
+        )
+        return
+
+    if command == "set" and len(params) > 1:
+        code = params[1]
+        if code not in (config.languages or {}):
+            await query.answer(
+                translate(
+                    "admin_i18n",
+                    "language_unavailable",
+                    default="Language not available.",
+                ),
+                show_alert=True,
+            )
+            return
+        config.default_language = db.set_default_language(code)
+        if context.application and isinstance(
+            context.application.bot_data.get("config"), BotConfig
+        ):
+            context.application.bot_data["config"].default_language = config.default_language
+        highlight = translate(
+            "admin_i18n",
+            "default_updated",
+            default="Default language updated to {language}.",
+            language=escape(_format_language_label(code, config)),
+        )
+        await _render_admin_i18n_menu(query, translate, config, highlight=highlight)
+        return
+
+    await query.answer()
+
+
 async def handle_admin_actions(query, action: str, context, config: BotConfig, db: Database) -> None:
     user_id = query.from_user.id
     translate = _get_translator(context, user_id)
@@ -4365,6 +4582,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "change_password":
         await _admin_change_password(query, context, config, db)
+        return
+
+    if command == "i18n":
+        await _admin_i18n(query, parts[1:], context, config, db)
         return
 
     if command == "create_country":

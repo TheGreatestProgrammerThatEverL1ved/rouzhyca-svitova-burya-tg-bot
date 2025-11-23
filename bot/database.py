@@ -32,7 +32,11 @@ DEFAULT_DB: Dict[str, Any] = {
     "sequence": {"trade_id": 1},
     "admins": [],
     "tradable_resources": [],
-    "settings": {"registration_password": ""},
+    "settings": {
+        "registration_password": "",
+        "enable_i18n": False,
+        "default_language": "en",
+    },
     "rules": {},
     "resource_caps": {},
 }
@@ -66,7 +70,11 @@ class Database:
     def _load(self) -> Dict[str, Any]:
         if not self.path.exists():
             self._had_tradable_resources_key = False
-            return deepcopy(DEFAULT_DB)
+            payload = deepcopy(DEFAULT_DB)
+            settings = payload.setdefault("settings", {})
+            settings["default_language"] = self.default_language
+            settings["enable_i18n"] = DEFAULT_DB["settings"].get("enable_i18n", False)
+            return payload
         with self.path.open("r", encoding="utf-8") as fh:
             data = json.load(fh)
             self._had_tradable_resources_key = "tradable_resources" in data
@@ -78,6 +86,20 @@ class Database:
                 settings = {}
                 self._pending_write_after_load = True
             legacy_password = ""
+            if "enable_i18n" not in settings:
+                settings["enable_i18n"] = DEFAULT_DB["settings"]["enable_i18n"]
+                self._pending_write_after_load = True
+            enable_i18n = settings.get("enable_i18n")
+            if not isinstance(enable_i18n, bool):
+                settings["enable_i18n"] = DEFAULT_DB["settings"]["enable_i18n"]
+                self._pending_write_after_load = True
+            if "default_language" not in settings:
+                settings["default_language"] = self.default_language
+                self._pending_write_after_load = True
+            default_language = settings.get("default_language")
+            if not isinstance(default_language, str) or not default_language.strip():
+                settings["default_language"] = self.default_language
+                self._pending_write_after_load = True
             global_vars = data.get("global_variables")
             if isinstance(global_vars, dict) and "registration_password" in global_vars:
                 legacy_value = global_vars.pop("registration_password", "")
@@ -219,6 +241,47 @@ class Database:
             settings["registration_password"] = normalized
 
         self.update(mutator)
+        return normalized
+
+    def get_enable_i18n(self) -> bool:
+        with self._lock:
+            settings = self._data.setdefault("settings", {})
+            enabled = settings.get("enable_i18n")
+            if not isinstance(enabled, bool):
+                enabled = DEFAULT_DB["settings"]["enable_i18n"]
+                settings["enable_i18n"] = enabled
+                self._write()
+            return enabled
+
+    def set_enable_i18n(self, enabled: bool) -> bool:
+        normalized = bool(enabled)
+
+        def mutator(data: Dict[str, Any]) -> None:
+            settings = data.setdefault("settings", {})
+            settings["enable_i18n"] = normalized
+
+        self.update(mutator)
+        return normalized
+
+    def get_default_language(self) -> str:
+        with self._lock:
+            settings = self._data.setdefault("settings", {})
+            language = settings.get("default_language")
+            if not isinstance(language, str) or not language.strip():
+                language = self.default_language
+                settings["default_language"] = language
+                self._write()
+            return language
+
+    def set_default_language(self, language: str) -> str:
+        normalized = (language or "en").strip() or "en"
+
+        def mutator(data: Dict[str, Any]) -> None:
+            settings = data.setdefault("settings", {})
+            settings["default_language"] = normalized
+
+        self.update(mutator)
+        self.default_language = normalized
         return normalized
 
     # Country helpers --------------------------------------------------
