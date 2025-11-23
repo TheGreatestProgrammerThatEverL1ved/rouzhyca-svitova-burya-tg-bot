@@ -1,7 +1,13 @@
 import asyncio
 import importlib
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 config_module = importlib.import_module("bot.config")
 database_module = importlib.import_module("bot.database")
@@ -28,6 +34,20 @@ def _config() -> BotConfig:
         languages={
             "en": LanguageMetadata(name="English", flag="🇬🇧"),
             "uk": LanguageMetadata(name="Українська", flag="🇺🇦"),
+        },
+    )
+
+
+def _config_with_spanish_default() -> BotConfig:
+    return BotConfig(
+        bot_token="token",
+        admins=[ADMIN_ID],
+        enable_i18n=True,
+        default_language="es",
+        languages={
+            "en": LanguageMetadata(name="English", flag="🇬🇧"),
+            "uk": LanguageMetadata(name="Українська", flag="🇺🇦"),
+            "es": LanguageMetadata(name="Español", flag="🇪🇸"),
         },
     )
 
@@ -76,3 +96,28 @@ def test_setting_default_language_renders_menu(tmp_path):
         keyboard = query.edit_message_text.await_args.kwargs.get("reply_markup")
         assert keyboard is not None
         assert keyboard.inline_keyboard
+
+
+def test_setting_default_language_uses_fallback_template(tmp_path):
+    config = _config_with_spanish_default()
+    db = Database(path=tmp_path / "db.json")
+    initialise_from_config(config, db)
+    db.register_player(ADMIN_ID, name="Admin")
+    db.set_player_language(ADMIN_ID, "uk")
+
+    context = _context(config, db)
+    query = _query()
+
+    asyncio.run(
+        main.handle_admin_actions(  # type: ignore[attr-defined]
+            query, "i18n:set:es", context, config, db
+        )
+    )
+
+    assert query.edit_message_text.await_count == 1
+    text = query.edit_message_text.await_args.args[0]
+    assert "Default language updated to" in text
+    assert _language_label("es", config) in text
+    keyboard = query.edit_message_text.await_args.kwargs.get("reply_markup")
+    assert keyboard is not None
+    assert keyboard.inline_keyboard

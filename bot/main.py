@@ -4551,6 +4551,7 @@ async def _admin_i18n(
             i18n_manager = context.application.bot_data.get("i18n")
 
         language_name = escape(_format_language_label(code, config))
+        default_highlight = "Default language updated to {language_name}."
         if isinstance(i18n_manager, I18nManager):
             preferred_language = None
             try:
@@ -4558,20 +4559,16 @@ async def _admin_i18n(
                     preferred_language = db.get_player_language(user_id)
             except Exception:
                 preferred_language = None
+            highlight_language = (config.default_language or "").strip() or preferred_language
             highlight = i18n_manager.translate(
                 "admin_i18n",
                 "default_updated",
-                language=i18n_manager.resolve_language(preferred_language),
-                default="Default language updated to {language_name}.",
+                language=highlight_language,
+                default=default_highlight,
                 language_name=language_name,
             )
         else:
-            highlight = translate(
-                "admin_i18n",
-                "default_updated",
-                default="Default language updated to {language_name}.",
-                language_name=language_name,
-            )
+            highlight = default_highlight.format(language_name=language_name)
 
         await _render_admin_i18n_menu(query, translate, config, highlight=highlight)
         return
