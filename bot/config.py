@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
+from dotenv import load_dotenv
 from pydantic import BaseModel, Field, ValidationError, root_validator, validator
 
 from .models import DEFAULT_TRADABLE_RESOURCES
@@ -431,24 +433,23 @@ DEFAULT_CONFIG = {
 
 
 def load_config(path: Optional[Path] = None) -> BotConfig:
-    """Load the bot configuration from JSON."""
+    """Load the bot configuration from JSON and environment variables."""
+
+    load_dotenv()
+
+    env_bot_token = os.getenv("BOT_TOKEN")
 
     config_path = path or CONFIG_PATH
+    payload: Optional[Dict[str, Any]] = None
 
     if config_path.exists():
         try:
-            data = config_path.read_text(encoding="utf-8")
-            return BotConfig.parse_raw(data)
+            raw_data = config_path.read_text(encoding="utf-8")
+            payload = json.loads(raw_data)
         except json.JSONDecodeError:
             LOGGER.warning(
                 "Invalid JSON in config file %s. Recreating with default configuration.",
                 config_path,
-            )
-        except ValidationError as exc:
-            LOGGER.warning(
-                "Config file %s has invalid structure. Recreating with default configuration: %s",
-                config_path,
-                exc,
             )
         except OSError as exc:
             LOGGER.warning(
@@ -456,6 +457,34 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
                 config_path,
                 exc,
             )
+
+    def _build_config(config_payload: Dict[str, Any]) -> BotConfig:
+        resolved_payload = dict(config_payload)
+        if env_bot_token:
+            resolved_payload["bot_token"] = env_bot_token
+        try:
+            config = BotConfig(**resolved_payload)
+        except ValidationError as exc:
+            LOGGER.warning(
+                "Config file %s has invalid structure. Recreating with default configuration: %s",
+                config_path,
+                exc,
+            )
+            raise
+
+        if not config.bot_token or not str(config.bot_token).strip():
+            raise RuntimeError(
+                "Bot token is required. Set the BOT_TOKEN environment variable or add a valid "
+                f"bot_token to {config_path}."
+            )
+
+        return config
+
+    if payload is not None:
+        try:
+            return _build_config(payload)
+        except ValidationError:
+            payload = None
     else:
         LOGGER.warning(
             "Config file %s not found. Creating default configuration.", config_path
@@ -470,7 +499,7 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
     except OSError as exc:
         LOGGER.warning("Failed to write default config file %s (%s).", config_path, exc)
 
-    return BotConfig(**default_payload)
+    return _build_config(default_payload)
 
 
 __all__ = [
