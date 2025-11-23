@@ -70,6 +70,10 @@ class CloudCubeStorage:
         access_key_id = os.getenv("CLOUDCUBE_ACCESS_KEY_ID")
         secret_access_key = os.getenv("CLOUDCUBE_SECRET_ACCESS_KEY")
         if not (url and access_key_id and secret_access_key):
+            if any((url, access_key_id, secret_access_key)):
+                logger.warning(
+                    "CloudCube credentials are incomplete; remote sync disabled"
+                )
             return None
         try:
             return cls(
@@ -132,6 +136,11 @@ class CloudCubeStorage:
         except BotoCoreError:
             logger.exception("Failed to download %s from CloudCube", key)
             raise
+
+    def download_file(self, key: str, destination: Path) -> bool:
+        """Alias for :meth:`download_to_file` for API parity."""
+
+        return self.download_to_file(key, destination)
 
     def download_bytes(self, key: str) -> Optional[bytes]:
         try:

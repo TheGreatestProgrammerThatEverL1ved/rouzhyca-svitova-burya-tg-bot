@@ -101,7 +101,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
 3. **Database path expectations**
 
-   - Game state is stored in `data/database.json`. Heroku’s filesystem is ephemeral, so changes will reset on dyno restart unless you back the file with persistent storage (e.g., mounting an add-on or syncing to an external store). Locally, this file is written next to the repo and will persist between runs (including when secrets are loaded from `.env`).
+   - Game state is stored in `data/database.json`. Heroku’s filesystem is ephemeral, so changes reset on dyno restart unless you enable CloudCube syncing (see below). Locally, this file is written next to the repo and will persist between runs (including when secrets are loaded from `.env`).
 - Ensure the `data/` directory exists at deploy time so the bot can create or update `database.json` without permission issues.
 
 ### Optional CloudCube backup/restore
@@ -115,18 +115,20 @@ on Heroku (or in your local `.env`) to enable the sync layer:
 - `CLOUDCUBE_ACCESS_KEY_ID` – access key from the CloudCube dashboard.
 - `CLOUDCUBE_SECRET_ACCESS_KEY` – secret key from the CloudCube dashboard.
 
-When these variables are present, the bot will:
+When all three variables are present, the bot will:
 
 - Restore `data/database.json` from CloudCube at startup if the object exists, then continue writing locally while uploading
-  changes back to the same key (`data/database.json`).
+  every change back to the same key (`data/database.json`).
 - Continue writing gameplay audit logs to `data/audit.log` with rotation, while also mirroring the current log file to
   `logs/audit.log` in the CloudCube bucket at regular intervals.
 
 > The bot verifies the CloudCube bucket exists during startup. If the bucket name derived from `CLOUDCUBE_URL` is missing or
 > invalid, CloudCube syncing is skipped and the bot continues using the local `data/database.json` as the source of truth.
 
-Local runs still read and write `data/database.json` as before; CloudCube simply layers on as a backup/restore target when the
-credentials are available.
+If any credential is missing, the bucket is unreachable, or the object is absent, the bot logs the issue and continues using the local `data/database.json` so gameplay is unaffected. This means:
+
+- **Heroku:** Persistence survives dyno restarts only when valid CloudCube credentials are present; otherwise state resets with each dyno cycle.
+- **Local development:** The bot behaves as before, keeping `data/database.json` on disk and uploading to CloudCube as a best-effort backup when configured.
 
 ## Game loop highlights
 
