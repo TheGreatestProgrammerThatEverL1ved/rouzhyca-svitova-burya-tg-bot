@@ -2,6 +2,8 @@ import sys
 from pathlib import Path
 from unittest import mock
 
+import pytest
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -15,7 +17,7 @@ def test_from_url_without_credentials():
     )
 
     assert config.bucket == "bucket-name"
-    assert config.prefix == "some/prefix"
+    assert config.prefix == "cube-name/some/prefix"
     assert config.access_key is None
     assert config.secret_key is None
     assert config.region == "us-east-1"
@@ -126,4 +128,18 @@ def test_parse_cloudcube_url_bucket_and_prefix():
     )
 
     assert bucket == "cloud-cube"
-    assert prefix == "nested/prefix"
+    assert prefix == "bucket-name/nested/prefix"
+
+
+def test_parse_cloudcube_url_cube_host_and_prefix():
+    bucket, prefix = CloudCubeConfig._parse_cloudcube_url(
+        "https://c12345.cloud-cube.net/cube-name/optional/prefix/"
+    )
+
+    assert bucket == "c12345"
+    assert prefix == "cube-name/optional/prefix"
+
+
+def test_parse_cloudcube_url_requires_path():
+    with pytest.raises(ValueError):
+        CloudCubeConfig._parse_cloudcube_url("https://cloud-cube.s3.amazonaws.com")
