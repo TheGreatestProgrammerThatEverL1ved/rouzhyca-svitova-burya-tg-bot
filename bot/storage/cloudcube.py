@@ -87,14 +87,12 @@ class CloudCubeConfig:
         )
 
     @staticmethod
+    @staticmethod
     def _parse_cloudcube_url(url: str) -> tuple[str, str]:
         """
         Parse CloudCube URL to extract bucket and prefix.
 
         Supported formats:
-
-        Path-style (CloudCube / Heroku style):
-          https://cloud-cube.s3.amazonaws.com/BUCKET_NAME/optional/prefix
 
         Virtual-hosted style (requested):
           https://BUCKETNAME.s3.amazonaws.com/CUBENAME[/optional/prefix]
@@ -112,11 +110,11 @@ class CloudCubeConfig:
         host_parts = hostname.split(".")
 
         # Virtual-hosted-style endpoint: <bucket>.s3.amazonaws.com
+        # Accept `cloud-cube` and `cloud-cube-{region}` hostnames as virtual-hosted
         if (
-            len(host_parts) >= 3
-            and host_parts[1] == "s3"
-            and host_parts[2] == "amazonaws"
-            and not host_parts[0].startswith("cloud-cube")
+                len(host_parts) >= 3
+                and host_parts[1] == "s3"
+                and host_parts[2] == "amazonaws"
         ):
             bucket = host_parts[0]
             # Keep all path segments as prefix (do not attempt to strip bucket).

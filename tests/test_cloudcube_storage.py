@@ -11,7 +11,7 @@ from bot.storage.cloudcube import CloudCubeConfig, CloudCubeStorage
 
 def test_from_url_without_credentials():
     config = CloudCubeConfig.from_url(
-        "https://cloud-cube.s3.amazonaws.com/bucket-name/some/prefix"
+        "https://bucket-name.s3.amazonaws.com/cube-name/some/prefix"
     )
 
     assert config.bucket == "bucket-name"
@@ -125,5 +125,5 @@ def test_parse_cloudcube_url_bucket_and_prefix():
         "https://cloud-cube.s3.amazonaws.com/bucket-name/nested/prefix"
     )
 
-    assert bucket == "bucket-name"
+    assert bucket == "cloud-cube"
     assert prefix == "nested/prefix"
