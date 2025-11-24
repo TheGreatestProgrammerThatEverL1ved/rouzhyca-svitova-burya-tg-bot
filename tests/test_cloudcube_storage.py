@@ -49,3 +49,31 @@ def test_from_env_initialises_with_explicit_credentials(monkeypatch):
     mock_client.head_bucket.assert_called_once_with(Bucket="bucket-name")
     assert dummy_session.kwargs["aws_access_key_id"] == "access-key"
     assert dummy_session.kwargs["aws_secret_access_key"] == "secret-key"
+
+
+def test_region_query_parameter_sets_client_region(monkeypatch):
+    monkeypatch.setenv(
+        "CLOUDCUBE_URL",
+        "https://cloud-cube.s3.amazonaws.com/bucket-name/some/prefix?region=eu-west-1",
+    )
+    monkeypatch.setenv("CLOUDCUBE_ACCESS_KEY_ID", "access-key")
+    monkeypatch.setenv("CLOUDCUBE_SECRET_ACCESS_KEY", "secret-key")
+
+    mock_client = mock.Mock()
+    mock_client.head_bucket.return_value = {}
+
+    class DummySession:
+        def __init__(self):
+            self.kwargs = None
+
+        def client(self, service_name, **kwargs):
+            self.kwargs = kwargs
+            return mock_client
+
+    dummy_session = DummySession()
+
+    with mock.patch("boto3.session.Session", return_value=dummy_session):
+        storage = CloudCubeStorage.from_env()
+
+    assert storage is not None
+    assert dummy_session.kwargs["region_name"] == "eu-west-1"

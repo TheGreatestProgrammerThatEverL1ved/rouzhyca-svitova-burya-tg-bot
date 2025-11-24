@@ -14,6 +14,42 @@ from botocore.exceptions import BotoCoreError, ClientError
 logger = logging.getLogger(__name__)
 
 
+def _extract_region(url: str) -> str:
+    """Extract AWS region from CloudCube URL or bucket name."""
+
+    parsed = urlparse(url)
+    hostname = parsed.netloc.split(":", 1)[0]  # Strip port if present
+
+    # CloudCube uses cloud-cube.s3.amazonaws.com (us-east-1)
+    # or cloud-cube-{region}.s3.amazonaws.com for other regions
+    parts = hostname.split(".")
+
+    # Pattern: cloud-cube-{region}.s3.amazonaws.com
+    if parts[0].startswith("cloud-cube-") and len(parts[0]) > len("cloud-cube-"):
+        region_suffix = parts[0][len("cloud-cube-"):]
+        if region_suffix:
+            # Map common CloudCube region codes to AWS regions
+            region_map = {
+                "eu": "eu-west-1",
+                "us": "us-east-1",
+                "ap": "ap-southeast-1",
+            }
+            return region_map.get(region_suffix, region_suffix)
+
+    # Pattern: cloud-cube.s3.amazonaws.com means us-east-1 (default)
+    if parts[0] == "cloud-cube" and "s3.amazonaws.com" in hostname:
+        return "us-east-1"
+
+    # Pattern: s3-{region}.amazonaws.com or s3.{region}.amazonaws.com
+    if len(parts) >= 3:
+        if parts[0].startswith("s3-"):
+            return parts[0][3:]  # Extract region after "s3-"
+        elif parts[0] == "s3" and parts[1] not in ("amazonaws", ""):
+            return parts[1]  # Region between s3 and amazonaws
+
+    return "us-east-1"  # Default fallback
+
+
 @dataclass(frozen=True)
 class CloudCubeConfig:
     bucket: str
@@ -45,7 +81,7 @@ class CloudCubeConfig:
             extra = extra_prefix.strip("/")
             prefix = "/".join(part for part in (prefix, extra) if part)
         query = dict(parse_qsl(parsed.query))
-        region = query.get("region") or "us-east-1"
+        region = query.get("region") or _extract_region(url)
         return cls(
             access_key=access_key,
             secret_key=secret_key,
@@ -105,10 +141,10 @@ class CloudCubeStorage:
     ) -> None:
         self.config = CloudCubeConfig.from_url(url, extra_prefix=extra_prefix)
         session = boto3.session.Session()
-        
+
         # Extract region from bucket name or URL for proper endpoint configuration
         # CloudCube buckets typically follow: cloud-cube-{region} (e.g., cloud-cube-eu)
-        region = self._extract_region(url, self.config.bucket)
+        region = self.config.region or _extract_region(url)
         
         client_config = Config(signature_version="s3v4")
         client_kwargs = {
@@ -160,41 +196,6 @@ class CloudCubeStorage:
         except Exception:
             logger.exception("Failed to initialise CloudCube client")
             return None
-
-    @staticmethod
-    def _extract_region(url: str, bucket_name: str) -> Optional[str]:
-        """Extract AWS region from CloudCube URL or bucket name."""
-        parsed = urlparse(url)
-        hostname = parsed.netloc.split(":", 1)[0]  # Strip port if present
-
-        # CloudCube uses cloud-cube.s3.amazonaws.com (us-east-1)
-        # or cloud-cube-{region}.s3.amazonaws.com for other regions
-        parts = hostname.split(".")
-
-        # Pattern: cloud-cube-{region}.s3.amazonaws.com
-        if parts[0].startswith("cloud-cube-") and len(parts[0]) > len("cloud-cube-"):
-            region_suffix = parts[0][len("cloud-cube-"):]
-            if region_suffix:
-                # Map common CloudCube region codes to AWS regions
-                region_map = {
-                    "eu": "eu-west-1",
-                    "us": "us-east-1",
-                    "ap": "ap-southeast-1",
-                }
-                return region_map.get(region_suffix, region_suffix)
-
-        # Pattern: cloud-cube.s3.amazonaws.com means us-east-1 (default)
-        if parts[0] == "cloud-cube" and "s3.amazonaws.com" in hostname:
-            return "us-east-1"
-
-        # Pattern: s3-{region}.amazonaws.com or s3.{region}.amazonaws.com
-        if len(parts) >= 3:
-            if parts[0].startswith("s3-"):
-                return parts[0][3:]  # Extract region after "s3-"
-            elif parts[0] == "s3" and parts[1] not in ("amazonaws", ""):
-                return parts[1]  # Region between s3 and amazonaws
-
-        return "us-east-1"  # Default fallback
 
     def _ensure_bucket_exists(self) -> None:
         try:
