@@ -6,8 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
-from urllib.parse import urlparse
-
+from urllib.parse import urlparse, parse_qsl, unquote
 import boto3
 from botocore.client import Config
 from botocore.exceptions import BotoCoreError, ClientError
@@ -20,24 +19,76 @@ class CloudCubeConfig:
     bucket: str
     prefix: str
 
-    @staticmethod
-    def _bucket_from_netloc(netloc: str) -> str:
-        # CloudCube buckets follow the pattern ``cloud-cube-<region>`` with
-        # the host ``cloud-cube-<region>.s3.amazonaws.com`` (or regional
-        # variants). The first label is the bucket name.
-        # Strip port number if present (e.g., hostname:443)
-        hostname = (netloc or "").split(":", 1)[0]
-        bucket = hostname.split(".", 1)[0]
-        return bucket
+    @dataclass(frozen=True)
+    class CloudCubeConfig:
+        access_key: str
+        secret_key: str
+        bucket: str
+        region: str = "us-east-1"
+        prefix: str = ""
 
-    @classmethod
-    def from_url(cls, url: str, *, extra_prefix: Optional[str] = None) -> "CloudCubeConfig":
-        parsed = urlparse(url)
-        bucket = cls._bucket_from_netloc(parsed.netloc)
-        path = parsed.path.strip("/")
-        parts = [p for p in (path, extra_prefix) if p]
-        prefix = "/".join(parts)
-        return cls(bucket=bucket, prefix=prefix)
+        @classmethod
+        def from_url(
+                cls,
+                url: str,
+                *,
+                extra_prefix: str | None = None,
+        ) -> "CloudCubeConfig":
+            if not url:
+                raise ValueError("CloudCube URL is required")
+            parsed = urlparse(url)
+            if not parsed.scheme or not parsed.hostname:
+                raise ValueError("CloudCube URL is malformed")
+            if not parsed.username or not parsed.password:
+                raise ValueError("CloudCube URL must contain access key and secret")
+            access_key = unquote(parsed.username)
+            secret_key = unquote(parsed.password)
+            path = parsed.path.lstrip("/")
+            if not path:
+                raise ValueError("CloudCube URL must include a bucket path")
+            bucket, _, prefix_tail = path.partition("/")
+            prefix = prefix_tail.rstrip("/")
+            if extra_prefix:
+                extra = extra_prefix.strip("/")
+                prefix = "/".join(part for part in (prefix, extra) if part)
+            query = dict(parse_qsl(parsed.query))
+            region = query.get("region") or "us-east-1"
+            return cls(
+                access_key=access_key,
+                secret_key=secret_key,
+                bucket=bucket,
+                region=region,
+                prefix=prefix,
+            )
+
+        @staticmethod
+        def _parse_cloudcube_url(url: str) -> tuple[str, str]:
+            """
+            Parse CloudCube URL to extract bucket and prefix.
+
+            CloudCube URLs have the format:
+            https://cloud-cube.s3.amazonaws.com/BUCKET_NAME/optional/prefix
+
+            The first path segment is the bucket name, and remaining segments
+            form the prefix.
+            """
+            parsed = urlparse(url)
+            path = parsed.path.strip("/")
+
+            if not path:
+                # No path means no bucket - this is invalid
+                raise ValueError(f"CloudCube URL must include bucket name in path: {url}")
+
+            # Split path into segments
+            segments = path.split("/")
+
+            # First segment is the bucket name
+            bucket = segments[0]
+
+            # Remaining segments form the prefix
+            prefix = "/".join(segments[1:]) if len(segments) > 1 else ""
+
+            return bucket, prefix
 
 
 class CloudCubeBucketMissingError(RuntimeError):
@@ -59,7 +110,7 @@ class CloudCubeStorage:
         secret_access_key: str,
         extra_prefix: Optional[str] = None,
     ) -> None:
-        self.config = CloudCubeConfig.from_url(url, extra_prefix=extra_prefix)
+        self.config = CloudCubeConfig.CloudCubeConfig.from_url(url, extra_prefix=extra_prefix)
         session = boto3.session.Session()
         
         # Extract region from bucket name or URL for proper endpoint configuration
@@ -118,11 +169,11 @@ class CloudCubeStorage:
         """Extract AWS region from CloudCube URL or bucket name."""
         parsed = urlparse(url)
         hostname = parsed.netloc.split(":", 1)[0]  # Strip port if present
-        
-        # Try to extract region from hostname pattern: cloud-cube-{region}.s3.amazonaws.com
-        # or s3-{region}.amazonaws.com or s3.{region}.amazonaws.com
+
+        # CloudCube uses cloud-cube.s3.amazonaws.com (us-east-1)
+        # or cloud-cube-{region}.s3.amazonaws.com for other regions
         parts = hostname.split(".")
-        
+
         # Pattern: cloud-cube-{region}.s3.amazonaws.com
         if parts[0].startswith("cloud-cube-") and len(parts[0]) > len("cloud-cube-"):
             region_suffix = parts[0][len("cloud-cube-"):]
@@ -134,25 +185,19 @@ class CloudCubeStorage:
                     "ap": "ap-southeast-1",
                 }
                 return region_map.get(region_suffix, region_suffix)
-        
+
+        # Pattern: cloud-cube.s3.amazonaws.com means us-east-1 (default)
+        if parts[0] == "cloud-cube" and "s3.amazonaws.com" in hostname:
+            return "us-east-1"
+
         # Pattern: s3-{region}.amazonaws.com or s3.{region}.amazonaws.com
         if len(parts) >= 3:
             if parts[0].startswith("s3-"):
                 return parts[0][3:]  # Extract region after "s3-"
-            elif parts[0] == "s3" and parts[1] != "amazonaws":
+            elif parts[0] == "s3" and parts[1] not in ("amazonaws", ""):
                 return parts[1]  # Region between s3 and amazonaws
-        
-        # Fall back to extracting from bucket name if it contains region
-        if bucket_name.startswith("cloud-cube-"):
-            region_suffix = bucket_name[len("cloud-cube-"):]
-            region_map = {
-                "eu": "eu-west-1",
-                "us": "us-east-1",
-                "ap": "ap-southeast-1",
-            }
-            return region_map.get(region_suffix, region_suffix if region_suffix else None)
-        
-        return None
+
+        return "us-east-1"  # Default fallback
 
     def _ensure_bucket_exists(self) -> None:
         try:
