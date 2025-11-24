@@ -72,9 +72,6 @@ class CloudCubeConfig:
             raise ValueError("CloudCube URL is malformed")
         access_key = unquote(parsed.username) if parsed.username else None
         secret_key = unquote(parsed.password) if parsed.password else None
-        path = parsed.path.lstrip("/")
-        if not path:
-            raise ValueError("CloudCube URL must include a bucket path")
         bucket, prefix = cls._parse_cloudcube_url(url)
         if extra_prefix:
             extra = extra_prefix.strip("/")
@@ -97,24 +94,39 @@ class CloudCubeConfig:
         CloudCube URLs have the format:
         https://cloud-cube.s3.amazonaws.com/BUCKET_NAME/optional/prefix
 
+        This method also supports virtual-hosted-style URLs, such as
+        https://BUCKET_NAME.s3.amazonaws.com/optional/prefix. In that case the
+        bucket is taken from the hostname and the path (which may be empty)
+        represents only the prefix.
+
         The first path segment is the bucket name, and remaining segments
         form the prefix.
         """
         parsed = urlparse(url)
-        path = parsed.path.strip("/")
+        hostname = parsed.hostname
+        if not hostname:
+            raise ValueError(f"CloudCube URL is malformed: {url}")
 
-        if not path:
-            # No path means no bucket - this is invalid
+        path_segments = [segment for segment in parsed.path.split("/") if segment]
+        host_parts = hostname.split(".")
+
+        # Virtual-hosted-style endpoint: <bucket>.s3.amazonaws.com
+        if len(host_parts) >= 2 and host_parts[1].startswith("s3"):
+            bucket = host_parts[0]
+            prefix_segments = path_segments
+            # Some URLs may still include the bucket as the first path segment;
+            # ensure the prefix only contains segments after the bucket.
+            if prefix_segments and prefix_segments[0] == bucket:
+                prefix_segments = prefix_segments[1:]
+            prefix = "/".join(prefix_segments)
+            return bucket, prefix
+
+        # Path-style endpoint: s3.amazonaws.com/<bucket>/prefix
+        if not path_segments:
             raise ValueError(f"CloudCube URL must include bucket name in path: {url}")
 
-        # Split path into segments
-        segments = path.split("/")
-
-        # First segment is the bucket name
-        bucket = segments[0]
-
-        # Remaining segments form the prefix
-        prefix = "/".join(segments[1:]) if len(segments) > 1 else ""
+        bucket = path_segments[0]
+        prefix = "/".join(path_segments[1:]) if len(path_segments) > 1 else ""
 
         return bucket, prefix
 
