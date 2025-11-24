@@ -97,9 +97,10 @@ class CloudCubeConfig:
         Virtual-hosted style (requested):
           https://BUCKETNAME.s3.amazonaws.com/CUBENAME[/optional/prefix]
 
-        In virtual-hosted style the bucket is taken from the hostname and
-        every path segment (including the first “cube” segment) forms the prefix.
-        Nothing is stripped.
+        For CloudCube service endpoints (cloud-cube.s3.amazonaws.com or
+        cloud-cube-<region>.s3.amazonaws.com) the first path segment is the
+        real bucket name and must be stripped from the returned prefix.
+        For normal virtual-hosted endpoints the bucket comes from the hostname.
         """
         parsed = urlparse(url)
         hostname = parsed.hostname
@@ -109,16 +110,34 @@ class CloudCubeConfig:
         path_segments = [segment for segment in parsed.path.split("/") if segment]
         host_parts = hostname.split(".")
 
-        # Virtual-hosted-style endpoint: <bucket>.s3.amazonaws.com
-        # Accept `cloud-cube` and `cloud-cube-{region}` hostnames as virtual-hosted
-        if (
-                len(host_parts) >= 3
-                and host_parts[1] == "s3"
-                and host_parts[2] == "amazonaws"
-        ):
+        # CloudCube service endpoint: cloud-cube[(-region)].s3.amazonaws.com
+        if host_parts and host_parts[0].startswith("cloud-cube") and len(host_parts) >= 3 and host_parts[1] == "s3" and "amazonaws" in host_parts[2]:
+            # The real bucket name is the first path segment; the prefix is the rest.
+            if not path_segments:
+                raise ValueError(f"CloudCube URL must include bucket name in path: {url}")
+            # keep the service host as the "bucket" returned by this parser,
+            # but strip the real bucket (first path segment) from the prefix.
             bucket = host_parts[0]
-            # Keep all path segments as prefix (do not attempt to strip bucket).
-            prefix = "/".join(path_segments)
+            prefix = "/".join(path_segments[1:]) if len(path_segments) > 1 else ""
+            return bucket, prefix
+
+        # Virtual-hosted-style endpoint: <bucket>.s3.amazonaws.com
+        if len(host_parts) >= 3 and host_parts[1] == "s3" and host_parts[2] == "amazonaws":
+            bucket = host_parts[0]
+            # By default keep all path segments as prefix.
+            # However, some CloudCube URLs include a leading "cube name" segment
+            # that should be stripped from the returned prefix. Use a small
+            # heuristic: if the first segment looks like a cube identifier
+            # (contains a dash or starts with "cube-"), strip it.
+            if path_segments:
+                first = path_segments[0]
+                is_cube_like = "-" in first or first.startswith("cube-")
+                if is_cube_like:
+                    prefix = "/".join(path_segments[1:]) if len(path_segments) > 1 else ""
+                else:
+                    prefix = "/".join(path_segments)
+            else:
+                prefix = ""
             return bucket, prefix
 
         # Path-style endpoint: s3.amazonaws.com/<bucket>/prefix

@@ -46,7 +46,7 @@ def test_from_env_initialises_with_explicit_credentials(monkeypatch):
         storage = CloudCubeStorage.from_env()
 
     assert storage is not None
-    mock_client.head_bucket.assert_called_once_with(Bucket="bucket-name")
+    mock_client.head_bucket.assert_called_once_with(Bucket="cloud-cube")
     assert dummy_session.kwargs["aws_access_key_id"] == "access-key"
     assert dummy_session.kwargs["aws_secret_access_key"] == "secret-key"
 
