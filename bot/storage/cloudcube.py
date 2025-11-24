@@ -197,17 +197,19 @@ class CloudCubeStorage:
             return None
 
     def _ensure_bucket_exists(self) -> None:
+        bucket = self.config.bucket
+        logger.debug("Checking CloudCube bucket availability", extra={"bucket": bucket})
         try:
-            self._client.head_bucket(Bucket=self.config.bucket)
+            self._client.head_bucket(Bucket=bucket)
         except ClientError as exc:
             error_code = exc.response.get("Error", {}).get("Code") if hasattr(exc, "response") else None
             if error_code in ("404", "NoSuchBucket"):
-                raise CloudCubeBucketMissingError(self.config.bucket) from exc
+                raise CloudCubeBucketMissingError(bucket) from exc
             if error_code in ("403", "AccessDenied"):
-                raise CloudCubeForbiddenError(self.config.bucket) from exc
+                raise CloudCubeForbiddenError(bucket) from exc
             raise
         except BotoCoreError as exc:
-            raise CloudCubeBucketMissingError(self.config.bucket) from exc
+            raise CloudCubeBucketMissingError(bucket) from exc
 
     def _full_key(self, key: str) -> str:
         cleaned = key.lstrip("/")
@@ -228,16 +230,22 @@ class CloudCubeStorage:
         return cls._error_code(exc) in ("403", "AccessDenied")
 
     def upload_file(self, path: Path, key: str) -> bool:
+        bucket = self.config.bucket
+        full_key = self._full_key(key)
+        logger.debug(
+            "Uploading file to CloudCube",
+            extra={"bucket": bucket, "key": full_key, "path": str(path)},
+        )
         try:
-            self._client.upload_file(str(path), self.config.bucket, self._full_key(key))
+            self._client.upload_file(str(path), bucket, full_key)
             logger.debug(
-                "Uploaded %s to s3://%s/%s", path, self.config.bucket, self._full_key(key)
+                "Uploaded %s to s3://%s/%s", path, bucket, full_key
             )
             return True
         except ClientError as exc:
             if self._is_forbidden(exc):
                 logger.warning(
-                    "CloudCube upload forbidden for bucket %s; continuing locally", self.config.bucket
+                    "CloudCube upload forbidden for bucket %s; continuing locally", bucket
                 )
                 return False
             logger.exception("Failed to upload %s to CloudCube", path)
@@ -248,21 +256,27 @@ class CloudCubeStorage:
 
     def download_to_file(self, key: str, destination: Path) -> bool:
         destination.parent.mkdir(parents=True, exist_ok=True)
+        bucket = self.config.bucket
+        full_key = self._full_key(key)
+        logger.debug(
+            "Downloading file from CloudCube",
+            extra={"bucket": bucket, "key": full_key, "destination": str(destination)},
+        )
         try:
             tmp_path = destination.with_suffix(destination.suffix + ".tmp")
-            self._client.download_file(self.config.bucket, self._full_key(key), str(tmp_path))
+            self._client.download_file(bucket, full_key, str(tmp_path))
             tmp_path.replace(destination)
             logger.debug(
-                "Downloaded s3://%s/%s to %s", self.config.bucket, self._full_key(key), destination
+                "Downloaded s3://%s/%s to %s", bucket, full_key, destination
             )
             return True
         except ClientError as exc:
             if self._is_not_found(exc):
-                logger.info("CloudCube object %s not found; skipping restore", self._full_key(key))
+                logger.info("CloudCube object %s not found; skipping restore", full_key)
                 return False
             if self._is_forbidden(exc):
                 logger.warning(
-                    "CloudCube access denied for bucket %s; continuing with local data", self.config.bucket
+                    "CloudCube access denied for bucket %s; continuing with local data", bucket
                 )
                 return False
             logger.exception("Failed to download %s from CloudCube", key)
