@@ -91,16 +91,17 @@ class CloudCubeConfig:
         """
         Parse CloudCube URL to extract bucket and prefix.
 
-        CloudCube URLs have the format:
-        https://cloud-cube.s3.amazonaws.com/BUCKET_NAME/optional/prefix
+        Supported formats:
 
-        This method also supports virtual-hosted-style URLs, such as
-        https://BUCKET_NAME.s3.amazonaws.com/optional/prefix. In that case the
-        bucket is taken from the hostname and the path (which may be empty)
-        represents only the prefix.
+        Path-style (CloudCube / Heroku style):
+          https://cloud-cube.s3.amazonaws.com/BUCKET_NAME/optional/prefix
 
-        The first path segment is the bucket name, and remaining segments
-        form the prefix.
+        Virtual-hosted style (requested):
+          https://BUCKETNAME.s3.amazonaws.com/CUBENAME[/optional/prefix]
+
+        In virtual-hosted style the bucket is taken from the hostname and
+        every path segment (including the first “cube” segment) forms the prefix.
+        Nothing is stripped.
         """
         parsed = urlparse(url)
         hostname = parsed.hostname
@@ -112,17 +113,14 @@ class CloudCubeConfig:
 
         # Virtual-hosted-style endpoint: <bucket>.s3.amazonaws.com
         if (
-            len(host_parts) >= 2
-            and host_parts[1].startswith("s3")
+            len(host_parts) >= 3
+            and host_parts[1] == "s3"
+            and host_parts[2] == "amazonaws"
             and not host_parts[0].startswith("cloud-cube")
         ):
             bucket = host_parts[0]
-            prefix_segments = path_segments
-            # Some URLs may still include the bucket as the first path segment;
-            # ensure the prefix only contains segments after the bucket.
-            if prefix_segments and prefix_segments[0] == bucket:
-                prefix_segments = prefix_segments[1:]
-            prefix = "/".join(prefix_segments)
+            # Keep all path segments as prefix (do not attempt to strip bucket).
+            prefix = "/".join(path_segments)
             return bucket, prefix
 
         # Path-style endpoint: s3.amazonaws.com/<bucket>/prefix
