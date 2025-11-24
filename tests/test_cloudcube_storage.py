@@ -1,0 +1,51 @@
+import sys
+from pathlib import Path
+from unittest import mock
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from bot.storage.cloudcube import CloudCubeConfig, CloudCubeStorage
+
+
+def test_from_url_without_credentials():
+    config = CloudCubeConfig.from_url(
+        "https://cloud-cube.s3.amazonaws.com/bucket-name/some/prefix"
+    )
+
+    assert config.bucket == "bucket-name"
+    assert config.prefix == "some/prefix"
+    assert config.access_key is None
+    assert config.secret_key is None
+    assert config.region == "us-east-1"
+
+
+def test_from_env_initialises_with_explicit_credentials(monkeypatch):
+    monkeypatch.setenv(
+        "CLOUDCUBE_URL",
+        "https://cloud-cube.s3.amazonaws.com/bucket-name/some/prefix",
+    )
+    monkeypatch.setenv("CLOUDCUBE_ACCESS_KEY_ID", "access-key")
+    monkeypatch.setenv("CLOUDCUBE_SECRET_ACCESS_KEY", "secret-key")
+
+    mock_client = mock.Mock()
+    mock_client.head_bucket.return_value = {}
+
+    class DummySession:
+        def __init__(self):
+            self.kwargs = None
+
+        def client(self, service_name, **kwargs):
+            self.kwargs = kwargs
+            return mock_client
+
+    dummy_session = DummySession()
+
+    with mock.patch("boto3.session.Session", return_value=dummy_session):
+        storage = CloudCubeStorage.from_env()
+
+    assert storage is not None
+    mock_client.head_bucket.assert_called_once_with(Bucket="bucket-name")
+    assert dummy_session.kwargs["aws_access_key_id"] == "access-key"
+    assert dummy_session.kwargs["aws_secret_access_key"] == "secret-key"

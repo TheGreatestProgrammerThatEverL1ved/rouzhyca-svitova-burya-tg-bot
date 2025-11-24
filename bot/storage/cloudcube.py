@@ -18,48 +18,41 @@ logger = logging.getLogger(__name__)
 class CloudCubeConfig:
     bucket: str
     prefix: str
+    region: str = "us-east-1"
+    access_key: Optional[str] = None
+    secret_key: Optional[str] = None
 
-    @dataclass(frozen=True)
-    class CloudCubeConfig:
-        access_key: str
-        secret_key: str
-        bucket: str
-        region: str = "us-east-1"
-        prefix: str = ""
-
-        @classmethod
-        def from_url(
-                cls,
-                url: str,
-                *,
-                extra_prefix: str | None = None,
-        ) -> "CloudCubeConfig":
-            if not url:
-                raise ValueError("CloudCube URL is required")
-            parsed = urlparse(url)
-            if not parsed.scheme or not parsed.hostname:
-                raise ValueError("CloudCube URL is malformed")
-            if not parsed.username or not parsed.password:
-                raise ValueError("CloudCube URL must contain access key and secret")
-            access_key = unquote(parsed.username)
-            secret_key = unquote(parsed.password)
-            path = parsed.path.lstrip("/")
-            if not path:
-                raise ValueError("CloudCube URL must include a bucket path")
-            bucket, _, prefix_tail = path.partition("/")
-            prefix = prefix_tail.rstrip("/")
-            if extra_prefix:
-                extra = extra_prefix.strip("/")
-                prefix = "/".join(part for part in (prefix, extra) if part)
-            query = dict(parse_qsl(parsed.query))
-            region = query.get("region") or "us-east-1"
-            return cls(
-                access_key=access_key,
-                secret_key=secret_key,
-                bucket=bucket,
-                region=region,
-                prefix=prefix,
-            )
+    @classmethod
+    def from_url(
+        cls,
+        url: str,
+        *,
+        extra_prefix: str | None = None,
+    ) -> "CloudCubeConfig":
+        if not url:
+            raise ValueError("CloudCube URL is required")
+        parsed = urlparse(url)
+        if not parsed.scheme or not parsed.hostname:
+            raise ValueError("CloudCube URL is malformed")
+        access_key = unquote(parsed.username) if parsed.username else None
+        secret_key = unquote(parsed.password) if parsed.password else None
+        path = parsed.path.lstrip("/")
+        if not path:
+            raise ValueError("CloudCube URL must include a bucket path")
+        bucket, _, prefix_tail = path.partition("/")
+        prefix = prefix_tail.rstrip("/")
+        if extra_prefix:
+            extra = extra_prefix.strip("/")
+            prefix = "/".join(part for part in (prefix, extra) if part)
+        query = dict(parse_qsl(parsed.query))
+        region = query.get("region") or "us-east-1"
+        return cls(
+            access_key=access_key,
+            secret_key=secret_key,
+            bucket=bucket,
+            region=region,
+            prefix=prefix,
+        )
 
         @staticmethod
         def _parse_cloudcube_url(url: str) -> tuple[str, str]:
@@ -110,7 +103,7 @@ class CloudCubeStorage:
         secret_access_key: str,
         extra_prefix: Optional[str] = None,
     ) -> None:
-        self.config = CloudCubeConfig.CloudCubeConfig.from_url(url, extra_prefix=extra_prefix)
+        self.config = CloudCubeConfig.from_url(url, extra_prefix=extra_prefix)
         session = boto3.session.Session()
         
         # Extract region from bucket name or URL for proper endpoint configuration
@@ -143,12 +136,16 @@ class CloudCubeStorage:
                 )
             return None
         try:
-            return cls(
+            storage = cls(
                 url=url,
                 access_key_id=access_key_id,
                 secret_access_key=secret_access_key,
                 extra_prefix=extra_prefix,
             )
+            logger.info(
+                "Initialised CloudCube client from environment for bucket %s", storage.config.bucket
+            )
+            return storage
         except CloudCubeBucketMissingError as exc:
             logger.warning(
                 "CloudCube bucket %s does not exist; remote sync disabled", str(exc)
