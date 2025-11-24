@@ -87,36 +87,22 @@ class CloudCubeConfig:
         )
 
     @staticmethod
-    @staticmethod
     def _parse_cloudcube_url(url: str) -> tuple[str, str]:
-        """
-        Parse CloudCube URL to extract bucket and prefix.
-
-        The bucket is derived from the hostname (portion before ``.s3.`` when
-        present, otherwise the hostname up to the first ``.``). The prefix is the
-        remaining path segments joined with ``/``
-        without dropping the cube folder.
-        """
         parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https"):
+            raise ValueError("CloudCube URL must include http or https scheme")
         if not parsed.hostname:
-            raise ValueError(f"CloudCube URL is malformed: {url}")
-
-        path_segments = [segment for segment in parsed.path.split("/") if segment]
-        if not path_segments:
-            raise ValueError(f"CloudCube URL must include path segments: {url}")
-
+            raise ValueError("CloudCube URL must include a hostname")
         hostname = parsed.hostname
-        if ".s3." in hostname:
-            bucket = hostname.split(".s3.", 1)[0]
-        else:
-            bucket = hostname.split(".", 1)[0]
-
+        if ".s3." not in hostname:
+            raise ValueError("CloudCube URL must point to an S3 endpoint")
+        bucket = hostname.split(".s3.", 1)[0]
         if not bucket:
-            raise ValueError(f"CloudCube URL must include a bucket hostname: {url}")
-
-        prefix = "/".join(path_segments)
-
-        return bucket, prefix
+            raise ValueError("CloudCube URL must specify a bucket")
+        base_prefix = parsed.path.strip("/")
+        if not base_prefix:
+            raise ValueError("CloudCube URL must include the cube folder path")
+        return bucket, base_prefix
 
 
 class CloudCubeBucketMissingError(RuntimeError):
@@ -198,17 +184,24 @@ class CloudCubeStorage:
 
     def _ensure_bucket_exists(self) -> None:
         bucket = self.config.bucket
+        self._log_request("HEAD Bucket")
         logger.debug("Checking CloudCube bucket availability", extra={"bucket": bucket})
         try:
             self._client.head_bucket(Bucket=bucket)
         except ClientError as exc:
-            error_code = exc.response.get("Error", {}).get("Code") if hasattr(exc, "response") else None
+            self._log_response_error("HEAD Bucket", exc)
+            error_code = self._error_code(exc)
             if error_code in ("404", "NoSuchBucket"):
                 raise CloudCubeBucketMissingError(bucket) from exc
             if error_code in ("403", "AccessDenied"):
-                raise CloudCubeForbiddenError(bucket) from exc
+                logger.info(
+                    "CloudCube bucket %s denied HEAD access; continuing with object-level operations",
+                    bucket,
+                )
+                return
             raise
         except BotoCoreError as exc:
+            self._log_response_error("HEAD Bucket", exc)
             raise CloudCubeBucketMissingError(bucket) from exc
 
     def _full_key(self, key: str) -> str:
@@ -216,6 +209,21 @@ class CloudCubeStorage:
         if not self.config.prefix:
             return cleaned
         return f"{self.config.prefix}/{cleaned}" if cleaned else self.config.prefix
+
+    def _log_request(self, operation: str, *, key: Optional[str] = None) -> None:
+        target = f"s3://{self.config.bucket}/{key}" if key else f"s3://{self.config.bucket}"
+        logger.info("CloudCube request: %s %s", operation, target)
+
+    def _log_response_error(self, operation: str, exc: Exception, *, key: Optional[str] = None) -> None:
+        target = f"s3://{self.config.bucket}/{key}" if key else f"s3://{self.config.bucket}"
+        if isinstance(exc, ClientError) and hasattr(exc, "response"):
+            err = exc.response.get("Error", {})
+            code = err.get("Code") or exc.__class__.__name__
+            message = err.get("Message") or str(exc)
+        else:
+            code = exc.__class__.__name__
+            message = str(exc)
+        logger.warning("CloudCube response: %s %s -> %s (%s)", operation, target, code, message)
 
     @staticmethod
     def _error_code(exc: ClientError) -> Optional[str]:
@@ -232,6 +240,7 @@ class CloudCubeStorage:
     def upload_file(self, path: Path, key: str) -> bool:
         bucket = self.config.bucket
         full_key = self._full_key(key)
+        self._log_request("PUT Object", key=full_key)
         logger.debug(
             "Uploading file to CloudCube",
             extra={"bucket": bucket, "key": full_key, "path": str(path)},
@@ -243,6 +252,7 @@ class CloudCubeStorage:
             )
             return True
         except ClientError as exc:
+            self._log_response_error("PUT Object", exc, key=full_key)
             if self._is_forbidden(exc):
                 logger.warning(
                     "CloudCube upload forbidden for bucket %s; continuing locally", bucket
@@ -250,7 +260,8 @@ class CloudCubeStorage:
                 return False
             logger.exception("Failed to upload %s to CloudCube", path)
             return False
-        except BotoCoreError:
+        except BotoCoreError as exc:
+            self._log_response_error("PUT Object", exc, key=full_key)
             logger.exception("Failed to upload %s to CloudCube", path)
             return False
 
@@ -258,6 +269,7 @@ class CloudCubeStorage:
         destination.parent.mkdir(parents=True, exist_ok=True)
         bucket = self.config.bucket
         full_key = self._full_key(key)
+        self._log_request("GET Object", key=full_key)
         logger.debug(
             "Downloading file from CloudCube",
             extra={"bucket": bucket, "key": full_key, "destination": str(destination)},
@@ -271,6 +283,7 @@ class CloudCubeStorage:
             )
             return True
         except ClientError as exc:
+            self._log_response_error("GET Object", exc, key=full_key)
             if self._is_not_found(exc):
                 logger.info("CloudCube object %s not found; skipping restore", full_key)
                 return False
@@ -281,7 +294,8 @@ class CloudCubeStorage:
                 return False
             logger.exception("Failed to download %s from CloudCube", key)
             return False
-        except BotoCoreError:
+        except BotoCoreError as exc:
+            self._log_response_error("GET Object", exc, key=full_key)
             logger.exception("Failed to download %s from CloudCube", key)
             return False
 
@@ -291,14 +305,18 @@ class CloudCubeStorage:
         return self.download_to_file(key, destination)
 
     def download_bytes(self, key: str) -> Optional[bytes]:
+        full_key = self._full_key(key)
+        self._log_request("GET Object (bytes)", key=full_key)
         try:
-            response = self._client.get_object(Bucket=self.config.bucket, Key=self._full_key(key))
+            response = self._client.get_object(Bucket=self.config.bucket, Key=full_key)
             return response["Body"].read()
         except ClientError as exc:
+            self._log_response_error("GET Object (bytes)", exc, key=full_key)
             if self._is_not_found(exc) or self._is_forbidden(exc):
                 return None
             logger.exception("Failed to read %s from CloudCube", key)
             return None
-        except BotoCoreError:
+        except BotoCoreError as exc:
+            self._log_response_error("GET Object (bytes)", exc, key=full_key)
             logger.exception("Failed to read %s from CloudCube", key)
             return None
