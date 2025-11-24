@@ -8977,8 +8977,11 @@ def main(config_path: Optional[Path] = None) -> None:
             return False
         return value.strip().lower() in {"1", "true", "yes", "on"}
 
+    pc_mode = _truthy_env(os.getenv("PC_MODE"))
     webhook_url = os.getenv("WEBHOOK_URL")
-    use_webhook = _truthy_env(os.getenv("USE_WEBHOOK")) or bool(webhook_url)
+    use_webhook = (not pc_mode) and (
+        _truthy_env(os.getenv("USE_WEBHOOK")) or bool(webhook_url)
+    )
 
     if use_webhook:
         if not webhook_url:
@@ -8999,7 +9002,10 @@ def main(config_path: Optional[Path] = None) -> None:
             drop_pending_updates=True,
         )
     else:
-        logger.info("Starting bot in polling mode")
+        mode_message = "Starting bot in polling mode"
+        if pc_mode:
+            mode_message += " (PC_MODE enabled; webhook settings ignored)"
+        logger.info(mode_message)
         application.run_polling(
             stop_signals=(signal.SIGINT, signal.SIGTERM),
             drop_pending_updates=True,
