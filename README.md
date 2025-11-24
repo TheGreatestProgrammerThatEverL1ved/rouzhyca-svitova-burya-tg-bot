@@ -60,6 +60,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
    The entrypoint automatically chooses a startup mode:
 
    - **Polling (default for local development):** If neither `USE_WEBHOOK=true` nor `WEBHOOK_URL` is present, the bot polls Telegram for updates. Only `BOT_TOKEN` is required.
+   - **PC mode (local override):** Set `PC_MODE=true` in your `.env` file to force polling and ignore any webhook settings. This is useful when you occasionally run the bot locally without exposing a public endpoint.
    - **Webhook (for Heroku/public hosts):** Supplying `WEBHOOK_URL` (or setting `USE_WEBHOOK=true`) switches to webhook mode. In this case `WEBHOOK_URL` is mandatory and should already be reachable from Telegram.
 
    **Polling example (.env):**
@@ -67,6 +68,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
    ```env
    BOT_TOKEN=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11
    ADMIN_IDS=12345,67890
+   PC_MODE=true  # Optional; forces polling locally even if webhook vars exist.
    ```
 
    Run with:
