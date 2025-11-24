@@ -111,7 +111,11 @@ class CloudCubeConfig:
         host_parts = hostname.split(".")
 
         # Virtual-hosted-style endpoint: <bucket>.s3.amazonaws.com
-        if len(host_parts) >= 2 and host_parts[1].startswith("s3"):
+        if (
+            len(host_parts) >= 2
+            and host_parts[1].startswith("s3")
+            and not host_parts[0].startswith("cloud-cube")
+        ):
             bucket = host_parts[0]
             prefix_segments = path_segments
             # Some URLs may still include the bucket as the first path segment;

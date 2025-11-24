@@ -79,6 +79,47 @@ def test_region_query_parameter_sets_client_region(monkeypatch):
     assert dummy_session.kwargs["region_name"] == "eu-west-1"
 
 
+def test_from_url_with_virtual_hosted_style_prefix():
+    config = CloudCubeConfig.from_url(
+        "https://bucket-name.s3.amazonaws.com/virtual/hosted/prefix",
+    )
+
+    assert config.bucket == "bucket-name"
+    assert config.prefix == "virtual/hosted/prefix"
+    assert config.region == "us-east-1"
+
+
+def test_from_env_virtual_hosted_style_sets_bucket_and_region(monkeypatch):
+    monkeypatch.setenv(
+        "CLOUDCUBE_URL",
+        "https://virtual-bucket.s3.amazonaws.com/path/prefix?region=eu-west-1",
+    )
+    monkeypatch.setenv("CLOUDCUBE_ACCESS_KEY_ID", "access-key")
+    monkeypatch.setenv("CLOUDCUBE_SECRET_ACCESS_KEY", "secret-key")
+
+    mock_client = mock.Mock()
+    mock_client.head_bucket.return_value = {}
+
+    class DummySession:
+        def __init__(self):
+            self.kwargs = None
+
+        def client(self, service_name, **kwargs):
+            self.kwargs = kwargs
+            return mock_client
+
+    dummy_session = DummySession()
+
+    with mock.patch("boto3.session.Session", return_value=dummy_session):
+        storage = CloudCubeStorage.from_env()
+
+    assert storage is not None
+    assert storage.config.bucket == "virtual-bucket"
+    assert storage.config.prefix == "path/prefix"
+    assert dummy_session.kwargs["region_name"] == "eu-west-1"
+    mock_client.head_bucket.assert_called_once_with(Bucket="virtual-bucket")
+
+
 def test_parse_cloudcube_url_bucket_and_prefix():
     bucket, prefix = CloudCubeConfig._parse_cloudcube_url(
         "https://cloud-cube.s3.amazonaws.com/bucket-name/nested/prefix"
