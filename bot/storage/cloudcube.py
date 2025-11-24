@@ -25,7 +25,9 @@ class CloudCubeConfig:
         # CloudCube buckets follow the pattern ``cloud-cube-<region>`` with
         # the host ``cloud-cube-<region>.s3.amazonaws.com`` (or regional
         # variants). The first label is the bucket name.
-        bucket = (netloc or "").split(".", 1)[0]
+        # Strip port number if present (e.g., hostname:443)
+        hostname = (netloc or "").split(":", 1)[0]
+        bucket = hostname.split(".", 1)[0]
         return bucket
 
     @classmethod
@@ -59,12 +61,22 @@ class CloudCubeStorage:
     ) -> None:
         self.config = CloudCubeConfig.from_url(url, extra_prefix=extra_prefix)
         session = boto3.session.Session()
-        self._client = session.client(
-            "s3",
-            aws_access_key_id=access_key_id,
-            aws_secret_access_key=secret_access_key,
-            config=Config(signature_version="s3v4"),
-        )
+        
+        # Extract region from bucket name or URL for proper endpoint configuration
+        # CloudCube buckets typically follow: cloud-cube-{region} (e.g., cloud-cube-eu)
+        region = self._extract_region(url, self.config.bucket)
+        
+        client_config = Config(signature_version="s3v4")
+        client_kwargs = {
+            "aws_access_key_id": access_key_id,
+            "aws_secret_access_key": secret_access_key,
+            "config": client_config,
+        }
+        
+        if region:
+            client_kwargs["region_name"] = region
+            
+        self._client = session.client("s3", **client_kwargs)
         self._ensure_bucket_exists()
         logger.info("Initialised CloudCube storage for bucket %s with prefix %s", self.config.bucket, self.config.prefix or "<root>")
 
@@ -86,20 +98,61 @@ class CloudCubeStorage:
                 secret_access_key=secret_access_key,
                 extra_prefix=extra_prefix,
             )
-        except CloudCubeBucketMissingError:
+        except CloudCubeBucketMissingError as exc:
             logger.warning(
-                "CloudCube bucket %s does not exist; remote sync disabled", urlparse(url).netloc
+                "CloudCube bucket %s does not exist; remote sync disabled", str(exc)
             )
             return None
-        except CloudCubeForbiddenError:
+        except CloudCubeForbiddenError as exc:
             logger.warning(
                 "CloudCube credentials for bucket %s were rejected; remote sync disabled",
-                urlparse(url).netloc,
+                str(exc),
             )
             return None
         except Exception:
             logger.exception("Failed to initialise CloudCube client")
             return None
+
+    @staticmethod
+    def _extract_region(url: str, bucket_name: str) -> Optional[str]:
+        """Extract AWS region from CloudCube URL or bucket name."""
+        parsed = urlparse(url)
+        hostname = parsed.netloc.split(":", 1)[0]  # Strip port if present
+        
+        # Try to extract region from hostname pattern: cloud-cube-{region}.s3.amazonaws.com
+        # or s3-{region}.amazonaws.com or s3.{region}.amazonaws.com
+        parts = hostname.split(".")
+        
+        # Pattern: cloud-cube-{region}.s3.amazonaws.com
+        if parts[0].startswith("cloud-cube-") and len(parts[0]) > len("cloud-cube-"):
+            region_suffix = parts[0][len("cloud-cube-"):]
+            if region_suffix:
+                # Map common CloudCube region codes to AWS regions
+                region_map = {
+                    "eu": "eu-west-1",
+                    "us": "us-east-1",
+                    "ap": "ap-southeast-1",
+                }
+                return region_map.get(region_suffix, region_suffix)
+        
+        # Pattern: s3-{region}.amazonaws.com or s3.{region}.amazonaws.com
+        if len(parts) >= 3:
+            if parts[0].startswith("s3-"):
+                return parts[0][3:]  # Extract region after "s3-"
+            elif parts[0] == "s3" and parts[1] != "amazonaws":
+                return parts[1]  # Region between s3 and amazonaws
+        
+        # Fall back to extracting from bucket name if it contains region
+        if bucket_name.startswith("cloud-cube-"):
+            region_suffix = bucket_name[len("cloud-cube-"):]
+            region_map = {
+                "eu": "eu-west-1",
+                "us": "us-east-1",
+                "ap": "ap-southeast-1",
+            }
+            return region_map.get(region_suffix, region_suffix if region_suffix else None)
+        
+        return None
 
     def _ensure_bucket_exists(self) -> None:
         try:
