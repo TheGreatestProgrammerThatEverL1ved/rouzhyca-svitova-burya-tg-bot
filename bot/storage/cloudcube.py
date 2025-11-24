@@ -75,8 +75,7 @@ class CloudCubeConfig:
         path = parsed.path.lstrip("/")
         if not path:
             raise ValueError("CloudCube URL must include a bucket path")
-        bucket, _, prefix_tail = path.partition("/")
-        prefix = prefix_tail.rstrip("/")
+        bucket, prefix = cls._parse_cloudcube_url(url)
         if extra_prefix:
             extra = extra_prefix.strip("/")
             prefix = "/".join(part for part in (prefix, extra) if part)
@@ -90,34 +89,34 @@ class CloudCubeConfig:
             prefix=prefix,
         )
 
-        @staticmethod
-        def _parse_cloudcube_url(url: str) -> tuple[str, str]:
-            """
-            Parse CloudCube URL to extract bucket and prefix.
+    @staticmethod
+    def _parse_cloudcube_url(url: str) -> tuple[str, str]:
+        """
+        Parse CloudCube URL to extract bucket and prefix.
 
-            CloudCube URLs have the format:
-            https://cloud-cube.s3.amazonaws.com/BUCKET_NAME/optional/prefix
+        CloudCube URLs have the format:
+        https://cloud-cube.s3.amazonaws.com/BUCKET_NAME/optional/prefix
 
-            The first path segment is the bucket name, and remaining segments
-            form the prefix.
-            """
-            parsed = urlparse(url)
-            path = parsed.path.strip("/")
+        The first path segment is the bucket name, and remaining segments
+        form the prefix.
+        """
+        parsed = urlparse(url)
+        path = parsed.path.strip("/")
 
-            if not path:
-                # No path means no bucket - this is invalid
-                raise ValueError(f"CloudCube URL must include bucket name in path: {url}")
+        if not path:
+            # No path means no bucket - this is invalid
+            raise ValueError(f"CloudCube URL must include bucket name in path: {url}")
 
-            # Split path into segments
-            segments = path.split("/")
+        # Split path into segments
+        segments = path.split("/")
 
-            # First segment is the bucket name
-            bucket = segments[0]
+        # First segment is the bucket name
+        bucket = segments[0]
 
-            # Remaining segments form the prefix
-            prefix = "/".join(segments[1:]) if len(segments) > 1 else ""
+        # Remaining segments form the prefix
+        prefix = "/".join(segments[1:]) if len(segments) > 1 else ""
 
-            return bucket, prefix
+        return bucket, prefix
 
 
 class CloudCubeBucketMissingError(RuntimeError):

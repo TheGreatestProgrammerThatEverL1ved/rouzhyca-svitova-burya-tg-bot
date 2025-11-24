@@ -77,3 +77,12 @@ def test_region_query_parameter_sets_client_region(monkeypatch):
 
     assert storage is not None
     assert dummy_session.kwargs["region_name"] == "eu-west-1"
+
+
+def test_parse_cloudcube_url_bucket_and_prefix():
+    bucket, prefix = CloudCubeConfig._parse_cloudcube_url(
+        "https://cloud-cube.s3.amazonaws.com/bucket-name/nested/prefix"
+    )
+
+    assert bucket == "bucket-name"
+    assert prefix == "nested/prefix"
