@@ -8,11 +8,11 @@ import os
 import math
 import re
 import time
-from collections import defaultdict
+from collections import defaultdict, deque
 from html import escape
 from pathlib import Path
 import signal
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
+from typing import Any, Deque, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
 from telegram.constants import ParseMode
@@ -100,6 +100,67 @@ ADMIN_RULES_TOGGLE_ENABLE = "✅ Enable rule"
 ADMIN_RULES_TOGGLE_DISABLE = "❌ Disable rule"
 ADMIN_RULES_NO_MODIFIERS_AVAILABLE = "No modifiers available"
 ADMIN_RULES_BACK_TO_LIST = "⬅️ Rule list"
+
+APP_LOG_BUFFER: Deque[str] = deque(maxlen=200)
+_APP_LOG_HANDLER: Optional[logging.Handler] = None
+APP_LOG_FORMATTER = logging.Formatter(
+    "%(asctime)s %(levelname)s %(name)s: %(message)s"
+)
+
+
+class _BufferingLogHandler(logging.Handler):
+    def __init__(self, buffer: Deque[str]) -> None:
+        super().__init__(level=logging.INFO)
+        self.buffer = buffer
+        self.setFormatter(APP_LOG_FORMATTER)
+
+    def emit(self, record: logging.LogRecord) -> None:  # pragma: no cover - thin wrapper
+        try:
+            message = self.format(record)
+        except Exception:
+            message = record.getMessage()
+        self.buffer.append(message)
+
+
+def _ensure_app_log_handler() -> None:
+    global _APP_LOG_HANDLER
+    if _APP_LOG_HANDLER is not None:
+        return
+    handler = _BufferingLogHandler(APP_LOG_BUFFER)
+    logging.getLogger().addHandler(handler)
+    _APP_LOG_HANDLER = handler
+
+
+def _application_log_candidates() -> List[Path]:
+    candidates: List[Path] = []
+    for env_var in ("APP_LOG_PATH", "APPLICATION_LOG_PATH", "APP_LOG_FILE"):
+        candidate = os.getenv(env_var)
+        if candidate:
+            candidates.append(Path(candidate))
+    candidates.extend([
+        Path("application.log"),
+        Path("data") / "application.log",
+        Path("logs") / "application.log",
+    ])
+    unique: List[Path] = []
+    seen: set[str] = set()
+    for path in candidates:
+        key = str(path)
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(path)
+    return unique
+
+
+def _read_application_logs() -> tuple[Optional[Path], List[str]]:
+    for path in _application_log_candidates():
+        if path.exists():
+            try:
+                return path, path.read_text(encoding="utf-8").splitlines()
+            except OSError:
+                break
+    return None, list(APP_LOG_BUFFER)
 
 
 def _get_translator(context, user_id: Optional[int] = None) -> Translator:
@@ -2555,6 +2616,7 @@ def _sync_i18n_settings(config: BotConfig, database: Database) -> None:
 
 
 def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # type: ignore[name-defined]
+    _ensure_app_log_handler()
     configure_game_logger()
     i18n_manager = I18nManager(config)
     database = Database(default_language=config.default_language)
@@ -5113,6 +5175,62 @@ async def _send_recent_logs(query, context, translate: Translator) -> None:
     )
 
 
+async def _send_application_logs(query, context, translate: Translator) -> None:
+    log_path, lines = _read_application_logs()
+    if log_path is None and not lines:
+        await query.edit_message_text(
+            translate(
+                "sysadmin_panel",
+                "app_logs_missing",
+                default="No application logs are available yet.",
+            ),
+            reply_markup=sysadmin_panel_keyboard(translate),
+        )
+        return
+
+    try:
+        tail = (lines or [])[-40:]
+    except Exception:
+        tail = []
+    payload = "\n".join(tail) or translate(
+        "sysadmin_panel", "app_logs_empty", default="No recent application log entries."
+    )
+
+    if len(payload) < 3500:
+        heading_default = (
+            "Recent application logs from {path}" if log_path else "Recent application logs"
+        )
+        await query.edit_message_text(
+            translate(
+                "sysadmin_panel",
+                "app_logs_heading",
+                default=heading_default,
+                path=log_path,
+            )
+            + f"\n<pre>{escape(payload)}</pre>",
+            parse_mode=ParseMode.HTML,
+            reply_markup=sysadmin_panel_keyboard(translate),
+        )
+        return
+
+    buffer = io.BytesIO(payload.encode("utf-8"))
+    filename = "application-log.txt"
+    buffer.name = filename
+    caption_default = (
+        "Recent application logs from {path}" if log_path else "Recent application logs"
+    )
+    await context.bot.send_document(
+        chat_id=query.message.chat_id if query.message else query.from_user.id,
+        document=InputFile(buffer, filename=filename),
+        caption=translate(
+            "sysadmin_panel",
+            "app_logs_file",
+            default=caption_default,
+            path=log_path,
+        ),
+    )
+
+
 async def handle_sysadmin_actions(
     query, action: str, context, config: BotConfig, db: Database
 ) -> None:
@@ -5170,6 +5288,10 @@ async def handle_sysadmin_actions(
 
     if command == "logs":
         await _send_recent_logs(query, context, translate)
+        return
+
+    if command == "app_logs":
+        await _send_application_logs(query, context, translate)
         return
 
 
