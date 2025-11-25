@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import logging
 import os
 import math
@@ -5064,29 +5065,40 @@ async def _sysadmin_alerts(
 
 
 async def _send_database_export(query, context, db: Database, translate: Translator) -> None:
-    db_path = getattr(db, "path", None)
-    if not isinstance(db_path, Path):
-        db_path = Path("data") / "database.json"
-    if not db_path.exists():
-        await query.edit_message_text(
-            translate(
-                "sysadmin_panel",
-                "database_missing",
-                default="Database file not found.",
-            ),
-            reply_markup=sysadmin_panel_keyboard(translate),
+    document, persisted = _database_export_document(db)
+    await query.answer(
+        translate(
+            "sysadmin_panel",
+            "database_exporting",
+            default="Preparing database export…"
+            if persisted
+            else "Preparing in-memory database snapshot…",
         )
-        return
+    )
     chat_id = query.message.chat_id if query.message else query.from_user.id
     await context.bot.send_document(
         chat_id=chat_id,
-        document=InputFile(db_path, filename="database.json"),
+        document=document,
         caption=translate(
             "sysadmin_panel",
             "database_caption",
             default="Current database snapshot.",
         ),
     )
+
+
+def _database_export_document(db: Database) -> Tuple[InputFile, bool]:
+    db_path = getattr(db, "path", None)
+    if not isinstance(db_path, Path):
+        db_path = Path("data") / "database.json"
+    if db_path.exists():
+        return InputFile(db_path, filename="database.json"), True
+
+    buffer = io.BytesIO()
+    buffer.write(json.dumps(db.snapshot(), ensure_ascii=False, indent=2).encode("utf-8"))
+    buffer.seek(0)
+    buffer.name = "database.json"
+    return InputFile(buffer, filename="database.json"), False
 
 
 async def _export_environment_variables(query, context, translate: Translator) -> None:
