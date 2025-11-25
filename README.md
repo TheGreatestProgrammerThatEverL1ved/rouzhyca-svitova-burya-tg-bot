@@ -46,8 +46,8 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
 2. **Configure the bot**
 
-   - Edit `config.json` to set the Telegram bot token, admin IDs, default resource values, and any country-specific modifiers or unique resources you need.
-   - Environment variables declared in a local `.env` file are loaded automatically; setting `BOT_TOKEN`, `WEBHOOK_URL`, and `ADMIN_IDS` there keeps secrets out of version control while still overriding `config.json` at runtime. `ADMIN_IDS` accepts either comma-separated or space-separated Telegram user IDs (for example `12345,67890` or `12345 67890`). Values from the environment are merged with the `admins` list in `config.json` and de-duplicated at startup.
+   - Edit `config.json` to adjust gameplay settings (resources, modifiers, rules). Secrets are now sourced exclusively from environment variables: set `BOT_TOKEN`, `ADMIN_IDS`, and `REGISTRATION_PASSWORD` in a local `.env` file so they stay out of version control.
+   - Environment variables declared in `.env` are loaded automatically. `ADMIN_IDS` accepts either comma-separated or space-separated Telegram user IDs (for example `12345,67890` or `12345 67890`).
    - Building purchases are configured through `purchase_prices` (base costs of 500 for civilian factories, 750 for military factories, and 900 for shipyards) and `purchase_price_modifiers` (global multipliers, defaulting to `1.0`). Per-country cost tweaks live beside other modifiers using keys such as `factory_cost_multiplier`, `military_factory_cost_multiplier`, and `shipyard_cost_multiplier` (all defaulting to `1.0`).
    - Optional rules (e.g., double income at 100% happiness) can be toggled in the same file.
 
@@ -59,7 +59,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
    The entrypoint automatically chooses a startup mode:
 
-   - **Polling (default for local development):** If neither `USE_WEBHOOK=true` nor `WEBHOOK_URL` is present, the bot polls Telegram for updates. Only `BOT_TOKEN` is required.
+   - **Polling (default for local development):** If neither `USE_WEBHOOK=true` nor `WEBHOOK_URL` is present, the bot polls Telegram for updates. `BOT_TOKEN`, `ADMIN_IDS`, and `REGISTRATION_PASSWORD` must be set in the environment.
    - **PC mode (local override):** Set `PC_MODE=true` in your `.env` file to force polling and ignore any webhook settings. This is useful when you occasionally run the bot locally without exposing a public endpoint.
    - **Webhook (for Heroku/public hosts):** Supplying `WEBHOOK_URL` (or setting `USE_WEBHOOK=true`) switches to webhook mode. In this case `WEBHOOK_URL` is mandatory and should already be reachable from Telegram.
 
@@ -68,6 +68,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
    ```env
    BOT_TOKEN=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11
    ADMIN_IDS=12345,67890
+   REGISTRATION_PASSWORD=choose-a-secret
    PC_MODE=true  # Optional; forces polling locally even if webhook vars exist.
    ```
 
@@ -92,9 +93,10 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
 1. **Set config vars**
 
-- `BOT_TOKEN` – your Telegram bot token. Setting this Heroku config var allows `config.json` to omit the `token` entry entirely.
+- `BOT_TOKEN` – your Telegram bot token. Secrets are no longer pulled from `config.json`, so this variable is required.
+- `REGISTRATION_PASSWORD` – secret string users must provide when registering new accounts.
+- `ADMIN_IDS` – a comma-separated or space-separated list of Telegram user IDs who can access the admin panel (for example `12345,67890`).
 - `WEBHOOK_URL` – the public HTTPS endpoint exposed by your dyno (e.g., `https://<app>.herokuapp.com`). The bot appends the bot token to this base when registering the webhook. Add it as a Heroku config var alongside `BOT_TOKEN`.
-- `ADMIN_IDS` – a comma-separated or space-separated list of Telegram user IDs who can access the admin panel (for example `12345,67890`). This merges with any `admins` listed in `config.json` and removes duplicates.
 - Any other configuration (modifiers, rules) still lives in `config.json`. Check it into the repo or attach it during deployment. Local `.env` files are ignored on Heroku, so ensure the config vars are set in the dashboard or via the CLI.
 
 2. **Choose the dyno type**

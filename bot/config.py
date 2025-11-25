@@ -371,9 +371,6 @@ _DEFAULT_MODIFIERS = {
 }
 
 DEFAULT_CONFIG = {
-    "bot_token": "REPLACE_WITH_TELEGRAM_BOT_TOKEN",
-    "admins": [],
-    "registration_password": None,
     "trade_timeout_seconds": 300,
     "rules": {
         "double_money_on_full_happiness": {
@@ -462,29 +459,20 @@ def _parse_admin_ids(raw_admins: Any, *, source: str) -> List[int]:
     return admin_ids
 
 
-def _merge_admin_ids(config_admins: List[int], env_admins: List[int]) -> List[int]:
-    seen = set()
-    merged: List[int] = []
-    for admin_id in [*config_admins, *env_admins]:
-        if admin_id in seen:
-            continue
-        seen.add(admin_id)
-        merged.append(admin_id)
-    return merged
-
-
 def load_config(path: Optional[Path] = None) -> BotConfig:
     """Load the bot configuration from JSON and environment variables.
 
-    Admin IDs can be provided via ``config.json`` or the ``ADMIN_IDS``
-    environment variable. Values may be comma-separated or space-separated and
-    are merged together before validation.
+    The bot token, registration password, and admin IDs are sourced from
+    environment variables (``BOT_TOKEN``, ``REGISTRATION_PASSWORD``, and
+    ``ADMIN_IDS``). Admin IDs accept comma-separated or space-separated values
+    and are not written back to disk.
     """
 
     load_dotenv()
 
     env_bot_token = os.getenv("BOT_TOKEN")
     env_admin_ids = os.getenv("ADMIN_IDS")
+    env_registration_password = os.getenv("REGISTRATION_PASSWORD")
 
     config_path = path or CONFIG_PATH
     payload: Optional[Dict[str, Any]] = None
@@ -505,18 +493,41 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
                 exc,
             )
 
+    def _require_env_value(name: str, raw_value: Optional[str]) -> str:
+        value = (raw_value or "").strip()
+        if not value:
+            raise RuntimeError(
+                f"{name} environment variable is required and must not be empty."
+            )
+        return value
+
     def _build_config(config_payload: Dict[str, Any]) -> BotConfig:
         resolved_payload = dict(config_payload)
-        if env_bot_token:
-            resolved_payload["bot_token"] = env_bot_token
+
+        bot_token = _require_env_value("BOT_TOKEN", env_bot_token)
+        registration_password = _require_env_value(
+            "REGISTRATION_PASSWORD", env_registration_password
+        )
         try:
-            config_admins = _parse_admin_ids(
-                resolved_payload.get("admins"), source="config.json"
+            admin_ids = _parse_admin_ids(
+                _require_env_value("ADMIN_IDS", env_admin_ids), source="ADMIN_IDS"
             )
-            env_admins = _parse_admin_ids(env_admin_ids, source="ADMIN_IDS")
-            resolved_payload["admins"] = _merge_admin_ids(config_admins, env_admins)
         except ValueError as exc:
             raise RuntimeError(f"Invalid admin configuration: {exc}") from exc
+
+        if not admin_ids:
+            raise RuntimeError(
+                "ADMIN_IDS environment variable must include at least one admin ID (comma or space separated)."
+            )
+
+        resolved_payload.update(
+            {
+                "bot_token": bot_token,
+                "admins": admin_ids,
+                "registration_password": registration_password,
+            }
+        )
+
         try:
             config = BotConfig(**resolved_payload)
         except ValidationError as exc:
@@ -526,12 +537,6 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
                 exc,
             )
             raise
-
-        if not config.bot_token or not str(config.bot_token).strip():
-            raise RuntimeError(
-                "Bot token is required. Set the BOT_TOKEN environment variable or add a valid "
-                f"bot_token to {config_path}."
-            )
 
         return config
 
