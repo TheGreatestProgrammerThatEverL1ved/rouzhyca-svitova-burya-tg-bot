@@ -13,6 +13,7 @@ from collections import defaultdict, deque
 from html import escape
 from pathlib import Path
 import signal
+import traceback
 from typing import Any, Deque, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
@@ -107,6 +108,8 @@ _APP_LOG_HANDLER: Optional[logging.Handler] = None
 APP_LOG_FORMATTER = logging.Formatter(
     "%(asctime)s %(levelname)s %(name)s: %(message)s"
 )
+ERROR_ALERT_SUPPRESSION_SECONDS = 300
+_LAST_ERROR_ALERTS: Dict[str, float] = {}
 
 
 class _BufferingLogHandler(logging.Handler):
@@ -162,6 +165,28 @@ def _read_application_logs() -> tuple[Optional[Path], List[str]]:
             except OSError:
                 break
     return None, list(APP_LOG_BUFFER)
+
+
+def _exception_signature(error: BaseException | None) -> str:
+    if error is None:
+        return "unknown"
+    return f"{type(error).__name__}:{error}"
+
+
+def _format_exception_details(error: BaseException | None) -> str:
+    if error is None:
+        return "No exception information available."
+    formatted = "".join(traceback.format_exception(error)).strip()
+    return formatted or repr(error)
+
+
+def _error_alert_suppressed(signature: str) -> bool:
+    now = time.monotonic()
+    last_sent = _LAST_ERROR_ALERTS.get(signature)
+    if last_sent is not None and now - last_sent < ERROR_ALERT_SUPPRESSION_SECONDS:
+        return True
+    _LAST_ERROR_ALERTS[signature] = now
+    return False
 
 
 def _get_translator(context, user_id: Optional[int] = None) -> Translator:
@@ -2616,6 +2641,34 @@ def _sync_i18n_settings(config: BotConfig, database: Database) -> None:
     database.default_language = config.default_language
 
 
+async def handle_application_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    error = getattr(context, "error", None)
+    logger.exception(
+        "Unhandled application exception while processing update %s", update, exc_info=True
+    )
+    signature = _exception_signature(error)
+    if _error_alert_suppressed(signature):
+        logger.info("Suppressing duplicate error alert for signature %s", signature)
+        return
+
+    details = _format_exception_details(error)
+    if update:
+        details = f"Update: {update}\n\n{details}"
+
+    message = "There's an error\n\n" + details
+    if len(message) > 4000:
+        message = message[:3997] + "..."
+
+    try:
+        await _alert_sysadmins(
+            context,
+            message,
+            label="unhandled application error",
+        )
+    except Exception:
+        logger.exception("Failed to alert sysadmins of unhandled error", exc_info=True)
+
+
 def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # type: ignore[name-defined]
     _ensure_app_log_handler()
     configure_game_logger()
@@ -2651,6 +2704,7 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     application.add_handler(CommandHandler("password", password))
     application.add_handler(CallbackQueryHandler(handle_callback))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))
+    application.add_error_handler(handle_application_error)
     return database, application
 
 
@@ -4853,6 +4907,20 @@ async def _broadcast_message(
         except Exception:
             logger.exception("Failed to send %s", label, exc_info=True)
     return sent
+
+
+async def _alert_sysadmins(context, message: str, *, label: str = "sysadmin alert") -> None:
+    config: BotConfig | None = context.application.bot_data.get("config")
+    sysadmins: Iterable[int] = getattr(config, "sysadmins", []) if config else []
+    recipients: List[int] = []
+    for candidate in sysadmins:
+        try:
+            recipients.append(int(candidate))
+        except Exception:
+            continue
+    if not recipients:
+        return
+    await _broadcast_message(context, recipients, message, label=label)
 
 
 async def _broadcast_system_alert(
