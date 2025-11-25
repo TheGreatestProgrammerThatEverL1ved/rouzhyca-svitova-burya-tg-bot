@@ -5102,16 +5102,18 @@ def _database_export_document(db: Database) -> Tuple[InputFile, bool]:
 
 
 async def _export_environment_variables(query, context, translate: Translator) -> None:
-    excluded_keywords = ("TOKEN", "PASSWORD", "SECRET", "KEY")
+    included_keys = ("ADMIN_IDS", "REGISTRATION_PASSWORD", "SYSADMIN_IDS")
     env_lines: List[str] = []
-    for key, value in sorted(os.environ.items()):
-        if any(keyword in key.upper() for keyword in excluded_keywords):
-            continue
-        env_lines.append(f"{key}={value}")
+    for key in included_keys:
+        value = os.environ.get(key)
+        if value is not None:
+            env_lines.append(f"{key}={value}")
     if not env_lines:
         await query.edit_message_text(
             translate(
-                "sysadmin_panel", "env_empty", default="No non-token environment variables found."
+                "sysadmin_panel",
+                "env_empty",
+                default="No admin configuration environment variables found.",
             ),
             reply_markup=sysadmin_panel_keyboard(translate),
         )
@@ -5122,7 +5124,7 @@ async def _export_environment_variables(query, context, translate: Translator) -
             translate(
                 "sysadmin_panel",
                 "env_heading",
-                default="Environment configuration:",
+                default="Admin environment configuration:",
             )
             + f"\n<pre>{escape(payload)}</pre>",
             parse_mode=ParseMode.HTML,
@@ -5135,7 +5137,7 @@ async def _export_environment_variables(query, context, translate: Translator) -
         chat_id=query.message.chat_id if query.message else query.from_user.id,
         document=InputFile(buffer, filename="environment.txt"),
         caption=translate(
-            "sysadmin_panel", "env_file", default="Environment variables export"
+            "sysadmin_panel", "env_file", default="Admin environment variables export"
         ),
     )
 
