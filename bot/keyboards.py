@@ -483,9 +483,18 @@ def sysadmin_panel_keyboard(
                 ),
                 InlineKeyboardButton(
                     text=_resolve_text(
-                        translate, "sysadmin_panel", "logs", "📜 Recent logs"
+                        translate, "sysadmin_panel", "logs", "📜 Audit logs"
                     ),
                     callback_data="sysadmin:logs",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "sysadmin_panel",
+                        "app_logs",
+                        "🪵 Application logs",
+                    ),
+                    callback_data="sysadmin:app_logs",
                 ),
             ],
             [
