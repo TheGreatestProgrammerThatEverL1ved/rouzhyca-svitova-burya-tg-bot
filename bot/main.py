@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import os
 import math
@@ -13,7 +14,7 @@ from pathlib import Path
 import signal
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
 from telegram.constants import ParseMode
 from telegram.ext import (
     AIORateLimiter,
@@ -38,6 +39,8 @@ from .keyboards import (
     build_language_keyboard,
     main_menu,
     signature_buttons,
+    sysadmin_alert_keyboard,
+    sysadmin_panel_keyboard,
     trade_creation_keyboard,
     trade_notification_keyboard,
     tradable_resource_keyboard,
@@ -49,6 +52,7 @@ from .logging_utils import (
     get_game_logger,
     log_game_event,
     system_actor,
+    DEFAULT_AUDIT_LOG_PATH,
 )
 from .models import (
     BASE_RESOURCES,
@@ -336,8 +340,16 @@ def _build_list_keyboard(
     return InlineKeyboardMarkup(rows)
 
 
+def _panel_state(context, key: str) -> Dict:
+    return context.user_data.setdefault(key, {})
+
+
 def _admin_state(context) -> Dict:
-    return context.user_data.setdefault("admin_state", {})
+    return _panel_state(context, "admin_state")
+
+
+def _sysadmin_state(context) -> Dict:
+    return _panel_state(context, "sysadmin_state")
 
 
 def _admin_translator(context, user_id: Optional[int] = None) -> Translator:
@@ -352,8 +364,25 @@ def _admin_translator(context, user_id: Optional[int] = None) -> Translator:
     return translator
 
 
+def _sysadmin_translator(context, user_id: Optional[int] = None) -> Translator:
+    state = context.user_data.get("sysadmin_state")
+    if not isinstance(state, dict):
+        state = _sysadmin_state(context)
+    translator = state.get("translator")
+    if translator is not None:
+        return translator
+    translator = _get_translator(context, user_id)
+    state["translator"] = translator
+    return translator
+
+
 def _clear_admin_state(context) -> None:
     context.user_data.pop("admin_state", None)
+    _clear_awaiting_input(context)
+
+
+def _clear_sysadmin_state(context) -> None:
+    context.user_data.pop("sysadmin_state", None)
     _clear_awaiting_input(context)
 
 
@@ -2568,12 +2597,29 @@ async def post_init(application) -> None:
 
 def is_admin(user_id: int, config: BotConfig, db: Optional[Database] = None) -> bool:
     admins = set(config.admins)
+    admins.update(getattr(config, "sysadmins", []))
     if db is not None:
         try:
             admins.update(int(a) for a in db.list_admins())
         except Exception:
             pass
     return user_id in admins
+
+
+def is_sysadmin(user_id: int, config: BotConfig) -> bool:
+    sysadmins = set(getattr(config, "sysadmins", []) or [])
+    return user_id in sysadmins
+
+
+def _admin_recipient_ids(config: BotConfig, db: Optional[Database] = None) -> set[int]:
+    recipients: set[int] = set(getattr(config, "admins", []) or [])
+    recipients.update(getattr(config, "sysadmins", []) or [])
+    if db is not None:
+        try:
+            recipients.update(int(a) for a in db.list_admins())
+        except Exception:
+            pass
+    return recipients
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -2585,6 +2631,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     db: Database = context.application.bot_data["db"]
     translate = _get_translator(context, user.id)
     admin_user = is_admin(user.id, config, db)
+    sysadmin_user = is_sysadmin(user.id, config)
 
     snapshot = db.snapshot()
     player_entry = snapshot.get("players", {}).get(str(user.id))
@@ -2626,7 +2673,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
         db.update(mutator)
 
-    reply_markup = main_menu(admin_user, translate)
+    reply_markup = main_menu(admin_user, translate, is_sysadmin=sysadmin_user)
     welcome_intro = _welcome_intro_text(translate)
     context.user_data["menu_history"] = ["main"]
     if update.message:
@@ -2787,6 +2834,12 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_trade_actions(query, data.split(":")[1:], context, config, db)
         return
 
+    if data.startswith("sysadmin:"):
+        await handle_sysadmin_actions(
+            query, data.split(":", 1)[1], context, config, db
+        )
+        return
+
     if data.startswith("admin:"):
         await handle_admin_actions(query, data.split(":", 1)[1], context, config, db)
         return
@@ -2803,12 +2856,16 @@ async def handle_menu_actions(
 ) -> None:
     user_id = query.from_user.id
     translate = _get_translator(context, user_id)
+    admin_user = is_admin(user_id, config, db)
+    sysadmin_user = is_sysadmin(user_id, config)
     if action in {"main", ""}:
         context.user_data["menu_history"] = ["main"]
         await query.edit_message_text(
             _welcome_intro_text(translate),
             parse_mode=ParseMode.HTML,
-            reply_markup=main_menu(is_admin(user_id, config, db), translate),
+            reply_markup=main_menu(
+                admin_user, translate, is_sysadmin=sysadmin_user
+            ),
         )
         return
 
@@ -2831,7 +2888,7 @@ async def handle_menu_actions(
         return
 
     if action == "admin":
-        if not is_admin(user_id, config, db):
+        if not admin_user:
             await query.edit_message_text(
                 translate(
                     "errors",
@@ -2847,6 +2904,23 @@ async def handle_menu_actions(
         )
         return
 
+    if action == "sysadmin":
+        if not sysadmin_user:
+            await query.edit_message_text(
+                translate(
+                    "errors",
+                    "not_admin",
+                    default="You are not an administrator.",
+                )
+            )
+            return
+        await query.edit_message_text(
+            translate("menu", "sysadmin_panel", default="🖥️ SysAdmin Panel"),
+            reply_markup=sysadmin_panel_keyboard(translate),
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
     if action == "language":
         if not config.enable_i18n:
             await query.edit_message_text(
@@ -2855,7 +2929,9 @@ async def handle_menu_actions(
                     "feature_disabled",
                     default="Language selection is currently disabled.",
                 ),
-                reply_markup=main_menu(is_admin(user_id, config, db), translate),
+                reply_markup=main_menu(
+                    admin_user, translate, is_sysadmin=sysadmin_user
+                ),
             )
             context.user_data["menu_history"] = ["main"]
             return
@@ -2886,6 +2962,8 @@ async def handle_language_actions(
 
     user_id = query.from_user.id
     translate = _get_translator(context, user_id)
+    admin_user = is_admin(user_id, config, db)
+    sysadmin_user = is_sysadmin(user_id, config)
 
     if not config.enable_i18n:
         await query.edit_message_text(
@@ -2894,7 +2972,7 @@ async def handle_language_actions(
                 "feature_disabled",
                 default="Language selection is currently disabled.",
             ),
-            reply_markup=main_menu(is_admin(user_id, config, db), translate),
+            reply_markup=main_menu(admin_user, translate, is_sysadmin=sysadmin_user),
         )
         context.user_data["menu_history"] = ["main"]
         return
@@ -2912,7 +2990,7 @@ async def handle_language_actions(
         await query.edit_message_text(
             _welcome_intro_text(translate),
             parse_mode=ParseMode.HTML,
-            reply_markup=main_menu(is_admin(user_id, config, db), translate),
+            reply_markup=main_menu(admin_user, translate, is_sysadmin=sysadmin_user),
         )
         return
 
@@ -2953,6 +3031,8 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
     snapshot = db.snapshot()
     user_id = query.from_user.id
     translate = _get_translator(context, user_id)
+    admin_user = is_admin(user_id, config, db)
+    sysadmin_user = is_sysadmin(user_id, config)
     country_name = player_country(snapshot, user_id)
     if not country_name:
         await query.edit_message_text(
@@ -2961,7 +3041,9 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
                 "no_country_assignment",
                 default="You are not assigned to any country yet.",
             ),
-            reply_markup=main_menu(is_admin(user_id, config, db), translate),
+            reply_markup=main_menu(
+                admin_user, translate, is_sysadmin=sysadmin_user
+            ),
         )
         return
 
@@ -4104,21 +4186,40 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     user_id = update.effective_user.id
     translate_user = _get_translator(context, user_id)
 
-    if awaiting and awaiting.get("flow") == "admin":
-        admin_translate = _admin_translator(context, user_id)
-        state["translator"] = admin_translate
-        if not is_admin(update.effective_user.id, config, db):
+    if awaiting and awaiting.get("flow") in {"admin", "sysadmin"}:
+        flow = awaiting.get("flow")
+        state_key = awaiting.get("state_key") or (
+            "sysadmin_state" if flow == "sysadmin" else "admin_state"
+        )
+        translator_factory = (
+            _admin_translator if flow == "admin" else _sysadmin_translator
+        )
+        panel_state = _panel_state(context, state_key)
+        panel_translate = translator_factory(context, user_id)
+        panel_state["translator"] = panel_translate
+        if flow == "admin" and not is_admin(update.effective_user.id, config, db):
             await message.reply_text(
-                admin_translate(
+                panel_translate(
                     "errors",
                     "not_admin",
                     default="You are not an administrator.",
                 )
             )
+            _clear_admin_state(context)
+            _clear_awaiting_input(context)
+            return
+        if flow == "sysadmin" and not is_sysadmin(update.effective_user.id, config):
+            await message.reply_text(
+                panel_translate(
+                    "errors",
+                    "not_admin",
+                    default="You are not an administrator.",
+                )
+            )
+            _clear_sysadmin_state(context)
             _clear_awaiting_input(context)
             return
 
-        admin_state = _admin_state(context)
         text_value = message.text.strip()
         input_type = awaiting.get("input_type", "string")
         parsed_value = text_value
@@ -4130,7 +4231,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             except ValueError:
                 await message.reply_text(
                     error_prompt
-                    or admin_translate(
+                    or panel_translate(
                         "validation",
                         "invalid_integer",
                         default="Please provide a valid integer.",
@@ -4138,8 +4239,8 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 )
                 await _display_input_prompt(
                     context,
-                    admin_state,
-                    admin_state.get("input_header", "Enter a value"),
+                    panel_state,
+                    panel_state.get("input_header", "Enter a value"),
                 )
                 return
         elif input_type == "float":
@@ -4148,7 +4249,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             except ValueError:
                 await message.reply_text(
                     error_prompt
-                    or admin_translate(
+                    or panel_translate(
                         "validation",
                         "invalid_number",
                         default="Please provide a valid number.",
@@ -4156,15 +4257,15 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 )
                 await _display_input_prompt(
                     context,
-                    admin_state,
-                    admin_state.get("input_header", "Enter a value"),
+                    panel_state,
+                    panel_state.get("input_header", "Enter a value"),
                 )
                 return
         else:
             if not text_value:
                 await message.reply_text(
                     error_prompt
-                    or admin_translate(
+                    or panel_translate(
                         "validation",
                         "value_required",
                         default="Value cannot be empty.",
@@ -4172,8 +4273,8 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 )
                 await _display_input_prompt(
                     context,
-                    admin_state,
-                    admin_state.get("input_header", "Enter a value"),
+                    panel_state,
+                    panel_state.get("input_header", "Enter a value"),
                 )
                 return
 
@@ -4206,7 +4307,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             modifier_key = text_value.strip()
             if not modifier_key:
                 await message.reply_text(
-                    admin_translate(
+                    panel_translate(
                         "validation",
                         "modifier_key_required",
                         default="Please provide a modifier key.",
@@ -4214,13 +4315,13 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 )
                 await _display_input_prompt(
                     context,
-                    admin_state,
-                    admin_state.get("input_header", "Enter a value"),
+                    panel_state,
+                    panel_state.get("input_header", "Enter a value"),
                 )
                 return
-            admin_state["modifier"] = modifier_key
-            admin_state["stage"] = "value"
-            country = admin_state.get("country")
+            panel_state["modifier"] = modifier_key
+            panel_state["stage"] = "value"
+            country = panel_state.get("country")
             snapshot = db.snapshot()
             current_value = (
                 snapshot.get("countries", {})
@@ -4233,18 +4334,18 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 if country
                 else f"Set the value for <b>{modifier_key}</b>."
             )
-            admin_state["input_header"] = header
-            admin_state["input_back_callback"] = "admin:modifiers:modifier:back"
-            admin_state["input_cancel_callback"] = "admin:panel:back"
+            panel_state["input_header"] = header
+            panel_state["input_back_callback"] = "admin:modifiers:modifier:back"
+            panel_state["input_cancel_callback"] = "admin:panel:back"
             _set_awaiting_input(
                 context,
                 {
-                    "flow": "admin",
+                    "flow": flow,
                     "handler": "modifier_value",
                     "input_type": "float",
                 },
             )
-            await _display_input_prompt(context, admin_state, header)
+            await _display_input_prompt(context, panel_state, header)
             return
         if handler == "extra_resources":
             await _apply_extra_resources(context, config, db, text_value, message)
@@ -4272,7 +4373,23 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "registration_password":
             await _apply_registration_password(
-                context, config, db, text_value, message=message
+                context,
+                config,
+                db,
+                text_value,
+                message=message,
+                state_key=state_key,
+                translator_factory=translator_factory,
+            )
+            return
+        if handler == "custom_alert":
+            await _apply_custom_alert_broadcast(
+                context,
+                config,
+                db,
+                text_value,
+                panel_translate,
+                message=message,
             )
             return
         _clear_awaiting_input(context)
@@ -4384,7 +4501,13 @@ def _format_language_label(code: str, config: BotConfig) -> str:
     return label or code.upper()
 
 
-def _admin_i18n_keyboard(config: BotConfig, translate: Translator) -> InlineKeyboardMarkup:
+def _admin_i18n_keyboard(
+    config: BotConfig,
+    translate: Translator,
+    *,
+    prefix: str = "admin",
+    back_callback: str = "admin:panel:back",
+) -> InlineKeyboardMarkup:
     toggle_label = translate(
         "admin_i18n",
         "toggle_disable" if config.enable_i18n else "toggle_enable",
@@ -4396,7 +4519,7 @@ def _admin_i18n_keyboard(config: BotConfig, translate: Translator) -> InlineKeyb
     )
 
     rows: List[List[InlineKeyboardButton]] = [
-        [InlineKeyboardButton(text=toggle_label, callback_data="admin:i18n:toggle")]
+        [InlineKeyboardButton(text=toggle_label, callback_data=f"{prefix}:i18n:toggle")]
     ]
 
     if config.languages:
@@ -4406,16 +4529,25 @@ def _admin_i18n_keyboard(config: BotConfig, translate: Translator) -> InlineKeyb
             default="🌐 Set default language",
         )
         rows.append(
-            [InlineKeyboardButton(text=set_default_label, callback_data="admin:i18n:default")]
+            [
+                InlineKeyboardButton(
+                    text=set_default_label,
+                    callback_data=f"{prefix}:i18n:default",
+                )
+            ]
         )
 
     back_label = translate("general", "back", default="⬅️ Back")
-    rows.append([InlineKeyboardButton(text=back_label, callback_data="admin:panel:back")])
+    rows.append([InlineKeyboardButton(text=back_label, callback_data=back_callback)])
     return InlineKeyboardMarkup(rows)
 
 
 def _admin_default_language_keyboard(
-    config: BotConfig, translate: Translator
+    config: BotConfig,
+    translate: Translator,
+    *,
+    prefix: str = "admin",
+    back_callback: str = "admin:i18n:back",
 ) -> InlineKeyboardMarkup:
     languages = config.languages or {}
     current = (config.default_language or "en").strip()
@@ -4425,11 +4557,15 @@ def _admin_default_language_keyboard(
         if code == current:
             label = f"✅ {label}"
         rows.append(
-            [InlineKeyboardButton(text=label, callback_data=f"admin:i18n:set:{code}")]
+            [
+                InlineKeyboardButton(
+                    text=label, callback_data=f"{prefix}:i18n:set:{code}"
+                )
+            ]
         )
 
     back_label = translate("general", "back", default="⬅️ Back")
-    rows.append([InlineKeyboardButton(text=back_label, callback_data="admin:i18n:back")])
+    rows.append([InlineKeyboardButton(text=back_label, callback_data=back_callback)])
     return InlineKeyboardMarkup(rows)
 
 
@@ -4439,6 +4575,8 @@ async def _render_admin_i18n_menu(
     config: BotConfig,
     *,
     highlight: Optional[str] = None,
+    prefix: str = "admin",
+    back_callback: str = "admin:panel:back",
 ) -> None:
     heading = translate("admin_i18n", "heading", default="🌐 Language selection")
     status_label = translate(
@@ -4463,26 +4601,41 @@ async def _render_admin_i18n_menu(
     await query.edit_message_text(
         "\n".join(lines),
         parse_mode=ParseMode.HTML,
-        reply_markup=_admin_i18n_keyboard(config, translate),
+        reply_markup=_admin_i18n_keyboard(
+            config, translate, prefix=prefix, back_callback=back_callback
+        ),
     )
 
 
 async def _admin_i18n(
-    query, params: List[str], context, config: BotConfig, db: Database
+    query,
+    params: List[str],
+    context,
+    config: BotConfig,
+    db: Database,
+    *,
+    prefix: str = "admin",
+    state_key: str = "admin_state",
+    translator_factory=_admin_translator,
+    back_callback: str = "admin:panel:back",
 ) -> None:
-    state = _admin_state(context)
+    state = _panel_state(context, state_key)
     user_id = query.from_user.id if query else state.get("user_id")
-    translate = _admin_translator(context, user_id)
+    translate = translator_factory(context, user_id)
     state["translator"] = translate
     state["flow"] = "i18n"
 
     if not params or not params[0]:
-        await _render_admin_i18n_menu(query, translate, config)
+        await _render_admin_i18n_menu(
+            query, translate, config, prefix=prefix, back_callback=back_callback
+        )
         return
 
     command = params[0]
     if command == "back":
-        await _render_admin_i18n_menu(query, translate, config)
+        await _render_admin_i18n_menu(
+            query, translate, config, prefix=prefix, back_callback=back_callback
+        )
         return
 
     if command == "toggle":
@@ -4501,7 +4654,14 @@ async def _admin_i18n(
                 else "Language selection disabled."
             ),
         )
-        await _render_admin_i18n_menu(query, translate, config, highlight=highlight)
+        await _render_admin_i18n_menu(
+            query,
+            translate,
+            config,
+            highlight=highlight,
+            prefix=prefix,
+            back_callback=back_callback,
+        )
         return
 
     if command == "default":
@@ -4514,7 +4674,9 @@ async def _admin_i18n(
                 ),
                 show_alert=True,
             )
-            await _render_admin_i18n_menu(query, translate, config)
+            await _render_admin_i18n_menu(
+                query, translate, config, prefix=prefix, back_callback=back_callback
+            )
             return
         prompt = translate(
             "admin_i18n",
@@ -4524,7 +4686,12 @@ async def _admin_i18n(
         await query.edit_message_text(
             prompt,
             parse_mode=ParseMode.HTML,
-            reply_markup=_admin_default_language_keyboard(config, translate),
+            reply_markup=_admin_default_language_keyboard(
+                config,
+                translate,
+                prefix=prefix,
+                back_callback=f"{prefix}:i18n:back",
+            ),
         )
         return
 
@@ -4570,10 +4737,326 @@ async def _admin_i18n(
         else:
             highlight = default_highlight.format(language_name=language_name)
 
-        await _render_admin_i18n_menu(query, translate, config, highlight=highlight)
+        await _render_admin_i18n_menu(
+            query,
+            translate,
+            config,
+            highlight=highlight,
+            prefix=prefix,
+            back_callback=back_callback,
+        )
         return
 
     await query.answer()
+
+
+async def _render_sysadmin_panel(query, translate: Translator) -> None:
+    await query.edit_message_text(
+        translate("sysadmin_panel", "heading", default="SysAdmin panel"),
+        reply_markup=sysadmin_panel_keyboard(translate),
+        parse_mode=ParseMode.HTML,
+    )
+
+
+async def _broadcast_system_alert(
+    context, config: BotConfig, db: Database, text: str
+) -> int:
+    recipients = _admin_recipient_ids(config, db)
+    sent = 0
+    for chat_id in recipients:
+        try:
+            await context.bot.send_message(chat_id=chat_id, text=text)
+            sent += 1
+        except Exception:
+            logger.exception("Failed to send system alert", exc_info=True)
+    return sent
+
+
+async def _apply_custom_alert_broadcast(
+    context,
+    config: BotConfig,
+    db: Database,
+    alert_text: str,
+    translate: Translator,
+    *,
+    message=None,
+) -> None:
+    state = _sysadmin_state(context)
+    cleaned = alert_text.strip()
+    if not cleaned:
+        if message is not None:
+            await message.reply_text(
+                translate(
+                    "validation", "value_required", default="Value cannot be empty."
+                )
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get(
+                "input_header",
+                translate(
+                    "sysadmin_panel",
+                    "alert_prompt",
+                    default="Enter an alert message to broadcast.",
+                ),
+            ),
+        )
+        return
+
+    sent = await _broadcast_system_alert(context, config, db, cleaned)
+    message_context = state.get("message_context")
+    _clear_awaiting_input(context)
+    _clear_sysadmin_state(context)
+    confirmation = translate(
+        "sysadmin_panel",
+        "alert_sent",
+        default="Alert sent to {count} admin recipients.",
+        count=sent,
+    )
+    if message is not None:
+        await message.reply_text(confirmation)
+        return
+    if message_context:
+        await context.bot.edit_message_text(confirmation, **message_context)
+
+
+async def _sysadmin_alerts(
+    query, params: List[str], context, config: BotConfig, db: Database, translate
+) -> None:
+    state = _sysadmin_state(context)
+    state["translator"] = translate
+    if not params or not params[0]:
+        await query.edit_message_text(
+            translate(
+                "sysadmin_panel",
+                "alerts_heading",
+                default="Send a system alert to all admins.",
+            ),
+            parse_mode=ParseMode.HTML,
+            reply_markup=sysadmin_alert_keyboard(translate),
+        )
+        return
+
+    command = params[0]
+    alert_templates = {
+        "cloudcube": "🚨 CloudCube sync failure detected. Please check S3 credentials and connectivity.",
+        "heroku": "🚨 Heroku platform issue detected. Verify dyno status and recent deploys.",
+    }
+    if command in alert_templates:
+        sent = await _broadcast_system_alert(context, config, db, alert_templates[command])
+        confirmation = translate(
+            "sysadmin_panel",
+            "alert_sent",
+            default="Alert sent to {count} admin recipients.",
+            count=sent,
+        )
+        await query.edit_message_text(
+            confirmation,
+            parse_mode=ParseMode.HTML,
+            reply_markup=sysadmin_alert_keyboard(translate),
+        )
+        return
+
+    if command == "custom":
+        header = translate(
+            "sysadmin_panel",
+            "alert_prompt",
+            default="Enter an alert message to broadcast.",
+        )
+        state.update(
+            {
+                "flow": "sysadmin_alert",
+                "input_header": header,
+                "input_back_callback": "sysadmin:alerts",
+                "input_cancel_callback": "sysadmin:panel",
+            }
+        )
+        _store_message_context(state, query)
+        _set_awaiting_input(
+            context,
+            {
+                "flow": "sysadmin",
+                "handler": "custom_alert",
+                "input_type": "string",
+                "error_message": translate(
+                    "validation", "value_required", default="Value cannot be empty."
+                ),
+                "state_key": "sysadmin_state",
+            },
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    await query.answer()
+
+
+async def _send_database_export(query, context, db: Database, translate: Translator) -> None:
+    db_path = getattr(db, "path", None)
+    if not isinstance(db_path, Path):
+        db_path = Path("data") / "database.json"
+    if not db_path.exists():
+        await query.edit_message_text(
+            translate(
+                "sysadmin_panel",
+                "database_missing",
+                default="Database file not found.",
+            ),
+            reply_markup=sysadmin_panel_keyboard(translate),
+        )
+        return
+    chat_id = query.message.chat_id if query.message else query.from_user.id
+    await context.bot.send_document(
+        chat_id=chat_id,
+        document=InputFile(db_path, filename="database.json"),
+        caption=translate(
+            "sysadmin_panel",
+            "database_caption",
+            default="Current database snapshot.",
+        ),
+    )
+
+
+async def _export_environment_variables(query, context, translate: Translator) -> None:
+    excluded_keywords = ("TOKEN", "PASSWORD", "SECRET", "KEY")
+    env_lines: List[str] = []
+    for key, value in sorted(os.environ.items()):
+        if any(keyword in key.upper() for keyword in excluded_keywords):
+            continue
+        env_lines.append(f"{key}={value}")
+    if not env_lines:
+        await query.edit_message_text(
+            translate(
+                "sysadmin_panel", "env_empty", default="No non-token environment variables found."
+            ),
+            reply_markup=sysadmin_panel_keyboard(translate),
+        )
+        return
+    payload = "\n".join(env_lines)
+    if len(payload) < 3500:
+        await query.edit_message_text(
+            translate(
+                "sysadmin_panel",
+                "env_heading",
+                default="Environment configuration:",
+            )
+            + f"\n<pre>{escape(payload)}</pre>",
+            parse_mode=ParseMode.HTML,
+            reply_markup=sysadmin_panel_keyboard(translate),
+        )
+        return
+    buffer = io.BytesIO(payload.encode("utf-8"))
+    buffer.name = "environment.txt"
+    await context.bot.send_document(
+        chat_id=query.message.chat_id if query.message else query.from_user.id,
+        document=InputFile(buffer, filename="environment.txt"),
+        caption=translate(
+            "sysadmin_panel", "env_file", default="Environment variables export"
+        ),
+    )
+
+
+async def _send_recent_logs(query, context, translate: Translator) -> None:
+    log_path = DEFAULT_AUDIT_LOG_PATH
+    if not log_path.exists():
+        await query.edit_message_text(
+            translate(
+                "sysadmin_panel", "logs_missing", default="No audit log file found."
+            ),
+            reply_markup=sysadmin_panel_keyboard(translate),
+        )
+        return
+    try:
+        lines = log_path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:  # pragma: no cover - IO failure
+        await query.edit_message_text(
+            translate(
+                "sysadmin_panel",
+                "logs_error",
+                default=f"Unable to read audit log: {exc}",
+            ),
+            reply_markup=sysadmin_panel_keyboard(translate),
+        )
+        return
+    tail = lines[-30:] if lines else []
+    payload = "\n".join(tail) or translate(
+        "sysadmin_panel", "logs_empty", default="Log file is empty."
+    )
+    if len(payload) < 3500:
+        await query.edit_message_text(
+            translate(
+                "sysadmin_panel", "logs_heading", default="Recent audit log entries"
+            )
+            + f"\n<pre>{escape(payload)}</pre>",
+            parse_mode=ParseMode.HTML,
+            reply_markup=sysadmin_panel_keyboard(translate),
+        )
+        return
+    buffer = io.BytesIO(payload.encode("utf-8"))
+    buffer.name = "audit-log.txt"
+    await context.bot.send_document(
+        chat_id=query.message.chat_id if query.message else query.from_user.id,
+        document=InputFile(buffer, filename="audit-log.txt"),
+        caption=translate(
+            "sysadmin_panel", "logs_file", default="Recent audit log entries"
+        ),
+    )
+
+
+async def handle_sysadmin_actions(
+    query, action: str, context, config: BotConfig, db: Database
+) -> None:
+    user_id = query.from_user.id
+    translate = _sysadmin_translator(context, user_id)
+    if not is_sysadmin(user_id, config):
+        await query.edit_message_text(
+            translate("admin_panel", "not_admin", default="You are not an administrator.")
+        )
+        return
+
+    state = _sysadmin_state(context)
+    state["translator"] = translate
+    parts = action.split(":") if action else []
+    command = parts[0] if parts else "panel"
+    if command in {"panel", ""}:
+        _clear_sysadmin_state(context)
+        _sysadmin_state(context)["translator"] = translate
+        await _render_sysadmin_panel(query, translate)
+        return
+
+    if command == "change_password":
+        await _sysadmin_change_password(query, context)
+        return
+
+    if command == "i18n":
+        await _admin_i18n(
+            query,
+            parts[1:],
+            context,
+            config,
+            db,
+            prefix="sysadmin",
+            state_key="sysadmin_state",
+            translator_factory=_sysadmin_translator,
+            back_callback="sysadmin:panel",
+        )
+        return
+
+    if command == "alerts":
+        await _sysadmin_alerts(query, parts[1:], context, config, db, translate)
+        return
+
+    if command == "database":
+        await _send_database_export(query, context, db, translate)
+        return
+
+    if command == "env":
+        await _export_environment_variables(query, context, translate)
+        return
+
+    if command == "logs":
+        await _send_recent_logs(query, context, translate)
+        return
 
 
 async def handle_admin_actions(query, action: str, context, config: BotConfig, db: Database) -> None:
@@ -4604,14 +5087,6 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "globals":
         await _admin_global_variables(query, parts[1:], context, config, db)
-        return
-
-    if command == "change_password":
-        await _admin_change_password(query, context, config, db)
-        return
-
-    if command == "i18n":
-        await _admin_i18n(query, parts[1:], context, config, db)
         return
 
     if command == "create_country":
@@ -5910,8 +6385,27 @@ async def _admin_global_variables(
 
 
 async def _admin_change_password(query, context, config: BotConfig, db: Database) -> None:
-    state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id if query else None)
+    await _start_password_change_flow(
+        query,
+        context,
+        translate,
+        back_callback="admin:panel:back",
+        awaiting_flow="admin",
+        state_key="admin_state",
+    )
+
+
+async def _start_password_change_flow(
+    query,
+    context,
+    translate: Translator,
+    *,
+    back_callback: str,
+    awaiting_flow: str,
+    state_key: str,
+) -> None:
+    state = _panel_state(context, state_key)
     state["translator"] = translate
     _store_message_context(state, query)
     header = translate(
@@ -5923,14 +6417,14 @@ async def _admin_change_password(query, context, config: BotConfig, db: Database
         {
             "flow": "change_password",
             "input_header": header,
-            "input_back_callback": "admin:panel:back",
-            "input_cancel_callback": "admin:panel:back",
+            "input_back_callback": back_callback,
+            "input_cancel_callback": back_callback,
         }
     )
     _set_awaiting_input(
         context,
         {
-            "flow": "admin",
+            "flow": awaiting_flow,
             "handler": "registration_password",
             "input_type": "string",
             "error_message": translate(
@@ -5938,9 +6432,22 @@ async def _admin_change_password(query, context, config: BotConfig, db: Database
                 "password_required",
                 default="Password cannot be empty.",
             ),
+            "state_key": state_key,
         },
     )
     await _display_input_prompt(context, state, header, query=query)
+
+
+async def _sysadmin_change_password(query, context) -> None:
+    translate = _sysadmin_translator(context, query.from_user.id if query else None)
+    await _start_password_change_flow(
+        query,
+        context,
+        translate,
+        back_callback="sysadmin:panel",
+        awaiting_flow="sysadmin",
+        state_key="sysadmin_state",
+    )
 
 
 async def _admin_modifiers(query, params: List[str], context, config: BotConfig, db: Database) -> None:
@@ -6932,6 +7439,7 @@ async def _admin_next_move(query, context, config: BotConfig, db: Database) -> N
     message = query.message
     chat_id = message.chat_id if message else query.from_user.id
     translate = _get_translator(context, query.from_user.id)
+    sysadmin_user = is_sysadmin(query.from_user.id, config)
     try:
         if message:
             await message.delete()
@@ -6949,7 +7457,11 @@ async def _admin_next_move(query, context, config: BotConfig, db: Database) -> N
         chat_id=chat_id,
         text=_welcome_intro_text(translate),
         parse_mode=ParseMode.HTML,
-        reply_markup=main_menu(is_admin(query.from_user.id, config, db), translate),
+        reply_markup=main_menu(
+            is_admin(query.from_user.id, config, db),
+            translate,
+            is_sysadmin=sysadmin_user,
+        ),
     )
 
 
@@ -7109,15 +7621,22 @@ async def _apply_global_variable_value(
 
 
 async def _apply_registration_password(
-    context, config: BotConfig, db: Database, password_text: str, *, message=None
+    context,
+    config: BotConfig,
+    db: Database,
+    password_text: str,
+    *,
+    message=None,
+    state_key: str = "admin_state",
+    translator_factory=_admin_translator,
 ) -> None:
-    state = _admin_state(context)
+    state = _panel_state(context, state_key)
     translate = state.get("translator")
     if translate is None:
         user_id = None
         if message is not None and getattr(message, "from_user", None):
             user_id = message.from_user.id
-        translate = _admin_translator(context, user_id)
+        translate = translator_factory(context, user_id)
         state["translator"] = translate
     if state.get("flow") != "change_password":
         if message is not None:
@@ -7128,7 +7647,10 @@ async def _apply_registration_password(
                     default="Password update session expired. Please reopen the admin panel.",
                 )
             )
-        _clear_admin_state(context)
+        if state_key == "admin_state":
+            _clear_admin_state(context)
+        else:
+            _clear_sysadmin_state(context)
         return
     new_password = password_text.strip()
     if not new_password:
@@ -7166,7 +7688,10 @@ async def _apply_registration_password(
         default="Registration password updated.",
     )
     message_context = state.get("message_context")
-    _clear_admin_state(context)
+    if state_key == "admin_state":
+        _clear_admin_state(context)
+    else:
+        _clear_sysadmin_state(context)
     if message is not None:
         await message.reply_text(confirmation)
         return

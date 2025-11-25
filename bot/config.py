@@ -241,6 +241,7 @@ class BotConfig(BaseModel):
 
     bot_token: str
     admins: List[int]
+    sysadmins: List[int] = Field(default_factory=list)
     registration_password: Optional[str] = None
     trade_timeout_seconds: int = 300
     rules: Dict[str, RuleConfig] = Field(default_factory=dict)
@@ -472,6 +473,7 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
 
     env_bot_token = os.getenv("BOT_TOKEN")
     env_admin_ids = os.getenv("ADMIN_IDS")
+    env_sysadmin_ids = os.getenv("SYSADMIN_IDS")
     env_registration_password = os.getenv("REGISTRATION_PASSWORD")
 
     config_path = path or CONFIG_PATH
@@ -512,6 +514,7 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
             admin_ids = _parse_admin_ids(
                 _require_env_value("ADMIN_IDS", env_admin_ids), source="ADMIN_IDS"
             )
+            sysadmin_ids = _parse_admin_ids(env_sysadmin_ids, source="SYSADMIN_IDS")
         except ValueError as exc:
             raise RuntimeError(f"Invalid admin configuration: {exc}") from exc
 
@@ -524,6 +527,7 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
             {
                 "bot_token": bot_token,
                 "admins": admin_ids,
+                "sysadmins": sysadmin_ids,
                 "registration_password": registration_password,
             }
         )

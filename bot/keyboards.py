@@ -21,7 +21,12 @@ def _resolve_text(
     return value
 
 
-def main_menu(is_admin: bool, translate: Optional[Translator] = None) -> InlineKeyboardMarkup:
+def main_menu(
+    is_admin: bool,
+    translate: Optional[Translator] = None,
+    *,
+    is_sysadmin: bool = False,
+) -> InlineKeyboardMarkup:
     buttons: List[List[InlineKeyboardButton]] = [
         [
             InlineKeyboardButton(
@@ -52,6 +57,17 @@ def main_menu(is_admin: bool, translate: Optional[Translator] = None) -> InlineK
                         translate, "menu", "admin_panel", "🛠️ Admin Panel"
                     ),
                     callback_data="menu:admin",
+                )
+            ]
+        )
+    if is_sysadmin:
+        buttons.append(
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "menu", "sysadmin_panel", "🖥️ SysAdmin Panel"
+                    ),
+                    callback_data="menu:sysadmin",
                 )
             ]
         )
@@ -389,15 +405,6 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     ),
                     callback_data="admin:rules",
                 ),
-                InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate,
-                        "admin_panel",
-                        "change_password",
-                        "🔐 Change password",
-                    ),
-                    callback_data="admin:change_password",
-                ),
             ],
             [
                 InlineKeyboardButton(
@@ -405,12 +412,6 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                         translate, "admin_panel", "global_variables", "🌐 Global variables"
                     ),
                     callback_data="admin:globals",
-                ),
-                InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate, "admin_panel", "i18n_settings", "🌐 Language selection"
-                    ),
-                    callback_data="admin:i18n",
                 ),
             ],
             [
@@ -425,6 +426,109 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                 InlineKeyboardButton(
                     text=_resolve_text(translate, "general", "back", "⬅️ Back"),
                     callback_data="menu:main",
+                ),
+            ],
+        ]
+    )
+
+
+def sysadmin_panel_keyboard(
+    translate: Optional[Translator] = None,
+) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "sysadmin_panel", "change_password", "🔐 Change password"
+                    ),
+                    callback_data="sysadmin:change_password",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "sysadmin_panel",
+                        "language_selection",
+                        "🌐 Language selection",
+                    ),
+                    callback_data="sysadmin:i18n",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "sysadmin_panel", "alerts", "🚨 System alerts"
+                    ),
+                    callback_data="sysadmin:alerts",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "sysadmin_panel", "database", "🗄️ Download database"
+                    ),
+                    callback_data="sysadmin:database",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "sysadmin_panel", "env", "📦 Export env vars"
+                    ),
+                    callback_data="sysadmin:env",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "sysadmin_panel", "logs", "📜 Recent logs"
+                    ),
+                    callback_data="sysadmin:logs",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                    callback_data="menu:main",
+                ),
+            ],
+        ]
+    )
+
+
+def sysadmin_alert_keyboard(
+    translate: Optional[Translator] = None,
+) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "sysadmin_panel",
+                        "alert_cloudcube",
+                        "☁️ CloudCube failure",
+                    ),
+                    callback_data="sysadmin:alerts:cloudcube",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "sysadmin_panel",
+                        "alert_heroku",
+                        "🟣 Heroku failure",
+                    ),
+                    callback_data="sysadmin:alerts:heroku",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "sysadmin_panel", "alert_custom", "✍️ Custom alert"
+                    ),
+                    callback_data="sysadmin:alerts:custom",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                    callback_data="sysadmin:panel",
                 ),
             ],
         ]
