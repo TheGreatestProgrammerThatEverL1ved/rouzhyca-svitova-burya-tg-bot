@@ -457,6 +457,12 @@ def sysadmin_panel_keyboard(
             [
                 InlineKeyboardButton(
                     text=_resolve_text(
+                        translate, "sysadmin_panel", "announcement", "📢 Announcement"
+                    ),
+                    callback_data="sysadmin:announcement",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
                         translate, "sysadmin_panel", "alerts", "🚨 System alerts"
                     ),
                     callback_data="sysadmin:alerts",
