@@ -2622,6 +2622,18 @@ def _admin_recipient_ids(config: BotConfig, db: Optional[Database] = None) -> se
     return recipients
 
 
+def _all_player_ids(db: Database) -> set[int]:
+    snapshot = db.snapshot()
+    players = snapshot.get("players", {}) if isinstance(snapshot, dict) else {}
+    recipients: set[int] = set()
+    for pid in players.keys():
+        try:
+            recipients.add(int(pid))
+        except Exception:
+            continue
+    return recipients
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     if not user:
@@ -4392,6 +4404,15 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 message=message,
             )
             return
+        if handler == "announcement":
+            await _apply_sysadmin_announcement(
+                context,
+                db,
+                text_value,
+                panel_translate,
+                message=message,
+            )
+            return
         _clear_awaiting_input(context)
         return
 
@@ -4758,18 +4779,33 @@ async def _render_sysadmin_panel(query, translate: Translator) -> None:
     )
 
 
-async def _broadcast_system_alert(
-    context, config: BotConfig, db: Database, text: str
+async def _broadcast_message(
+    context, recipients: Iterable[int], text: str, *, label: str
 ) -> int:
-    recipients = _admin_recipient_ids(config, db)
     sent = 0
-    for chat_id in recipients:
+    for chat_id in set(recipients):
         try:
             await context.bot.send_message(chat_id=chat_id, text=text)
             sent += 1
         except Exception:
-            logger.exception("Failed to send system alert", exc_info=True)
+            logger.exception("Failed to send %s", label, exc_info=True)
     return sent
+
+
+async def _broadcast_system_alert(
+    context, config: BotConfig, db: Database, text: str
+) -> int:
+    recipients = _admin_recipient_ids(config, db)
+    return await _broadcast_message(context, recipients, text, label="system alert")
+
+
+async def _broadcast_sysadmin_announcement(
+    context, db: Database, text: str
+) -> int:
+    recipients = _all_player_ids(db)
+    return await _broadcast_message(
+        context, recipients, text, label="sysadmin announcement"
+    )
 
 
 async def _apply_custom_alert_broadcast(
@@ -4819,6 +4855,80 @@ async def _apply_custom_alert_broadcast(
         return
     if message_context:
         await context.bot.edit_message_text(confirmation, **message_context)
+
+
+async def _apply_sysadmin_announcement(
+    context,
+    db: Database,
+    announcement_text: str,
+    translate: Translator,
+    *,
+    message=None,
+) -> None:
+    state = _sysadmin_state(context)
+    cleaned = announcement_text.strip()
+    if not cleaned:
+        if message is not None:
+            await message.reply_text(
+                translate("validation", "value_required", default="Value cannot be empty.")
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get(
+                "input_header",
+                translate(
+                    "sysadmin_panel",
+                    "announcement_prompt",
+                    default="Enter an announcement to broadcast to all users.",
+                ),
+            ),
+        )
+        return
+
+    payload = f"Announcement from the SysAdmin, {cleaned}"
+    sent = await _broadcast_sysadmin_announcement(context, db, payload)
+    message_context = state.get("message_context")
+    _clear_awaiting_input(context)
+    _clear_sysadmin_state(context)
+    confirmation = translate(
+        "sysadmin_panel",
+        "announcement_sent",
+        default="Announcement sent to {count} users.",
+        count=sent,
+    )
+    if message is not None:
+        await message.reply_text(confirmation)
+        return
+    if message_context:
+        await context.bot.edit_message_text(confirmation, **message_context)
+
+
+async def _sysadmin_announcement(query, context, translate: Translator) -> None:
+    state = _sysadmin_state(context)
+    state["translator"] = translate
+    header = translate(
+        "sysadmin_panel",
+        "announcement_prompt",
+        default="Enter an announcement to broadcast to all users.",
+    )
+    state.update(
+        {
+            "flow": "sysadmin_announcement",
+            "input_header": header,
+            "input_back_callback": "sysadmin:panel",
+            "input_cancel_callback": "sysadmin:panel",
+        }
+    )
+    _store_message_context(state, query)
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "sysadmin",
+            "handler": "announcement",
+        },
+    )
+    await _display_input_prompt(context, state, header)
 
 
 async def _sysadmin_alerts(
@@ -5044,6 +5154,10 @@ async def handle_sysadmin_actions(
 
     if command == "alerts":
         await _sysadmin_alerts(query, parts[1:], context, config, db, translate)
+        return
+
+    if command == "announcement":
+        await _sysadmin_announcement(query, context, translate)
         return
 
     if command == "database":
