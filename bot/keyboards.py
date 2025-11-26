@@ -463,12 +463,6 @@ def sysadmin_panel_keyboard(
                 ),
                 InlineKeyboardButton(
                     text=_resolve_text(
-                        translate, "sysadmin_panel", "alerts", "🚨 System alerts"
-                    ),
-                    callback_data="sysadmin:alerts",
-                ),
-                InlineKeyboardButton(
-                    text=_resolve_text(
                         translate, "sysadmin_panel", "database", "🗄️ Download database"
                     ),
                     callback_data="sysadmin:database",
@@ -501,49 +495,6 @@ def sysadmin_panel_keyboard(
                 InlineKeyboardButton(
                     text=_resolve_text(translate, "general", "back", "⬅️ Back"),
                     callback_data="menu:main",
-                ),
-            ],
-        ]
-    )
-
-
-def sysadmin_alert_keyboard(
-    translate: Optional[Translator] = None,
-) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        [
-            [
-                InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate,
-                        "sysadmin_panel",
-                        "alert_cloudcube",
-                        "☁️ CloudCube failure",
-                    ),
-                    callback_data="sysadmin:alerts:cloudcube",
-                ),
-                InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate,
-                        "sysadmin_panel",
-                        "alert_heroku",
-                        "🟣 Heroku failure",
-                    ),
-                    callback_data="sysadmin:alerts:heroku",
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate, "sysadmin_panel", "alert_custom", "✍️ Custom alert"
-                    ),
-                    callback_data="sysadmin:alerts:custom",
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text=_resolve_text(translate, "general", "back", "⬅️ Back"),
-                    callback_data="sysadmin:panel",
                 ),
             ],
         ]

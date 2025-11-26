@@ -41,7 +41,6 @@ from .keyboards import (
     build_language_keyboard,
     main_menu,
     signature_buttons,
-    sysadmin_alert_keyboard,
     sysadmin_panel_keyboard,
     trade_creation_keyboard,
     trade_notification_keyboard,
@@ -4511,16 +4510,6 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 translator_factory=translator_factory,
             )
             return
-        if handler == "custom_alert":
-            await _apply_custom_alert_broadcast(
-                context,
-                config,
-                db,
-                text_value,
-                panel_translate,
-                message=message,
-            )
-            return
         if handler == "announcement":
             await _apply_sysadmin_announcement(
                 context,
@@ -4923,13 +4912,6 @@ async def _alert_sysadmins(context, message: str, *, label: str = "sysadmin aler
     await _broadcast_message(context, recipients, message, label=label)
 
 
-async def _broadcast_system_alert(
-    context, config: BotConfig, db: Database, text: str
-) -> int:
-    recipients = _admin_recipient_ids(config, db)
-    return await _broadcast_message(context, recipients, text, label="system alert")
-
-
 async def _broadcast_sysadmin_announcement(
     context, db: Database, text: str
 ) -> int:
@@ -4937,55 +4919,6 @@ async def _broadcast_sysadmin_announcement(
     return await _broadcast_message(
         context, recipients, text, label="sysadmin announcement"
     )
-
-
-async def _apply_custom_alert_broadcast(
-    context,
-    config: BotConfig,
-    db: Database,
-    alert_text: str,
-    translate: Translator,
-    *,
-    message=None,
-) -> None:
-    state = _sysadmin_state(context)
-    cleaned = alert_text.strip()
-    if not cleaned:
-        if message is not None:
-            await message.reply_text(
-                translate(
-                    "validation", "value_required", default="Value cannot be empty."
-                )
-            )
-        await _display_input_prompt(
-            context,
-            state,
-            state.get(
-                "input_header",
-                translate(
-                    "sysadmin_panel",
-                    "alert_prompt",
-                    default="Enter an alert message to broadcast.",
-                ),
-            ),
-        )
-        return
-
-    sent = await _broadcast_system_alert(context, config, db, cleaned)
-    message_context = state.get("message_context")
-    _clear_awaiting_input(context)
-    _clear_sysadmin_state(context)
-    confirmation = translate(
-        "sysadmin_panel",
-        "alert_sent",
-        default="Alert sent to {count} admin recipients.",
-        count=sent,
-    )
-    if message is not None:
-        await message.reply_text(confirmation)
-        return
-    if message_context:
-        await context.bot.edit_message_text(confirmation, **message_context)
 
 
 async def _apply_sysadmin_announcement(
@@ -5060,76 +4993,6 @@ async def _sysadmin_announcement(query, context, translate: Translator) -> None:
         },
     )
     await _display_input_prompt(context, state, header)
-
-
-async def _sysadmin_alerts(
-    query, params: List[str], context, config: BotConfig, db: Database, translate
-) -> None:
-    state = _sysadmin_state(context)
-    state["translator"] = translate
-    if not params or not params[0]:
-        await query.edit_message_text(
-            translate(
-                "sysadmin_panel",
-                "alerts_heading",
-                default="Send a system alert to all admins.",
-            ),
-            parse_mode=ParseMode.HTML,
-            reply_markup=sysadmin_alert_keyboard(translate),
-        )
-        return
-
-    command = params[0]
-    alert_templates = {
-        "cloudcube": "🚨 CloudCube sync failure detected. Please check S3 credentials and connectivity.",
-        "heroku": "🚨 Heroku platform issue detected. Verify dyno status and recent deploys.",
-    }
-    if command in alert_templates:
-        sent = await _broadcast_system_alert(context, config, db, alert_templates[command])
-        confirmation = translate(
-            "sysadmin_panel",
-            "alert_sent",
-            default="Alert sent to {count} admin recipients.",
-            count=sent,
-        )
-        await query.edit_message_text(
-            confirmation,
-            parse_mode=ParseMode.HTML,
-            reply_markup=sysadmin_alert_keyboard(translate),
-        )
-        return
-
-    if command == "custom":
-        header = translate(
-            "sysadmin_panel",
-            "alert_prompt",
-            default="Enter an alert message to broadcast.",
-        )
-        state.update(
-            {
-                "flow": "sysadmin_alert",
-                "input_header": header,
-                "input_back_callback": "sysadmin:alerts",
-                "input_cancel_callback": "sysadmin:panel",
-            }
-        )
-        _store_message_context(state, query)
-        _set_awaiting_input(
-            context,
-            {
-                "flow": "sysadmin",
-                "handler": "custom_alert",
-                "input_type": "string",
-                "error_message": translate(
-                    "validation", "value_required", default="Value cannot be empty."
-                ),
-                "state_key": "sysadmin_state",
-            },
-        )
-        await _display_input_prompt(context, state, header, query=query)
-        return
-
-    await query.answer()
 
 
 async def _send_database_export(query, context, db: Database, translate: Translator) -> None:
@@ -5350,10 +5213,6 @@ async def handle_sysadmin_actions(
             translator_factory=_sysadmin_translator,
             back_callback="sysadmin:panel",
         )
-        return
-
-    if command == "alerts":
-        await _sysadmin_alerts(query, parts[1:], context, config, db, translate)
         return
 
     if command == "announcement":
