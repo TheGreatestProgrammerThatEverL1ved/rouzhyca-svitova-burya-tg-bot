@@ -363,8 +363,6 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     ),
                     callback_data="admin:check_country",
                 ),
-            ],
-            [
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate,
@@ -373,12 +371,6 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                         "🛠️ Country modifiers",
                     ),
                     callback_data="admin:modifiers",
-                ),
-                InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate, "admin_panel", "add_admin", "🛡️ Add admin"
-                    ),
-                    callback_data="admin:add_admin",
                 ),
             ],
             [
@@ -397,8 +389,6 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     ),
                     callback_data="admin:resource_caps",
                 ),
-            ],
-            [
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate, "admin_panel", "global_rules", "⚖️ Global rules"
@@ -413,16 +403,12 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     ),
                     callback_data="admin:globals",
                 ),
-            ],
-            [
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate, "admin_panel", "next_move", "⏭️ Next move"
                     ),
                     callback_data="admin:next_move",
                 ),
-            ],
-            [
                 InlineKeyboardButton(
                     text=_resolve_text(translate, "general", "back", "⬅️ Back"),
                     callback_data="menu:main",
@@ -466,6 +452,15 @@ def sysadmin_panel_keyboard(
                         translate, "sysadmin_panel", "database", "🗄️ Download database"
                     ),
                     callback_data="sysadmin:database",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "sysadmin_panel",
+                        "assign_roles",
+                        "🧑\u200d💼 Assign roles",
+                    ),
+                    callback_data="sysadmin:assign_roles",
                 ),
             ],
             [
