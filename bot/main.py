@@ -5378,6 +5378,17 @@ async def _send_application_logs(query, context, translate: Translator) -> None:
     )
 
 
+async def _sysadmin_assign_roles_placeholder(query, translate: Translator) -> None:
+    await query.edit_message_text(
+        translate(
+            "sysadmin_panel",
+            "assign_roles_placeholder",
+            default="Role assignment controls will be added here soon.",
+        ),
+        reply_markup=sysadmin_panel_keyboard(translate),
+    )
+
+
 async def handle_sysadmin_actions(
     query, action: str, context, config: BotConfig, db: Database
 ) -> None:
@@ -5445,6 +5456,10 @@ async def handle_sysadmin_actions(
 
     if command == "app_logs":
         await _send_application_logs(query, context, translate)
+        return
+
+    if command == "assign_roles":
+        await _sysadmin_assign_roles_placeholder(query, translate)
         return
 
 
