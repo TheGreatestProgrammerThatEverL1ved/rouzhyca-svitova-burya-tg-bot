@@ -5226,8 +5226,9 @@ def _database_export_document(db: Database) -> Tuple[InputFile, bool]:
 
 
 async def _export_environment_variables(query, context, translate: Translator) -> None:
-    included_keys = ("ADMIN_IDS", "REGISTRATION_PASSWORD", "SYSADMIN_IDS")
+    included_keys = ("ADMIN_IDS", "REGISTRATION_PASSWORD", "SYSADMIN_IDS", "PC_MODE")
     env_lines: List[str] = []
+    included_keys_display = ", ".join(included_keys)
     for key in included_keys:
         value = os.environ.get(key)
         if value is not None:
@@ -5248,7 +5249,10 @@ async def _export_environment_variables(query, context, translate: Translator) -
             translate(
                 "sysadmin_panel",
                 "env_heading",
-                default="Admin environment configuration:",
+                default=(
+                    "Admin environment configuration "
+                    f"({included_keys_display}):"
+                ),
             )
             + f"\n<pre>{escape(payload)}</pre>",
             parse_mode=ParseMode.HTML,
@@ -5261,7 +5265,12 @@ async def _export_environment_variables(query, context, translate: Translator) -
         chat_id=query.message.chat_id if query.message else query.from_user.id,
         document=InputFile(buffer, filename="environment.txt"),
         caption=translate(
-            "sysadmin_panel", "env_file", default="Admin environment variables export"
+            "sysadmin_panel",
+            "env_file",
+            default=(
+                "Admin environment variables export "
+                f"({included_keys_display})"
+            ),
         ),
     )
 
