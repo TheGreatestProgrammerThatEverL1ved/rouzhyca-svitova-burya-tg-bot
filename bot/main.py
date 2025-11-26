@@ -18,6 +18,7 @@ from typing import Any, Deque, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
 from telegram.constants import ParseMode
+from telegram.error import TelegramError
 from telegram.ext import (
     AIORateLimiter,
     ApplicationBuilder,
@@ -5190,6 +5191,26 @@ async def _sysadmin_prompt_announcement_input(
 
 async def _send_database_export(query, context, db: Database, translate: Translator) -> None:
     document, persisted = _database_export_document(db)
+    caption = translate(
+        "sysadmin_panel",
+        "database_caption",
+        default="Current database snapshot.",
+    )
+    confirmation = translate(
+        "sysadmin_panel",
+        "database_export_sent",
+        default="Database export sent to your chat.",
+    )
+    fallback_confirmation = translate(
+        "sysadmin_panel",
+        "database_export_sent_fallback",
+        default="Database export sent using an in-memory snapshot.",
+    )
+    error_message = translate(
+        "sysadmin_panel",
+        "database_export_failed",
+        default="Unable to deliver the database export. Please try again.",
+    )
     await query.answer(
         translate(
             "sysadmin_panel",
@@ -5200,14 +5221,47 @@ async def _send_database_export(query, context, db: Database, translate: Transla
         )
     )
     chat_id = query.message.chat_id if query.message else query.from_user.id
-    await context.bot.send_document(
-        chat_id=chat_id,
-        document=document,
-        caption=translate(
-            "sysadmin_panel",
-            "database_caption",
-            default="Current database snapshot.",
-        ),
+    try:
+        await context.bot.send_document(
+            chat_id=chat_id,
+            document=document,
+            caption=caption,
+        )
+        await query.edit_message_text(
+            confirmation, reply_markup=sysadmin_panel_keyboard(translate)
+        )
+        return
+    except (FileNotFoundError, OSError):
+        logger.exception("Database export file missing; retrying in-memory", exc_info=True)
+        if not persisted:
+            await query.edit_message_text(
+                error_message, reply_markup=sysadmin_panel_keyboard(translate)
+            )
+            return
+        try:
+            snapshot_document = _database_snapshot_document(db)
+            await context.bot.send_document(
+                chat_id=chat_id,
+                document=snapshot_document,
+                caption=caption,
+            )
+            await query.edit_message_text(
+                fallback_confirmation,
+                reply_markup=sysadmin_panel_keyboard(translate),
+            )
+            return
+        except TelegramError:
+            logger.exception(
+                "Failed to deliver in-memory database export", exc_info=True
+            )
+        except Exception:
+            logger.exception(
+                "Unexpected error sending in-memory database export", exc_info=True
+            )
+    except TelegramError:
+        logger.exception("Failed to deliver database export", exc_info=True)
+    await query.edit_message_text(
+        error_message, reply_markup=sysadmin_panel_keyboard(translate)
     )
 
 
@@ -5218,11 +5272,15 @@ def _database_export_document(db: Database) -> Tuple[InputFile, bool]:
     if db_path.exists():
         return InputFile(db_path, filename="database.json"), True
 
+    return _database_snapshot_document(db), False
+
+
+def _database_snapshot_document(db: Database) -> InputFile:
     buffer = io.BytesIO()
     buffer.write(json.dumps(db.snapshot(), ensure_ascii=False, indent=2).encode("utf-8"))
     buffer.seek(0)
     buffer.name = "database.json"
-    return InputFile(buffer, filename="database.json"), False
+    return InputFile(buffer, filename="database.json")
 
 
 async def _export_environment_variables(query, context, translate: Translator) -> None:
