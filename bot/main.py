@@ -243,6 +243,21 @@ PURCHASABLE_BUILDINGS = {
     },
 }
 
+MODIFIER_LABELS = {
+    "income_multiplier": {"label": "Income multiplier", "emoji": "💵"},
+    "division_cap_multiplier": {"label": "Division cap multiplier", "emoji": "🪖"},
+    "ship_cap_multiplier": {"label": "Ship cap multiplier", "emoji": "🚢"},
+    "factory_cost_multiplier": {"label": "Factory cost multiplier", "emoji": "🏭"},
+    "military_factory_cost_multiplier": {
+        "label": "Military factory cost multiplier",
+        "emoji": "⚔️",
+    },
+    "shipyard_cost_multiplier": {
+        "label": "Shipyard cost multiplier",
+        "emoji": "⚓️",
+    },
+}
+
 RULE_DEFINITIONS = {
     "double_money_on_full_happiness": {
         "label": "Double money on full happiness",
@@ -2487,11 +2502,142 @@ def _disabled_resource_prompt(
     )
 
 
+def _disabled_resource_candidates(snapshot: Dict[str, Dict], country: str) -> List[str]:
+    info = snapshot.get("countries", {}).get(country, {})
+    resources = set(info.get("resources", {}).keys())
+    resources.update(info.get("extra_resources", {}).keys())
+    resources.update(info.get("disabled_resources", []))
+    return sorted(resources)
+
+
+def _build_disabled_resource_keyboard(
+    context,
+    country: str,
+    resources: List[str],
+    disabled: set[str],
+    *,
+    translate: Optional[Translator] = None,
+    page: int = 0,
+    back_callback: str,
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    state = _admin_state(context)
+    namespace = f"admin:disabled_resources:{country}"
+    _reset_keyboard_tokens(state, namespace)
+    emoji_map = _resource_emojis(context)
+    visible, total_pages, current_page = _paginate(resources, page)
+    for resource in visible:
+        token = _register_keyboard_token(state, namespace, resource, prefix="d")
+        label = format_resource_label(resource, emoji_map, translator=translate)
+        prefix = "🚫" if resource in disabled else "✅"
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{prefix} {label}",
+                    callback_data=f"admin:disabled_resources:resource:toggle:{token}",
+                )
+            ]
+        )
+    if total_pages > 1:
+        rows.append(
+            _build_pagination_row(
+                "admin:disabled_resources:resource:page", current_page, total_pages, translate=translate
+            )
+        )
+    back_label = translate("general", "back", default="⬅️ Back") if translate else "⬅️ Back"
+    rows.append(
+        [InlineKeyboardButton(text=back_label, callback_data=back_callback)]
+    )
+    return InlineKeyboardMarkup(rows)
+
+
+async def _render_disabled_resource_selector(
+    context,
+    config: BotConfig,
+    translate: Translator,
+    state: Dict[str, Any],
+    db: Database,
+    *,
+    query=None,
+    page: int = 0,
+) -> None:
+    country = state.get("country")
+    snapshot = db.snapshot()
+    info = snapshot.get("countries", {}).get(country)
+    if not info:
+        await _admin_disabled_resources(query, ["country"], context, config, db)
+        return
+    candidates = _disabled_resource_candidates(snapshot, country)
+    disabled_set = set(info.get("disabled_resources", []))
+    active = [r for r in candidates if r not in disabled_set]
+    emoji_map = _resource_emojis(context)
+    disabled_text = _format_resource_names(disabled_set, emoji_map, translate=translate)
+    active_text = _format_resource_names(active, emoji_map, translate=translate)
+    overview = translate(
+        "admin_disabled_resources",
+        "inline_overview",
+        default=(
+            "<b>{country}</b> – disabled resources.\n"
+            "Currently disabled: {disabled}.\n"
+            "Active resources: {active}.\n\n"
+            "Tap a resource to toggle its disabled state."
+        ),
+        country=escape(str(country)),
+        disabled=disabled_text,
+        active=active_text,
+    )
+    state.update({"stage": "resource", "page": page})
+    keyboard = _build_disabled_resource_keyboard(
+        context,
+        country,
+        candidates,
+        disabled_set,
+        translate=translate,
+        page=page,
+        back_callback="admin:disabled_resources:country:back",
+    )
+    message_context = state.get("message_context")
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(
+            overview,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+        return
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=overview,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
+
 def _modifier_names(snapshot: Dict[str, Dict], country: str, config: BotConfig) -> List[str]:
     names = set(config.default_modifiers.dict().keys())
     modifiers = snapshot.get("countries", {}).get(country, {}).get("modifiers", {})
     names.update(modifiers.keys())
     return sorted(names)
+
+
+def _modifier_label(
+    modifier_key: str,
+    translate: Optional[Translator] = None,
+    *,
+    include_emoji: bool = True,
+) -> str:
+    meta = MODIFIER_LABELS.get(modifier_key, {})
+    default_label = meta.get("label") or modifier_key.replace("_", " ").title()
+    label = (
+        translate("modifiers", modifier_key, default=default_label)
+        if translate is not None
+        else default_label
+    )
+    emoji = meta.get("emoji") if include_emoji else None
+    prefix = f"{emoji} " if emoji else ""
+    return f"{prefix}{label}"
 
 
 def _build_modifier_keyboard(
@@ -2536,7 +2682,12 @@ def _build_modifier_keyboard(
         visible, total_pages, current_page = _paginate(modifier_names, page)
         for name in visible:
             value = values.get(name)
-            display = f"{name} ({value:.2f})" if isinstance(value, (int, float)) else name
+            label = _modifier_label(name, translator)
+            display = (
+                f"{label} ({value:.2f})"
+                if isinstance(value, (int, float))
+                else label
+            )
             token = _register_keyboard_token(state, token_namespace, name, prefix="m")
             rows.append(
                 [
@@ -2718,13 +2869,19 @@ def is_admin(user_id: int, config: BotConfig, db: Optional[Database] = None) -> 
     if db is not None:
         try:
             admins.update(int(a) for a in db.list_admins())
+            admins.update(int(a) for a in db.list_sysadmins())
         except Exception:
             pass
     return user_id in admins
 
 
-def is_sysadmin(user_id: int, config: BotConfig) -> bool:
+def is_sysadmin(user_id: int, config: BotConfig, db: Optional[Database] = None) -> bool:
     sysadmins = set(getattr(config, "sysadmins", []) or [])
+    if db is not None:
+        try:
+            sysadmins.update(int(a) for a in db.list_sysadmins())
+        except Exception:
+            pass
     return user_id in sysadmins
 
 
@@ -2734,6 +2891,7 @@ def _admin_recipient_ids(config: BotConfig, db: Optional[Database] = None) -> se
     if db is not None:
         try:
             recipients.update(int(a) for a in db.list_admins())
+            recipients.update(int(a) for a in db.list_sysadmins())
         except Exception:
             pass
     return recipients
@@ -2760,7 +2918,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     db: Database = context.application.bot_data["db"]
     translate = _get_translator(context, user.id)
     admin_user = is_admin(user.id, config, db)
-    sysadmin_user = is_sysadmin(user.id, config)
+    sysadmin_user = is_sysadmin(user.id, config, db)
 
     snapshot = db.snapshot()
     player_entry = snapshot.get("players", {}).get(str(user.id))
@@ -2986,7 +3144,7 @@ async def handle_menu_actions(
     user_id = query.from_user.id
     translate = _get_translator(context, user_id)
     admin_user = is_admin(user_id, config, db)
-    sysadmin_user = is_sysadmin(user_id, config)
+    sysadmin_user = is_sysadmin(user_id, config, db)
     if action in {"main", ""}:
         context.user_data["menu_history"] = ["main"]
         await query.edit_message_text(
@@ -3092,7 +3250,7 @@ async def handle_language_actions(
     user_id = query.from_user.id
     translate = _get_translator(context, user_id)
     admin_user = is_admin(user_id, config, db)
-    sysadmin_user = is_sysadmin(user_id, config)
+    sysadmin_user = is_sysadmin(user_id, config, db)
 
     if not config.enable_i18n:
         await query.edit_message_text(
@@ -3161,7 +3319,7 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
     user_id = query.from_user.id
     translate = _get_translator(context, user_id)
     admin_user = is_admin(user_id, config, db)
-    sysadmin_user = is_sysadmin(user_id, config)
+    sysadmin_user = is_sysadmin(user_id, config, db)
     country_name = player_country(snapshot, user_id)
     if not country_name:
         await query.edit_message_text(
@@ -4337,7 +4495,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             _clear_admin_state(context)
             _clear_awaiting_input(context)
             return
-        if flow == "sysadmin" and not is_sysadmin(update.effective_user.id, config):
+        if flow == "sysadmin" and not is_sysadmin(update.effective_user.id, config, db):
             await message.reply_text(
                 panel_translate(
                     "errors",
@@ -4481,6 +4639,47 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "disabled_resources":
             await _apply_disabled_resources(context, config, db, text_value, message)
+            return
+        if handler == "assign_role_manual":
+            role = panel_state.get("role")
+            if not role:
+                await message.reply_text(
+                    panel_translate(
+                        "errors", "not_admin", default="Selection expired."
+                    )
+                )
+                _clear_sysadmin_state(context)
+                _clear_awaiting_input(context)
+                return
+            try:
+                target_id = int(parsed_value)
+            except Exception:
+                await message.reply_text(
+                    panel_translate(
+                        "validation",
+                        "invalid_integer",
+                        default="Please provide a valid integer.",
+                    )
+                )
+                await _display_input_prompt(
+                    context,
+                    panel_state,
+                    panel_state.get("input_header", "Enter a value"),
+                )
+                return
+            _, result = await _update_role_membership(
+                context, config, db, role, target_id, actor_user=message.from_user
+            )
+            await message.reply_text(result)
+            _clear_awaiting_input(context)
+            await _render_role_assignment(
+                context,
+                panel_translate,
+                panel_state,
+                config,
+                db,
+                role,
+            )
             return
         if handler == "global_variable_name":
             await _handle_global_variable_name_input(context, db, text_value, message)
@@ -4925,14 +5124,14 @@ SYSADMIN_ANNOUNCEMENT_DEFAULT_ROLES = {"players"}
 def _sysadmin_selected_roles(state: Mapping[str, Any]) -> set[str]:
     roles = state.get("announcement_roles")
     valid_roles = {role for role, _ in SYSADMIN_ANNOUNCEMENT_ROLES}
+    if roles is None:
+        return set(SYSADMIN_ANNOUNCEMENT_DEFAULT_ROLES)
     if isinstance(roles, (list, set, tuple)):
         selected = {r for r in roles if r in valid_roles}
     elif isinstance(roles, str):
         selected = {roles} if roles in valid_roles else set()
     else:
         selected = set()
-    if not selected:
-        selected = set(SYSADMIN_ANNOUNCEMENT_DEFAULT_ROLES)
     return selected
 
 
@@ -5137,21 +5336,21 @@ async def _sysadmin_toggle_announcement_role(
     if role not in {name for name, _ in SYSADMIN_ANNOUNCEMENT_ROLES}:
         await query.answer()
         return
-    if role in selected_roles and len(selected_roles) == 1:
+    if role in selected_roles:
+        selected_roles.remove(role)
+    else:
+        selected_roles.add(role)
+    state["announcement_roles"] = list(selected_roles)
+    if not selected_roles:
         await query.answer(
             translate(
                 "sysadmin_panel",
-                "announcement_role_required",
-                default="At least one role must remain selected.",
+                "announcement_no_roles_selected",
+                default="No roles selected. Announcements will not be sent until a role is chosen.",
             ),
             show_alert=True,
         )
     else:
-        if role in selected_roles:
-            selected_roles.remove(role)
-        else:
-            selected_roles.add(role)
-        state["announcement_roles"] = list(selected_roles)
         await query.answer()
     await _render_sysadmin_announcement_selector(context, translate, state, query=query)
 
@@ -5162,6 +5361,14 @@ async def _sysadmin_prompt_announcement_input(
     state = _sysadmin_state(context)
     selected_roles = _sysadmin_selected_roles(state)
     if not selected_roles:
+        await query.answer(
+            translate(
+                "sysadmin_panel",
+                "announcement_no_roles_selected",
+                default="No roles selected. Please choose at least one audience.",
+            ),
+            show_alert=True,
+        )
         await _render_sysadmin_announcement_selector(context, translate, state, query=query)
         return
     roles_summary = _sysadmin_announcement_role_summary(translate, selected_roles)
@@ -5231,35 +5438,32 @@ async def _send_database_export(query, context, db: Database, translate: Transla
             confirmation, reply_markup=sysadmin_panel_keyboard(translate)
         )
         return
-    except (FileNotFoundError, OSError):
-        logger.exception("Database export file missing; retrying in-memory", exc_info=True)
-        if not persisted:
-            await query.edit_message_text(
-                error_message, reply_markup=sysadmin_panel_keyboard(translate)
-            )
-            return
-        try:
-            snapshot_document = _database_snapshot_document(db)
-            await context.bot.send_document(
-                chat_id=chat_id,
-                document=snapshot_document,
-                caption=caption,
-            )
-            await query.edit_message_text(
-                fallback_confirmation,
-                reply_markup=sysadmin_panel_keyboard(translate),
-            )
-            return
-        except TelegramError:
-            logger.exception(
-                "Failed to deliver in-memory database export", exc_info=True
-            )
-        except Exception:
-            logger.exception(
-                "Unexpected error sending in-memory database export", exc_info=True
-            )
+    except (FileNotFoundError, OSError, TelegramError) as exc:
+        logger.exception("Database export delivery failed; attempting fallback", exc_info=True)
+
+    if not persisted:
+        await query.edit_message_text(
+            error_message, reply_markup=sysadmin_panel_keyboard(translate)
+        )
+        return
+
+    try:
+        snapshot_document = _database_snapshot_document(db)
+        await context.bot.send_document(
+            chat_id=chat_id,
+            document=snapshot_document,
+            caption=caption,
+        )
+        await query.edit_message_text(
+            fallback_confirmation,
+            reply_markup=sysadmin_panel_keyboard(translate),
+        )
+        return
     except TelegramError:
-        logger.exception("Failed to deliver database export", exc_info=True)
+        logger.exception("Failed to deliver in-memory database export", exc_info=True)
+    except Exception:
+        logger.exception("Unexpected error sending in-memory database export", exc_info=True)
+
     await query.edit_message_text(
         error_message, reply_markup=sysadmin_panel_keyboard(translate)
     )
@@ -5270,7 +5474,7 @@ def _database_export_document(db: Database) -> Tuple[InputFile, bool]:
     if not isinstance(db_path, Path):
         db_path = Path("data") / "database.json"
     if db_path.exists():
-        return InputFile(db_path, filename="database.json"), True
+        return InputFile(db_path.open("rb"), filename="database.json"), True
 
     return _database_snapshot_document(db), False
 
@@ -5333,6 +5537,88 @@ async def _export_environment_variables(query, context, translate: Translator) -
     )
 
 
+def _format_audit_log_lines(lines: List[str], translate: Translator) -> str:
+    entries: List[str] = []
+
+    def _format_mapping(label: str, value: Any) -> str:
+        if value in (None, {}, []):
+            return ""
+        serialized = json.dumps(value, ensure_ascii=False)
+        return f"{label}: <code>{escape(serialized)}</code>"
+
+    def _format_actor(actor: Any) -> str:
+        if not isinstance(actor, Mapping):
+            return ""
+        parts = []
+        role = actor.get("type")
+        if role:
+            parts.append(str(role))
+        for key in ("id", "username", "full_name"):
+            value = actor.get(key)
+            if value:
+                parts.append(str(value))
+        return ", ".join(parts)
+
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            payload = json.loads(line)
+        except Exception:
+            entries.append(f"• {escape(line)}")
+            continue
+        action = payload.get("action") or translate(
+            "sysadmin_panel", "logs_unknown_action", default="Unknown action"
+        )
+        timestamp = payload.get("timestamp", "")
+        actor = _format_actor(payload.get("actor"))
+        header_bits = [escape(action)]
+        if timestamp:
+            header_bits.insert(0, escape(str(timestamp)))
+        header = " – ".join(header_bits)
+        details: List[str] = []
+        if actor:
+            details.append(
+                translate(
+                    "sysadmin_panel", "logs_actor", default="Actor: {actor}", actor=escape(actor)
+                )
+            )
+        target_country = payload.get("target_country")
+        if target_country:
+            details.append(
+                translate(
+                    "sysadmin_panel",
+                    "logs_country",
+                    default="Country: {country}",
+                    country=escape(str(target_country)),
+                )
+            )
+        for key, label_key in (
+            ("resources_before", "logs_before"),
+            ("resources_after", "logs_after"),
+            ("metadata", "logs_metadata"),
+        ):
+            formatted = _format_mapping(
+                translate(
+                    "sysadmin_panel",
+                    label_key,
+                    default=label_key.replace("_", " ").title(),
+                ),
+                payload.get(key),
+            )
+            if formatted:
+                details.append(formatted)
+        entry = f"• {header}"
+        if details:
+            entry = entry + "\n  " + "\n  ".join(details)
+        entries.append(entry)
+
+    if not entries:
+        return translate("sysadmin_panel", "logs_empty", default="Log file is empty.")
+    return "\n\n".join(entries)
+
+
 async def _send_recent_logs(query, context, translate: Translator) -> None:
     log_path = DEFAULT_AUDIT_LOG_PATH
     if not log_path.exists():
@@ -5356,15 +5642,13 @@ async def _send_recent_logs(query, context, translate: Translator) -> None:
         )
         return
     tail = lines[-30:] if lines else []
-    payload = "\n".join(tail) or translate(
-        "sysadmin_panel", "logs_empty", default="Log file is empty."
-    )
+    payload = _format_audit_log_lines(tail, translate)
     if len(payload) < 3500:
         await query.edit_message_text(
             translate(
                 "sysadmin_panel", "logs_heading", default="Recent audit log entries"
             )
-            + f"\n<pre>{escape(payload)}</pre>",
+            + f"\n{payload}",
             parse_mode=ParseMode.HTML,
             reply_markup=sysadmin_panel_keyboard(translate),
         )
@@ -5436,14 +5720,362 @@ async def _send_application_logs(query, context, translate: Translator) -> None:
     )
 
 
-async def _sysadmin_assign_roles_placeholder(query, translate: Translator) -> None:
-    await query.edit_message_text(
-        translate(
-            "sysadmin_panel",
-            "assign_roles_placeholder",
-            default="Role assignment controls will be added here soon.",
+def _role_label(role: str, translate: Translator) -> str:
+    defaults = {"admin": "Admin", "sysadmin": "SysAdmin"}
+    return translate(
+        "sysadmin_roles", f"{role}_label", default=defaults.get(role, role)
+    )
+
+
+def _role_locked_ids(role: str, config: BotConfig, db: Database) -> set[int]:
+    locked: set[int] = set(getattr(config, "sysadmins", []) or [])
+    if role == "admin":
+        locked.update(getattr(config, "admins", []) or [])
+        try:
+            locked.update(int(a) for a in db.list_sysadmins())
+        except Exception:
+            pass
+    return locked
+
+
+def _role_active_ids(role: str, config: BotConfig, db: Database) -> set[int]:
+    active: set[int] = set()
+    if role == "admin":
+        active.update(getattr(config, "admins", []) or [])
+        active.update(getattr(config, "sysadmins", []) or [])
+        try:
+            active.update(int(a) for a in db.list_admins())
+            active.update(int(a) for a in db.list_sysadmins())
+        except Exception:
+            pass
+    else:
+        active.update(getattr(config, "sysadmins", []) or [])
+        try:
+            active.update(int(a) for a in db.list_sysadmins())
+        except Exception:
+            pass
+    return active
+
+
+def _role_assignment_keyboard(
+    context,
+    translate: Translator,
+    players: List[Dict[str, Any]],
+    role: str,
+    *,
+    page: int,
+    active_ids: set[int],
+    locked_ids: set[int],
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    visible, total_pages, current_page = _paginate(players, page)
+    for info in visible:
+        try:
+            user_id = int(info.get("user_id") or info.get("id"))
+        except Exception:
+            continue
+        name = info.get("name") or str(user_id)
+        country = info.get("country")
+        suffix = f" – {country}" if country else ""
+        prefix = "🔒" if user_id in locked_ids else ("✅" if user_id in active_ids else "⬜️")
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{prefix} {name}{suffix}",
+                    callback_data=f"sysadmin:assign_roles:{role}:toggle:{user_id}",
+                )
+            ]
+        )
+    if total_pages > 1:
+        rows.append(
+            _build_pagination_row(
+                f"sysadmin:assign_roles:{role}:page", current_page, total_pages, translate=translate
+            )
+        )
+    manual_label = translate(
+        "sysadmin_roles", "manual_entry", default="✍️ Enter ID"
+    )
+    back_label = translate("general", "back", default="⬅️ Back")
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=manual_label, callback_data=f"sysadmin:assign_roles:{role}:manual"
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(text=back_label, callback_data="sysadmin:assign_roles")
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
+
+
+def _role_assignment_overview(
+    role: str,
+    translate: Translator,
+    assigned_labels: List[str],
+) -> str:
+    role_label = _role_label(role, translate)
+    heading = translate(
+        "sysadmin_roles",
+        "role_heading",
+        default="Manage {role} assignments",
+        role=role_label,
+    )
+    assignees = ", ".join(assigned_labels) if assigned_labels else translate(
+        "general", "none", default="None"
+    )
+    summary = translate(
+        "sysadmin_roles",
+        "current_assignees",
+        default="Currently assigned: {assignees}. Tap to toggle.",
+        assignees=assignees,
+    )
+    return f"{heading}\n\n{summary}"
+
+
+async def _render_role_assignment(
+    context,
+    translate: Translator,
+    state: Dict[str, Any],
+    config: BotConfig,
+    db: Database,
+    role: str,
+    *,
+    query=None,
+    page: Optional[int] = None,
+) -> None:
+    snapshot = db.snapshot()
+    players = _sorted_players(snapshot)
+    active_ids = _role_active_ids(role, config, db)
+    locked_ids = _role_locked_ids(role, config, db)
+    known_ids = {int(info.get("user_id") or 0) for info in players if info.get("user_id")}
+    for uid in active_ids:
+        if uid not in known_ids:
+            players.append({"user_id": uid, "name": str(uid)})
+
+    current_page = state.get("page", 0) if page is None else page
+    state.update({"page": current_page, "role": role, "flow": "assign_roles"})
+    keyboard = _role_assignment_keyboard(
+        context,
+        translate,
+        players,
+        role,
+        page=current_page,
+        active_ids=active_ids,
+        locked_ids=locked_ids,
+    )
+    player_lookup = snapshot.get("players", {}) if isinstance(snapshot, dict) else {}
+    assigned_labels: List[str] = []
+    for uid in sorted(active_ids):
+        entry = player_lookup.get(str(uid))
+        label = entry.get("name") if isinstance(entry, dict) else None
+        assigned_labels.append(escape(label or str(uid)))
+    text = _role_assignment_overview(role, translate, assigned_labels)
+    message_context = state.get("message_context")
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(
+            text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+        return
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
+
+async def _role_menu_overview(
+    query, context, translate: Translator, config: BotConfig, db: Database
+) -> None:
+    state = _sysadmin_state(context)
+    active_admins = len(_role_active_ids("admin", config, db))
+    active_sysadmins = len(_role_active_ids("sysadmin", config, db))
+    overview = translate(
+        "sysadmin_roles",
+        "overview",
+        default=(
+            "Choose a role to manage.\n\n"
+            "Admins: {admin_count}\nSysAdmins: {sysadmin_count}"
         ),
-        reply_markup=sysadmin_panel_keyboard(translate),
+        admin_count=active_admins,
+        sysadmin_count=active_sysadmins,
+    )
+    keyboard = InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=_role_label("admin", translate),
+                    callback_data="sysadmin:assign_roles:admin",
+                ),
+                InlineKeyboardButton(
+                    text=_role_label("sysadmin", translate),
+                    callback_data="sysadmin:assign_roles:sysadmin",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=translate("general", "back", default="⬅️ Back"),
+                    callback_data="sysadmin:panel",
+                )
+            ],
+        ]
+    )
+    _store_message_context(state, query)
+    await query.edit_message_text(
+        overview, parse_mode=ParseMode.HTML, reply_markup=keyboard
+    )
+
+
+async def _update_role_membership(
+    context,
+    config: BotConfig,
+    db: Database,
+    role: str,
+    target_id: int,
+    *,
+    actor_user=None,
+) -> tuple[bool, str]:
+    translate = _sysadmin_translator(context, getattr(actor_user, "id", None))
+    locked_ids = _role_locked_ids(role, config, db)
+    if target_id in locked_ids:
+        return False, translate(
+            "sysadmin_roles",
+            "locked_role",
+            default="This role assignment cannot be changed for this user.",
+        )
+
+    active_ids = _role_active_ids(role, config, db)
+    enable = target_id not in active_ids
+    action_key = "role_assigned" if enable else "role_removed"
+    if role == "admin":
+        if enable:
+            db.add_admin(target_id)
+        else:
+            db.remove_admin(target_id)
+    else:
+        if enable:
+            db.add_sysadmin(target_id)
+        else:
+            db.remove_sysadmin(target_id)
+
+    timestamp = time.time()
+    actor = actor_from_user(actor_user, role="sysadmin")
+    log_game_event(
+        f"sysadmin_{role}_{'add' if enable else 'remove'}",
+        actor=actor,
+        target_country=None,
+        resources_before={},
+        resources_after={},
+        metadata={
+            "role": role,
+            "target": target_id,
+            "enabled": enable,
+            "handler": "_update_role_membership",
+        },
+        timestamp=timestamp,
+        logger=game_logger,
+    )
+    message = translate(
+        "sysadmin_roles",
+        action_key,
+        default=(
+            "Assigned {role} role to {user}."
+            if enable
+            else "Removed {role} role from {user}."
+        ),
+        role=_role_label(role, translate),
+        user=target_id,
+    )
+    return enable, message
+
+
+async def _sysadmin_assign_roles(
+    query, params: List[str], context, config: BotConfig, db: Database
+) -> None:
+    state = _sysadmin_state(context)
+    translate = _sysadmin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
+    if not params or not params[0]:
+        state.clear()
+        state["translator"] = translate
+        await _role_menu_overview(query, context, translate, config, db)
+        return
+
+    role = params[0]
+    if role not in {"admin", "sysadmin"}:
+        await query.answer()
+        return
+
+    if len(params) > 1:
+        action = params[1]
+        if action == "page" and len(params) > 2:
+            try:
+                page = int(params[2])
+            except ValueError:
+                page = 0
+            await _render_role_assignment(
+                context, translate, state, config, db, role, query=query, page=page
+            )
+            return
+        if action == "toggle" and len(params) > 2:
+            try:
+                target_id = int(params[2])
+            except ValueError:
+                await query.answer()
+                return
+            _, message = await _update_role_membership(
+                context, config, db, role, target_id, actor_user=query.from_user
+            )
+            await query.answer(message, show_alert=True)
+            await _render_role_assignment(
+                context,
+                translate,
+                state,
+                config,
+                db,
+                role,
+                query=query,
+                page=state.get("page", 0),
+            )
+            return
+        if action == "manual":
+            header = translate(
+                "sysadmin_roles",
+                "manual_prompt",
+                default="Enter the Telegram user ID to toggle {role} access.",
+                role=_role_label(role, translate),
+            )
+            state.update(
+                {
+                    "flow": "assign_roles",
+                    "role": role,
+                    "input_header": header,
+                    "input_back_callback": f"sysadmin:assign_roles:{role}",
+                    "input_cancel_callback": "sysadmin:panel",
+                }
+            )
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "sysadmin",
+                    "handler": "assign_role_manual",
+                    "input_type": "int",
+                    "state_key": "sysadmin_state",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
+            return
+
+    await _render_role_assignment(
+        context, translate, state, config, db, role, query=query, page=state.get("page", 0)
     )
 
 
@@ -5452,7 +6084,7 @@ async def handle_sysadmin_actions(
 ) -> None:
     user_id = query.from_user.id
     translate = _sysadmin_translator(context, user_id)
-    if not is_sysadmin(user_id, config):
+    if not is_sysadmin(user_id, config, db):
         await query.edit_message_text(
             translate("admin_panel", "not_admin", default="You are not an administrator.")
         )
@@ -5517,7 +6149,7 @@ async def handle_sysadmin_actions(
         return
 
     if command == "assign_roles":
-        await _sysadmin_assign_roles_placeholder(query, translate)
+        await _sysadmin_assign_roles(query, parts[1:], context, config, db)
         return
 
 
@@ -6764,27 +7396,44 @@ async def _admin_global_variables(
         state.update(
             {
                 "flow": "global_variables",
-                "stage": "value",
+                "stage": "variable",
                 "variable": variable,
                 "input_header": header,
                 "input_back_callback": "admin:globals:back",
                 "input_cancel_callback": "admin:panel:back",
             }
         )
-        _set_awaiting_input(
-            context,
-            {
-                "flow": "admin",
-                "handler": "global_variable_value",
-                "input_type": "string",
-                "error_message": translate(
-                    "validation",
-                    "value_required",
-                    default="Value cannot be empty.",
-                ),
-            },
+        action_keyboard = InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton(
+                        text=translate(
+                            "admin_globals",
+                            "set_value_button",
+                            default="✏️ Set value",
+                        ),
+                        callback_data="admin:globals:value",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=translate(
+                            "admin_globals", "delete_button", default="🗑️ Delete"
+                        ),
+                        callback_data="admin:globals:delete",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=translate("general", "back", default="⬅️ Back"),
+                        callback_data="admin:globals:back",
+                    )
+                ],
+            ]
         )
-        await _display_input_prompt(context, state, header, query=query)
+        await query.edit_message_text(
+            header, parse_mode=ParseMode.HTML, reply_markup=action_keyboard
+        )
         return
 
     if params[0] == "add":
@@ -6819,6 +7468,43 @@ async def _admin_global_variables(
         await _display_input_prompt(context, state, header, query=query)
         return
 
+    if params[0] == "value":
+        variable = state.get("variable")
+        if not variable:
+            await query.answer(
+                translate(
+                    "admin_globals",
+                    "variable_unavailable",
+                    default="Variable not available",
+                ),
+                show_alert=True,
+            )
+            return
+        header = state.get(
+            "input_header",
+            translate(
+                "admin_globals",
+                "enter_value",
+                default="Enter the value for the global variable.",
+            ),
+        )
+        state.update({"stage": "value", "input_header": header})
+        _set_awaiting_input(
+            context,
+            {
+                "flow": "admin",
+                "handler": "global_variable_value",
+                "input_type": "string",
+                "error_message": translate(
+                    "validation",
+                    "value_required",
+                    default="Value cannot be empty.",
+                ),
+            },
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
     if stage == "name":
         header = state.get(
             "input_header",
@@ -6829,6 +7515,28 @@ async def _admin_global_variables(
             ),
         )
         await _display_input_prompt(context, state, header, query=query)
+        return
+
+    if params[0] == "delete":
+        variable = state.get("variable")
+        if variable:
+            db.delete_global(variable)
+            highlight = (variable, translate("general", "none", default="None"))
+            state.pop("variable", None)
+            state.pop("input_header", None)
+            state["stage"] = "list"
+            await _render_global_variable_menu(
+                context, state, db, query=query, highlight=highlight
+            )
+        else:
+            await query.answer(
+                translate(
+                    "admin_globals",
+                    "variable_unavailable",
+                    default="Variable not available",
+                ),
+                show_alert=True,
+            )
         return
 
     if stage == "value":
@@ -7382,31 +8090,16 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
                     show_alert=True,
                 )
                 return
-            emoji_map = _resource_emojis(context)
-            header = _disabled_resource_prompt(country, snapshot, emoji_map, translate)
             state.update(
                 {
                     "country": country,
-                    "stage": "input",
-                    "input_header": header,
-                    "input_back_callback": "admin:disabled_resources:country:back",
-                    "input_cancel_callback": "admin:panel:back",
+                    "stage": "resource",
+                    "page": 0,
                 }
             )
-            _set_awaiting_input(
-                context,
-                {
-                    "flow": "admin",
-                    "handler": "disabled_resources",
-                    "input_type": "string",
-                    "error_message": translate(
-                        "validation",
-                        "resource_list_format",
-                        default="List resources separated by commas (use '-' prefix to enable).",
-                    ),
-                },
+            await _render_disabled_resource_selector(
+                context, config, translate, state, db, query=query, page=0
             )
-            await _display_input_prompt(context, state, header, query=query)
             return
         if len(params) > 1 and params[1] == "back":
             state.pop("country", None)
@@ -7428,18 +8121,145 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
                 ),
             )
             return
+        if len(params) == 1:
+            page = state.get("country_page", 0)
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:disabled_resources:country",
+                back_callback="admin:panel:back",
+                prompt=translate(
+                    "admin_disabled_resources",
+                    "prompt_country",
+                    default="Select a country to manage disabled resources:",
+                ),
+            )
+            return
         return
 
-    if stage == "input":
-        header = state.get(
-            "input_header",
-            translate(
-                "admin_disabled_resources",
-                "input_header_default",
-                default="Enter resource names.",
-            ),
+    if stage == "resource":
+        country = state.get("country")
+        if not country:
+            await _admin_disabled_resources(query, ["country"], context, config, db)
+            return
+        if len(params) > 1 and params[1] == "page" and len(params) > 2:
+            try:
+                page = int(params[2])
+            except ValueError:
+                page = 0
+            state["page"] = page
+            await _render_disabled_resource_selector(
+                context, config, translate, state, db, query=query, page=page
+            )
+            return
+        if len(params) > 1 and params[1] == "toggle" and len(params) > 2:
+            token = params[2]
+            resource = _resolve_keyboard_token(
+                context, f"admin:disabled_resources:{country}", token
+            )
+            if not resource:
+                await query.answer(
+                    translate(
+                        "admin_disabled_resources",
+                        "resource_unavailable",
+                        default="Resource not available.",
+                    ),
+                    show_alert=True,
+                )
+                return
+            snapshot = db.snapshot()
+            info = snapshot.get("countries", {}).get(country)
+            if not info:
+                await _admin_disabled_resources(query, ["country"], context, config, db)
+                return
+            before_disabled = list(info.get("disabled_resources", []))
+            disabled_set = set(before_disabled)
+            toggled_on = resource not in disabled_set
+            if toggled_on:
+                disabled_set.add(resource)
+            else:
+                disabled_set.discard(resource)
+
+            def mutator(data: Dict[str, Dict]) -> None:
+                country_data = data.get("countries", {}).get(country)
+                if country_data is None:
+                    return
+                country_data["disabled_resources"] = sorted(disabled_set)
+
+            db.update(mutator)
+            snapshot_after = db.snapshot()
+            updated_info = snapshot_after.get("countries", {}).get(country, {})
+            disabled_after = set(updated_info.get("disabled_resources", []))
+            emoji_map = _resource_emojis(context)
+            disabled_text = _format_resource_names(
+                disabled_after, emoji_map, translate=translate
+            )
+            await query.answer(
+                translate(
+                    "admin_disabled_resources",
+                    "update_success",
+                    default="Disabled resources for <b>{country}</b> updated: {disabled}.",
+                    country=escape(country),
+                    disabled=disabled_text,
+                ),
+                show_alert=True,
+            )
+            actor = actor_from_user(query.from_user, role="admin")
+            timestamp = time.time()
+            log_game_event(
+                "admin_disabled_resources_update",
+                actor=actor,
+                target_country=country,
+                resources_before={name: True for name in before_disabled},
+                resources_after={name: True for name in disabled_after},
+                metadata={
+                    "resource": resource,
+                    "disabled": toggled_on,
+                    "handler": "_admin_disabled_resources",
+                },
+                timestamp=timestamp,
+                logger=game_logger,
+            )
+            await _render_disabled_resource_selector(
+                context,
+                config,
+                translate,
+                state,
+                db,
+                query=query,
+                page=state.get("page", 0),
+            )
+            return
+        if len(params) > 1 and params[1] == "back":
+            state.pop("country", None)
+            state.pop("input_header", None)
+            state["stage"] = "country"
+            page = state.get("country_page", 0)
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:disabled_resources:country",
+                back_callback="admin:panel:back",
+                prompt=translate(
+                    "admin_disabled_resources",
+                    "prompt_country",
+                    default="Select a country to manage disabled resources:",
+                ),
+            )
+            return
+        await _render_disabled_resource_selector(
+            context,
+            config,
+            translate,
+            state,
+            db,
+            query=query,
+            page=state.get("page", 0),
         )
-        await _display_input_prompt(context, state, header, query=query)
         return
 
     await query.answer()
@@ -7901,7 +8721,7 @@ async def _admin_next_move(query, context, config: BotConfig, db: Database) -> N
     message = query.message
     chat_id = message.chat_id if message else query.from_user.id
     translate = _get_translator(context, query.from_user.id)
-    sysadmin_user = is_sysadmin(query.from_user.id, config)
+    sysadmin_user = is_sysadmin(query.from_user.id, config, db)
     try:
         if message:
             await message.delete()

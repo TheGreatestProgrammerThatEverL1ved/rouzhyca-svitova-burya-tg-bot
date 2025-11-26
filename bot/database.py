@@ -34,6 +34,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "global_variables": {"tension": 0},
     "sequence": {"trade_id": 1},
     "admins": [],
+    "sysadmins": [],
     "tradable_resources": [],
     "settings": {
         "registration_password": "",
@@ -122,6 +123,10 @@ class Database:
                 settings["registration_password"] = DEFAULT_DB["settings"]["registration_password"]
                 self._pending_write_after_load = True
             data["settings"] = settings
+            sysadmins = data.get("sysadmins")
+            if not isinstance(sysadmins, list):
+                data["sysadmins"] = []
+                self._pending_write_after_load = True
             rules = data.get("rules")
             normalized_rules: Dict[str, Dict[str, Any]] = {}
             if isinstance(rules, dict):
@@ -436,6 +441,13 @@ class Database:
 
         self.update(mutator)
 
+    def delete_global(self, name: str) -> None:
+        def mutator(data: Dict[str, Any]) -> None:
+            variables = data.setdefault("global_variables", {})
+            variables.pop(name, None)
+
+        self.update(mutator)
+
     # Admin helpers ----------------------------------------------------
     def list_admins(self) -> List[int]:
         snapshot = self.snapshot()
@@ -455,6 +467,28 @@ class Database:
             if int(user_id) in admins:
                 admins.remove(int(user_id))
                 data["admins"] = admins
+
+        self.update(mutator)
+
+    def list_sysadmins(self) -> List[int]:
+        snapshot = self.snapshot()
+        sysadmins = snapshot.get("sysadmins", [])
+        return list(sysadmins) if isinstance(sysadmins, list) else []
+
+    def add_sysadmin(self, user_id: int) -> None:
+        def mutator(data: Dict[str, Any]) -> None:
+            sysadmins = set(data.setdefault("sysadmins", []))
+            sysadmins.add(int(user_id))
+            data["sysadmins"] = sorted(sysadmins)
+
+        self.update(mutator)
+
+    def remove_sysadmin(self, user_id: int) -> None:
+        def mutator(data: Dict[str, Any]) -> None:
+            sysadmins = data.setdefault("sysadmins", [])
+            if int(user_id) in sysadmins:
+                sysadmins.remove(int(user_id))
+                data["sysadmins"] = sysadmins
 
         self.update(mutator)
 
