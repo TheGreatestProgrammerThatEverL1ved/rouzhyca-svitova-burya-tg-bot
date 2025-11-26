@@ -4912,10 +4912,49 @@ async def _alert_sysadmins(context, message: str, *, label: str = "sysadmin aler
     await _broadcast_message(context, recipients, message, label=label)
 
 
+SYSADMIN_ANNOUNCEMENT_ROLES: list[tuple[str, str]] = [
+    ("players", "Players"),
+    ("admins", "Admins"),
+    ("sysadmins", "SysAdmins"),
+]
+
+SYSADMIN_ANNOUNCEMENT_DEFAULT_ROLES = {"players"}
+
+
+def _sysadmin_selected_roles(state: Mapping[str, Any]) -> set[str]:
+    roles = state.get("announcement_roles")
+    valid_roles = {role for role, _ in SYSADMIN_ANNOUNCEMENT_ROLES}
+    if isinstance(roles, (list, set, tuple)):
+        selected = {r for r in roles if r in valid_roles}
+    elif isinstance(roles, str):
+        selected = {roles} if roles in valid_roles else set()
+    else:
+        selected = set()
+    if not selected:
+        selected = set(SYSADMIN_ANNOUNCEMENT_DEFAULT_ROLES)
+    return selected
+
+
+def _sysadmin_announcement_recipients(
+    state: Mapping[str, Any], config: BotConfig | None, db: Database
+) -> set[int]:
+    selected_roles = _sysadmin_selected_roles(state)
+    recipients: set[int] = set()
+    if "players" in selected_roles:
+        recipients.update(_all_player_ids(db))
+    if "admins" in selected_roles:
+        recipients.update(_admin_recipient_ids(config, db))
+    if "sysadmins" in selected_roles:
+        try:
+            recipients.update(int(s) for s in getattr(config, "sysadmins", []) or [])
+        except Exception:
+            pass
+    return recipients
+
+
 async def _broadcast_sysadmin_announcement(
-    context, db: Database, text: str
+    context, recipients: Iterable[int], text: str
 ) -> int:
-    recipients = _all_player_ids(db)
     return await _broadcast_message(
         context, recipients, text, label="sysadmin announcement"
     )
@@ -4930,12 +4969,20 @@ async def _apply_sysadmin_announcement(
     message=None,
 ) -> None:
     state = _sysadmin_state(context)
+    config: BotConfig | None = None
+    if context.application:
+        config_candidate = context.application.bot_data.get("config")
+        if isinstance(config_candidate, BotConfig):
+            config = config_candidate
     cleaned = announcement_text.strip()
     if not cleaned:
         if message is not None:
             await message.reply_text(
                 translate("validation", "value_required", default="Value cannot be empty.")
             )
+        roles_summary = _sysadmin_announcement_role_summary(
+            translate, _sysadmin_selected_roles(state)
+        )
         await _display_input_prompt(
             context,
             state,
@@ -4944,14 +4991,31 @@ async def _apply_sysadmin_announcement(
                 translate(
                     "sysadmin_panel",
                     "announcement_prompt",
-                    default="Enter an announcement to broadcast to all users.",
+                    default="Enter an announcement to send to: {roles}.",
+                    roles=roles_summary,
                 ),
             ),
         )
         return
 
+    recipients = _sysadmin_announcement_recipients(state, config, db)
+    if not recipients:
+        warning = translate(
+            "sysadmin_panel",
+            "announcement_no_recipients",
+            default="No recipients match the selected roles. Update the selection and try again.",
+        )
+        if message is not None:
+            await message.reply_text(warning)
+        else:
+            message_context = state.get("message_context")
+            if message_context:
+                await context.bot.edit_message_text(warning, **message_context)
+        _clear_awaiting_input(context)
+        return
+
     payload = f"Announcement from the SysAdmin, {cleaned}"
-    sent = await _broadcast_sysadmin_announcement(context, db, payload)
+    sent = await _broadcast_sysadmin_announcement(context, recipients, payload)
     message_context = state.get("message_context")
     _clear_awaiting_input(context)
     _clear_sysadmin_state(context)
@@ -4971,20 +5035,149 @@ async def _apply_sysadmin_announcement(
 async def _sysadmin_announcement(query, context, translate: Translator) -> None:
     state = _sysadmin_state(context)
     state["translator"] = translate
+    _store_message_context(state, query)
+    await _render_sysadmin_announcement_selector(context, translate, state, query=query)
+
+
+def _sysadmin_announcement_role_label(role: str, translate: Translator) -> str:
+    default_label = next(
+        (label for key, label in SYSADMIN_ANNOUNCEMENT_ROLES if key == role), role
+    )
+    return translate(
+        "sysadmin_panel",
+        f"announcement_role_{role}",
+        default=default_label,
+    )
+
+
+def _sysadmin_announcement_roles_keyboard(
+    translate: Translator, selected_roles: set[str]
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    for role, _ in SYSADMIN_ANNOUNCEMENT_ROLES:
+        selected = role in selected_roles
+        label = _sysadmin_announcement_role_label(role, translate)
+        prefix = "✅" if selected else "⬜️"
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{prefix} {label}",
+                    callback_data=f"sysadmin:announcement:role:{role}",
+                )
+            ]
+        )
+
+    compose_label = translate(
+        "sysadmin_panel",
+        "announcement_compose",
+        default="✏️ Compose announcement",
+    )
+    back_label = translate("general", "back", default="⬅️ Back")
+    rows.append(
+        [InlineKeyboardButton(text=compose_label, callback_data="sysadmin:announcement:compose")]
+    )
+    rows.append([InlineKeyboardButton(text=back_label, callback_data="sysadmin:panel")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _sysadmin_announcement_role_summary(
+    translate: Translator, selected_roles: set[str]
+) -> str:
+    labels = [
+        _sysadmin_announcement_role_label(role, translate)
+        for role, _ in SYSADMIN_ANNOUNCEMENT_ROLES
+        if role in selected_roles
+    ]
+    return ", ".join(labels) if labels else translate("general", "none", default="None")
+
+
+async def _render_sysadmin_announcement_selector(
+    context, translate: Translator, state: Dict, *, query=None
+) -> None:
+    selected_roles = _sysadmin_selected_roles(state)
+    state["announcement_roles"] = list(selected_roles)
+    prompt = translate(
+        "sysadmin_panel",
+        "announcement_recipient_prompt",
+        default="Choose which roles should receive the announcement.",
+    )
+    summary = translate(
+        "sysadmin_panel",
+        "announcement_recipient_summary",
+        default="Currently selected: {roles}.",
+        roles=_sysadmin_announcement_role_summary(translate, selected_roles),
+    )
+    text = f"{prompt}\n\n{summary}" if summary else prompt
+    markup = _sysadmin_announcement_roles_keyboard(translate, selected_roles)
+    message_context = state.get("message_context")
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(
+            text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=markup,
+        )
+        return
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=markup,
+        )
+
+
+async def _sysadmin_toggle_announcement_role(
+    query, context, translate: Translator, role: str
+) -> None:
+    state = _sysadmin_state(context)
+    selected_roles = _sysadmin_selected_roles(state)
+    if role not in {name for name, _ in SYSADMIN_ANNOUNCEMENT_ROLES}:
+        await query.answer()
+        return
+    if role in selected_roles and len(selected_roles) == 1:
+        await query.answer(
+            translate(
+                "sysadmin_panel",
+                "announcement_role_required",
+                default="At least one role must remain selected.",
+            ),
+            show_alert=True,
+        )
+    else:
+        if role in selected_roles:
+            selected_roles.remove(role)
+        else:
+            selected_roles.add(role)
+        state["announcement_roles"] = list(selected_roles)
+        await query.answer()
+    await _render_sysadmin_announcement_selector(context, translate, state, query=query)
+
+
+async def _sysadmin_prompt_announcement_input(
+    query, context, translate: Translator
+) -> None:
+    state = _sysadmin_state(context)
+    selected_roles = _sysadmin_selected_roles(state)
+    if not selected_roles:
+        await _render_sysadmin_announcement_selector(context, translate, state, query=query)
+        return
+    roles_summary = _sysadmin_announcement_role_summary(translate, selected_roles)
     header = translate(
         "sysadmin_panel",
         "announcement_prompt",
-        default="Enter an announcement to broadcast to all users.",
+        default="Enter an announcement to send to: {roles}.",
+        roles=roles_summary,
     )
     state.update(
         {
             "flow": "sysadmin_announcement",
             "input_header": header,
-            "input_back_callback": "sysadmin:panel",
+            "input_back_callback": "sysadmin:announcement",
             "input_cancel_callback": "sysadmin:panel",
         }
     )
-    _store_message_context(state, query)
     _set_awaiting_input(
         context,
         {
@@ -4992,7 +5185,7 @@ async def _sysadmin_announcement(query, context, translate: Translator) -> None:
             "handler": "announcement",
         },
     )
-    await _display_input_prompt(context, state, header)
+    await _display_input_prompt(context, state, header, query=query)
 
 
 async def _send_database_export(query, context, db: Database, translate: Translator) -> None:
@@ -5216,6 +5409,16 @@ async def handle_sysadmin_actions(
         return
 
     if command == "announcement":
+        if len(parts) > 1:
+            subcommand = parts[1]
+            if subcommand == "role" and len(parts) > 2:
+                await _sysadmin_toggle_announcement_role(
+                    query, context, translate, parts[2]
+                )
+                return
+            if subcommand == "compose":
+                await _sysadmin_prompt_announcement_input(query, context, translate)
+                return
         await _sysadmin_announcement(query, context, translate)
         return
 
