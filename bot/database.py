@@ -616,15 +616,8 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
             current_value = settings.get("registration_password")
             if isinstance(current_value, str):
                 current_password = current_value.strip()
-        seeded_password = seeded_settings.get("registration_password")
-        default_password = ""
-        if isinstance(default_settings, dict):
-            default_value = default_settings.get("registration_password")
-            if isinstance(default_value, str):
-                default_password = default_value.strip()
-        if seeded_password != config_password:
-            if not current_password or current_password == default_password:
-                return True
+        if not current_password:
+            return True
 
     return False
 
@@ -799,13 +792,10 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
 
         config_password = (config.registration_password or "").strip()
         if config_password:
-            seeded_password = seeded_settings.get("registration_password")
             current_password = settings.get("registration_password", "")
-            default_password = DEFAULT_DB["settings"]["registration_password"]
-            if seeded_password != config_password:
-                if not current_password or current_password == default_password:
-                    settings["registration_password"] = config_password
-                seeded_settings["registration_password"] = config_password
+            if not current_password:
+                settings["registration_password"] = config_password
+            seeded_settings.setdefault("registration_password", config_password)
 
     database.update(mutator)
 

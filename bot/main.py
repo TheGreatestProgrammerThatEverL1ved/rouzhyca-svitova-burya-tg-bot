@@ -235,8 +235,10 @@ def _resolve_registration_password(
 
     if not stored_password:
         config_password = (config.registration_password or "").strip()
-        if config_password:
-            stored_password = db.set_registration_password(config_password)
+        env_password = (os.getenv("REGISTRATION_PASSWORD") or "").strip()
+        fallback_password = config_password or env_password
+        if fallback_password:
+            stored_password = db.set_registration_password(fallback_password)
             if context.application:
                 context.application.bot_data["registration_password"] = stored_password
 
@@ -2858,6 +2860,7 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     database = Database(default_language=config.default_language)
     _sync_i18n_settings(config, database)
     initialise_from_config(config, database)
+    _bootstrap_roles_from_env(config, database)
     tradable_resources = _initialise_tradable_resources(database, config)
     snapshot = database.snapshot()
     application = (
@@ -5598,25 +5601,63 @@ def _env_role_ids(role: str) -> set[int]:
 
 def _gather_role_ids(role: str, config: BotConfig, db: Optional[Database] = None) -> set[int]:
     ids: set[int] = set()
-    if role == "admin":
-        ids.update(getattr(config, "admins", []) or [])
-        ids.update(getattr(config, "sysadmins", []) or [])
-        env_ids = _env_role_ids("admin")
-        env_ids.update(_env_role_ids("sysadmin"))
-    else:
-        ids.update(getattr(config, "sysadmins", []) or [])
-        env_ids = _env_role_ids("sysadmin")
-    ids.update(env_ids)
+    env_ids: set[int] = set()
+    config_admins = set(getattr(config, "admins", []) or [])
+    config_sysadmins = set(getattr(config, "sysadmins", []) or [])
+
+    db_admins: set[int] = set()
+    db_sysadmins: set[int] = set()
     if db is not None:
         try:
-            if role == "admin":
-                ids.update(int(a) for a in db.list_admins())
-            ids.update(int(a) for a in db.list_sysadmins())
+            db_admins = {int(a) for a in db.list_admins()}
+            db_sysadmins = {int(a) for a in db.list_sysadmins()}
         except Exception:
-            pass
+            db_admins = set()
+            db_sysadmins = set()
+
+    use_env = db is None or not db_sysadmins
+
+    if role == "admin":
+        ids.update(db_admins)
+        ids.update(db_sysadmins)
+        ids.update(config_admins)
+        ids.update(config_sysadmins)
+        if use_env:
+            env_ids.update(_env_role_ids("admin"))
+            env_ids.update(_env_role_ids("sysadmin"))
+    else:
+        ids.update(db_sysadmins)
+        ids.update(config_sysadmins)
+        if use_env:
+            env_ids.update(_env_role_ids("sysadmin"))
+
+    ids.update(env_ids)
     return ids
 
 
+def _bootstrap_roles_from_env(config: BotConfig, db: Database) -> None:
+    try:
+        db_sysadmins = {int(uid) for uid in db.list_sysadmins()}
+        db_admins = {int(uid) for uid in db.list_admins()}
+    except Exception:
+        return
+
+    fallback_sysadmins: set[int] = set()
+    fallback_sysadmins.update(getattr(config, "sysadmins", []) or [])
+    fallback_sysadmins.update(_env_role_ids("sysadmin"))
+
+    fallback_admins: set[int] = set()
+    fallback_admins.update(getattr(config, "admins", []) or [])
+    fallback_admins.update(_env_role_ids("admin"))
+
+    if not db_sysadmins and fallback_sysadmins:
+        for sysadmin_id in sorted(fallback_sysadmins):
+            db.add_sysadmin(sysadmin_id)
+        db_sysadmins = {int(uid) for uid in db.list_sysadmins()}
+
+    if not db_admins and fallback_admins:
+        for admin_id in sorted(fallback_admins):
+            db.add_admin(admin_id)
 def _sync_role_environment(role: str, config: BotConfig, db: Database) -> None:
     env_name = "SYSADMIN_IDS" if role == "sysadmin" else "ADMIN_IDS"
     ids: set[int] = set()
@@ -5638,7 +5679,7 @@ def _sync_role_environment(role: str, config: BotConfig, db: Database) -> None:
 
 
 async def _export_environment_variables(query, context, translate: Translator) -> None:
-    included_keys = ("ADMIN_IDS", "REGISTRATION_PASSWORD", "SYSADMIN_IDS", "PC_MODE")
+    included_keys = ("ADMIN_IDS", "SYSADMIN_IDS", "PC_MODE")
     env_lines: List[str] = []
     included_keys_display = ", ".join(included_keys)
     for key in included_keys:
@@ -6331,6 +6372,20 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "change_password":
         await _admin_change_password(query, context, config, db)
+        return
+
+    if command == "i18n":
+        await _admin_i18n(
+            query,
+            parts[1:],
+            context,
+            config,
+            db,
+            prefix="admin",
+            state_key="admin_state",
+            translator_factory=_admin_translator,
+            back_callback="admin:panel:back",
+        )
         return
 
     if command == "announcement":
@@ -7587,12 +7642,25 @@ async def _admin_global_variables(
         state.update(
             {
                 "flow": "global_variables",
-                "stage": "variable",
+                "stage": "value",
                 "variable": variable,
                 "input_header": header,
                 "input_back_callback": "admin:globals:back",
                 "input_cancel_callback": "admin:panel:back",
             }
+        )
+        _set_awaiting_input(
+            context,
+            {
+                "flow": "admin",
+                "handler": "global_variable_value",
+                "input_type": "string",
+                "error_message": translate(
+                    "validation",
+                    "value_required",
+                    default="Value cannot be empty.",
+                ),
+            },
         )
         action_keyboard = InlineKeyboardMarkup(
             [
@@ -9154,8 +9222,6 @@ async def _apply_registration_password(
         return
 
     normalized_password = db.set_registration_password(new_password)
-    os.environ["REGISTRATION_PASSWORD"] = normalized_password
-    _persist_environment_variable("REGISTRATION_PASSWORD", normalized_password)
     if context.application:
         context.application.bot_data["registration_password"] = normalized_password
         cfg = context.application.bot_data.get("config")

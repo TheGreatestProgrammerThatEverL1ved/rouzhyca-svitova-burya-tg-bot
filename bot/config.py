@@ -240,7 +240,7 @@ class BotConfig(BaseModel):
     """Top-level configuration model."""
 
     bot_token: str
-    admins: List[int]
+    admins: List[int] = Field(default_factory=list)
     sysadmins: List[int] = Field(default_factory=list)
     registration_password: Optional[str] = None
     trade_timeout_seconds: int = 300
@@ -463,10 +463,9 @@ def _parse_admin_ids(raw_admins: Any, *, source: str) -> List[int]:
 def load_config(path: Optional[Path] = None) -> BotConfig:
     """Load the bot configuration from JSON and environment variables.
 
-    The bot token, registration password, and admin IDs are sourced from
-    environment variables (``BOT_TOKEN``, ``REGISTRATION_PASSWORD``, and
-    ``ADMIN_IDS``). Admin IDs accept comma-separated or space-separated values
-    and are not written back to disk.
+    The bot token and admin IDs are sourced from environment variables
+    (``BOT_TOKEN``, ``ADMIN_IDS``, and ``SYSADMIN_IDS``). Admin IDs accept
+    comma-separated or space-separated values and are not written back to disk.
     """
 
     load_dotenv()
@@ -474,7 +473,6 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
     env_bot_token = os.getenv("BOT_TOKEN")
     env_admin_ids = os.getenv("ADMIN_IDS")
     env_sysadmin_ids = os.getenv("SYSADMIN_IDS")
-    env_registration_password = os.getenv("REGISTRATION_PASSWORD")
 
     config_path = path or CONFIG_PATH
     payload: Optional[Dict[str, Any]] = None
@@ -507,30 +505,18 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
         resolved_payload = dict(config_payload)
 
         bot_token = _require_env_value("BOT_TOKEN", env_bot_token)
-        registration_password = _require_env_value(
-            "REGISTRATION_PASSWORD", env_registration_password
-        )
+
         try:
-            admin_ids = _parse_admin_ids(
-                _require_env_value("ADMIN_IDS", env_admin_ids), source="ADMIN_IDS"
-            )
+            admin_ids = _parse_admin_ids(env_admin_ids, source="ADMIN_IDS")
             sysadmin_ids = _parse_admin_ids(env_sysadmin_ids, source="SYSADMIN_IDS")
         except ValueError as exc:
             raise RuntimeError(f"Invalid admin configuration: {exc}") from exc
 
-        if not admin_ids:
-            raise RuntimeError(
-                "ADMIN_IDS environment variable must include at least one admin ID (comma or space separated)."
-            )
-
-        resolved_payload.update(
-            {
-                "bot_token": bot_token,
-                "admins": admin_ids,
-                "sysadmins": sysadmin_ids,
-                "registration_password": registration_password,
-            }
-        )
+        resolved_payload.update({"bot_token": bot_token})
+        if admin_ids:
+            resolved_payload["admins"] = admin_ids
+        if sysadmin_ids:
+            resolved_payload["sysadmins"] = sysadmin_ids
 
         try:
             config = BotConfig(**resolved_payload)
