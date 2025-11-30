@@ -410,6 +410,14 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     callback_data="admin:next_move",
                 ),
                 InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "announcement", "📢 Announcement"
+                    ),
+                    callback_data="admin:announcement",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
                     text=_resolve_text(translate, "general", "back", "⬅️ Back"),
                     callback_data="menu:main",
                 ),
