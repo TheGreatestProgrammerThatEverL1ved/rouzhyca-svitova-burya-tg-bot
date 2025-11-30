@@ -30,7 +30,7 @@ from telegram.ext import (
     filters,
 )
 
-from .config import BotConfig, load_config, resource_caps_to_dict
+from .config import BotConfig, _parse_admin_ids, load_config, resource_caps_to_dict
 from .database import (
     Database,
     country_record_from_template,
@@ -2865,36 +2865,16 @@ async def post_init(application) -> None:
 
 
 def is_admin(user_id: int, config: BotConfig, db: Optional[Database] = None) -> bool:
-    admins = set(config.admins)
-    admins.update(getattr(config, "sysadmins", []))
-    if db is not None:
-        try:
-            admins.update(int(a) for a in db.list_admins())
-            admins.update(int(a) for a in db.list_sysadmins())
-        except Exception:
-            pass
-    return user_id in admins
+    return user_id in _gather_role_ids("admin", config, db)
 
 
 def is_sysadmin(user_id: int, config: BotConfig, db: Optional[Database] = None) -> bool:
-    sysadmins = set(getattr(config, "sysadmins", []) or [])
-    if db is not None:
-        try:
-            sysadmins.update(int(a) for a in db.list_sysadmins())
-        except Exception:
-            pass
-    return user_id in sysadmins
+    return user_id in _gather_role_ids("sysadmin", config, db)
 
 
 def _admin_recipient_ids(config: BotConfig, db: Optional[Database] = None) -> set[int]:
-    recipients: set[int] = set(getattr(config, "admins", []) or [])
-    recipients.update(getattr(config, "sysadmins", []) or [])
-    if db is not None:
-        try:
-            recipients.update(int(a) for a in db.list_admins())
-            recipients.update(int(a) for a in db.list_sysadmins())
-        except Exception:
-            pass
+    recipients = _gather_role_ids("admin", config, db)
+    recipients.update(_gather_role_ids("sysadmin", config, db))
     return recipients
 
 
@@ -5501,6 +5481,64 @@ def _persist_environment_variable(name: str, value: str) -> None:
         )
 
 
+def _parse_env_admin_ids(env_value: Optional[str], env_name: str) -> set[int]:
+    if not env_value:
+        return set()
+    try:
+        return set(_parse_admin_ids(env_value, source=env_name))
+    except ValueError:
+        logger.warning(
+            "Ignoring invalid %s value in environment: %s", env_name, env_value, exc_info=True
+        )
+        return set()
+
+
+def _env_role_ids(role: str) -> set[int]:
+    env_name = "SYSADMIN_IDS" if role == "sysadmin" else "ADMIN_IDS"
+    return _parse_env_admin_ids(os.environ.get(env_name), env_name)
+
+
+def _gather_role_ids(role: str, config: BotConfig, db: Optional[Database] = None) -> set[int]:
+    ids: set[int] = set()
+    if role == "admin":
+        ids.update(getattr(config, "admins", []) or [])
+        ids.update(getattr(config, "sysadmins", []) or [])
+        env_ids = _env_role_ids("admin")
+        env_ids.update(_env_role_ids("sysadmin"))
+    else:
+        ids.update(getattr(config, "sysadmins", []) or [])
+        env_ids = _env_role_ids("sysadmin")
+    ids.update(env_ids)
+    if db is not None:
+        try:
+            if role == "admin":
+                ids.update(int(a) for a in db.list_admins())
+            ids.update(int(a) for a in db.list_sysadmins())
+        except Exception:
+            pass
+    return ids
+
+
+def _sync_role_environment(role: str, config: BotConfig, db: Database) -> None:
+    env_name = "SYSADMIN_IDS" if role == "sysadmin" else "ADMIN_IDS"
+    ids: set[int] = set()
+    if role == "admin":
+        ids.update(getattr(config, "admins", []) or [])
+        try:
+            ids.update(int(a) for a in db.list_admins())
+        except Exception:
+            pass
+    else:
+        ids.update(getattr(config, "sysadmins", []) or [])
+        try:
+            ids.update(int(a) for a in db.list_sysadmins())
+        except Exception:
+            pass
+    value = ",".join(str(uid) for uid in sorted(ids))
+    os.environ[env_name] = value
+    _persist_environment_variable(env_name, value)
+
+
 async def _export_environment_variables(query, context, translate: Translator) -> None:
     included_keys = ("ADMIN_IDS", "REGISTRATION_PASSWORD", "SYSADMIN_IDS", "PC_MODE")
     env_lines: List[str] = []
@@ -5742,7 +5780,8 @@ def _role_label(role: str, translate: Translator) -> str:
 
 
 def _role_locked_ids(role: str, config: BotConfig, db: Database) -> set[int]:
-    locked: set[int] = set(getattr(config, "sysadmins", []) or [])
+    locked: set[int] = set(_env_role_ids("sysadmin"))
+    locked.update(getattr(config, "sysadmins", []) or [])
     if role == "admin":
         locked.update(getattr(config, "admins", []) or [])
         try:
@@ -5753,22 +5792,7 @@ def _role_locked_ids(role: str, config: BotConfig, db: Database) -> set[int]:
 
 
 def _role_active_ids(role: str, config: BotConfig, db: Database) -> set[int]:
-    active: set[int] = set()
-    if role == "admin":
-        active.update(getattr(config, "admins", []) or [])
-        active.update(getattr(config, "sysadmins", []) or [])
-        try:
-            active.update(int(a) for a in db.list_admins())
-            active.update(int(a) for a in db.list_sysadmins())
-        except Exception:
-            pass
-    else:
-        active.update(getattr(config, "sysadmins", []) or [])
-        try:
-            active.update(int(a) for a in db.list_sysadmins())
-        except Exception:
-            pass
-    return active
+    return _gather_role_ids(role, config, db)
 
 
 def _role_assignment_keyboard(
@@ -5979,6 +6003,8 @@ async def _update_role_membership(
             db.add_sysadmin(target_id)
         else:
             db.remove_sysadmin(target_id)
+
+    _sync_role_environment(role, config, db)
 
     timestamp = time.time()
     actor = actor_from_user(actor_user, role="sysadmin")
@@ -8581,14 +8607,8 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id)
     state["translator"] = translate
-    existing_admins = set(config.admins)
-    existing_admins.update(db.list_admins())
-    locked_admins = set(config.admins)
-    locked_admins.update(getattr(config, "sysadmins", []) or [])
-    try:
-        locked_admins.update(int(a) for a in db.list_sysadmins())
-    except Exception:
-        pass
+    existing_admins = _role_active_ids("admin", config, db)
+    locked_admins = _role_locked_ids("admin", config, db)
     prompt = translate(
         "admin_add_admin",
         "prompt",
@@ -10459,14 +10479,8 @@ async def _apply_admin_promotion(
     toggle: bool = False,
     enable: Optional[bool] = None,
 ) -> None:
-    existing_admins = set(config.admins)
-    existing_admins.update(db.list_admins())
-    locked_admins = set(config.admins)
-    locked_admins.update(getattr(config, "sysadmins", []) or [])
-    try:
-        locked_admins.update(int(a) for a in db.list_sysadmins())
-    except Exception:
-        pass
+    existing_admins = _role_active_ids("admin", config, db)
+    locked_admins = _role_locked_ids("admin", config, db)
     translate = _admin_translator(context)
     is_admin = user_id in existing_admins or user_id in locked_admins
 
@@ -10534,6 +10548,7 @@ async def _apply_admin_promotion(
     else:
         db.remove_admin(user_id)
     updated_admins = db.list_admins()
+    _sync_role_environment("admin", config, db)
 
     event = "admin_promotion" if enable else "admin_removal"
     log_game_event(
