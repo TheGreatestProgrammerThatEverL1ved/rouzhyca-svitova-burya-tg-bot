@@ -514,10 +514,17 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
 
         bot_token = _require_env_value("BOT_TOKEN", env_bot_token)
 
-        admin_ids = _parse_admin_ids(env_admin_ids, source="ADMIN_IDS")
-        sysadmin_ids = _parse_admin_ids(env_sysadmin_ids, source="SYSADMIN_IDS")
+        try:
+            admin_ids = _parse_admin_ids(env_admin_ids, source="ADMIN_IDS")
+            sysadmin_ids = _parse_admin_ids(env_sysadmin_ids, source="SYSADMIN_IDS")
+        except ValueError as exc:
+            raise RuntimeError(f"Invalid admin configuration: {exc}") from exc
+
+        registration_password = (env_registration_password or "").strip()
 
         resolved_payload.update({"bot_token": bot_token})
+        if registration_password:
+            resolved_payload["registration_password"] = registration_password
         if admin_ids:
             resolved_payload["admins"] = admin_ids
         if sysadmin_ids:
