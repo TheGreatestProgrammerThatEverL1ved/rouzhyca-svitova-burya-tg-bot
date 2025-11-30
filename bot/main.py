@@ -16,6 +16,7 @@ import signal
 import traceback
 from typing import Any, Deque, Dict, Iterable, List, Mapping, Optional, Tuple
 
+from dotenv import find_dotenv, set_key
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
 from telegram.constants import ParseMode
 from telegram.error import TelegramError
@@ -5488,6 +5489,18 @@ def _database_snapshot_document(db: Database) -> InputFile:
     return InputFile(buffer, filename="database.json")
 
 
+def _persist_environment_variable(name: str, value: str) -> None:
+    env_path_str = find_dotenv(usecwd=True)
+    env_path = Path(env_path_str) if env_path_str else Path(".env")
+
+    try:
+        set_key(str(env_path), name, value)
+    except Exception:
+        logger.warning(
+            "Failed to persist environment variable %s to %s", name, env_path, exc_info=True
+        )
+
+
 async def _export_environment_variables(query, context, translate: Translator) -> None:
     included_keys = ("ADMIN_IDS", "REGISTRATION_PASSWORD", "SYSADMIN_IDS", "PC_MODE")
     env_lines: List[str] = []
@@ -6178,6 +6191,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
             reply_markup=admin_panel_keyboard(translate),
             parse_mode=ParseMode.HTML,
         )
+        return
+
+    if command == "change_password":
+        await _admin_change_password(query, context, config, db)
         return
 
     if command == "globals":
@@ -8969,12 +8986,14 @@ async def _apply_registration_password(
         )
         return
 
-    db.set_registration_password(new_password)
+    normalized_password = db.set_registration_password(new_password)
+    os.environ["REGISTRATION_PASSWORD"] = normalized_password
+    _persist_environment_variable("REGISTRATION_PASSWORD", normalized_password)
     if context.application:
-        context.application.bot_data["registration_password"] = new_password
+        context.application.bot_data["registration_password"] = normalized_password
         cfg = context.application.bot_data.get("config")
         if isinstance(cfg, BotConfig):
-            cfg.registration_password = new_password
+            cfg.registration_password = normalized_password
     confirmation = translate(
         "admin_password",
         "updated",
