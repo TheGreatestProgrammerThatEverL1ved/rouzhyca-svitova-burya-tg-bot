@@ -4697,6 +4697,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 db,
                 int(parsed_value),
                 message=message,
+                toggle=True,
             )
             return
         if handler == "registration_password":
@@ -8565,10 +8566,18 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
     state["translator"] = translate
     existing_admins = set(config.admins)
     existing_admins.update(db.list_admins())
+    locked_admins = set(config.admins)
+    locked_admins.update(getattr(config, "sysadmins", []) or [])
+    try:
+        locked_admins.update(int(a) for a in db.list_sysadmins())
+    except Exception:
+        pass
     prompt = translate(
         "admin_add_admin",
         "prompt",
-        default="Promote a player to admin (highlighted entries are already admins):",
+        default=(
+            "Manage admin access (🛡️ = admin). Tap a player to add or remove admin rights."
+        ),
     )
     manual_label = translate(
         "admin_add_admin", "manual_entry_button", default="✍️ Enter ID"
@@ -8641,23 +8650,25 @@ async def _admin_add_admin(query, params: List[str], context, config: BotConfig,
                     show_alert=True,
                 )
                 return
-            if user_id in existing_admins:
+            if user_id in locked_admins:
                 await query.answer(
                     translate(
                         "admin_add_admin",
-                        "already_admin_alert",
-                        default="Already an admin",
+                        "locked_admin_alert",
+                        default="This admin entry cannot be removed.",
                     ),
                     show_alert=True,
                 )
                 return
-            await _apply_admin_promotion(context, config, db, user_id, query=query)
+            await _apply_admin_promotion(
+                context, config, db, user_id, query=query, toggle=True
+            )
             return
         if len(params) > 1 and params[1] == "manual":
             header = translate(
                 "admin_add_admin",
                 "manual_entry_header",
-                default="Enter the Telegram user ID to grant admin rights.",
+                default="Enter the Telegram user ID to toggle admin rights.",
             )
             state.update(
                 {
@@ -10426,11 +10437,26 @@ async def _apply_admin_promotion(
     *,
     query=None,
     message=None,
+    toggle: bool = False,
+    enable: Optional[bool] = None,
 ) -> None:
     existing_admins = set(config.admins)
     existing_admins.update(db.list_admins())
+    locked_admins = set(config.admins)
+    locked_admins.update(getattr(config, "sysadmins", []) or [])
+    try:
+        locked_admins.update(int(a) for a in db.list_sysadmins())
+    except Exception:
+        pass
     translate = _admin_translator(context)
-    if user_id in existing_admins:
+    is_admin = user_id in existing_admins or user_id in locked_admins
+
+    if toggle:
+        enable = not is_admin
+    if enable is None:
+        enable = True
+
+    if enable and is_admin:
         if query is not None:
             await query.answer(
                 translate(
@@ -10448,6 +10474,31 @@ async def _apply_admin_promotion(
                 )
             )
         return
+
+    if not enable:
+        if user_id in locked_admins:
+            warning = translate(
+                "admin_add_admin",
+                "locked_admin_alert",
+                default="This admin entry cannot be removed.",
+            )
+            if query is not None:
+                await query.answer(warning, show_alert=True)
+            elif message is not None:
+                await message.reply_text(warning)
+            return
+        if user_id not in db.list_admins():
+            warning = translate(
+                "admin_add_admin",
+                "not_admin_alert",
+                default="User is not in the admin list.",
+            )
+            if query is not None:
+                await query.answer(warning, show_alert=True)
+            elif message is not None:
+                await message.reply_text(warning)
+            return
+
     initiator = getattr(query, "from_user", None) or getattr(message, "from_user", None)
     actor = actor_from_user(initiator, role="admin")
     timestamp = time.time()
@@ -10458,10 +10509,16 @@ async def _apply_admin_promotion(
         display = chat.full_name
     except Exception:
         display = str(user_id)
-    db.add_admin(user_id)
+
+    if enable:
+        db.add_admin(user_id)
+    else:
+        db.remove_admin(user_id)
     updated_admins = db.list_admins()
+
+    event = "admin_promotion" if enable else "admin_removal"
     log_game_event(
-        "admin_promotion",
+        event,
         actor=actor,
         target_country=None,
         resources_before={},
@@ -10477,8 +10534,12 @@ async def _apply_admin_promotion(
     )
     text = translate(
         "admin_panel",
-        "admin_added",
-        default="User <b>{user}</b> added to the admin list.",
+        "admin_added" if enable else "admin_removed",
+        default=(
+            "User <b>{user}</b> added to the admin list."
+            if enable
+            else "User <b>{user}</b> removed from the admin list."
+        ),
         user=escape(display),
     )
     if query is not None and query.message is not None:
