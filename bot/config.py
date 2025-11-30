@@ -433,8 +433,9 @@ DEFAULT_CONFIG = {
 def _parse_admin_ids(raw_admins: Any, *, source: str) -> List[int]:
     """Normalize admin identifiers from JSON or environment variables.
 
-    Accepts integers or strings (comma-separated or space-separated). Raises
-    ``ValueError`` when an entry cannot be coerced into an integer.
+    Accepts integers or strings (comma-separated or space-separated). Invalid
+    values are ignored with a warning so a bad token does not crash startup on
+    Heroku.
     """
 
     if raw_admins in (None, ""):
@@ -450,13 +451,20 @@ def _parse_admin_ids(raw_admins: Any, *, source: str) -> List[int]:
         candidates = [raw_admins]
 
     admin_ids: List[int] = []
+    invalid: List[str] = []
     for value in candidates:
         if value in (None, ""):
             continue
         try:
             admin_ids.append(int(str(value).strip()))
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"Admin ID '{value}' from {source} must be an integer") from exc
+        except (TypeError, ValueError):
+            invalid.append(str(value))
+
+    if invalid:
+        LOGGER.warning(
+            "Ignoring invalid admin IDs from %s: %s", source, ", ".join(invalid)
+        )
+
     return admin_ids
 
 
