@@ -1,10 +1,12 @@
 import importlib
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from dotenv import dotenv_values, load_dotenv
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -155,7 +157,14 @@ async def test_password_handles_already_registered_user(db, config, translate):
 
 
 @pytest.mark.anyio("asyncio")
-async def test_admin_change_password_updates_database(tmp_path, config, translate):
+async def test_admin_change_password_updates_database(
+    tmp_path, config, translate, monkeypatch
+):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("REGISTRATION_PASSWORD", raising=False)
+
+    env_path = tmp_path / ".env"
+
     db = Database(path=tmp_path / "database.json")
     db.set_registration_password("Secret")
 
@@ -186,5 +195,12 @@ async def test_admin_change_password_updates_database(tmp_path, config, translat
     assert snapshot.get("settings", {}).get("registration_password") == "NewSecret"
     assert context.application.bot_data.get("registration_password") == "NewSecret"
     assert config.registration_password == "NewSecret"
+    assert os.environ.get("REGISTRATION_PASSWORD") == "NewSecret"
+    assert dotenv_values(env_path).get("REGISTRATION_PASSWORD") == "NewSecret"
+
+    monkeypatch.delenv("REGISTRATION_PASSWORD", raising=False)
+    load_dotenv(env_path)
+    assert os.getenv("REGISTRATION_PASSWORD") == "NewSecret"
+
     expected = translate("admin_password", "updated")
     assert any(expected in reply["text"] for reply in message.replies)
