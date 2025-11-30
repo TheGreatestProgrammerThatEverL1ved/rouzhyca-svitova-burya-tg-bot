@@ -240,7 +240,7 @@ class BotConfig(BaseModel):
     """Top-level configuration model."""
 
     bot_token: str
-    admins: List[int]
+    admins: List[int] = Field(default_factory=list)
     sysadmins: List[int] = Field(default_factory=list)
     registration_password: Optional[str] = None
     trade_timeout_seconds: int = 300
@@ -507,30 +507,22 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
         resolved_payload = dict(config_payload)
 
         bot_token = _require_env_value("BOT_TOKEN", env_bot_token)
-        registration_password = _require_env_value(
-            "REGISTRATION_PASSWORD", env_registration_password
-        )
+
         try:
-            admin_ids = _parse_admin_ids(
-                _require_env_value("ADMIN_IDS", env_admin_ids), source="ADMIN_IDS"
-            )
+            admin_ids = _parse_admin_ids(env_admin_ids, source="ADMIN_IDS")
             sysadmin_ids = _parse_admin_ids(env_sysadmin_ids, source="SYSADMIN_IDS")
         except ValueError as exc:
             raise RuntimeError(f"Invalid admin configuration: {exc}") from exc
 
-        if not admin_ids:
-            raise RuntimeError(
-                "ADMIN_IDS environment variable must include at least one admin ID (comma or space separated)."
-            )
+        registration_password = (env_registration_password or "").strip()
 
-        resolved_payload.update(
-            {
-                "bot_token": bot_token,
-                "admins": admin_ids,
-                "sysadmins": sysadmin_ids,
-                "registration_password": registration_password,
-            }
-        )
+        resolved_payload.update({"bot_token": bot_token})
+        if registration_password:
+            resolved_payload["registration_password"] = registration_password
+        if admin_ids:
+            resolved_payload["admins"] = admin_ids
+        if sysadmin_ids:
+            resolved_payload["sysadmins"] = sysadmin_ids
 
         try:
             config = BotConfig(**resolved_payload)
