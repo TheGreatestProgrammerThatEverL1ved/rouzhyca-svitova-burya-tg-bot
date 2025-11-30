@@ -77,6 +77,14 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "aluminium": "Aluminium",
             "copper": "Copper",
         },
+        "modifiers": {
+            "income_multiplier": "💵 Income multiplier",
+            "division_cap_multiplier": "🪖 Division cap multiplier",
+            "ship_cap_multiplier": "🚢 Ship cap multiplier",
+            "factory_cost_multiplier": "🏭 Factory cost multiplier",
+            "military_factory_cost_multiplier": "⚔️ Military factory cost multiplier",
+            "shipyard_cost_multiplier": "⚓️ Shipyard cost multiplier",
+        },
         "language": {
             "feature_disabled": "🌐 Language selection is currently disabled.",
             "prompt": "🌐 Choose your preferred language:",
@@ -226,6 +234,30 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "player_unassigned": (
                 "Player <b>{player}</b> unassigned from <b>{country}</b>."
             ),
+            "admin_removed": "User <b>{user}</b> removed from the admin list.",
+        },
+        "sysadmin_panel": {
+            "announcement_no_roles_selected": "No roles selected. Please choose at least one audience.",
+            "logs_unknown_action": "Unknown action",
+            "logs_actor": "Actor: {actor}",
+            "logs_country": "Country: {country}",
+            "logs_before": "Before",
+            "logs_after": "After",
+            "logs_metadata": "Metadata",
+        },
+        "sysadmin_roles": {
+            "admin_label": "Admin role",
+            "sysadmin_label": "SysAdmin role",
+            "overview": (
+                "Choose a role to manage.\n\nAdmins: {admin_count}\nSysAdmins: {sysadmin_count}"
+            ),
+            "role_heading": "Manage {role} assignments",
+            "current_assignees": "Currently assigned: {assignees}. Tap to toggle.",
+            "manual_entry": "✍️ Enter ID",
+            "manual_prompt": "Enter the Telegram user ID to toggle {role} access.",
+            "locked_role": "This role assignment cannot be changed for this user.",
+            "role_assigned": "Assigned {role} role to {user}.",
+            "role_removed": "Removed {role} role from {user}.",
         },
         "admin_remove_country": {
             "prompt": (
@@ -266,13 +298,15 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "back_button": "⬅️ Back",
         },
         "admin_add_admin": {
-            "prompt": "Promote a player to admin (highlighted entries are already admins):",
-            "manual_entry_header": "Enter the Telegram user ID to grant admin rights.",
+            "prompt": "Manage admin access (🛡️ = admin). Tap to add or remove admin rights.",
+            "manual_entry_header": "Enter the Telegram user ID to toggle admin rights.",
             "manual_entry_button": "✍️ Enter ID",
             "back_button": "⬅️ Back",
             "invalid_player_alert": "Invalid player",
             "already_admin_alert": "Already an admin",
             "already_admin_reply": "User is already an admin.",
+            "locked_admin_alert": "This admin entry cannot be removed.",
+            "not_admin_alert": "User is not in the admin list.",
         },
         "admin_i18n": {
             "heading": "🌐 Language selection",
@@ -415,6 +449,13 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "update_success": (
                 "Disabled resources for <b>{country}</b> updated: {disabled}."
             ),
+            "inline_overview": (
+                "<b>{country}</b> – disabled resources.\n"
+                "Currently disabled: {disabled}.\n"
+                "Active resources: {active}.\n\n"
+                "Tap a resource to toggle its disabled state."
+            ),
+            "resource_unavailable": "Resource not available.",
         },
         "admin_tradable_resources": {
             "heading": "<b>Tradable resources</b>",
@@ -436,6 +477,8 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "empty_keyboard": "No variables yet",
             "add_button": "➕ Add variable",
             "back_button": "⬅️ Back",
+            "set_value_button": "✏️ Set value",
+            "delete_button": "🗑️ Delete",
             "enter_name": "Enter the name for the global variable.",
             "enter_value": "Enter the value for the global variable.",
             "set_value_existing": "Set the value for <b>{name}</b> (current: {value}).",
@@ -683,6 +726,14 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "aluminium": "Алюміній",
             "copper": "Мідь",
         },
+        "modifiers": {
+            "income_multiplier": "💵 Множник доходу",
+            "division_cap_multiplier": "🪖 Ліміт дивізій",
+            "ship_cap_multiplier": "🚢 Ліміт кораблів",
+            "factory_cost_multiplier": "🏭 Вартість заводів",
+            "military_factory_cost_multiplier": "⚔️ Вартість військових заводів",
+            "shipyard_cost_multiplier": "⚓️ Вартість верфей",
+        },
         "language": {
             "feature_disabled": "🌐 Вибір мови наразі вимкнено.",
             "prompt": "🌐 Оберіть бажану мову:",
@@ -755,6 +806,8 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "empty_keyboard": "Змінних поки немає",
             "add_button": "➕ Додати змінну",
             "back_button": "⬅️ Назад",
+            "set_value_button": "✏️ Встановити значення",
+            "delete_button": "🗑️ Видалити",
             "enter_name": "Вкажіть назву глобальної змінної.",
             "enter_value": "Вкажіть значення глобальної змінної.",
             "set_value_existing": "Встановіть значення для <b>{name}</b> (поточне: {value}).",
@@ -844,6 +897,30 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "player_unassigned": (
                 "Гравця <b>{player}</b> відкріплено від <b>{country}</b>."
             ),
+            "admin_removed": "Користувача <b>{user}</b> прибрано зі списку адмінів.",
+        },
+        "sysadmin_panel": {
+            "announcement_no_roles_selected": "Не вибрано жодної ролі. Будь ласка, оберіть хоча б одну аудиторію.",
+            "logs_unknown_action": "Невідома дія",
+            "logs_actor": "Учасник: {actor}",
+            "logs_country": "Країна: {country}",
+            "logs_before": "До",
+            "logs_after": "Після",
+            "logs_metadata": "Метадані",
+        },
+        "sysadmin_roles": {
+            "admin_label": "Роль адміна",
+            "sysadmin_label": "Роль сисадміна",
+            "overview": (
+                "Оберіть роль для керування.\n\nАдміни: {admin_count}\nСисадміни: {sysadmin_count}"
+            ),
+            "role_heading": "Керування роллю {role}",
+            "current_assignees": "Наразі призначено: {assignees}. Натискайте, щоб перемкнути.",
+            "manual_entry": "✍️ Ввести ID",
+            "manual_prompt": "Вкажіть ID користувача Telegram, щоб перемкнути доступ {role}.",
+            "locked_role": "Призначення цієї ролі для цього користувача неможливо змінити.",
+            "role_assigned": "Роль {role} призначено користувачу {user}.",
+            "role_removed": "Роль {role} прибрано у користувача {user}.",
         },
         "admin_remove_country": {
             "prompt": (
@@ -1021,13 +1098,15 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "back_button": "⬅️ Назад",
         },
         "admin_add_admin": {
-            "prompt": "Підвищіть гравця до адміністратора (позначені записи вже адміністратори):",
-            "manual_entry_header": "Вкажіть ID користувача Telegram для надання прав адміністратора.",
+            "prompt": "Керуйте доступом адмінів (🛡️ = адмін). Натисніть, щоб додати або прибрати права.",
+            "manual_entry_header": "Вкажіть ID користувача Telegram, щоб перемкнути права адміністратора.",
             "manual_entry_button": "✍️ Ввести ID",
             "back_button": "⬅️ Назад",
             "invalid_player_alert": "Некоректний гравець",
             "already_admin_alert": "Вже адміністратор",
             "already_admin_reply": "Користувач уже є адміністратором.",
+            "locked_admin_alert": "Цього адміністратора не можна прибрати.",
+            "not_admin_alert": "Користувача немає у списку адміністраторів.",
         },
         "admin_i18n": {
             "heading": "🌐 Налаштування мови",
@@ -1121,6 +1200,13 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
             "update_success": (
                 "Вимкнені ресурси для <b>{country}</b> оновлено: {disabled}."
             ),
+            "inline_overview": (
+                "<b>{country}</b> – вимкнені ресурси.\n"
+                "Наразі вимкнено: {disabled}.\n"
+                "Активні ресурси: {active}.\n\n"
+                "Натисніть на ресурс, щоб перемкнути його стан."
+            ),
+            "resource_unavailable": "Ресурс недоступний.",
         },
         "admin_rules": {
             "overview_title": "<b>Глобальні правила</b>",

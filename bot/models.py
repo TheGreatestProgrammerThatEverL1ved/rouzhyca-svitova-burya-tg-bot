@@ -22,6 +22,30 @@ DEFAULT_RESOURCE_EMOJIS = {
     "divisions": "🪖",
     "ships": "🚢",
 }
+
+MODIFIER_LABELS = {
+    "income_multiplier": {"label": "Income multiplier", "emoji": "💵"},
+    "division_cap_multiplier": {"label": "Division cap multiplier", "emoji": "🪖"},
+    "ship_cap_multiplier": {"label": "Ship cap multiplier", "emoji": "🚢"},
+    "factory_cost_multiplier": {"label": "Factory cost multiplier", "emoji": "🏭"},
+    "military_factory_cost_multiplier": {
+        "label": "Military factory cost multiplier",
+        "emoji": "⚔️",
+    },
+    "shipyard_cost_multiplier": {"label": "Shipyard cost multiplier", "emoji": "⚓️"},
+}
+
+
+def modifier_label(modifier: str, translator: Optional["Translator"] = None) -> str:
+    meta = MODIFIER_LABELS.get(modifier, {})
+    default = meta.get("label") or modifier.replace("_", " ").title()
+    label = (
+        translator("modifiers", modifier, default=default)
+        if translator is not None
+        else default
+    )
+    emoji = meta.get("emoji")
+    return f"{emoji} {label}" if emoji else label
 BASE_RESOURCES = [
     "money",
     "happiness",
@@ -94,7 +118,13 @@ class Country:
             for name in sorted(self.disabled_resources)
         ]
         disabled_text = ", ".join(disabled_entries) if disabled_entries else none_label
-        modifiers = ", ".join(f"{k}: x{v}" for k, v in self.modifiers.items()) or none_label
+        modifiers = (
+            ", ".join(
+                f"{modifier_label(key, translator)}: x{value}"
+                for key, value in self.modifiers.items()
+            )
+            or none_label
+        )
         globals_text = "\n".join(f"{k.replace('_', ' ').title()}: {v}" for k, v in global_vars.items())
         return (
             f"{self.flag} <b>{self.name}</b>\n\n"
