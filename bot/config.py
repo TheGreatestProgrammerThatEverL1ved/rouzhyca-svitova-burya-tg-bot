@@ -512,7 +512,11 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
         except ValueError as exc:
             raise RuntimeError(f"Invalid admin configuration: {exc}") from exc
 
+        registration_password = (env_registration_password or "").strip()
+
         resolved_payload.update({"bot_token": bot_token})
+        if registration_password:
+            resolved_payload["registration_password"] = registration_password
         if admin_ids:
             resolved_payload["admins"] = admin_ids
         if sysadmin_ids:
