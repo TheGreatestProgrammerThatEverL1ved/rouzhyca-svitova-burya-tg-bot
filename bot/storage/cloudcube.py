@@ -94,9 +94,13 @@ class CloudCubeConfig:
         if not parsed.hostname:
             raise ValueError("CloudCube URL must include a hostname")
         hostname = parsed.hostname
-        if ".s3." not in hostname:
+        bucket: str
+        if ".s3." in hostname:
+            bucket = hostname.split(".s3.", 1)[0]
+        elif hostname.endswith("cloud-cube.net"):
+            bucket = hostname.split(".", 1)[0]
+        else:
             raise ValueError("CloudCube URL must point to an S3 endpoint")
-        bucket = hostname.split(".s3.", 1)[0]
         if not bucket:
             raise ValueError("CloudCube URL must specify a bucket")
         base_prefix = parsed.path.strip("/")
