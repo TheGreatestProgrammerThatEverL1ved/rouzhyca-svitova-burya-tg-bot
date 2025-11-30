@@ -481,6 +481,7 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
     env_bot_token = os.getenv("BOT_TOKEN")
     env_admin_ids = os.getenv("ADMIN_IDS")
     env_sysadmin_ids = os.getenv("SYSADMIN_IDS")
+    env_registration_password = os.getenv("REGISTRATION_PASSWORD")
 
     config_path = path or CONFIG_PATH
     payload: Optional[Dict[str, Any]] = None
