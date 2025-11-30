@@ -489,6 +489,19 @@ def _clear_sysadmin_state(context) -> None:
     _clear_awaiting_input(context)
 
 
+def _announcement_state(context, state_key: str) -> Dict:
+    if state_key == "admin_state":
+        return _admin_state(context)
+    return _sysadmin_state(context)
+
+
+def _clear_announcement_state(context, state_key: str) -> None:
+    if state_key == "admin_state":
+        _clear_admin_state(context)
+    else:
+        _clear_sysadmin_state(context)
+
+
 def _set_awaiting_input(context, descriptor: Dict) -> None:
     context.user_data["awaiting_input"] = descriptor
 
@@ -4698,6 +4711,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 db,
                 text_value,
                 panel_translate,
+                state_key=state_key,
                 message=message,
             )
             return
@@ -5148,9 +5162,10 @@ async def _apply_sysadmin_announcement(
     announcement_text: str,
     translate: Translator,
     *,
+    state_key: str = "sysadmin_state",
     message=None,
 ) -> None:
-    state = _sysadmin_state(context)
+    state = _announcement_state(context, state_key)
     config: BotConfig | None = None
     if context.application:
         config_candidate = context.application.bot_data.get("config")
@@ -5200,7 +5215,7 @@ async def _apply_sysadmin_announcement(
     sent = await _broadcast_sysadmin_announcement(context, recipients, payload)
     message_context = state.get("message_context")
     _clear_awaiting_input(context)
-    _clear_sysadmin_state(context)
+    _clear_announcement_state(context, state_key)
     confirmation = translate(
         "sysadmin_panel",
         "announcement_sent",
@@ -5214,11 +5229,26 @@ async def _apply_sysadmin_announcement(
         await context.bot.edit_message_text(confirmation, **message_context)
 
 
-async def _sysadmin_announcement(query, context, translate: Translator) -> None:
-    state = _sysadmin_state(context)
+async def _sysadmin_announcement(
+    query,
+    context,
+    translate: Translator,
+    *,
+    prefix: str = "sysadmin",
+    state_key: str = "sysadmin_state",
+    back_callback: str = "sysadmin:panel",
+) -> None:
+    state = _announcement_state(context, state_key)
     state["translator"] = translate
     _store_message_context(state, query)
-    await _render_sysadmin_announcement_selector(context, translate, state, query=query)
+    await _render_sysadmin_announcement_selector(
+        context,
+        translate,
+        state,
+        query=query,
+        prefix=prefix,
+        back_callback=back_callback,
+    )
 
 
 def _sysadmin_announcement_role_label(role: str, translate: Translator) -> str:
@@ -5233,18 +5263,22 @@ def _sysadmin_announcement_role_label(role: str, translate: Translator) -> str:
 
 
 def _sysadmin_announcement_roles_keyboard(
-    translate: Translator, selected_roles: set[str]
+    translate: Translator,
+    selected_roles: set[str],
+    *,
+    prefix: str = "sysadmin",
+    back_callback: str = "sysadmin:panel",
 ) -> InlineKeyboardMarkup:
     rows: list[list[InlineKeyboardButton]] = []
     for role, _ in SYSADMIN_ANNOUNCEMENT_ROLES:
         selected = role in selected_roles
         label = _sysadmin_announcement_role_label(role, translate)
-        prefix = "✅" if selected else "⬜️"
+        indicator = "✅" if selected else "⬜️"
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=f"{prefix} {label}",
-                    callback_data=f"sysadmin:announcement:role:{role}",
+                    text=f"{indicator} {label}",
+                    callback_data=f"{prefix}:announcement:role:{role}",
                 )
             ]
         )
@@ -5256,9 +5290,9 @@ def _sysadmin_announcement_roles_keyboard(
     )
     back_label = translate("general", "back", default="⬅️ Back")
     rows.append(
-        [InlineKeyboardButton(text=compose_label, callback_data="sysadmin:announcement:compose")]
+        [InlineKeyboardButton(text=compose_label, callback_data=f"{prefix}:announcement:compose")]
     )
-    rows.append([InlineKeyboardButton(text=back_label, callback_data="sysadmin:panel")])
+    rows.append([InlineKeyboardButton(text=back_label, callback_data=back_callback)])
     return InlineKeyboardMarkup(rows)
 
 
@@ -5274,7 +5308,13 @@ def _sysadmin_announcement_role_summary(
 
 
 async def _render_sysadmin_announcement_selector(
-    context, translate: Translator, state: Dict, *, query=None
+    context,
+    translate: Translator,
+    state: Dict,
+    *,
+    query=None,
+    prefix: str = "sysadmin",
+    back_callback: str = "sysadmin:panel",
 ) -> None:
     selected_roles = _sysadmin_selected_roles(state)
     state["announcement_roles"] = list(selected_roles)
@@ -5290,7 +5330,9 @@ async def _render_sysadmin_announcement_selector(
         roles=_sysadmin_announcement_role_summary(translate, selected_roles),
     )
     text = f"{prompt}\n\n{summary}" if summary else prompt
-    markup = _sysadmin_announcement_roles_keyboard(translate, selected_roles)
+    markup = _sysadmin_announcement_roles_keyboard(
+        translate, selected_roles, prefix=prefix, back_callback=back_callback
+    )
     message_context = state.get("message_context")
     if query is not None:
         _store_message_context(state, query)
@@ -5311,9 +5353,16 @@ async def _render_sysadmin_announcement_selector(
 
 
 async def _sysadmin_toggle_announcement_role(
-    query, context, translate: Translator, role: str
+    query,
+    context,
+    translate: Translator,
+    role: str,
+    *,
+    prefix: str = "sysadmin",
+    state_key: str = "sysadmin_state",
+    back_callback: str = "sysadmin:panel",
 ) -> None:
-    state = _sysadmin_state(context)
+    state = _announcement_state(context, state_key)
     selected_roles = _sysadmin_selected_roles(state)
     if role not in {name for name, _ in SYSADMIN_ANNOUNCEMENT_ROLES}:
         await query.answer()
@@ -5334,13 +5383,26 @@ async def _sysadmin_toggle_announcement_role(
         )
     else:
         await query.answer()
-    await _render_sysadmin_announcement_selector(context, translate, state, query=query)
+    await _render_sysadmin_announcement_selector(
+        context,
+        translate,
+        state,
+        query=query,
+        prefix=prefix,
+        back_callback=back_callback,
+    )
 
 
 async def _sysadmin_prompt_announcement_input(
-    query, context, translate: Translator
+    query,
+    context,
+    translate: Translator,
+    *,
+    prefix: str = "sysadmin",
+    state_key: str = "sysadmin_state",
+    back_callback: str = "sysadmin:panel",
 ) -> None:
-    state = _sysadmin_state(context)
+    state = _announcement_state(context, state_key)
     selected_roles = _sysadmin_selected_roles(state)
     if not selected_roles:
         await query.answer(
@@ -5351,7 +5413,14 @@ async def _sysadmin_prompt_announcement_input(
             ),
             show_alert=True,
         )
-        await _render_sysadmin_announcement_selector(context, translate, state, query=query)
+        await _render_sysadmin_announcement_selector(
+            context,
+            translate,
+            state,
+            query=query,
+            prefix=prefix,
+            back_callback=back_callback,
+        )
         return
     roles_summary = _sysadmin_announcement_role_summary(translate, selected_roles)
     header = translate(
@@ -5362,17 +5431,18 @@ async def _sysadmin_prompt_announcement_input(
     )
     state.update(
         {
-            "flow": "sysadmin_announcement",
+            "flow": f"{prefix}_announcement",
             "input_header": header,
-            "input_back_callback": "sysadmin:announcement",
-            "input_cancel_callback": "sysadmin:panel",
+            "input_back_callback": f"{prefix}:announcement",
+            "input_cancel_callback": back_callback,
         }
     )
     _set_awaiting_input(
         context,
         {
-            "flow": "sysadmin",
+            "flow": "admin" if state_key == "admin_state" else "sysadmin",
             "handler": "announcement",
+            "state_key": state_key,
         },
     )
     await _display_input_prompt(context, state, header, query=query)
@@ -6208,7 +6278,7 @@ async def handle_sysadmin_actions(
 async def handle_admin_actions(query, action: str, context, config: BotConfig, db: Database) -> None:
     user_id = query.from_user.id
     translate = _get_translator(context, user_id)
-    if not is_admin(user_id, config, db):
+    if not (is_admin(user_id, config, db) or is_sysadmin(user_id, config, db)):
         await query.edit_message_text(
             translate("admin_panel", "not_admin", default="You are not an administrator.")
         )
@@ -6233,6 +6303,43 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "change_password":
         await _admin_change_password(query, context, config, db)
+        return
+
+    if command == "announcement":
+        prefix = "admin"
+        state_key = "admin_state"
+        back_callback = "admin:panel"
+        if len(parts) > 1:
+            subcommand = parts[1]
+            if subcommand == "role" and len(parts) > 2:
+                await _sysadmin_toggle_announcement_role(
+                    query,
+                    context,
+                    translate,
+                    parts[2],
+                    prefix=prefix,
+                    state_key=state_key,
+                    back_callback=back_callback,
+                )
+                return
+            if subcommand == "compose":
+                await _sysadmin_prompt_announcement_input(
+                    query,
+                    context,
+                    translate,
+                    prefix=prefix,
+                    state_key=state_key,
+                    back_callback=back_callback,
+                )
+                return
+        await _sysadmin_announcement(
+            query,
+            context,
+            translate,
+            prefix=prefix,
+            state_key=state_key,
+            back_callback=back_callback,
+        )
         return
 
     if command == "globals":
