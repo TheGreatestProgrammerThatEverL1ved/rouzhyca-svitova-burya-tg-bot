@@ -235,8 +235,10 @@ def _resolve_registration_password(
 
     if not stored_password:
         config_password = (config.registration_password or "").strip()
-        if config_password:
-            stored_password = db.set_registration_password(config_password)
+        env_password = (os.getenv("REGISTRATION_PASSWORD") or "").strip()
+        fallback_password = config_password or env_password
+        if fallback_password:
+            stored_password = db.set_registration_password(fallback_password)
             if context.application:
                 context.application.bot_data["registration_password"] = stored_password
 
@@ -5677,7 +5679,7 @@ def _sync_role_environment(role: str, config: BotConfig, db: Database) -> None:
 
 
 async def _export_environment_variables(query, context, translate: Translator) -> None:
-    included_keys = ("ADMIN_IDS", "REGISTRATION_PASSWORD", "SYSADMIN_IDS", "PC_MODE")
+    included_keys = ("ADMIN_IDS", "SYSADMIN_IDS", "PC_MODE")
     env_lines: List[str] = []
     included_keys_display = ", ".join(included_keys)
     for key in included_keys:
@@ -9220,8 +9222,6 @@ async def _apply_registration_password(
         return
 
     normalized_password = db.set_registration_password(new_password)
-    os.environ["REGISTRATION_PASSWORD"] = normalized_password
-    _persist_environment_variable("REGISTRATION_PASSWORD", normalized_password)
     if context.application:
         context.application.bot_data["registration_password"] = normalized_password
         cfg = context.application.bot_data.get("config")

@@ -463,10 +463,9 @@ def _parse_admin_ids(raw_admins: Any, *, source: str) -> List[int]:
 def load_config(path: Optional[Path] = None) -> BotConfig:
     """Load the bot configuration from JSON and environment variables.
 
-    The bot token, registration password, and admin IDs are sourced from
-    environment variables (``BOT_TOKEN``, ``REGISTRATION_PASSWORD``, and
-    ``ADMIN_IDS``). Admin IDs accept comma-separated or space-separated values
-    and are not written back to disk.
+    The bot token and admin IDs are sourced from environment variables
+    (``BOT_TOKEN``, ``ADMIN_IDS``, and ``SYSADMIN_IDS``). Admin IDs accept
+    comma-separated or space-separated values and are not written back to disk.
     """
 
     load_dotenv()
@@ -474,7 +473,6 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
     env_bot_token = os.getenv("BOT_TOKEN")
     env_admin_ids = os.getenv("ADMIN_IDS")
     env_sysadmin_ids = os.getenv("SYSADMIN_IDS")
-    env_registration_password = os.getenv("REGISTRATION_PASSWORD")
 
     config_path = path or CONFIG_PATH
     payload: Optional[Dict[str, Any]] = None
