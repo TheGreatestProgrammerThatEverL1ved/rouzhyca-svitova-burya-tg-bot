@@ -226,6 +226,23 @@ def _welcome_hint_text(translate: Translator) -> str:
     return text or WELCOME_REGISTRATION_HINT
 
 
+def _resolve_registration_password(
+    context: ContextTypes.DEFAULT_TYPE, config: BotConfig, db: Database
+) -> str:
+    stored_password = db.get_registration_password().strip()
+    if context.application:
+        context.application.bot_data["registration_password"] = stored_password
+
+    if not stored_password:
+        config_password = (config.registration_password or "").strip()
+        if config_password:
+            stored_password = db.set_registration_password(config_password)
+            if context.application:
+                context.application.bot_data["registration_password"] = stored_password
+
+    return stored_password
+
+
 ADMIN_PAGE_SIZE = 10
 
 
@@ -2913,6 +2930,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     translate = _get_translator(context, user.id)
     admin_user = is_admin(user.id, config, db)
     sysadmin_user = is_sysadmin(user.id, config, db)
+    stored_password = _resolve_registration_password(context, config, db)
 
     snapshot = db.snapshot()
     player_entry = snapshot.get("players", {}).get(str(user.id))
@@ -2920,6 +2938,11 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if admin_user and not player_entry:
         db.register_player(user.id, name=user.full_name)
         db.add_admin(user.id)
+        snapshot = db.snapshot()
+        player_entry = snapshot.get("players", {}).get(str(user.id))
+
+    if not player_entry and not stored_password:
+        db.register_player(user.id, name=user.full_name)
         snapshot = db.snapshot()
         player_entry = snapshot.get("players", {}).get(str(user.id))
 
@@ -3022,23 +3045,28 @@ async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     config: BotConfig = context.application.bot_data["config"]
     db: Database = context.application.bot_data["db"]
     translate = _get_translator(context, user.id)
-    stored_password = db.get_registration_password().strip()
-    if context.application:
-        context.application.bot_data["registration_password"] = stored_password
+    stored_password = _resolve_registration_password(context, config, db)
 
     if not stored_password:
-        config_password = (config.registration_password or "").strip()
-        if config_password:
-            stored_password = db.set_registration_password(config_password)
-            if context.application:
-                context.application.bot_data["registration_password"] = stored_password
+        snapshot = db.snapshot()
+        existing_entry = snapshot.get("players", {}).get(str(user.id))
+        db.register_player(user.id, name=user.full_name)
 
-    if not stored_password:
+        if existing_entry:
+            await message.reply_text(
+                translate(
+                    "registration",
+                    "already_registered",
+                    default="You are already registered. We'll keep your details up to date for the admins.",
+                )
+            )
+            return
+
         await message.reply_text(
             translate(
                 "registration",
-                "closed",
-                default="Registration is currently closed. Please contact an administrator for help.",
+                "success",
+                default="Registration successful! An administrator will assign you a country soon.",
             )
         )
         return
