@@ -19,7 +19,7 @@ from typing import Any, Deque, Dict, Iterable, List, Mapping, Optional, Tuple
 from dotenv import find_dotenv, set_key
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
 from telegram.constants import ParseMode
-from telegram.error import TelegramError
+from telegram.error import BadRequest, TelegramError
 from telegram.ext import (
     AIORateLimiter,
     ApplicationBuilder,
@@ -5548,30 +5548,42 @@ async def _export_environment_variables(query, context, translate: Translator) -
         if value is not None:
             env_lines.append(f"{key}={value}")
     if not env_lines:
-        await query.edit_message_text(
-            translate(
-                "sysadmin_panel",
-                "env_empty",
-                default="No admin configuration environment variables found.",
-            ),
-            reply_markup=sysadmin_panel_keyboard(translate),
-        )
+        try:
+            await query.edit_message_text(
+                translate(
+                    "sysadmin_panel",
+                    "env_empty",
+                    default="No admin configuration environment variables found.",
+                ),
+                reply_markup=sysadmin_panel_keyboard(translate),
+            )
+        except (BadRequest, TelegramError):
+            try:
+                await query.answer()
+            except TelegramError:
+                pass
         return
     payload = "\n".join(env_lines)
     if len(payload) < 3500:
-        await query.edit_message_text(
-            translate(
-                "sysadmin_panel",
-                "env_heading",
-                default=(
-                    "Admin environment configuration "
-                    f"({included_keys_display}):"
-                ),
+        try:
+            await query.edit_message_text(
+                translate(
+                    "sysadmin_panel",
+                    "env_heading",
+                    default=(
+                        "Admin environment configuration "
+                        f"({included_keys_display}):"
+                    ),
+                )
+                + f"\n<pre>{escape(payload)}</pre>",
+                parse_mode=ParseMode.HTML,
+                reply_markup=sysadmin_panel_keyboard(translate),
             )
-            + f"\n<pre>{escape(payload)}</pre>",
-            parse_mode=ParseMode.HTML,
-            reply_markup=sysadmin_panel_keyboard(translate),
-        )
+        except (BadRequest, TelegramError):
+            try:
+                await query.answer()
+            except TelegramError:
+                pass
         return
     buffer = io.BytesIO(payload.encode("utf-8"))
     buffer.name = "environment.txt"
