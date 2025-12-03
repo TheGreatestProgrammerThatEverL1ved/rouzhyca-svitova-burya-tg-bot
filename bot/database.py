@@ -181,6 +181,16 @@ class Database:
                         continue
                     info["language"] = self.default_language
                     self._pending_write_after_load = True
+            countries = data.get("countries")
+            if isinstance(countries, dict):
+                for entry in countries.values():
+                    if not isinstance(entry, dict):
+                        continue
+                    goal = entry.get("national_goal")
+                    if isinstance(goal, str):
+                        continue
+                    entry["national_goal"] = ""
+                    self._pending_write_after_load = True
             return data
 
     def _write(self) -> None:
@@ -409,6 +419,17 @@ class Database:
 
         self.update(mutator)
 
+    def set_national_goal(self, name: str, goal: str) -> str:
+        normalized = str(goal or "").strip()
+
+        def mutator(data: Dict[str, Any]) -> None:
+            country = data.get("countries", {}).get(name)
+            if isinstance(country, dict):
+                country["national_goal"] = normalized
+
+        self.update(mutator)
+        return normalized
+
     def next_trade_id(self) -> str:
         with self._lock:
             trade_id = str(self._data.setdefault("sequence", {}).setdefault("trade_id", 1))
@@ -563,6 +584,7 @@ def country_record_from_template(
         "extra_resources": dict(template_data.get("extra_resources", {})),
         "disabled_resources": list(template_data.get("disabled_resources", [])),
         "modifiers": modifiers,
+        "national_goal": template_data.get("national_goal", ""),
         "players": [],
     }
 

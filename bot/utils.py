@@ -123,6 +123,7 @@ def build_country(data: Dict) -> Country:
         name=data["name"],
         flag=data.get("flag", ""),
         resources={key: int(data.get("resources", {}).get(key, 0)) for key in BASE_RESOURCES},
+        national_goal=data.get("national_goal", ""),
         extra_resources=data.get("extra_resources", {}),
         disabled_resources=list(data.get("disabled_resources", [])),
         modifiers=data.get("modifiers", {}),

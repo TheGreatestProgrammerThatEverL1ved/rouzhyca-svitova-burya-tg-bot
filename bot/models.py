@@ -64,6 +64,7 @@ class Country:
     name: str
     flag: str
     resources: Dict[str, int]
+    national_goal: str = ""
     extra_resources: Dict[str, int] = field(default_factory=dict)
     disabled_resources: List[str] = field(default_factory=list)
     modifiers: Dict[str, float] = field(default_factory=dict)
@@ -103,12 +104,14 @@ class Country:
                     return value
             return default
 
+        goal_heading = _label("country", "national_goal_heading", "National Goal")
         resources_heading = _label("country", "resources_heading", "Resources")
         disabled_heading = _label("country", "disabled_resources_heading", "Disabled Resources")
         modifiers_heading = _label("country", "modifiers_heading", "Modifiers")
         globals_heading = _label("country", "global_variables_heading", "Global Variables")
         none_label = _label("general", "none", "None")
 
+        goal_text = escape(self.national_goal) if self.national_goal else none_label
         resource_lines = [
             f"{escape(format_resource_label(key, resource_emojis, translator=translator))}: {value}"
             for key, value in self.all_resources().items()
@@ -128,6 +131,7 @@ class Country:
         globals_text = "\n".join(f"{k.replace('_', ' ').title()}: {v}" for k, v in global_vars.items())
         return (
             f"{self.flag} <b>{self.name}</b>\n\n"
+            f"<b>{goal_heading}</b>: {goal_text}\n\n"
             f"<b>{resources_heading}</b>:\n" + "\n".join(resource_lines) + "\n\n"
             f"<b>{disabled_heading}</b>: {disabled_text}\n\n"
             f"<b>{modifiers_heading}</b>: {modifiers}\n\n"
