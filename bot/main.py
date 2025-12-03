@@ -9,6 +9,7 @@ import os
 import math
 import re
 import time
+from datetime import datetime, timezone
 from collections import defaultdict, deque
 from html import escape
 from pathlib import Path
@@ -50,6 +51,7 @@ from .keyboards import (
     trade_notification_keyboard,
     tradable_resource_keyboard,
     trades_menu,
+    wars_admin_keyboard,
 )
 from .logging_utils import (
     actor_from_user,
@@ -2274,9 +2276,10 @@ async def _show_country_list(
     back_label: Optional[str] = None,
     translate: Optional[Translator] = None,
     empty_label: Optional[str] = None,
+    countries_override: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
     snapshot = db.snapshot()
-    countries = _sorted_countries(snapshot)
+    countries = list(countries_override) if countries_override is not None else _sorted_countries(snapshot)
     translator = _resolve_admin_translator(context, translate)
     if translator is None and query is not None:
         user = getattr(query, "from_user", None)
@@ -3417,6 +3420,14 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
         resource_emojis=emoji_map,
         translator=translate,
     )
+    war_lines = _format_war_lines(
+        snapshot.get("wars", {}).values(), country_name, translate
+    )
+    if war_lines:
+        war_heading = translate(
+            "country_view", "wars_heading", default="⚔️ War status"
+        )
+        text = f"{text}\n\n{war_heading}\n" + "\n".join(war_lines)
     keyboard = _build_country_view_keyboard(
         config,
         country,
@@ -3862,8 +3873,10 @@ def ensure_trade_draft(context, user_id: int, origin_country: Optional[str]) -> 
             "target": None,
             "offer_from": defaultdict(int),
             "offer_to": defaultdict(int),
+            "type": "standard",
         }
         context.user_data["trade_draft"] = draft
+    draft.setdefault("type", "standard")
     return draft
 
 
@@ -3931,6 +3944,18 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
                 reply_markup=trades_menu(translate),
             )
             return
+        await show_trade_creation(query, context, draft, translate)
+        return
+
+    if action == "type":
+        if not draft:
+            await query.answer(
+                translate("trade", "no_trade", default="No trade in progress."),
+                show_alert=True,
+            )
+            return
+        current_type = (draft.get("type") or "standard").lower()
+        draft["type"] = "peace" if current_type != "peace" else "standard"
         await show_trade_creation(query, context, draft, translate)
         return
 
@@ -4146,6 +4171,13 @@ def _trade_draft_description(
         target=target,
     )
     header = f"{header_title}\n{header_line}"
+    trade_type = (draft.get("type") or "standard").lower()
+    type_label = (
+        _resolve("trade_draft", "type_peace", "🕊️ Peace deal")
+        if trade_type == "peace"
+        else _resolve("trade_draft", "type_standard", "🤝 Standard trade")
+    )
+    header = f"{header}\n{type_label}"
     offer_text = format_trade_offer(
         draft.get("offer_from", {}),
         draft.get("offer_to", {}),
@@ -4156,6 +4188,62 @@ def _trade_draft_description(
         translator=translator,
     )
     return f"{header}\n\n{offer_text}"
+
+
+def _format_timestamp(timestamp: Optional[float]) -> str:
+    if timestamp is None:
+        return ""
+    try:
+        dt = datetime.fromtimestamp(float(timestamp), tz=timezone.utc)
+    except (TypeError, ValueError, OSError):  # pragma: no cover - defensive
+        return ""
+    return dt.strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _format_war_lines(
+    wars: Iterable[Dict[str, Any]],
+    country_name: str,
+    translator: Optional[Translator] = None,
+) -> List[str]:
+    lines: List[str] = []
+    for entry in wars:
+        countries = entry.get("countries", [])
+        if country_name not in countries or len(countries) != 2:
+            continue
+        opponent = countries[0] if countries[1] == country_name else countries[1]
+        started_at = _format_timestamp(entry.get("started_at"))
+        ended_at = _format_timestamp(entry.get("ended_at"))
+        status = (
+            translator("wars", "status_active", default="Active")
+            if translator
+            else "Active"
+        )
+        if ended_at:
+            status = translator("wars", "status_ended", default="Ended") if translator else "Ended"
+        start_text = (
+            translator("wars", "started", default="started {date}", date=started_at)
+            if translator and started_at
+            else (f"started {started_at}" if started_at else "")
+        )
+        end_reason = entry.get("end_reason")
+        end_reason_text = (
+            translator("wars", "end_reason", default="Reason: {reason}", reason=end_reason)
+            if translator and end_reason
+            else (f"Reason: {end_reason}" if end_reason else "")
+        )
+        if ended_at:
+            end_text = translator(
+                "wars",
+                "ended",
+                default="ended {date}",
+                date=ended_at,
+            ) if translator and ended_at else f"ended {ended_at}" if ended_at else ""
+            meta = ", ".join([part for part in (start_text, end_text, end_reason_text) if part])
+            lines.append(f"🕊️ vs {opponent} ({status}{f', {meta}' if meta else ''})")
+        else:
+            meta = start_text or ""
+            lines.append(f"⚔️ vs {opponent} ({status}{f', {meta}' if meta else ''})")
+    return lines
 
 
 async def show_trade_creation(
@@ -4171,6 +4259,7 @@ async def show_trade_creation(
         reply_markup=trade_creation_keyboard(
             send_enabled=_trade_send_enabled(draft),
             translate=translator,
+            trade_type=draft.get("type", "standard"),
         ),
     )
     context.user_data["trade_message"] = {
@@ -4237,6 +4326,7 @@ async def finalize_trade(
         signatures=signatures,
         created_at=now,
         expires_at=now + config.trade_timeout_seconds,
+        trade_type=(draft.get("type") or "standard").lower(),
     )
 
     record = trade_to_record(trade)
@@ -4673,7 +4763,48 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
             logger=game_logger,
         )
 
+    war_end_info: Optional[Dict[str, Any]] = None
+    if trade.trade_type == "peace":
+        choices = snapshot.get("control_decision_choices", {})
+        end_markers = {
+            country: meta
+            for country, meta in choices.items()
+            if country in {trade.from_country, trade.to_country}
+        }
+        war_end_info = db.end_war(
+            trade.from_country,
+            trade.to_country,
+            end_decisions=end_markers,
+            reason="peace_deal",
+            metadata={"trade_id": trade.trade_id},
+        )
+        if war_end_info:
+            log_game_event(
+                "war_ended",
+                actor=actor,
+                metadata={
+                    "countries": war_end_info.get("countries", []),
+                    "reason": war_end_info.get("end_reason"),
+                    "trade_id": trade.trade_id,
+                },
+                timestamp=time.time(),
+                logger=game_logger,
+            )
+
     db.delete_trade(trade.trade_id)
+    if trade.trade_type == "peace":
+        default_message = (
+            "Peace deal executed; war concluded."
+            if war_end_info
+            else "Peace deal executed."
+        )
+        await notify_trade_state(
+            context,
+            trade,
+            "executed_peace",
+            default=default_message,
+        )
+        return
     await notify_trade_state(
         context,
         trade,
@@ -5048,6 +5179,7 @@ async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAUL
                 reply_markup=trade_creation_keyboard(
                     send_enabled=_trade_send_enabled(draft),
                     translate=translate,
+                    trade_type=draft.get("type", "standard"),
                 ),
             )
         except Exception as exc:  # pragma: no cover
@@ -6718,6 +6850,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "national_goal":
         await _admin_national_goal(query, parts[1:], context, config, db)
+        return
+
+    if command == "wars":
+        await _admin_wars(query, parts[1:], context, config, db)
         return
 
     if command == "add_admin":
@@ -8787,6 +8923,7 @@ async def _admin_countries_table(
     else:
         emoji_map = dict(DEFAULT_RESOURCE_EMOJIS)
         emoji_map.update(config.resource_emojis)
+    wars = snapshot.get("wars", {})
 
     title = _translate(
         "admin_countries_table", "title", "<b>Countries overview</b>"
@@ -8831,6 +8968,20 @@ async def _admin_countries_table(
                     "disabled_label",
                     "Disabled: {resources}",
                     resources=disabled_text,
+                )
+            )
+        active_wars = _format_war_lines(
+            [entry for entry in wars.values() if entry.get("ended_at") is None],
+            name,
+            translator,
+        )
+        if active_wars:
+            lines.append(
+                _translate(
+                    "admin_countries_table",
+                    "wars_label",
+                    "Wars: {wars}",
+                    wars="; ".join(active_wars),
                 )
             )
     text = "\n".join(lines)
@@ -8942,6 +9093,16 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 resource_emojis=_resource_emojis(context),
                 translator=admin_translate,
             )
+            war_lines = _format_war_lines(
+                snapshot.get("wars", {}).values(), country_name, admin_translate
+            )
+            if war_lines:
+                wars_heading = admin_translate(
+                    "country_view", "wars_heading", default="⚔️ War status"
+                )
+                description = f"{description}\n\n{wars_heading}\n" + "\n".join(
+                    war_lines
+                )
             players_lookup = _collect_player_names(snapshot)
             roster_ids = record.get("players") or []
             players_heading = admin_translate(
@@ -9032,6 +9193,428 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
         )
         return
 
+    await query.answer()
+
+
+def _war_admin_state(context) -> Dict[str, Any]:
+    state = _admin_state(context)
+    return state.setdefault("wars_state", {})
+
+
+async def _render_wars_overview(
+    query, translate: Translator, db: Database, message_prefix: str = ""
+) -> None:
+    wars = db.list_wars()
+    active = [war for war in wars if war.get("ended_at") is None]
+    ended = [war for war in wars if war.get("ended_at") is not None]
+    lines = [translate("wars", "overview_title", default="<b>Wars</b>")]
+    if message_prefix:
+        lines.append(message_prefix)
+    if active:
+        lines.append(translate("wars", "active_heading", default="Active:"))
+        for war in active:
+            label, _ = _war_label_builder(war, translate)
+            start = _format_timestamp(war.get("started_at"))
+            suffix = f" ({start})" if start else ""
+            lines.append(f"{label}{suffix}")
+    else:
+        lines.append(translate("wars", "no_active", default="No active wars."))
+    if ended:
+        lines.append(translate("wars", "ended_heading", default="Ended:"))
+        for war in ended[-5:]:
+            label, _ = _war_label_builder(war, translate)
+            end_time = _format_timestamp(war.get("ended_at"))
+            suffix = f" ({end_time})" if end_time else ""
+            lines.append(f"{label}{suffix}")
+    await query.edit_message_text(
+        "\n".join(lines),
+        parse_mode=ParseMode.HTML,
+        reply_markup=wars_admin_keyboard(translate),
+    )
+
+
+def _war_label_builder(entry: Mapping[str, Any], translate: Optional[Translator] = None) -> Tuple[str, str]:
+    countries = entry.get("countries", []) if isinstance(entry, Mapping) else []
+    label = " vs ".join(countries) if countries else (
+        translate("wars", "unknown", default="Unknown") if translate else "Unknown"
+    )
+    prefix = "🕊️" if entry.get("ended_at") else "⚔️"
+    key = entry.get("key") or "|".join(sorted(countries))
+    return f"{prefix} {label}", key
+
+
+async def _show_active_war_list(
+    query,
+    context,
+    db: Database,
+    *,
+    page: int,
+    prefix: str,
+    back_callback: str,
+    prompt: str,
+    translate: Translator,
+) -> None:
+    active_wars = [war for war in db.list_wars(include_inactive=False)]
+    keyboard = _build_list_keyboard(
+        context,
+        active_wars,
+        page,
+        prefix=prefix,
+        back_callback=back_callback,
+        label_builder=lambda war: _war_label_builder(war, translate),
+        empty_label=translate("wars", "no_active", default="No active wars."),
+        token_prefix="w",
+        translate=translate,
+    )
+    await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+
+
+async def _admin_wars_start(
+    query, params: List[str], context, db: Database, translate: Translator
+) -> None:
+    wars_state = _war_admin_state(context)
+    wars_state["translator"] = translate
+    prefix_first = "admin:wars:start:first"
+    prefix_second = "admin:wars:start:second"
+    prompt_first = translate("wars", "select_first", default="Choose the first belligerent:")
+    prompt_second = translate(
+        "wars", "select_second", default="Choose the opposing country:"
+    )
+    if not params:
+        wars_state.clear()
+        wars_state.update({"stage": "first", "page_first": 0})
+        await _show_country_list(
+            query,
+            context,
+            db,
+            page=0,
+            prefix=prefix_first,
+            back_callback="admin:wars",
+            prompt=prompt_first,
+            translate=translate,
+        )
+        return
+
+    stage = params[0]
+    if stage == "first":
+        if len(params) > 1 and params[1] == "page" and len(params) > 2:
+            try:
+                page = int(params[2])
+            except ValueError:
+                page = 0
+            wars_state["page_first"] = page
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix=prefix_first,
+                back_callback="admin:wars",
+                prompt=prompt_first,
+                translate=translate,
+            )
+            return
+        if len(params) > 2 and params[1] == "select":
+            token = params[2]
+            country_name = _resolve_keyboard_token(context, prefix_first, token)
+            if not country_name:
+                await query.answer(
+                    translate("wars", "country_unavailable", default="Country unavailable"),
+                    show_alert=True,
+                )
+                return
+            wars_state["first"] = country_name
+            wars_state["page_second"] = 0
+            snapshot = db.snapshot()
+            available = [
+                entry
+                for entry in _sorted_countries(snapshot)
+                if entry.get("name") != country_name
+            ]
+            wars_state["available_second"] = available
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=0,
+                prefix=prefix_second,
+                back_callback="admin:wars:start:first",
+                prompt=prompt_second,
+                translate=translate,
+                countries_override=available,
+            )
+            return
+
+    if stage == "second":
+        if len(params) > 1 and params[1] == "page" and len(params) > 2:
+            try:
+                page = int(params[2])
+            except ValueError:
+                page = 0
+            wars_state["page_second"] = page
+            available = wars_state.get("available_second")
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix=prefix_second,
+                back_callback="admin:wars:start:first",
+                prompt=prompt_second,
+                translate=translate,
+                countries_override=available,
+            )
+            return
+        if len(params) > 2 and params[1] == "select":
+            token = params[2]
+            country_name = _resolve_keyboard_token(context, prefix_second, token)
+            if not country_name:
+                await query.answer(
+                    translate("wars", "country_unavailable", default="Country unavailable"),
+                    show_alert=True,
+                )
+                return
+            wars_state["second"] = country_name
+            first = wars_state.get("first")
+            if not first:
+                await query.answer()
+                return
+            prompt = translate(
+                "wars",
+                "confirm_start",
+                default="Start war between {a} and {b}?",
+                a=first,
+                b=country_name,
+            )
+            decisions_label = translate(
+                "wars",
+                "include_decisions",
+                default="Start and record current control decisions",
+            )
+            plain_label = translate(
+                "wars",
+                "without_decisions",
+                default="Start without decision markers",
+            )
+            keyboard = InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton(
+                            text=decisions_label,
+                            callback_data="admin:wars:start:confirm:decisions",
+                        )
+                    ],
+                    [
+                        InlineKeyboardButton(
+                            text=plain_label,
+                            callback_data="admin:wars:start:confirm:plain",
+                        )
+                    ],
+                    [
+                        InlineKeyboardButton(
+                            text=translate("general", "back", default="⬅️ Back"),
+                            callback_data="admin:wars:start:first",
+                        )
+                    ],
+                ]
+            )
+            await query.edit_message_text(prompt, reply_markup=keyboard)
+            return
+
+    if stage == "confirm" and len(params) > 1:
+        first = wars_state.get("first")
+        second = wars_state.get("second")
+        if not first or not second:
+            await query.answer(
+                translate("wars", "selection_missing", default="Selection missing."),
+                show_alert=True,
+            )
+            return
+        include_decisions = params[1] == "decisions"
+        markers: Optional[Dict[str, Dict[str, Any]]] = None
+        if include_decisions:
+            choices = db.get_control_decision_choices()
+            markers = {
+                country: choice
+                for country, choice in choices.items()
+                if country in {first, second}
+            }
+        db.start_war(
+            first,
+            second,
+            started_by=query.from_user.id if query and query.from_user else None,
+            start_decisions=markers,
+        )
+        wars_state.clear()
+        await _render_wars_overview(
+            query,
+            translate,
+            db,
+            message_prefix=translate(
+                "wars", "started_success", default="War started successfully."
+            ),
+        )
+        return
+
+    await query.answer()
+
+
+async def _admin_wars_end(
+    query, params: List[str], context, db: Database, translate: Translator
+) -> None:
+    wars_state = _war_admin_state(context)
+    wars_state["translator"] = translate
+    prefix = "admin:wars:end:list"
+    prompt = translate("wars", "select_end", default="Select a war to end:")
+    stage = params[0] if params else "list"
+    tail = params[1:] if params else []
+    if stage == "list":
+        if tail and tail[0] == "page" and len(tail) > 1:
+            try:
+                page = int(tail[1])
+            except ValueError:
+                page = 0
+            wars_state["page"] = page
+            await _show_active_war_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix=prefix,
+                back_callback="admin:wars",
+                prompt=prompt,
+                translate=translate,
+            )
+            return
+        if tail and tail[0] == "select" and len(tail) > 1:
+            token = tail[1]
+        else:
+            page = wars_state.get("page", 0)
+            await _show_active_war_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix=prefix,
+                back_callback="admin:wars",
+                prompt=prompt,
+                translate=translate,
+            )
+            return
+    elif stage == "select" and tail:
+        token = tail[0]
+    else:
+        token = None
+
+    if token:
+        war_key = _resolve_keyboard_token(context, prefix, token)
+        if not war_key:
+            await query.answer(
+                translate("wars", "war_unavailable", default="War unavailable."),
+                show_alert=True,
+            )
+            return
+        wars_state["selected_war"] = war_key
+        war_entry = db.get_war_by_key(war_key)
+        countries = war_entry.get("countries", []) if war_entry else []
+        if len(countries) != 2:
+            await query.answer(
+                translate("wars", "war_unavailable", default="War unavailable."),
+                show_alert=True,
+            )
+            return
+        prompt = translate(
+            "wars",
+            "confirm_end",
+            default="End war between {a} and {b}?",
+            a=countries[0],
+            b=countries[1],
+        )
+        keyboard = InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton(
+                        text=translate(
+                            "wars",
+                            "end_with_decisions",
+                            default="End and record control decisions",
+                        ),
+                        callback_data=f"admin:wars:end:confirm:{war_key}:decisions",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=translate("wars", "end_plain", default="End without markers"),
+                        callback_data=f"admin:wars:end:confirm:{war_key}:plain",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=translate("general", "back", default="⬅️ Back"),
+                        callback_data="admin:wars:end:list",
+                    )
+                ],
+            ]
+        )
+        await query.edit_message_text(prompt, reply_markup=keyboard)
+        return
+
+    if params[0] == "confirm" and len(params) > 2:
+        war_key = params[1]
+        mode = params[2]
+        war_entry = db.get_war_by_key(war_key)
+        if not war_entry:
+            await query.answer(
+                translate("wars", "war_unavailable", default="War unavailable."),
+                show_alert=True,
+            )
+            return
+        markers: Optional[Dict[str, Dict[str, Any]]] = None
+        if mode == "decisions":
+            choices = db.get_control_decision_choices()
+            countries = war_entry.get("countries", [])
+            markers = {
+                country: choice
+                for country, choice in choices.items()
+                if country in countries
+            }
+        db.end_war(
+            war_entry["countries"][0],
+            war_entry["countries"][1],
+            ended_by=query.from_user.id if query and query.from_user else None,
+            end_decisions=markers,
+            reason="admin_panel",
+        )
+        wars_state.clear()
+        await _render_wars_overview(
+            query,
+            translate,
+            db,
+            message_prefix=translate(
+                "wars", "ended_success", default="War ended successfully."
+            ),
+        )
+        return
+
+    await query.answer()
+
+
+async def _admin_wars(query, params: List[str], context, config: BotConfig, db: Database) -> None:
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    wars_state = _war_admin_state(context)
+    wars_state["translator"] = translate
+    if not params:
+        wars_state.clear()
+        await _render_wars_overview(query, translate, db)
+        return
+
+    action = params[0]
+    if action == "start":
+        await _admin_wars_start(query, params[1:], context, db, translate)
+        return
+    if action == "end":
+        await _admin_wars_end(query, params[1:], context, db, translate)
+        return
     await query.answer()
 
 

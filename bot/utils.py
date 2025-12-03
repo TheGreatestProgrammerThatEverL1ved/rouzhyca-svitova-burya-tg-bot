@@ -290,6 +290,7 @@ def trade_from_record(record: Dict) -> Trade:
         signatures={country: {int(pid): bool(signed) for pid, signed in players.items()} for country, players in record.get("signatures", {}).items()},
         created_at=float(record.get("created_at", time.time())),
         expires_at=float(record.get("expires_at", time.time())),
+        trade_type=str(record.get("trade_type", "standard") or "standard"),
         notifications=list(record.get("notifications", [])),
     )
 
@@ -304,6 +305,7 @@ def trade_to_record(trade: Trade) -> Dict:
         "signatures": {country: {str(pid): signed for pid, signed in players.items()} for country, players in trade.signatures.items()},
         "created_at": trade.created_at,
         "expires_at": trade.expires_at,
+        "trade_type": trade.trade_type,
         "notifications": trade.notifications,
     }
 

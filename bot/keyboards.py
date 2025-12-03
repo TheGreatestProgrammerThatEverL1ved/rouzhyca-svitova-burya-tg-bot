@@ -132,8 +132,16 @@ def countries_keyboard(
 
 
 def trade_creation_keyboard(
-    send_enabled: bool, translate: Optional[Translator] = None
+    send_enabled: bool,
+    translate: Optional[Translator] = None,
+    *,
+    trade_type: str = "standard",
 ) -> InlineKeyboardMarkup:
+    type_label = (
+        _resolve_text(translate, "trade", "type_peace", "🕊️ Peace deal")
+        if trade_type == "peace"
+        else _resolve_text(translate, "trade", "type_standard", "🤝 Standard trade")
+    )
     return InlineKeyboardMarkup(
         [
             [
@@ -145,6 +153,12 @@ def trade_creation_keyboard(
                     text=_resolve_text(translate, "trade", "add_side_two", "➕ Side 2"),
                     callback_data="trade:add:to",
                 ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=type_label,
+                    callback_data="trade:type",
+                )
             ],
             [
                 InlineKeyboardButton(
@@ -438,9 +452,44 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
             ],
             [
                 InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "admin_panel", "wars", "⚔️ Wars"
+                    ),
+                    callback_data="admin:wars",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
                     text=_resolve_text(translate, "general", "back", "⬅️ Back"),
                     callback_data="menu:main",
                 ),
+            ],
+        ]
+    )
+
+
+def wars_admin_keyboard(translate: Optional[Translator] = None) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "wars", "start", "⚔️ Start war"
+                    ),
+                    callback_data="admin:wars:start",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "wars", "end", "🕊️ End war"
+                    ),
+                    callback_data="admin:wars:end",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                    callback_data="admin:panel:back",
+                )
             ],
         ]
     )

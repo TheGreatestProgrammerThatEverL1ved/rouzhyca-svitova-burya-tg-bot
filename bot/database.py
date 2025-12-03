@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
@@ -45,6 +46,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "resource_caps": {},
     "control_decisions": {},
     "control_decision_choices": {},
+    "wars": {},
 }
 
 
@@ -126,6 +128,101 @@ class Database:
                 cleaned.sort(key=lambda item: item.get("number", 0))
                 normalised[country] = cleaned
         return normalised
+
+    def _normalise_decision_markers(
+        self, markers: Optional[Dict[str, Dict[str, Any]]]
+    ) -> Dict[str, Dict[str, int]]:
+        if not isinstance(markers, dict):
+            return {}
+        normalised: Dict[str, Dict[str, int]] = {}
+        for country, meta in markers.items():
+            if not isinstance(meta, dict):
+                continue
+            try:
+                number = int(meta.get("number"))
+            except (TypeError, ValueError):
+                continue
+            try:
+                move = int(meta.get("move"))
+            except (TypeError, ValueError):
+                move = None
+            entry: Dict[str, int] = {"number": number}
+            if move is not None:
+                entry["move"] = move
+            normalised[str(country)] = entry
+        return normalised
+
+    def _normalise_wars(self, raw: Optional[Any]) -> Dict[str, Dict[str, Any]]:
+        wars: Dict[str, Dict[str, Any]] = {}
+        if isinstance(raw, dict):
+            items = list(raw.items())
+        elif isinstance(raw, list):
+            items = [(None, entry) for entry in raw if isinstance(entry, dict)]
+        else:
+            return wars
+
+        for key, entry in items:
+            if not isinstance(entry, dict):
+                continue
+            countries_raw = entry.get("countries", [])
+            if not isinstance(countries_raw, list):
+                continue
+            countries: List[str] = []
+            for country in countries_raw:
+                name = str(country or "").strip()
+                if name and name not in countries:
+                    countries.append(name)
+            if len(countries) != 2:
+                continue
+            countries = sorted(countries)
+            war_key = str(key or "").strip() or "|".join(countries)
+            try:
+                started_at = float(entry.get("started_at", time.time()))
+            except (TypeError, ValueError):
+                started_at = time.time()
+                self._pending_write_after_load = True
+            ended_at_value = entry.get("ended_at")
+            ended_at: Optional[float]
+            if ended_at_value is None:
+                ended_at = None
+            else:
+                try:
+                    ended_at = float(ended_at_value)
+                except (TypeError, ValueError):
+                    ended_at = None
+                    self._pending_write_after_load = True
+            try:
+                started_by = int(entry.get("started_by"))
+            except (TypeError, ValueError):
+                started_by = None
+            try:
+                ended_by = int(entry.get("ended_by")) if ended_at is not None else None
+            except (TypeError, ValueError):
+                ended_by = None
+            start_markers = self._normalise_decision_markers(
+                entry.get("start_decisions")
+            )
+            end_markers = self._normalise_decision_markers(entry.get("end_decisions"))
+            end_reason = entry.get("end_reason")
+            if isinstance(end_reason, str):
+                end_reason = end_reason.strip()
+            else:
+                end_reason = None
+            end_metadata = entry.get("end_metadata")
+            if not isinstance(end_metadata, dict):
+                end_metadata = {}
+            wars[war_key] = {
+                "countries": countries,
+                "started_at": started_at,
+                "ended_at": ended_at,
+                "started_by": started_by,
+                "ended_by": ended_by,
+                "start_decisions": start_markers,
+                "end_decisions": end_markers,
+                "end_reason": end_reason,
+                "end_metadata": end_metadata,
+            }
+        return wars
 
     def _load(self) -> Dict[str, Any]:
         if not self.path.exists():
@@ -251,6 +348,10 @@ class Database:
             if choices != raw_choices:
                 self._pending_write_after_load = True
             data["control_decision_choices"] = choices
+            wars = self._normalise_wars(data.get("wars"))
+            if wars != data.get("wars"):
+                self._pending_write_after_load = True
+            data["wars"] = wars
             players = data.get("players")
             if isinstance(players, dict):
                 for info in players.values():
@@ -536,6 +637,127 @@ class Database:
             choices = self._data.setdefault("control_decision_choices", {})
             return deepcopy(choices)
 
+    # War helpers ------------------------------------------------------
+    def _war_key(self, country_a: str, country_b: str) -> str:
+        return "|".join(sorted([str(country_a).strip(), str(country_b).strip()]))
+
+    def _clean_decision_markers(
+        self, markers: Optional[Dict[str, Dict[str, Any]]]
+    ) -> Dict[str, Dict[str, int]]:
+        cleaned: Dict[str, Dict[str, int]] = {}
+        if not isinstance(markers, dict):
+            return cleaned
+        for country, entry in markers.items():
+            if not isinstance(entry, dict):
+                continue
+            try:
+                number = int(entry.get("number"))
+            except (TypeError, ValueError):
+                continue
+            marker: Dict[str, int] = {"number": number}
+            try:
+                move = int(entry.get("move"))
+            except (TypeError, ValueError):
+                move = None
+            if move is not None:
+                marker["move"] = move
+            cleaned[str(country)] = marker
+        return cleaned
+
+    def list_wars(self, *, include_inactive: bool = True) -> List[Dict[str, Any]]:
+        with self._lock:
+            wars = []
+            for key, entry in self._data.setdefault("wars", {}).items():
+                if not include_inactive and entry.get("ended_at") is not None:
+                    continue
+                payload = deepcopy(entry)
+                payload.setdefault("key", key)
+                wars.append(payload)
+            wars.sort(key=lambda w: w.get("started_at", 0))
+            return wars
+
+    def get_war(self, country_a: str, country_b: str) -> Optional[Dict[str, Any]]:
+        key = self._war_key(country_a, country_b)
+        with self._lock:
+            entry = self._data.setdefault("wars", {}).get(key)
+            return deepcopy(entry) if entry else None
+
+    def get_war_by_key(self, key: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            entry = self._data.setdefault("wars", {}).get(key)
+            return deepcopy(entry) if entry else None
+
+    def start_war(
+        self,
+        country_a: str,
+        country_b: str,
+        *,
+        started_by: Optional[int] = None,
+        start_decisions: Optional[Dict[str, Dict[str, Any]]] = None,
+    ) -> Dict[str, Any]:
+        key = self._war_key(country_a, country_b)
+        timestamp = time.time()
+        result: Dict[str, Any] = {}
+
+        def mutator(data: Dict[str, Any]) -> None:
+            wars = data.setdefault("wars", {})
+            existing = wars.get(key)
+            if existing and existing.get("ended_at") is None:
+                result.update(deepcopy(existing))
+                result.setdefault("key", key)
+                return
+            entry = {
+                "countries": sorted([str(country_a), str(country_b)]),
+                "started_at": timestamp,
+                "ended_at": None,
+                "started_by": int(started_by) if started_by is not None else None,
+                "ended_by": None,
+                "start_decisions": self._clean_decision_markers(start_decisions),
+                "end_decisions": {},
+                "end_reason": None,
+                "end_metadata": {},
+            }
+            wars[key] = entry
+            result.update(deepcopy(entry))
+            result["key"] = key
+
+        self.update(mutator)
+        return result
+
+    def end_war(
+        self,
+        country_a: str,
+        country_b: str,
+        *,
+        ended_by: Optional[int] = None,
+        end_decisions: Optional[Dict[str, Dict[str, Any]]] = None,
+        reason: Optional[str] = None,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        key = self._war_key(country_a, country_b)
+        timestamp = time.time()
+        result: Dict[str, Any] = {}
+
+        def mutator(data: Dict[str, Any]) -> None:
+            wars = data.setdefault("wars", {})
+            entry = wars.get(key)
+            if not entry:
+                return
+            if entry.get("ended_at") is None:
+                entry["ended_at"] = timestamp
+            entry["ended_by"] = int(ended_by) if ended_by is not None else entry.get(
+                "ended_by"
+            )
+            entry["end_decisions"] = self._clean_decision_markers(end_decisions)
+            entry["end_reason"] = reason or entry.get("end_reason")
+            if metadata is not None:
+                entry["end_metadata"] = dict(metadata)
+            result.update(deepcopy(entry))
+            result.setdefault("key", key)
+
+        self.update(mutator)
+        return result or None
+
     # Country helpers --------------------------------------------------
     def create_country(self, name: str, country: Dict[str, Any]) -> None:
         def mutator(data: Dict[str, Any]) -> None:
@@ -558,6 +780,14 @@ class Database:
             for tid in to_purge:
                 data["trades"].pop(tid, None)
             # TODO: Notify affected players about cancelled trades if UX requires it.
+            wars = data.setdefault("wars", {})
+            to_remove = [
+                key
+                for key, entry in wars.items()
+                if name in entry.get("countries", [])
+            ]
+            for key in to_remove:
+                wars.pop(key, None)
 
         self.update(mutator)
 
