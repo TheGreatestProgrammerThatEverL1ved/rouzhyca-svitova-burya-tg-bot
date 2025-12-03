@@ -383,6 +383,15 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     ),
                     callback_data="admin:national_goal",
                 ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
+                        "control_decisions",
+                        "🎛️ Control decisions",
+                    ),
+                    callback_data="admin:control_decisions",
+                ),
             ],
             [
                 InlineKeyboardButton(
@@ -513,3 +522,97 @@ def sysadmin_panel_keyboard(
             ],
         ]
     )
+
+
+def control_decision_admin_keyboard(
+    decisions: Iterable[Mapping[str, Any]],
+    *,
+    back_callback: str,
+    country_callback: str,
+    translate: Optional[Translator] = None,
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    for entry in decisions:
+        number = entry.get("number")
+        name = str(entry.get("name") or number)
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "control_decisions",
+                        "edit_button",
+                        f"✏️ #{number} {name}",
+                    ),
+                    callback_data=f"admin:control_decisions:edit:{number}",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "control_decisions",
+                        "delete_button",
+                        "🗑️ Remove",
+                    ),
+                    callback_data=f"admin:control_decisions:delete:{number}",
+                ),
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(
+                    translate, "control_decisions", "add_button", "➕ Add decision"
+                ),
+                callback_data="admin:control_decisions:add",
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(
+                    translate, "control_decisions", "countries_button", "🌍 Countries"
+                ),
+                callback_data=country_callback,
+            ),
+            InlineKeyboardButton(
+                text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                callback_data=back_callback,
+            ),
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
+
+
+def control_decision_player_keyboard(
+    decisions: Iterable[Mapping[str, Any]],
+    selected_number: Optional[int],
+    translate: Optional[Translator] = None,
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    for entry in decisions:
+        number = entry.get("number")
+        name = str(entry.get("name") or number)
+        prefix = "✅" if selected_number == number else "⚪️"
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "control_decisions",
+                        "player_option",
+                        f"{prefix} #{number} {name}",
+                    ),
+                    callback_data=f"country:decision_select:{number}",
+                )
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                callback_data="country:decisions_back",
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
