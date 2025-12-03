@@ -31,7 +31,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "countries": {},
     "players": {},
     "trades": {},
-    "global_variables": {"tension": 0},
+    "global_variables": {"tension": 0, "move_number": 1},
     "sequence": {"trade_id": 1},
     "admins": [],
     "sysadmins": [],
@@ -43,6 +43,8 @@ DEFAULT_DB: Dict[str, Any] = {
     },
     "rules": {},
     "resource_caps": {},
+    "control_decisions": {},
+    "control_decision_choices": {},
 }
 
 
@@ -78,6 +80,52 @@ class Database:
             return {}
         parsed = parse_resource_caps(raw)
         return {name: resource_cap_to_dict(cap) for name, cap in parsed.items()}
+
+    def _normalise_control_decisions(
+        self, raw: Optional[Dict[str, Any]]
+    ) -> Dict[str, List[Dict[str, Any]]]:
+        if not isinstance(raw, dict):
+            return {}
+        normalised: Dict[str, List[Dict[str, Any]]] = {}
+        for country, entries in raw.items():
+            if not isinstance(entries, list):
+                continue
+            cleaned: List[Dict[str, Any]] = []
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                try:
+                    number = int(entry.get("number"))
+                except (TypeError, ValueError):
+                    continue
+                name = str(entry.get("name", "")).strip()
+                description = str(entry.get("description", "")).strip()
+                changes_raw = entry.get("resource_changes", {})
+                if not isinstance(changes_raw, dict):
+                    changes_raw = {}
+                changes: Dict[str, int] = {}
+                for res, delta in changes_raw.items():
+                    if res is None:
+                        continue
+                    res_name = str(res).strip()
+                    if not res_name:
+                        continue
+                    try:
+                        changes[res_name] = int(delta)
+                    except (TypeError, ValueError):
+                        continue
+                cleaned.append(
+                    {
+                        "number": number,
+                        "name": name,
+                        "description": description,
+                        "resource_changes": changes,
+                    }
+                )
+            if cleaned:
+                cleaned.sort(key=lambda item: item.get("number", 0))
+                normalised[country] = cleaned
+        return normalised
 
     def _load(self) -> Dict[str, Any]:
         if not self.path.exists():
@@ -123,6 +171,17 @@ class Database:
                 settings["registration_password"] = DEFAULT_DB["settings"]["registration_password"]
                 self._pending_write_after_load = True
             data["settings"] = settings
+            global_vars = data.setdefault("global_variables", {})
+            move_value = global_vars.get("move_number")
+            try:
+                move_number = int(move_value)
+            except (TypeError, ValueError):
+                move_number = DEFAULT_DB["global_variables"].get("move_number", 1)
+                self._pending_write_after_load = True
+            if move_number < 1:
+                move_number = 1
+                self._pending_write_after_load = True
+            global_vars["move_number"] = move_number
             sysadmins = data.get("sysadmins")
             if not isinstance(sysadmins, list):
                 data["sysadmins"] = []
@@ -171,6 +230,27 @@ class Database:
             if normalised_caps != legacy_caps:
                 self._pending_write_after_load = True
             data["resource_caps"] = normalised_caps
+            control_decisions = self._normalise_control_decisions(
+                data.get("control_decisions")
+            )
+            if control_decisions != data.get("control_decisions"):
+                self._pending_write_after_load = True
+            data["control_decisions"] = control_decisions
+            raw_choices = data.get("control_decision_choices")
+            choices: Dict[str, Dict[str, int]] = {}
+            if isinstance(raw_choices, dict):
+                for country, entry in raw_choices.items():
+                    if not isinstance(entry, dict):
+                        continue
+                    try:
+                        number = int(entry.get("number"))
+                        move_number = int(entry.get("move", global_vars["move_number"]))
+                    except (TypeError, ValueError):
+                        continue
+                    choices[country] = {"number": number, "move": move_number}
+            if choices != raw_choices:
+                self._pending_write_after_load = True
+            data["control_decision_choices"] = choices
             players = data.get("players")
             if isinstance(players, dict):
                 for info in players.values():
@@ -350,6 +430,111 @@ class Database:
         self.update(mutator)
         self.default_language = normalized
         return normalized
+
+    # Control decisions -------------------------------------------------
+    def list_control_decisions(self, country: str) -> List[Dict[str, Any]]:
+        with self._lock:
+            decisions = self._data.setdefault("control_decisions", {}).get(country, [])
+            return deepcopy(sorted(decisions, key=lambda item: item.get("number", 0)))
+
+    def next_control_decision_number(self, country: str) -> int:
+        decisions = self.list_control_decisions(country)
+        if not decisions:
+            return 1
+        return int(max(int(entry.get("number", 0)) for entry in decisions) + 1)
+
+    def upsert_control_decision(self, country: str, decision: Dict[str, Any]) -> Dict[str, Any]:
+        try:
+            number = int(decision.get("number"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("decision number must be an integer") from exc
+        name = str(decision.get("name", "")).strip()
+        description = str(decision.get("description", "")).strip()
+        changes_raw = decision.get("resource_changes", {})
+        if not isinstance(changes_raw, dict):
+            raise ValueError("resource_changes must be a mapping")
+        changes: Dict[str, int] = {}
+        for resource, delta in changes_raw.items():
+            if resource is None:
+                continue
+            key = str(resource).strip()
+            if not key:
+                continue
+            try:
+                changes[key] = int(delta)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("resource change values must be integers") from exc
+        payload = {
+            "number": number,
+            "name": name,
+            "description": description,
+            "resource_changes": changes,
+        }
+
+        def mutator(data: Dict[str, Any]) -> None:
+            entries = data.setdefault("control_decisions", {}).setdefault(country, [])
+            replaced = False
+            for idx, entry in enumerate(entries):
+                try:
+                    entry_number = int(entry.get("number"))
+                except (TypeError, ValueError):
+                    entry_number = None
+                if entry_number == number:
+                    entries[idx] = payload
+                    replaced = True
+                    break
+            if not replaced:
+                entries.append(payload)
+            entries.sort(key=lambda item: item.get("number", 0))
+
+        self.update(mutator)
+        return payload
+
+    def delete_control_decision(self, country: str, number: int) -> bool:
+        result = {"deleted": False}
+
+        def mutator(data: Dict[str, Any]) -> None:
+            entries = data.setdefault("control_decisions", {}).setdefault(country, [])
+            before = len(entries)
+            entries[:] = [
+                entry
+                for entry in entries
+                if int(entry.get("number", -1)) != int(number)
+            ]
+            if len(entries) != before:
+                result["deleted"] = True
+            choices = data.setdefault("control_decision_choices", {})
+            selected = choices.get(country)
+            if selected and int(selected.get("number", -1)) == int(number):
+                choices.pop(country, None)
+
+        self.update(mutator)
+        return result["deleted"]
+
+    def set_control_decision_choice(self, country: str, number: int, move: int) -> bool:
+        with self._lock:
+            decisions = self._data.setdefault("control_decisions", {}).get(country, [])
+            if not any(int(entry.get("number", -1)) == int(number) for entry in decisions):
+                return False
+
+            def mutator(data: Dict[str, Any]) -> None:
+                choices = data.setdefault("control_decision_choices", {})
+                choices[country] = {"number": int(number), "move": int(move)}
+
+            self.update(mutator)
+            return True
+
+    def clear_control_decision_choice(self, country: str) -> None:
+        def mutator(data: Dict[str, Any]) -> None:
+            choices = data.setdefault("control_decision_choices", {})
+            choices.pop(country, None)
+
+        self.update(mutator)
+
+    def get_control_decision_choices(self) -> Dict[str, Dict[str, int]]:
+        with self._lock:
+            choices = self._data.setdefault("control_decision_choices", {})
+            return deepcopy(choices)
 
     # Country helpers --------------------------------------------------
     def create_country(self, name: str, country: Dict[str, Any]) -> None:
