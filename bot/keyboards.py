@@ -378,6 +378,17 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     text=_resolve_text(
                         translate,
                         "admin_panel",
+                        "national_goal",
+                        "🎯 National goal",
+                    ),
+                    callback_data="admin:national_goal",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
                         "tradable_resources",
                         "💱 Tradable resources",
                     ),

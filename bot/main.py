@@ -2123,6 +2123,7 @@ async def _handle_custom_country_input(
             "extra_resources": {},
             "disabled_resources": [],
             "modifiers": config.default_modifiers.dict(),
+            "national_goal": "",
             "players": [],
         }
         actor = actor_from_user(getattr(message, "from_user", None), role="admin")
@@ -4746,6 +4747,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 message=message,
             )
             return
+        if handler == "national_goal":
+            await _apply_national_goal(context, db, text_value, message)
+            return
         _clear_awaiting_input(context)
         return
 
@@ -6504,6 +6508,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         await _admin_check_country(query, parts[1:], context, config, db)
         return
 
+    if command == "national_goal":
+        await _admin_national_goal(query, parts[1:], context, config, db)
+        return
+
     if command == "add_admin":
         await _admin_add_admin(query, parts[1:], context, config, db)
         return
@@ -6591,6 +6599,7 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
             "extra_resources": {},
             "disabled_resources": [],
             "modifiers": config.default_modifiers.dict(),
+            "national_goal": "",
             "players": [],
         }
         actor = actor_from_user(query.from_user, role="admin")
@@ -8818,6 +8827,217 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
     await query.answer()
 
 
+async def _render_national_goal_detail(
+    context,
+    translate: Translator,
+    db: Database,
+    country: str,
+    *,
+    query=None,
+    message_context: Optional[Dict[str, int]] = None,
+    user_message=None,
+) -> None:
+    snapshot = db.snapshot()
+    record = snapshot.get("countries", {}).get(country)
+    if not isinstance(record, dict):
+        if query:
+            await query.answer(
+                translate(
+                    "admin_national_goal",
+                    "country_unavailable",
+                    default="Country no longer available.",
+                ),
+                show_alert=True,
+            )
+        return
+
+    flag = record.get("flag", "🏳️")
+    goal_heading = translate(
+        "country", "national_goal_heading", default="National Goal"
+    )
+    none_label = translate("general", "none", default="None")
+    goal_value = record.get("national_goal") or ""
+    goal_text = escape(goal_value) if goal_value else none_label
+    detail_text = translate(
+        "admin_national_goal",
+        "detail_text",
+        default=(
+            "{flag} <b>{country}</b>\n\n<b>{goal_heading}</b>: {goal}"
+        ),
+        flag=escape(flag),
+        country=escape(country),
+        goal_heading=goal_heading,
+        goal=goal_text,
+    )
+    edit_label = translate(
+        "admin_national_goal", "edit_button", default="✏️ Edit goal"
+    )
+    back_label = translate("general", "back", default="⬅️ Back")
+    admin_label = translate("country_view", "admin_button", default="🏠 Admin")
+    markup = InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton(text=edit_label, callback_data="admin:national_goal:edit")],
+            [
+                InlineKeyboardButton(
+                    text=back_label, callback_data="admin:national_goal:country:back"
+                )
+            ],
+            [InlineKeyboardButton(text=admin_label, callback_data="admin:panel:back")],
+        ]
+    )
+
+    if query is not None:
+        await query.edit_message_text(
+            detail_text, parse_mode=ParseMode.HTML, reply_markup=markup
+        )
+        return
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context.get("chat_id"),
+            message_id=message_context.get("message_id"),
+            text=detail_text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=markup,
+        )
+        return
+    if user_message is not None:
+        await user_message.reply_text(
+            detail_text, parse_mode=ParseMode.HTML, reply_markup=markup
+        )
+
+
+async def _admin_national_goal(
+    query, params: List[str], context, config: BotConfig, db: Database
+) -> None:
+    state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
+    prompt = translate(
+        "admin_national_goal",
+        "prompt_country",
+        default="Select a country to view or edit its national goal:",
+    )
+    if not params or not params[0]:
+        state.clear()
+        state.update({"flow": "national_goal", "stage": "country", "page": 0})
+        await _show_country_list(
+            query,
+            context,
+            db,
+            page=0,
+            prefix="admin:national_goal:country",
+            back_callback="admin:panel:back",
+            prompt=prompt,
+            translate=translate,
+        )
+        return
+
+    stage = params[0]
+    if stage == "country":
+        if len(params) > 1 and params[1] == "page" and len(params) > 2:
+            try:
+                page = int(params[2])
+            except ValueError:
+                page = 0
+            state["page"] = page
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:national_goal:country",
+                back_callback="admin:panel:back",
+                prompt=prompt,
+                translate=translate,
+            )
+            return
+        if len(params) > 1 and params[1] == "back":
+            page = state.get("page", 0)
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:national_goal:country",
+                back_callback="admin:panel:back",
+                prompt=prompt,
+                translate=translate,
+            )
+            return
+        if len(params) > 1 and params[1] == "select" and len(params) > 2:
+            token = params[2]
+            country_name = _resolve_keyboard_token(
+                context, "admin:national_goal:country", token
+            )
+            if not country_name:
+                await query.answer(
+                    translate(
+                        "admin_national_goal",
+                        "country_unavailable",
+                        default="Country not available.",
+                    ),
+                    show_alert=True,
+                )
+                return
+            state.update({"stage": "detail", "country": country_name})
+            _store_message_context(state, query)
+            await _render_national_goal_detail(
+                context, translate, db, country_name, query=query
+            )
+            return
+        return
+
+    if stage == "edit":
+        country_name = state.get("country")
+        if not country_name:
+            await query.answer(
+                translate(
+                    "admin_national_goal",
+                    "selection_expired",
+                    default="Country selection expired. Please start again.",
+                ),
+                show_alert=True,
+            )
+            return
+        snapshot = db.snapshot()
+        current_goal = (
+            snapshot.get("countries", {})
+            .get(country_name, {})
+            .get("national_goal", "")
+        )
+        current_display = (
+            escape(current_goal)
+            if current_goal
+            else translate("general", "none", default="None")
+        )
+        header = translate(
+            "admin_national_goal",
+            "input_header",
+            default=(
+                "Enter a national goal for <b>{country}</b> (current: {current}).\n"
+                "Send an empty message to clear the goal."
+            ),
+            country=escape(country_name),
+            current=current_display,
+        )
+        state.update(
+            {
+                "stage": "detail",
+                "input_header": header,
+                "input_back_callback": "admin:national_goal:country:back",
+                "input_cancel_callback": "admin:panel:back",
+            }
+        )
+        _set_awaiting_input(
+            context,
+            {"flow": "admin", "handler": "national_goal", "input_type": "string"},
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    await query.answer()
+
+
 async def _admin_add_admin(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id)
@@ -9163,6 +9383,67 @@ async def _apply_global_variable_value(
     state.pop("variable", None)
     _clear_awaiting_input(context)
     await _render_global_variable_menu(context, state, db, highlight=highlight)
+
+
+async def _apply_national_goal(context, db: Database, goal_text: str, user_message=None) -> None:
+    state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+
+    country = state.get("country")
+    if not country:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_national_goal",
+                    "selection_expired",
+                    default="Country selection expired. Please start again.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        _clear_admin_state(context)
+        return
+
+    snapshot = db.snapshot()
+    if country not in snapshot.get("countries", {}):
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_national_goal",
+                    "country_unavailable",
+                    default="Country not available.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        _clear_admin_state(context)
+        return
+
+    normalized = db.set_national_goal(country, goal_text)
+    goal_display = escape(normalized) if normalized else translate("general", "none", default="None")
+    confirmation = translate(
+        "admin_national_goal",
+        "updated",
+        default="National goal updated for <b>{country}</b>. Current goal: {goal}.",
+        country=escape(country),
+        goal=goal_display,
+    )
+    if user_message is not None:
+        await user_message.reply_text(confirmation, parse_mode=ParseMode.HTML)
+
+    state.update({"stage": "detail", "country": country})
+    _clear_awaiting_input(context)
+    await _render_national_goal_detail(
+        context,
+        translate,
+        db,
+        country,
+        message_context=state.get("message_context"),
+    )
 
 
 async def _apply_registration_password(
