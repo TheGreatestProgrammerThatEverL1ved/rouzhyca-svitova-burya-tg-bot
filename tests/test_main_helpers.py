@@ -1,0 +1,161 @@
+import importlib
+import logging
+import sys
+from collections import deque
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.append(str(PROJECT_ROOT))
+
+main = importlib.import_module("bot.main")
+
+
+def _translate(context: str, key: str, **kwargs) -> str:
+    default = kwargs.get("default", "")
+    try:
+        return default.format(**{k: v for k, v in kwargs.items() if k != "default"})
+    except Exception:
+        return default
+
+
+def test_ensure_app_log_handler_adds_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    mock_logger = Mock(spec=logging.Logger)
+    monkeypatch.setattr(main.logging, "getLogger", lambda *args, **kwargs: mock_logger)
+    monkeypatch.setattr(main, "_APP_LOG_HANDLER", None)
+
+    main._ensure_app_log_handler()
+    main._ensure_app_log_handler()
+
+    assert mock_logger.addHandler.call_count == 1
+    assert main._APP_LOG_HANDLER is not None
+
+
+def test_application_log_candidates_unique(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    candidate = tmp_path / "app.log"
+    monkeypatch.setenv("APP_LOG_PATH", str(candidate))
+    monkeypatch.setenv("APP_LOG_FILE", str(candidate))
+
+    paths = main._application_log_candidates()
+
+    assert paths[0] == candidate
+    assert paths.count(candidate) == 1
+    assert Path("application.log") in paths
+
+
+def test_read_application_logs_from_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    log_path = tmp_path / "application.log"
+    log_path.write_text("line1\nline2\n", encoding="utf-8")
+    monkeypatch.setenv("APP_LOG_PATH", str(log_path))
+
+    path, lines = main._read_application_logs()
+
+    assert path == log_path
+    assert lines == ["line1", "line2"]
+
+
+def test_read_application_logs_falls_back_to_buffer(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    missing_path = tmp_path / "missing.log"
+    monkeypatch.setenv("APP_LOG_PATH", str(missing_path))
+    monkeypatch.setattr(main, "APP_LOG_BUFFER", deque(["cached log"]))
+
+    path, lines = main._read_application_logs()
+
+    assert path is None
+    assert lines == ["cached log"]
+
+
+def test_exception_helpers() -> None:
+    error = ValueError("boom")
+
+    assert main._exception_signature(error) == "ValueError:boom"
+    assert main._exception_signature(None) == "unknown"
+
+    formatted = main._format_exception_details(error)
+    assert "ValueError" in formatted
+    assert "boom" in formatted
+    assert main._format_exception_details(None) == "No exception information available."
+
+
+def test_error_alert_suppressed(monkeypatch: pytest.MonkeyPatch) -> None:
+    times = iter(
+        [
+            100.0,
+            101.0,
+            100.0 + main.ERROR_ALERT_SUPPRESSION_SECONDS + 1,
+        ]
+    )
+    monkeypatch.setattr(main.time, "monotonic", lambda: next(times))
+    main._LAST_ERROR_ALERTS.clear()
+
+    assert main._error_alert_suppressed("boom") is False
+    assert main._error_alert_suppressed("boom") is True
+    assert main._error_alert_suppressed("boom") is False
+
+
+def test_keyboard_token_helpers() -> None:
+    state = {}
+    token_one = main._register_keyboard_token(state, "admin:test", "alpha", prefix="x")
+    token_two = main._register_keyboard_token(state, "admin:test", "beta", prefix="x")
+
+    assert token_one == "x1"
+    assert token_two == "x2"
+
+    context = SimpleNamespace(user_data={"admin_state": state})
+    assert main._resolve_keyboard_token(context, "admin:test", token_two) == "beta"
+
+    main._reset_keyboard_tokens(state, "admin:test")
+    assert main._resolve_keyboard_token(context, "admin:test", token_two) is None
+
+
+def test_paginate_clamps_pages() -> None:
+    items = list(range(7))
+
+    page_items, total_pages, current_page = main._paginate(items, page=-1, per_page=3)
+    assert page_items == [0, 1, 2]
+    assert total_pages == 3
+    assert current_page == 0
+
+    page_items, total_pages, current_page = main._paginate(items, page=5, per_page=3)
+    assert page_items == [6]
+    assert total_pages == 3
+    assert current_page == 2
+
+    page_items, total_pages, current_page = main._paginate([], page=0, per_page=3)
+    assert page_items == []
+    assert total_pages == 1
+    assert current_page == 0
+
+
+def test_parse_resource_changes() -> None:
+    parsed = main._parse_resource_changes("Oil: 1.5, steel:-2\nweird name: 3")
+
+    assert parsed == {"oil": 1, "steel": -2, "weird_name": 3}
+    assert main._parse_resource_changes("oil 2") is None
+    assert main._parse_resource_changes("") == {}
+
+
+def test_resource_cap_formatting_helpers() -> None:
+    assert main._format_ratio_value(1.5) == "1.5"
+    assert main._format_ratio_value(2) == "2"
+    assert main._format_ratio_value("nope") == "?"
+
+    line = main._resource_cap_summary_line(
+        "oil",
+        {"min": 0, "max": 100, "per_resource": {"steel": 1.5}},
+        {"oil": "🛢️", "steel": "🔩"},
+        _translate,
+    )
+
+    assert "🛢️" in line
+    assert "min <code>0</code>" in line
+    assert "max <code>100</code>" in line
+    assert "ratios:" in line
+    assert "🔩" in line
+    assert "1.5" in line
