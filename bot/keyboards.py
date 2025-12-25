@@ -1,6 +1,7 @@
 """Inline keyboards used across the bot."""
 from __future__ import annotations
 
+import html
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -412,6 +413,17 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     text=_resolve_text(
                         translate,
                         "admin_panel",
+                        "edit_texts",
+                        "📝 Edit texts",
+                    ),
+                    callback_data="admin:edit_texts",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
                         "tradable_resources",
                         "💱 Tradable resources",
                     ),
@@ -466,6 +478,99 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
             ],
         ]
     )
+
+
+def admin_edit_texts_category_rows(
+    categories: Iterable[str],
+    *,
+    page: int,
+) -> List[List[InlineKeyboardButton]]:
+    rows: List[List[InlineKeyboardButton]] = []
+    current_row: List[InlineKeyboardButton] = []
+    for category in list(categories)[:8]:
+        label = html.escape(str(category))
+        current_row.append(
+            InlineKeyboardButton(
+                text=label,
+                callback_data=f"admin:edit_texts:category:{category}:page:{page}",
+            )
+        )
+        if len(current_row) == 2:
+            rows.append(current_row)
+            current_row = []
+    if current_row:
+        rows.append(current_row)
+    return rows
+
+
+def admin_edit_texts_preview_rows(
+    entries: Iterable[Mapping[str, Any]],
+    *,
+    fallback_callback_prefix: str = "admin:edit_texts:text",
+) -> List[List[InlineKeyboardButton]]:
+    rows: List[List[InlineKeyboardButton]] = []
+    for entry in list(entries)[:8]:
+        nickname = html.escape(str(entry.get("nickname", "")))
+        key = html.escape(str(entry.get("key", "")))
+        value = html.escape(str(entry.get("current_value", "")))
+        label = f"{nickname} ({key}): {value}"
+        callback_data = entry.get("callback_data")
+        if not callback_data:
+            callback_data = f"{fallback_callback_prefix}:{entry.get('key', '')}"
+        rows.append([InlineKeyboardButton(text=label, callback_data=str(callback_data))])
+    return rows
+
+
+def admin_edit_texts_paging_row(
+    page: int,
+    *,
+    has_prev: bool = True,
+    has_next: bool = True,
+    translate: Optional[Translator] = None,
+) -> List[List[InlineKeyboardButton]]:
+    buttons: List[InlineKeyboardButton] = []
+    if has_prev and page > 1:
+        buttons.append(
+            InlineKeyboardButton(
+                text=_resolve_text(
+                    translate, "admin_list_navigation", "prev", "⬅️ Prev"
+                ),
+                callback_data=f"admin:edit_texts:page:{page - 1}",
+            )
+        )
+    if has_next:
+        buttons.append(
+            InlineKeyboardButton(
+                text=_resolve_text(
+                    translate, "admin_list_navigation", "next", "Next ➡️"
+                ),
+                callback_data=f"admin:edit_texts:page:{page + 1}",
+            )
+        )
+    return [buttons] if buttons else []
+
+
+def admin_edit_texts_keyboard(
+    categories: Iterable[str],
+    entries: Iterable[Mapping[str, Any]],
+    *,
+    page: int,
+    has_next: bool,
+    translate: Optional[Translator] = None,
+    back_callback: str = "admin:panel:back",
+) -> InlineKeyboardMarkup:
+    rows = admin_edit_texts_category_rows(categories, page=page)
+    rows.extend(admin_edit_texts_preview_rows(entries))
+    rows.extend(admin_edit_texts_paging_row(page, has_next=has_next, translate=translate))
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                callback_data=back_callback,
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
 
 
 def wars_admin_keyboard(translate: Optional[Translator] = None) -> InlineKeyboardMarkup:
