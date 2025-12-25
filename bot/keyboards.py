@@ -533,7 +533,7 @@ def admin_edit_texts_paging_row(
         buttons.append(
             InlineKeyboardButton(
                 text=_resolve_text(
-                    translate, "admin_list_navigation", "prev", "⬅️ Prev"
+                    translate, "edit_texts", "prev_page", "⬅️ Prev"
                 ),
                 callback_data=f"admin:edit_texts:page:{page - 1}",
             )
@@ -542,7 +542,7 @@ def admin_edit_texts_paging_row(
         buttons.append(
             InlineKeyboardButton(
                 text=_resolve_text(
-                    translate, "admin_list_navigation", "next", "Next ➡️"
+                    translate, "edit_texts", "next_page", "Next ➡️"
                 ),
                 callback_data=f"admin:edit_texts:page:{page + 1}",
             )
@@ -565,7 +565,7 @@ def admin_edit_texts_keyboard(
     rows.append(
         [
             InlineKeyboardButton(
-                text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                text=_resolve_text(translate, "edit_texts", "back", "⬅️ Back"),
                 callback_data=back_callback,
             )
         ]

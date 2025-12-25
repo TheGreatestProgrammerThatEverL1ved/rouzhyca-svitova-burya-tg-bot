@@ -5569,12 +5569,10 @@ async def _render_admin_edit_texts_menu(
     translations = _edit_texts_translations(context, language)
     overrides = _edit_texts_overrides(context, db, language)
     categories = list_editable_locale_categories(translations, overrides)
-    heading = translate(
-        "admin_edit_texts", "heading", default="📝 Edit texts"
-    )
+    heading = translate("edit_texts", "heading", default="📝 Edit texts")
     if not categories:
         empty_text = translate(
-            "admin_edit_texts",
+            "edit_texts",
             "empty",
             default="No editable texts available.",
         )
@@ -5585,7 +5583,7 @@ async def _render_admin_edit_texts_menu(
             [
                 [
                     InlineKeyboardButton(
-                        text=translate("general", "back", default="⬅️ Back"),
+                        text=translate("edit_texts", "back", default="⬅️ Back"),
                         callback_data="admin:panel:back",
                     )
                 ]
@@ -5649,7 +5647,7 @@ async def _render_admin_edit_texts_menu(
         back_callback="admin:panel:back",
     )
     header = translate(
-        "admin_edit_texts",
+        "edit_texts",
         "summary",
         default="Category: <code>{category}</code>\nLanguage: <code>{language}</code>",
         category=escape(selected_category),
@@ -5658,7 +5656,7 @@ async def _render_admin_edit_texts_menu(
     text = f"<b>{escape(heading)}</b>\n\n{header}"
     if not keys:
         empty_category = translate(
-            "admin_edit_texts",
+            "edit_texts",
             "empty_category",
             default="No entries in this category.",
         )
@@ -5705,7 +5703,7 @@ async def _render_admin_edit_texts_detail(
         if query is not None:
             await query.answer(
                 translate(
-                    "admin_edit_texts",
+                    "edit_texts",
                     "selection_expired",
                     default="Selection expired.",
                 ),
@@ -5718,26 +5716,26 @@ async def _render_admin_edit_texts_detail(
         translations, overrides, category, key
     )
     heading = translate(
-        "admin_edit_texts",
+        "edit_texts",
         "detail_heading",
         default="Edit text entry",
     )
     lines = [
         f"<b>{escape(heading)}</b>",
         translate(
-            "admin_edit_texts",
+            "edit_texts",
             "detail_context",
             default="Context: <code>{context}</code>",
             context=escape(category),
         ),
         translate(
-            "admin_edit_texts",
+            "edit_texts",
             "detail_key",
             default="Key: <code>{key}</code>",
             key=escape(key),
         ),
         translate(
-            "admin_edit_texts",
+            "edit_texts",
             "detail_current",
             default="Current value:",
         ),
@@ -5747,7 +5745,7 @@ async def _render_admin_edit_texts_detail(
         lines.extend(
             [
                 translate(
-                    "admin_edit_texts",
+                    "edit_texts",
                     "detail_default",
                     default="Default value:",
                 ),
@@ -5762,8 +5760,8 @@ async def _render_admin_edit_texts_detail(
             [
                 InlineKeyboardButton(
                     text=translate(
-                        "admin_edit_texts",
-                        "edit_button",
+                        "edit_texts",
+                        "edit",
                         default="✏️ Edit",
                     ),
                     callback_data="admin:edit_texts:edit",
@@ -5772,8 +5770,8 @@ async def _render_admin_edit_texts_detail(
             [
                 InlineKeyboardButton(
                     text=translate(
-                        "admin_edit_texts",
-                        "remove_button",
+                        "edit_texts",
+                        "remove_override",
                         default="🗑️ Remove override",
                     ),
                     callback_data="admin:edit_texts:remove",
@@ -5781,7 +5779,7 @@ async def _render_admin_edit_texts_detail(
             ],
             [
                 InlineKeyboardButton(
-                    text=translate("general", "back", default="⬅️ Back"),
+                    text=translate("edit_texts", "back", default="⬅️ Back"),
                     callback_data="admin:edit_texts",
                 )
             ],
@@ -5855,7 +5853,7 @@ async def _admin_edit_texts(
         if not key:
             await query.answer(
                 translate(
-                    "admin_edit_texts",
+                    "edit_texts",
                     "selection_expired",
                     default="Selection expired.",
                 ),
@@ -5873,7 +5871,7 @@ async def _admin_edit_texts(
         if not category or not key or not language:
             await query.answer(
                 translate(
-                    "admin_edit_texts",
+                    "edit_texts",
                     "selection_expired",
                     default="Selection expired.",
                 ),
@@ -5886,14 +5884,20 @@ async def _admin_edit_texts(
             translations, overrides, category, key
         )
         header = translate(
-            "admin_edit_texts",
-            "edit_prompt",
+            "edit_texts",
+            "prompt",
             default="Send the new value for <b>{context}.{key}</b>:",
             context=escape(category),
             key=escape(key),
         )
         if current_value:
-            header = f"{header}\n\n<pre>{escape(current_value)}</pre>"
+            preview = translate(
+                "edit_texts",
+                "prompt_preview",
+                default="Current value:\n<pre>{value}</pre>",
+                value=escape(current_value),
+            )
+            header = f"{header}\n\n{preview}"
         state.update(
             {
                 "input_header": header,
@@ -5918,7 +5922,7 @@ async def _admin_edit_texts(
         if not category or not key or not language:
             await query.answer(
                 translate(
-                    "admin_edit_texts",
+                    "edit_texts",
                     "selection_expired",
                     default="Selection expired.",
                 ),
@@ -5930,7 +5934,7 @@ async def _admin_edit_texts(
         if existing_override is None:
             await query.answer(
                 translate(
-                    "admin_edit_texts",
+                    "edit_texts",
                     "no_override",
                     default="No override to remove.",
                 ),
@@ -5942,15 +5946,16 @@ async def _admin_edit_texts(
         _refresh_locale_overrides_cache(context, db)
         highlight = (
             translate(
-                "admin_edit_texts",
+                "edit_texts",
                 "removed",
                 default="Override removed for <b>{context}.{key}</b>.",
                 context=escape(category),
                 key=escape(key),
+                value=escape(existing_override or ""),
             )
             if removed
             else translate(
-                "admin_edit_texts",
+                "edit_texts",
                 "remove_failed",
                 default="Unable to remove override.",
             )
@@ -11219,7 +11224,7 @@ async def _apply_edit_text_update(
         if user_message is not None:
             await user_message.reply_text(
                 translate(
-                    "admin_edit_texts",
+                    "edit_texts",
                     "selection_expired",
                     default="Selection expired.",
                 )
@@ -11245,11 +11250,12 @@ async def _apply_edit_text_update(
     _refresh_locale_overrides_cache(context, db)
     _clear_awaiting_input(context)
     highlight = translate(
-        "admin_edit_texts",
+        "edit_texts",
         "updated",
         default="Updated <b>{context}.{key}</b>.",
         context=escape(category),
         key=escape(key),
+        value=escape(value),
     )
     state.pop("edit_texts_key", None)
     await _render_admin_edit_texts_menu(
