@@ -40,6 +40,7 @@ from .database import (
 from .i18n import I18nManager, Translator
 from .keyboards import (
     admin_panel_keyboard,
+    admin_edit_texts_keyboard,
     countries_keyboard,
     build_language_keyboard,
     main_menu,
@@ -107,6 +108,8 @@ ADMIN_RULES_TOGGLE_ENABLE = "✅ Enable rule"
 ADMIN_RULES_TOGGLE_DISABLE = "❌ Disable rule"
 ADMIN_RULES_NO_MODIFIERS_AVAILABLE = "No modifiers available"
 ADMIN_RULES_BACK_TO_LIST = "⬅️ Rule list"
+ADMIN_EDIT_TEXTS_PAGE_SIZE = 8
+ADMIN_EDIT_TEXTS_PAGE_SIZE = 8
 
 APP_LOG_BUFFER: Deque[str] = deque(maxlen=200)
 _APP_LOG_HANDLER: Optional[logging.Handler] = None
@@ -210,6 +213,7 @@ def _get_translator(context, user_id: Optional[int] = None) -> Translator:
     if not isinstance(manager, I18nManager):
         return fallback
     preferred = None
+    db_candidate = None
     if user_id is not None:
         db_candidate = application.bot_data.get("db")
         if isinstance(db_candidate, Database):
@@ -217,7 +221,32 @@ def _get_translator(context, user_id: Optional[int] = None) -> Translator:
                 preferred = db_candidate.get_player_language(user_id)
             except Exception:
                 preferred = None
-    return manager.get_translator(preferred)
+    resolved_language = manager.resolve_language(preferred)
+    overrides: Dict[str, Dict[str, str]] = {}
+    if isinstance(application.bot_data.get("text_overrides"), dict):
+        cached = application.bot_data.get("text_overrides")
+        if isinstance(cached, dict):
+            overrides = cached.get(resolved_language, {}) if cached else {}
+    if not overrides and isinstance(db_candidate, Database):
+        try:
+            overrides = db_candidate.get_text_overrides(resolved_language)
+            application.bot_data["text_overrides"] = db_candidate.get_text_overrides()
+        except Exception:
+            overrides = {}
+
+    def _translator(context_name: str, key: str, **kwargs: Any) -> str:
+        if overrides:
+            override_value = overrides.get(context_name, {}).get(key)
+            if override_value is not None:
+                try:
+                    return override_value.format(
+                        **{k: v for k, v in kwargs.items() if k != "default"}
+                    )
+                except Exception:
+                    return override_value
+        return manager.translate(context_name, key, language=resolved_language, **kwargs)
+
+    return _translator
 
 
 def _welcome_intro_text(translate: Translator) -> str:
@@ -550,6 +579,76 @@ def _resource_emojis(context) -> Dict[str, str]:
 def _refresh_resource_caps_cache(context, db: Database) -> None:
     if context.application:
         context.application.bot_data["resource_caps"] = db.get_resource_caps()
+
+
+def _refresh_text_overrides_cache(context, db: Database) -> None:
+    if context.application:
+        context.application.bot_data["text_overrides"] = db.get_text_overrides()
+
+
+def _edit_texts_language(context, db: Database, user_id: Optional[int]) -> str:
+    if context is None or not context.application:
+        return "en"
+    manager = context.application.bot_data.get("i18n")
+    if not isinstance(manager, I18nManager):
+        return "en"
+    preferred = None
+    if user_id is not None:
+        try:
+            preferred = db.get_player_language(user_id)
+        except Exception:
+            preferred = None
+    return manager.resolve_language(preferred)
+
+
+def _edit_texts_translations(context, language: str) -> Dict[str, Dict[str, str]]:
+    if context is None or not context.application:
+        return {}
+    manager = context.application.bot_data.get("i18n")
+    if not isinstance(manager, I18nManager):
+        return {}
+    translations = manager.available_translations().get(language, {})
+    return translations if isinstance(translations, dict) else {}
+
+
+def _edit_texts_overrides(context, db: Database, language: str) -> Dict[str, Dict[str, str]]:
+    if context and context.application:
+        cached = context.application.bot_data.get("text_overrides")
+        if isinstance(cached, dict) and language in cached:
+            overrides = cached.get(language)
+            return overrides if isinstance(overrides, dict) else {}
+    try:
+        overrides = db.get_text_overrides(language)
+    except Exception:
+        return {}
+    if context and context.application:
+        context.application.bot_data["text_overrides"] = db.get_text_overrides()
+    return overrides
+
+
+def _truncate_preview(text: str, limit: int = 60) -> str:
+    normalized = (text or "").replace("\n", " ").strip()
+    if len(normalized) <= limit:
+        return normalized
+    return normalized[: max(0, limit - 1)].rstrip() + "…"
+
+
+def _edit_texts_current_value(
+    translations: Mapping[str, Mapping[str, str]],
+    overrides: Mapping[str, Mapping[str, str]],
+    category: str,
+    key: str,
+) -> Tuple[str, Optional[str], str]:
+    base_value = (
+        translations.get(category, {}).get(key, "")
+        if isinstance(translations, Mapping)
+        else ""
+    )
+    override_value = None
+    if isinstance(overrides, Mapping):
+        override_value = overrides.get(category, {}).get(key)
+    current_value = override_value if override_value is not None else base_value
+    return base_value, override_value, current_value
 
 
 def _current_move_number(snapshot: Mapping[str, Any]) -> int:
@@ -5082,6 +5181,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 message=message,
             )
             return
+        if handler == "edit_texts_value":
+            await _apply_edit_text_update(context, db, text_value, message)
+            return
         if handler == "national_goal":
             await _apply_national_goal(context, db, text_value, message)
             return
@@ -5438,6 +5540,426 @@ async def _admin_i18n(
             highlight=highlight,
             prefix=prefix,
             back_callback=back_callback,
+        )
+        return
+
+    await query.answer()
+
+
+async def _render_admin_edit_texts_menu(
+    context,
+    state: Dict,
+    db: Database,
+    *,
+    query=None,
+    highlight: Optional[str] = None,
+) -> None:
+    translate = state.get("translator")
+    user_id = getattr(getattr(query, "from_user", None), "id", None)
+    if not translate:
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    language = state.get("edit_texts_language") or _edit_texts_language(
+        context, db, user_id
+    )
+    state["edit_texts_language"] = language
+    translations = _edit_texts_translations(context, language)
+    overrides = _edit_texts_overrides(context, db, language)
+    categories = sorted(
+        set(translations.keys()) | set(overrides.keys())
+    )
+    heading = translate(
+        "admin_edit_texts", "heading", default="📝 Edit texts"
+    )
+    if not categories:
+        empty_text = translate(
+            "admin_edit_texts",
+            "empty",
+            default="No editable texts available.",
+        )
+        text = f"<b>{escape(heading)}</b>\n\n{empty_text}"
+        if highlight:
+            text = f"{text}\n\n{highlight}"
+        keyboard = InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton(
+                        text=translate("general", "back", default="⬅️ Back"),
+                        callback_data="admin:panel:back",
+                    )
+                ]
+            ]
+        )
+        if query is not None:
+            _store_message_context(state, query)
+            await query.edit_message_text(
+                text, parse_mode=ParseMode.HTML, reply_markup=keyboard
+            )
+            return
+        message_context = state.get("message_context")
+        if message_context:
+            await context.bot.edit_message_text(
+                chat_id=message_context["chat_id"],
+                message_id=message_context["message_id"],
+                text=text,
+                parse_mode=ParseMode.HTML,
+                reply_markup=keyboard,
+            )
+        return
+
+    selected_category = state.get("edit_texts_category")
+    if not selected_category or selected_category not in categories:
+        selected_category = categories[0]
+    page = state.get("edit_texts_page", 1)
+    try:
+        page = max(1, int(page))
+    except (TypeError, ValueError):
+        page = 1
+    keys = sorted(
+        set(translations.get(selected_category, {}).keys())
+        | set(overrides.get(selected_category, {}).keys())
+    )
+    visible_keys, total_pages, current_page = _paginate(
+        keys, page - 1, per_page=ADMIN_EDIT_TEXTS_PAGE_SIZE
+    )
+    page = current_page + 1
+    state["edit_texts_category"] = selected_category
+    state["edit_texts_page"] = page
+    entries: List[Dict[str, Any]] = []
+    namespace = f"admin:edit_texts:key:{selected_category}"
+    _reset_keyboard_tokens(state, namespace)
+    for key in visible_keys:
+        _, _, current_value = _edit_texts_current_value(
+            translations, overrides, selected_category, key
+        )
+        token = _register_keyboard_token(state, namespace, key, prefix="k")
+        entries.append(
+            {
+                "nickname": key,
+                "key": key,
+                "current_value": _truncate_preview(current_value),
+                "callback_data": f"admin:edit_texts:text:{token}",
+            }
+        )
+    has_next = current_page + 1 < total_pages
+    keyboard = admin_edit_texts_keyboard(
+        categories,
+        entries,
+        page=page,
+        has_next=has_next,
+        translate=translate,
+        back_callback="admin:panel:back",
+    )
+    header = translate(
+        "admin_edit_texts",
+        "summary",
+        default="Category: <code>{category}</code>\nLanguage: <code>{language}</code>",
+        category=escape(selected_category),
+        language=escape(language),
+    )
+    text = f"<b>{escape(heading)}</b>\n\n{header}"
+    if not keys:
+        empty_category = translate(
+            "admin_edit_texts",
+            "empty_category",
+            default="No entries in this category.",
+        )
+        text = f"{text}\n\n{empty_category}"
+    if highlight:
+        text = f"{text}\n\n{highlight}"
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(
+            text, parse_mode=ParseMode.HTML, reply_markup=keyboard
+        )
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
+
+async def _render_admin_edit_texts_detail(
+    context,
+    state: Dict,
+    db: Database,
+    *,
+    query=None,
+    highlight: Optional[str] = None,
+) -> None:
+    translate = state.get("translator")
+    user_id = getattr(getattr(query, "from_user", None), "id", None)
+    if not translate:
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    language = state.get("edit_texts_language") or _edit_texts_language(
+        context, db, user_id
+    )
+    state["edit_texts_language"] = language
+    category = state.get("edit_texts_category")
+    key = state.get("edit_texts_key")
+    if not category or not key:
+        if query is not None:
+            await query.answer(
+                translate(
+                    "admin_edit_texts",
+                    "selection_expired",
+                    default="Selection expired.",
+                ),
+                show_alert=True,
+            )
+        return
+    translations = _edit_texts_translations(context, language)
+    overrides = _edit_texts_overrides(context, db, language)
+    base_value, override_value, current_value = _edit_texts_current_value(
+        translations, overrides, category, key
+    )
+    heading = translate(
+        "admin_edit_texts",
+        "detail_heading",
+        default="Edit text entry",
+    )
+    lines = [
+        f"<b>{escape(heading)}</b>",
+        translate(
+            "admin_edit_texts",
+            "detail_context",
+            default="Context: <code>{context}</code>",
+            context=escape(category),
+        ),
+        translate(
+            "admin_edit_texts",
+            "detail_key",
+            default="Key: <code>{key}</code>",
+            key=escape(key),
+        ),
+        translate(
+            "admin_edit_texts",
+            "detail_current",
+            default="Current value:",
+        ),
+        f"<pre>{escape(current_value or '')}</pre>",
+    ]
+    if override_value is not None and base_value != override_value:
+        lines.extend(
+            [
+                translate(
+                    "admin_edit_texts",
+                    "detail_default",
+                    default="Default value:",
+                ),
+                f"<pre>{escape(base_value or '')}</pre>",
+            ]
+        )
+    if highlight:
+        lines.append(highlight)
+    text = "\n".join(lines)
+    keyboard = InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=translate(
+                        "admin_edit_texts",
+                        "edit_button",
+                        default="✏️ Edit",
+                    ),
+                    callback_data="admin:edit_texts:edit",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=translate(
+                        "admin_edit_texts",
+                        "remove_button",
+                        default="🗑️ Remove override",
+                    ),
+                    callback_data="admin:edit_texts:remove",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=translate("general", "back", default="⬅️ Back"),
+                    callback_data="admin:edit_texts",
+                )
+            ],
+        ]
+    )
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(
+            text, parse_mode=ParseMode.HTML, reply_markup=keyboard
+        )
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
+
+async def _admin_edit_texts(
+    query, params: List[str], context, config: BotConfig, db: Database
+) -> None:
+    state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
+    state["flow"] = "edit_texts"
+    state["edit_texts_language"] = _edit_texts_language(
+        context, db, query.from_user.id if query else None
+    )
+
+    if not params or not params[0] or params[0] == "back":
+        await _render_admin_edit_texts_menu(context, state, db, query=query)
+        return
+
+    command = params[0]
+    if command == "category":
+        category = params[1] if len(params) > 1 else None
+        page = None
+        if len(params) > 3 and params[2] == "page":
+            try:
+                page = int(params[3])
+            except (TypeError, ValueError):
+                page = None
+        if category:
+            state["edit_texts_category"] = category
+        if page is not None:
+            state["edit_texts_page"] = max(1, page)
+        await _render_admin_edit_texts_menu(context, state, db, query=query)
+        return
+
+    if command == "page" and len(params) > 1:
+        try:
+            page = max(1, int(params[1]))
+        except (TypeError, ValueError):
+            page = 1
+        state["edit_texts_page"] = page
+        await _render_admin_edit_texts_menu(context, state, db, query=query)
+        return
+
+    if command == "text" and len(params) > 1:
+        category = state.get("edit_texts_category")
+        if not category:
+            await _render_admin_edit_texts_menu(context, state, db, query=query)
+            return
+        token = params[1]
+        namespace = f"admin:edit_texts:key:{category}"
+        key = _resolve_keyboard_token(context, namespace, token)
+        if not key:
+            await query.answer(
+                translate(
+                    "admin_edit_texts",
+                    "selection_expired",
+                    default="Selection expired.",
+                ),
+                show_alert=True,
+            )
+            return
+        state["edit_texts_key"] = key
+        await _render_admin_edit_texts_detail(context, state, db, query=query)
+        return
+
+    if command == "edit":
+        category = state.get("edit_texts_category")
+        key = state.get("edit_texts_key")
+        language = state.get("edit_texts_language")
+        if not category or not key or not language:
+            await query.answer(
+                translate(
+                    "admin_edit_texts",
+                    "selection_expired",
+                    default="Selection expired.",
+                ),
+                show_alert=True,
+            )
+            return
+        translations = _edit_texts_translations(context, language)
+        overrides = _edit_texts_overrides(context, db, language)
+        _, _, current_value = _edit_texts_current_value(
+            translations, overrides, category, key
+        )
+        header = translate(
+            "admin_edit_texts",
+            "edit_prompt",
+            default="Send the new value for <b>{context}.{key}</b>:",
+            context=escape(category),
+            key=escape(key),
+        )
+        if current_value:
+            header = f"{header}\n\n<pre>{escape(current_value)}</pre>"
+        state.update(
+            {
+                "input_header": header,
+                "input_back_callback": "admin:edit_texts",
+                "input_cancel_callback": "admin:edit_texts",
+            }
+        )
+        _set_awaiting_input(
+            context,
+            {
+                "flow": "admin",
+                "handler": "edit_texts_value",
+            },
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    if command == "remove":
+        category = state.get("edit_texts_category")
+        key = state.get("edit_texts_key")
+        language = state.get("edit_texts_language")
+        if not category or not key or not language:
+            await query.answer(
+                translate(
+                    "admin_edit_texts",
+                    "selection_expired",
+                    default="Selection expired.",
+                ),
+                show_alert=True,
+            )
+            return
+        overrides = _edit_texts_overrides(context, db, language)
+        existing_override = overrides.get(category, {}).get(key)
+        if existing_override is None:
+            await query.answer(
+                translate(
+                    "admin_edit_texts",
+                    "no_override",
+                    default="No override to remove.",
+                ),
+                show_alert=True,
+            )
+            await _render_admin_edit_texts_detail(context, state, db, query=query)
+            return
+        removed = db.remove_text_override(language, category, key)
+        _refresh_text_overrides_cache(context, db)
+        highlight = (
+            translate(
+                "admin_edit_texts",
+                "removed",
+                default="Override removed for <b>{context}.{key}</b>.",
+                context=escape(category),
+                key=escape(key),
+            )
+            if removed
+            else translate(
+                "admin_edit_texts",
+                "remove_failed",
+                default="Unable to remove override.",
+            )
+        )
+        state.pop("edit_texts_key", None)
+        await _render_admin_edit_texts_menu(
+            context, state, db, query=query, highlight=highlight
         )
         return
 
@@ -6787,6 +7309,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "control_decisions":
         await _admin_control_decisions(query, parts[1:], context, config, db)
+        return
+
+    if command == "edit_texts":
+        await _admin_edit_texts(query, parts[1:], context, config, db)
         return
 
     if command in {"give_resources", "take_resources"}:
@@ -10677,6 +11203,59 @@ async def _apply_national_goal(context, db: Database, goal_text: str, user_messa
         db,
         country,
         message_context=state.get("message_context"),
+    )
+
+
+async def _apply_edit_text_update(
+    context, db: Database, text_value: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    user_id = getattr(getattr(user_message, "from_user", None), "id", None)
+    translate = state.get("translator") or _admin_translator(context, user_id)
+    state["translator"] = translate
+    language = state.get("edit_texts_language")
+    category = state.get("edit_texts_category")
+    key = state.get("edit_texts_key")
+    if not language or not category or not key:
+        _clear_awaiting_input(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_edit_texts",
+                    "selection_expired",
+                    default="Selection expired.",
+                )
+            )
+        return
+    value = text_value.strip()
+    if not value:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "validation",
+                    "value_required",
+                    default="Value cannot be empty.",
+                )
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header", "Enter a value"),
+        )
+        return
+    db.set_text_override(language, category, key, value)
+    _refresh_text_overrides_cache(context, db)
+    _clear_awaiting_input(context)
+    highlight = translate(
+        "admin_edit_texts",
+        "updated",
+        default="Updated <b>{context}.{key}</b>.",
+        context=escape(category),
+        key=escape(key),
+    )
+    state.pop("edit_texts_key", None)
+    await _render_admin_edit_texts_menu(
+        context, state, db, highlight=highlight
     )
 
 

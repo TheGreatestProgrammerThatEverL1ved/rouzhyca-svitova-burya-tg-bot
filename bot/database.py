@@ -47,6 +47,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "control_decisions": {},
     "control_decision_choices": {},
     "wars": {},
+    "text_overrides": {},
 }
 
 
@@ -352,6 +353,43 @@ class Database:
             if wars != data.get("wars"):
                 self._pending_write_after_load = True
             data["wars"] = wars
+            text_overrides = data.get("text_overrides")
+            normalized_overrides: Dict[str, Dict[str, Dict[str, str]]] = {}
+            if isinstance(text_overrides, dict):
+                for language, contexts in text_overrides.items():
+                    if not isinstance(contexts, dict):
+                        continue
+                    language_key = str(language).strip().lower()
+                    if not language_key:
+                        continue
+                    normalized_contexts: Dict[str, Dict[str, str]] = {}
+                    for context_name, entries in contexts.items():
+                        if not isinstance(entries, dict):
+                            continue
+                        context_key = str(context_name).strip()
+                        if not context_key:
+                            continue
+                        normalized_entries: Dict[str, str] = {}
+                        for entry_key, entry_value in entries.items():
+                            if entry_key is None:
+                                continue
+                            entry_key_str = str(entry_key).strip()
+                            if not entry_key_str:
+                                continue
+                            if not isinstance(entry_value, str):
+                                continue
+                            normalized_entries[entry_key_str] = entry_value
+                        if normalized_entries:
+                            normalized_contexts[context_key] = normalized_entries
+                    if normalized_contexts:
+                        normalized_overrides[language_key] = normalized_contexts
+                if normalized_overrides != text_overrides:
+                    self._pending_write_after_load = True
+                data["text_overrides"] = normalized_overrides
+            else:
+                data["text_overrides"] = {}
+                if text_overrides not in (None, {}):
+                    self._pending_write_after_load = True
             players = data.get("players")
             if isinstance(players, dict):
                 for info in players.values():
@@ -510,6 +548,65 @@ class Database:
 
         self.update(mutator)
         return normalized
+
+    def get_text_overrides(self, language: Optional[str] = None) -> Dict[str, Any]:
+        with self._lock:
+            overrides = self._data.setdefault("text_overrides", {})
+            if language is None:
+                return deepcopy(overrides)
+            normalized_language = str(language or "").strip().lower()
+            if not normalized_language:
+                return {}
+            entries = overrides.get(normalized_language, {})
+            if isinstance(entries, dict):
+                return deepcopy(entries)
+            return {}
+
+    def set_text_override(
+        self, language: str, context: str, key: str, value: str
+    ) -> str:
+        normalized_language = str(language or "").strip().lower()
+        normalized_context = str(context or "").strip()
+        normalized_key = str(key or "").strip()
+        normalized_value = str(value or "")
+        if not normalized_language or not normalized_context or not normalized_key:
+            raise ValueError("language, context, and key must be provided")
+
+        def mutator(data: Dict[str, Any]) -> None:
+            overrides = data.setdefault("text_overrides", {})
+            language_entries = overrides.setdefault(normalized_language, {})
+            context_entries = language_entries.setdefault(normalized_context, {})
+            context_entries[normalized_key] = normalized_value
+
+        self.update(mutator)
+        return normalized_value
+
+    def remove_text_override(self, language: str, context: str, key: str) -> bool:
+        normalized_language = str(language or "").strip().lower()
+        normalized_context = str(context or "").strip()
+        normalized_key = str(key or "").strip()
+        if not normalized_language or not normalized_context or not normalized_key:
+            return False
+        removed = {"value": False}
+
+        def mutator(data: Dict[str, Any]) -> None:
+            overrides = data.setdefault("text_overrides", {})
+            language_entries = overrides.get(normalized_language)
+            if not isinstance(language_entries, dict):
+                return
+            context_entries = language_entries.get(normalized_context)
+            if not isinstance(context_entries, dict):
+                return
+            if normalized_key in context_entries:
+                context_entries.pop(normalized_key, None)
+                removed["value"] = True
+            if context_entries == {}:
+                language_entries.pop(normalized_context, None)
+            if language_entries == {}:
+                overrides.pop(normalized_language, None)
+
+        self.update(mutator)
+        return removed["value"]
 
     def get_default_language(self) -> str:
         with self._lock:
