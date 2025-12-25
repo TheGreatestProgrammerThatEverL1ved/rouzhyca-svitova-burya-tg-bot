@@ -37,7 +37,12 @@ from .database import (
     country_record_from_template,
     initialise_from_config,
 )
-from .i18n import I18nManager, Translator
+from .i18n import (
+    I18nManager,
+    Translator,
+    list_editable_locale_categories,
+    list_editable_locale_keys,
+)
 from .keyboards import (
     admin_panel_keyboard,
     admin_edit_texts_keyboard,
@@ -222,29 +227,27 @@ def _get_translator(context, user_id: Optional[int] = None) -> Translator:
             except Exception:
                 preferred = None
     resolved_language = manager.resolve_language(preferred)
-    overrides: Dict[str, Dict[str, str]] = {}
-    if isinstance(application.bot_data.get("text_overrides"), dict):
-        cached = application.bot_data.get("text_overrides")
-        if isinstance(cached, dict):
-            overrides = cached.get(resolved_language, {}) if cached else {}
+    overrides: Dict[str, Dict[str, Dict[str, str]]] = {}
+    cached_overrides = application.bot_data.get("locale_overrides")
+    if isinstance(cached_overrides, dict):
+        overrides = cached_overrides
+    elif isinstance(application.bot_data.get("text_overrides"), dict):
+        overrides = application.bot_data.get("text_overrides", {})
     if not overrides and isinstance(db_candidate, Database):
         try:
-            overrides = db_candidate.get_text_overrides(resolved_language)
-            application.bot_data["text_overrides"] = db_candidate.get_text_overrides()
+            overrides = db_candidate.get_locale_overrides()
+            application.bot_data["locale_overrides"] = overrides
         except Exception:
             overrides = {}
 
     def _translator(context_name: str, key: str, **kwargs: Any) -> str:
-        if overrides:
-            override_value = overrides.get(context_name, {}).get(key)
-            if override_value is not None:
-                try:
-                    return override_value.format(
-                        **{k: v for k, v in kwargs.items() if k != "default"}
-                    )
-                except Exception:
-                    return override_value
-        return manager.translate(context_name, key, language=resolved_language, **kwargs)
+        return manager.translate(
+            context_name,
+            key,
+            language=resolved_language,
+            overrides=overrides,
+            **kwargs,
+        )
 
     return _translator
 
@@ -581,9 +584,9 @@ def _refresh_resource_caps_cache(context, db: Database) -> None:
         context.application.bot_data["resource_caps"] = db.get_resource_caps()
 
 
-def _refresh_text_overrides_cache(context, db: Database) -> None:
+def _refresh_locale_overrides_cache(context, db: Database) -> None:
     if context.application:
-        context.application.bot_data["text_overrides"] = db.get_text_overrides()
+        context.application.bot_data["locale_overrides"] = db.get_locale_overrides()
 
 
 def _edit_texts_language(context, db: Database, user_id: Optional[int]) -> str:
@@ -613,16 +616,16 @@ def _edit_texts_translations(context, language: str) -> Dict[str, Dict[str, str]
 
 def _edit_texts_overrides(context, db: Database, language: str) -> Dict[str, Dict[str, str]]:
     if context and context.application:
-        cached = context.application.bot_data.get("text_overrides")
+        cached = context.application.bot_data.get("locale_overrides")
         if isinstance(cached, dict) and language in cached:
             overrides = cached.get(language)
             return overrides if isinstance(overrides, dict) else {}
     try:
-        overrides = db.get_text_overrides(language)
+        overrides = db.get_locale_overrides(language)
     except Exception:
         return {}
     if context and context.application:
-        context.application.bot_data["text_overrides"] = db.get_text_overrides()
+        context.application.bot_data["locale_overrides"] = db.get_locale_overrides()
     return overrides
 
 
@@ -5565,9 +5568,7 @@ async def _render_admin_edit_texts_menu(
     state["edit_texts_language"] = language
     translations = _edit_texts_translations(context, language)
     overrides = _edit_texts_overrides(context, db, language)
-    categories = sorted(
-        set(translations.keys()) | set(overrides.keys())
-    )
+    categories = list_editable_locale_categories(translations, overrides)
     heading = translate(
         "admin_edit_texts", "heading", default="📝 Edit texts"
     )
@@ -5615,10 +5616,7 @@ async def _render_admin_edit_texts_menu(
         page = max(1, int(page))
     except (TypeError, ValueError):
         page = 1
-    keys = sorted(
-        set(translations.get(selected_category, {}).keys())
-        | set(overrides.get(selected_category, {}).keys())
-    )
+    keys = list_editable_locale_keys(translations, overrides, selected_category)
     visible_keys, total_pages, current_page = _paginate(
         keys, page - 1, per_page=ADMIN_EDIT_TEXTS_PAGE_SIZE
     )
@@ -5940,8 +5938,8 @@ async def _admin_edit_texts(
             )
             await _render_admin_edit_texts_detail(context, state, db, query=query)
             return
-        removed = db.remove_text_override(language, category, key)
-        _refresh_text_overrides_cache(context, db)
+        removed = db.remove_locale_override(language, category, key)
+        _refresh_locale_overrides_cache(context, db)
         highlight = (
             translate(
                 "admin_edit_texts",
@@ -11243,8 +11241,8 @@ async def _apply_edit_text_update(
             state.get("input_header", "Enter a value"),
         )
         return
-    db.set_text_override(language, category, key, value)
-    _refresh_text_overrides_cache(context, db)
+    db.set_locale_override(language, category, key, value)
+    _refresh_locale_overrides_cache(context, db)
     _clear_awaiting_input(context)
     highlight = translate(
         "admin_edit_texts",
