@@ -1,7 +1,7 @@
 """Internationalisation helpers for the Telegram bot."""
 from __future__ import annotations
 
-from typing import Any, Dict, Mapping, Optional, Protocol
+from typing import Any, Dict, List, Mapping, Optional, Protocol
 
 from .config import BotConfig
 
@@ -1347,6 +1347,35 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
 }
 
 
+def list_editable_locale_categories(
+    translations: Mapping[str, Mapping[str, str]],
+    overrides: Optional[Mapping[str, Mapping[str, str]]] = None,
+) -> List[str]:
+    categories = set()
+    if isinstance(translations, Mapping):
+        categories.update(translations.keys())
+    if isinstance(overrides, Mapping):
+        categories.update(overrides.keys())
+    return sorted(categories)
+
+
+def list_editable_locale_keys(
+    translations: Mapping[str, Mapping[str, str]],
+    overrides: Optional[Mapping[str, Mapping[str, str]]],
+    category: str,
+) -> List[str]:
+    keys = set()
+    if isinstance(translations, Mapping):
+        entries = translations.get(category, {})
+        if isinstance(entries, Mapping):
+            keys.update(entries.keys())
+    if isinstance(overrides, Mapping):
+        entries = overrides.get(category, {})
+        if isinstance(entries, Mapping):
+            keys.update(entries.keys())
+    return sorted(keys)
+
+
 class I18nManager:
     """Translation management tied to the bot configuration."""
 
@@ -1389,6 +1418,7 @@ class I18nManager:
         key: str,
         *,
         language: Optional[str] = None,
+        overrides: Optional[Mapping[str, Mapping[str, Mapping[str, str]]]] = None,
         default: Optional[str] = None,
         **kwargs: Any,
     ) -> str:
@@ -1408,6 +1438,17 @@ class I18nManager:
             candidates.append("en")
 
         for code in candidates:
+            if overrides:
+                language_overrides = overrides.get(code)
+                if isinstance(language_overrides, Mapping):
+                    context_overrides = language_overrides.get(context)
+                    if isinstance(context_overrides, Mapping):
+                        override_value = context_overrides.get(key)
+                        if isinstance(override_value, str):
+                            try:
+                                return override_value.format(**kwargs)
+                            except (KeyError, IndexError, ValueError):  # pragma: no cover - defensive
+                                return override_value
             contexts = self._translations.get(code)
             if not contexts:
                 continue
