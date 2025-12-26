@@ -5649,9 +5649,12 @@ async def _render_admin_edit_texts_menu(
     header = translate(
         "edit_texts",
         "summary",
-        default="Category: <code>{category}</code>\nLanguage: <code>{language}</code>",
+        default=(
+            "Category: <code>{category}</code>\n"
+            "Language: <code>{language_label}</code>"
+        ),
         category=escape(selected_category),
-        language=escape(language),
+        language_label=escape(language),
     )
     text = f"<b>{escape(heading)}</b>\n\n{header}"
     if not keys:

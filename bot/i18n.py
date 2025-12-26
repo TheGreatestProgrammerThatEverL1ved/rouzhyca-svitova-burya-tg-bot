@@ -325,7 +325,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
         "edit_texts": {
             "heading": "📝 Edit texts",
             "empty": "No editable texts available.",
-            "summary": "Category: <code>{category}</code>\nLanguage: <code>{language}</code>",
+            "summary": "Category: <code>{category}</code>\nLanguage: <code>{language_label}</code>",
             "empty_category": "No entries in this category.",
             "selection_expired": "Selection expired.",
             "detail_heading": "Edit text entry",
@@ -1005,7 +1005,7 @@ _TRANSLATIONS: Dict[str, Dict[str, Dict[str, str]]] = {
         "edit_texts": {
             "heading": "📝 Редагувати тексти",
             "empty": "Немає доступних текстів для редагування.",
-            "summary": "Категорія: <code>{category}</code>\nМова: <code>{language}</code>",
+            "summary": "Категорія: <code>{category}</code>\nМова: <code>{language_label}</code>",
             "empty_category": "У цій категорії немає записів.",
             "selection_expired": "Вибір застарів.",
             "detail_heading": "Редагування тексту",
