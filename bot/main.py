@@ -12481,6 +12481,7 @@ async def _apply_disabled_resources(
             )
         return
 
+    before_disabled = list(info.get("disabled_resources", []))
     disabled_set = set(info.get("disabled_resources", []))
     if clear_requested:
         disabled_set.clear()
