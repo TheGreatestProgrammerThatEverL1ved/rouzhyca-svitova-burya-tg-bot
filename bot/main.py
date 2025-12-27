@@ -51,6 +51,8 @@ from .keyboards import (
     main_menu,
     signature_buttons,
     control_decision_admin_keyboard,
+    control_decision_changes_editor_keyboard,
+    control_decision_change_options_keyboard,
     control_decision_player_keyboard,
     sysadmin_panel_keyboard,
     trade_creation_keyboard,
@@ -662,16 +664,23 @@ def _current_move_number(snapshot: Mapping[str, Any]) -> int:
     return max(1, move_number)
 
 
-def _parse_resource_changes(text: str) -> Optional[Dict[str, int]]:
+def _parse_resource_changes(text: str) -> Optional[Dict[str, Dict[str, int]]]:
     tokens = [segment.strip() for segment in re.split(r"[,\n]+", text) if segment.strip()]
     if not tokens:
-        return {}
-    changes: Dict[str, int] = {}
+        return {"resources": {}, "globals": {}}
+    changes: Dict[str, Dict[str, int]] = {"resources": {}, "globals": {}}
+    global_prefix = re.compile(r"^global[\s.-]+(.+)$", re.IGNORECASE)
     for token in tokens:
         if ":" not in token:
             return None
         name_part, value_part = token.split(":", 1)
-        name_token = re.sub(r"[^a-z0-9_\s-]", "", name_part.lower())
+        name_raw = name_part.strip()
+        scope = "resources"
+        match = global_prefix.match(name_raw)
+        if match:
+            scope = "globals"
+            name_raw = match.group(1)
+        name_token = re.sub(r"[^a-z0-9_\s-]", "", name_raw.lower())
         name_token = name_token.replace("-", " ")
         name_token = re.sub(r"\s+", "_", name_token).strip("_")
         if not name_token:
@@ -681,20 +690,25 @@ def _parse_resource_changes(text: str) -> Optional[Dict[str, int]]:
             value = int(float(value_str))
         except ValueError:
             return None
-        changes[name_token] = value
+        changes[scope][name_token] = value
     return changes
 
 
 def _format_decision_changes(
-    changes: Mapping[str, int],
+    resource_changes: Mapping[str, int],
+    global_changes: Mapping[str, int],
     resource_emojis: Optional[Dict[str, str]],
     translator: Optional[Translator],
 ) -> str:
-    if not changes:
+    if not resource_changes and not global_changes:
         return translator("general", "none", default="None") if translator else "None"
     parts: List[str] = []
-    for resource, delta in changes.items():
+    for resource, delta in resource_changes.items():
         label = format_resource_label(resource, resource_emojis, translator=translator)
+        prefix = "+" if int(delta) >= 0 else ""
+        parts.append(f"{label}: {prefix}{int(delta)}")
+    for name, delta in global_changes.items():
+        label = f"🌐 {name}"
         prefix = "+" if int(delta) >= 0 else ""
         parts.append(f"{label}: {prefix}{int(delta)}")
     return ", ".join(parts)
@@ -3892,7 +3906,10 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             description = escape(entry.get("description", ""))
             changes_text = escape(
                 _format_decision_changes(
-                    entry.get("resource_changes", {}), emoji_map, translate
+                    entry.get("resource_changes", {}),
+                    entry.get("global_changes", {}),
+                    emoji_map,
+                    translate,
                 )
             )
             selection_flag = " ✅" if selected_number == number else ""
@@ -5131,6 +5148,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "control_decision_changes":
             await _apply_control_decision_changes(context, db, text_value, message)
+            return
+        if handler == "control_decision_change_value":
+            await _apply_control_decision_change_value(context, db, int(parsed_value), message)
             return
         if handler == "assign_role_manual":
             role = panel_state.get("role")
@@ -10617,7 +10637,10 @@ async def _render_control_decision_list(
             description = escape(entry.get("description", ""))
             changes_text = escape(
                 _format_decision_changes(
-                    entry.get("resource_changes", {}), emoji_map, translate
+                    entry.get("resource_changes", {}),
+                    entry.get("global_changes", {}),
+                    emoji_map,
+                    translate,
                 )
             )
             selected_flag = " ✅" if selected_number == number else ""
@@ -10821,6 +10844,198 @@ async def _admin_control_decisions(
         await _display_input_prompt(context, state, header, query=query)
         return
 
+    if stage == "changes":
+        action = params[1] if len(params) > 1 else "editor"
+        pending = state.get("pending_decision") or {}
+        pending.setdefault("resource_changes", {})
+        pending.setdefault("global_changes", {})
+        state["pending_decision"] = pending
+        if action in {"editor", "back"}:
+            await _render_control_decision_changes_editor(context, state, db, query=query)
+            return
+        if action == "resource":
+            snapshot = db.snapshot()
+            resources = sorted(_collect_tradable_resource_candidates(config, snapshot))
+            await _render_control_decision_change_options(
+                context,
+                state,
+                resources,
+                scope="resource",
+                back_callback="admin:control_decisions:changes:editor",
+                query=query,
+            )
+            return
+        if action == "global":
+            snapshot = db.snapshot()
+            globals_list = sorted(snapshot.get("global_variables", {}).keys())
+            await _render_control_decision_change_options(
+                context,
+                state,
+                globals_list,
+                scope="global",
+                back_callback="admin:control_decisions:changes:editor",
+                query=query,
+            )
+            return
+        if action in {"resource_select", "global_select"} and len(params) > 2:
+            token = params[2]
+            scope = "resource" if action == "resource_select" else "global"
+            token_namespace = f"admin:control_decisions:changes:{scope}"
+            target = _resolve_keyboard_token(context, token_namespace, token)
+            if not target:
+                await query.answer(
+                    tr(
+                        "changes_target_missing",
+                        default="Selection expired.",
+                    ),
+                    show_alert=True,
+                )
+                return
+            state["decision_change_scope"] = scope
+            state["decision_change_target"] = target
+            label = _decision_change_label(
+                "global" if scope == "global" else "resource",
+                target,
+                _resource_emojis(context),
+                translate,
+            )
+            highlight = translate(
+                "control_decisions",
+                "changes_selected_highlight",
+                default="Selected {label}.",
+                label=escape(label),
+            )
+            await _render_control_decision_changes_editor(
+                context, state, db, query=query, highlight=highlight
+            )
+            return
+        if action == "adjust" and len(params) > 2:
+            delta_text = params[2]
+            scope = state.get("decision_change_scope")
+            target = state.get("decision_change_target")
+            if scope not in {"resource", "global"} or not target:
+                await query.answer(
+                    tr(
+                        "changes_selection_required",
+                        default="Select a resource or global variable first.",
+                    ),
+                    show_alert=True,
+                )
+                return
+            try:
+                delta_value = int(delta_text)
+            except ValueError:
+                await query.answer()
+                return
+            key = "resource_changes" if scope == "resource" else "global_changes"
+            changes = pending.get(key, {})
+            current_value = int(changes.get(target, 0))
+            new_value = current_value + delta_value
+            if new_value == 0:
+                changes.pop(target, None)
+            else:
+                changes[target] = new_value
+            pending[key] = changes
+            state["pending_decision"] = pending
+            await _render_control_decision_changes_editor(context, state, db, query=query)
+            return
+        if action == "set":
+            scope = state.get("decision_change_scope")
+            target = state.get("decision_change_target")
+            if scope not in {"resource", "global"} or not target:
+                await query.answer(
+                    tr(
+                        "changes_selection_required",
+                        default="Select a resource or global variable first.",
+                    ),
+                    show_alert=True,
+                )
+                return
+            key = "resource_changes" if scope == "resource" else "global_changes"
+            changes = pending.get(key, {})
+            current_value = int(changes.get(target, 0))
+            label = _decision_change_label(
+                "global" if scope == "global" else "resource",
+                target,
+                _resource_emojis(context),
+                translate,
+            )
+            header = translate(
+                "control_decisions",
+                "changes_set_prompt",
+                default="Set the delta for {label} (current: {delta}).",
+                label=escape(label),
+                delta=_decision_change_delta_text(current_value),
+            )
+            state.update(
+                {
+                    "input_header": header,
+                    "input_back_callback": "admin:control_decisions:changes:editor",
+                    "input_cancel_callback": "admin:panel:back",
+                }
+            )
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "control_decision_change_value",
+                    "input_type": "int",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
+            return
+        if action == "remove":
+            scope = state.get("decision_change_scope")
+            target = state.get("decision_change_target")
+            if scope not in {"resource", "global"} or not target:
+                await query.answer(
+                    tr(
+                        "changes_selection_required",
+                        default="Select a resource or global variable first.",
+                    ),
+                    show_alert=True,
+                )
+                return
+            key = "resource_changes" if scope == "resource" else "global_changes"
+            changes = pending.get(key, {})
+            changes.pop(target, None)
+            pending[key] = changes
+            state["pending_decision"] = pending
+            await _render_control_decision_changes_editor(context, state, db, query=query)
+            return
+        if action == "text":
+            header = state.get(
+                "input_header",
+                translate(
+                    "control_decisions",
+                    "prompt_changes",
+                    default="Enter changes for resources and global variables.",
+                ),
+            )
+            state.update(
+                {
+                    "input_header": header,
+                    "input_back_callback": "admin:control_decisions:changes:editor",
+                    "input_cancel_callback": "admin:panel:back",
+                }
+            )
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "control_decision_changes",
+                    "input_type": "string",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
+            return
+        if action == "done":
+            state.update({"flow": "control_decisions", "stage": "one_time"})
+            await _prompt_control_decision_one_time(context, state, query=query)
+            return
+        await query.answer()
+        return
+
     if stage == "one_time" and len(params) > 1:
         choice = params[1]
         pending = state.get("pending_decision") or {}
@@ -10955,8 +11170,8 @@ async def _apply_control_decision_description(
         "control_decisions",
         "prompt_changes",
         default=(
-            "Enter resource changes as <code>resource:amount</code> pairs separated by "
-            "commas or new lines."
+            "Enter changes as <code>resource:amount</code> or "
+            "<code>global.variable:amount</code> pairs separated by commas or new lines."
         ),
     )
     state.update(
@@ -10964,17 +11179,234 @@ async def _apply_control_decision_description(
             "input_header": changes_header,
             "input_back_callback": "admin:control_decisions:country:back",
             "input_cancel_callback": "admin:panel:back",
+            "flow": "control_decisions",
+            "stage": "changes",
+            "decision_change_scope": None,
+            "decision_change_target": None,
         }
     )
-    _set_awaiting_input(
-        context,
-        {
-            "flow": "admin",
-            "handler": "control_decision_changes",
-            "input_type": "string",
-        },
+    pending.setdefault("resource_changes", {})
+    pending.setdefault("global_changes", {})
+    _clear_awaiting_input(context)
+    await _render_control_decision_changes_editor(
+        context, state, db, user_message=user_message
     )
-    await _display_input_prompt(context, state, changes_header)
+
+
+def _decision_change_label(
+    scope: str,
+    name: str,
+    emoji_map: Optional[Dict[str, str]],
+    translate: Optional[Translator],
+) -> str:
+    if scope == "global":
+        return f"🌐 {name}"
+    return format_resource_label(name, emoji_map, translator=translate)
+
+
+def _decision_change_delta_text(value: int) -> str:
+    prefix = "+" if int(value) >= 0 else ""
+    return f"{prefix}{int(value)}"
+
+
+async def _render_control_decision_changes_editor(
+    context,
+    state: Dict,
+    db: Database,
+    *,
+    query=None,
+    user_message=None,
+    highlight: Optional[str] = None,
+) -> None:
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if query is not None and getattr(query, "from_user", None):
+            user_id = query.from_user.id
+        elif user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    pending = state.get("pending_decision") or {}
+    pending.setdefault("resource_changes", {})
+    pending.setdefault("global_changes", {})
+    emoji_map = _resource_emojis(context)
+    resource_changes = pending.get("resource_changes", {})
+    global_changes = pending.get("global_changes", {})
+    number = pending.get("number") or "?"
+    scope = state.get("decision_change_scope")
+    target = state.get("decision_change_target")
+    selection_line = None
+    if scope and target:
+        changes = resource_changes if scope == "resource" else global_changes
+        current_value = int(changes.get(target, 0))
+        label = _decision_change_label(scope, target, emoji_map, translate)
+        selection_line = translate(
+            "control_decisions",
+            "changes_selected",
+            default="Selected: {label} ({delta}).",
+            label=escape(label),
+            delta=_decision_change_delta_text(current_value),
+        )
+    header = translate(
+        "control_decisions",
+        "changes_editor_header",
+        default="Edit changes for decision #{number}.",
+        number=number,
+    )
+    instructions = translate(
+        "control_decisions",
+        "changes_editor_instructions",
+        default="Select a resource or global variable, then adjust its delta.",
+    )
+    changes_text = _format_decision_changes(
+        resource_changes,
+        global_changes,
+        emoji_map,
+        translate,
+    )
+    lines = [header]
+    if highlight:
+        lines.extend(["", highlight])
+    if selection_line:
+        lines.extend(["", selection_line])
+    lines.extend(["", instructions, "", f"<code>{escape(changes_text)}</code>"])
+    text = "\n".join(lines)
+    keyboard = control_decision_changes_editor_keyboard(
+        has_selection=bool(scope and target),
+        translate=translate,
+    )
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(
+            text, parse_mode=ParseMode.HTML, reply_markup=keyboard
+        )
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+        return
+    if user_message is not None:
+        message = await user_message.reply_text(
+            text, parse_mode=ParseMode.HTML, reply_markup=keyboard
+        )
+        state["message_context"] = {
+            "chat_id": message.chat_id,
+            "message_id": message.message_id,
+        }
+
+
+async def _render_control_decision_change_options(
+    context,
+    state: Dict,
+    options: Iterable[str],
+    *,
+    scope: str,
+    back_callback: str,
+    query=None,
+) -> None:
+    translate = state.get("translator") or _admin_translator(
+        context, query.from_user.id if query else None
+    )
+    state["translator"] = translate
+    emoji_map = _resource_emojis(context)
+    pending = state.get("pending_decision") or {}
+    resource_changes = pending.get("resource_changes", {})
+    global_changes = pending.get("global_changes", {})
+    changes = resource_changes if scope == "resource" else global_changes
+    namespace = f"admin:control_decisions:changes:{scope}"
+    _reset_keyboard_tokens(state, namespace)
+    option_entries: List[Tuple[str, str]] = []
+    for name in options:
+        if not name:
+            continue
+        token = _register_keyboard_token(state, namespace, name, prefix="d")
+        label = _decision_change_label(scope, name, emoji_map, translate)
+        delta = changes.get(name)
+        if delta is not None:
+            label = f"{label} ({_decision_change_delta_text(int(delta))})"
+        if (
+            state.get("decision_change_scope") == scope
+            and state.get("decision_change_target") == name
+        ):
+            label = f"✅ {label}"
+        callback_data = f"admin:control_decisions:changes:{scope}_select:{token}"
+        option_entries.append((label, callback_data))
+    keyboard = control_decision_change_options_keyboard(
+        option_entries, back_callback=back_callback, translate=translate
+    )
+    text = translate(
+        "control_decisions",
+        "changes_select_prompt",
+        default="Select a {scope} to edit.",
+        scope="resource" if scope == "resource" else "global variable",
+    )
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(
+            text, parse_mode=ParseMode.HTML, reply_markup=keyboard
+        )
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
+
+async def _apply_control_decision_change_value(
+    context,
+    db: Database,
+    value: int,
+    user_message=None,
+) -> None:
+    state = _admin_state(context)
+    translate = state.get("translator") or _admin_translator(
+        context, user_message.from_user.id if user_message else None
+    )
+    state["translator"] = translate
+    if state.get("flow") != "control_decisions":
+        _clear_awaiting_input(context)
+        return
+    scope = state.get("decision_change_scope")
+    target = state.get("decision_change_target")
+    if scope not in {"resource", "global"} or not target:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "control_decisions",
+                    "changes_selection_required",
+                    default="Select a resource or global variable first.",
+                )
+            )
+        _clear_awaiting_input(context)
+        await _render_control_decision_changes_editor(
+            context, state, db, user_message=user_message
+        )
+        return
+    pending = state.get("pending_decision") or {}
+    key = "resource_changes" if scope == "resource" else "global_changes"
+    changes = pending.setdefault(key, {})
+    if value == 0:
+        changes.pop(target, None)
+    else:
+        changes[target] = int(value)
+    pending[key] = changes
+    state["pending_decision"] = pending
+    _clear_awaiting_input(context)
+    await _render_control_decision_changes_editor(
+        context, state, db, user_message=user_message
+    )
 
 
 async def _apply_control_decision_changes(
@@ -11014,7 +11446,8 @@ async def _apply_control_decision_changes(
                     "control_decisions",
                     "changes_invalid",
                     default=(
-                        "Use the format <code>resource:amount</code> separated by commas or new lines."
+                        "Use the format <code>resource:amount</code> or "
+                        "<code>global.variable:amount</code> separated by commas or new lines."
                     ),
                 ),
                 parse_mode=ParseMode.HTML,
@@ -11027,13 +11460,14 @@ async def _apply_control_decision_changes(
                 translate(
                     "control_decisions",
                     "prompt_changes",
-                    default="Enter resource changes.",
+                    default="Enter changes for resources and global variables.",
                 ),
             ),
         )
         return
 
-    pending["resource_changes"] = parsed
+    pending["resource_changes"] = parsed.get("resources", {})
+    pending["global_changes"] = parsed.get("globals", {})
     number = pending.get("number") or db.next_control_decision_number(country)
     pending["number"] = number
     pending.setdefault("one_time", False)
@@ -13303,6 +13737,12 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                     except (TypeError, ValueError):
                         continue
                     info["resources"][resource] = int(info["resources"].get(resource, 0)) + change
+                for variable, delta in applied_entry.get("global_changes", {}).items():
+                    try:
+                        change = int(delta)
+                    except (TypeError, ValueError):
+                        continue
+                    global_vars[variable] = int(global_vars.get(variable, 0)) + change
                 if applied_entry.get("one_time"):
                     used_numbers = history.setdefault(name, [])
                     try:
@@ -13315,6 +13755,7 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                     "number": applied_entry.get("number"),
                     "name": applied_entry.get("name"),
                     "resource_changes": applied_entry.get("resource_changes", {}),
+                    "global_changes": applied_entry.get("global_changes", {}),
                 }
         for country_name, selection in list(choices.items()):
             if int(selection.get("move", 0)) == move_number:
