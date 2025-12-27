@@ -774,3 +774,142 @@ def control_decision_player_keyboard(
         ]
     )
     return InlineKeyboardMarkup(rows)
+
+
+def control_decision_changes_editor_keyboard(
+    *,
+    has_selection: bool,
+    translate: Optional[Translator] = None,
+    allow_text_input: bool = True,
+    resource_callback: str = "admin:control_decisions:changes:resource",
+    global_callback: str = "admin:control_decisions:changes:global",
+    adjust_callback_prefix: str = "admin:control_decisions:changes:adjust",
+    set_callback: str = "admin:control_decisions:changes:set",
+    remove_callback: str = "admin:control_decisions:changes:remove",
+    done_callback: str = "admin:control_decisions:changes:done",
+    text_callback: str = "admin:control_decisions:changes:text",
+    back_callback: str = "admin:control_decisions:country:back",
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(
+                    translate, "control_decisions", "select_resource", "🧾 Resources"
+                ),
+                callback_data=resource_callback,
+            ),
+            InlineKeyboardButton(
+                text=_resolve_text(
+                    translate, "control_decisions", "select_global", "🌐 Globals"
+                ),
+                callback_data=global_callback,
+            ),
+        ]
+    )
+    if has_selection:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="-10",
+                    callback_data=f"{adjust_callback_prefix}:-10",
+                ),
+                InlineKeyboardButton(
+                    text="-5",
+                    callback_data=f"{adjust_callback_prefix}:-5",
+                ),
+                InlineKeyboardButton(
+                    text="-1",
+                    callback_data=f"{adjust_callback_prefix}:-1",
+                ),
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text="+1",
+                    callback_data=f"{adjust_callback_prefix}:+1",
+                ),
+                InlineKeyboardButton(
+                    text="+5",
+                    callback_data=f"{adjust_callback_prefix}:+5",
+                ),
+                InlineKeyboardButton(
+                    text="+10",
+                    callback_data=f"{adjust_callback_prefix}:+10",
+                ),
+            ]
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "control_decisions", "set_value", "✏️ Set value"
+                    ),
+                    callback_data=set_callback,
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "control_decisions", "clear_value", "🗑️ Clear"
+                    ),
+                    callback_data=remove_callback,
+                ),
+            ]
+        )
+    if allow_text_input:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "control_decisions", "done_button", "✅ Done"
+                    ),
+                    callback_data=done_callback,
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "control_decisions", "text_input", "⌨️ Text input"
+                    ),
+                    callback_data=text_callback,
+                ),
+            ]
+        )
+    else:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate, "control_decisions", "done_button", "✅ Done"
+                    ),
+                    callback_data=done_callback,
+                )
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                callback_data=back_callback,
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
+
+
+def control_decision_change_options_keyboard(
+    options: Iterable[tuple[str, str]],
+    *,
+    back_callback: str,
+    translate: Optional[Translator] = None,
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    for label, callback_data in options:
+        rows.append([InlineKeyboardButton(text=label, callback_data=callback_data)])
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(translate, "general", "back", "⬅️ Back"),
+                callback_data=back_callback,
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(rows)

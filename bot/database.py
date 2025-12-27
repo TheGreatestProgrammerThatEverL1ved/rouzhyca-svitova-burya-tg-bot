@@ -761,6 +761,20 @@ class Database:
                 changes[key] = int(delta)
             except (TypeError, ValueError) as exc:
                 raise ValueError("resource change values must be integers") from exc
+        global_raw = decision.get("global_changes", {})
+        if not isinstance(global_raw, dict):
+            raise ValueError("global_changes must be a mapping")
+        global_changes: Dict[str, int] = {}
+        for variable, delta in global_raw.items():
+            if variable is None:
+                continue
+            key = str(variable).strip()
+            if not key:
+                continue
+            try:
+                global_changes[key] = int(delta)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("global change values must be integers") from exc
         one_time = bool(decision.get("one_time", False))
         payload = {
             "number": number,
@@ -768,6 +782,7 @@ class Database:
             "description": description,
             "one_time": one_time,
             "resource_changes": changes,
+            "global_changes": global_changes,
         }
 
         def mutator(data: Dict[str, Any]) -> None:
