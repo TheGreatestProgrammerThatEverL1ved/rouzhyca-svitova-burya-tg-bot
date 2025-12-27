@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple
 
-from .models import BASE_RESOURCES, Country, Trade, DEFAULT_RESOURCE_EMOJIS
+from .models import BASE_RESOURCES, Country, Trade
 from .i18n import Translator
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -14,13 +14,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 def _resolved_resource_emojis(
     resource_emojis: Optional[Dict[str, str]] = None,
 ) -> Dict[str, str]:
-    if not resource_emojis:
-        return DEFAULT_RESOURCE_EMOJIS
-    if all(key in resource_emojis for key in DEFAULT_RESOURCE_EMOJIS):
-        return resource_emojis
-    combined = dict(DEFAULT_RESOURCE_EMOJIS)
-    combined.update(resource_emojis)
-    return combined
+    return dict(resource_emojis or {})
 
 
 def _humanize_resource_name(resource: str) -> str:
@@ -39,10 +33,17 @@ def format_resource_label(
     language: Optional[str] = None,
 ) -> str:
     emoji_map = _resolved_resource_emojis(resource_emojis)
-    emoji = emoji_map.get(resource, "⚙️")
+    emoji = emoji_map.get(resource)
 
     if translator is None and i18n is not None:
         translator = i18n.get_translator(language)
+
+    if not emoji and translator:
+        translated = translator("resource_emojis", resource)
+        if translated and translated != resource:
+            emoji = translated
+    if not emoji:
+        emoji = "⚙️"
 
     label = ""
     if translator:
