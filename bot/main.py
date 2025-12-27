@@ -2769,7 +2769,8 @@ async def _render_disabled_resource_selector(
         await _admin_disabled_resources(query, ["country"], context, config, db)
         return
     candidates = _disabled_resource_candidates(snapshot, country)
-    disabled_set = set(info.get("disabled_resources", []))
+    before_disabled = list(info.get("disabled_resources", []))
+    disabled_set = set(before_disabled)
     active = [r for r in candidates if r not in disabled_set]
     emoji_map = _resource_emojis(context)
     disabled_text = _format_resource_names(disabled_set, emoji_map, translate=translate)
@@ -12529,6 +12530,8 @@ async def _apply_disabled_resources(
             parse_mode=ParseMode.HTML,
         )
     after_disabled = list(info.get("disabled_resources", []))
+    actor = actor_from_user(getattr(user_message, "from_user", None), role="admin")
+    timestamp = time.time()
     log_game_event(
         "admin_disabled_resources_update",
         actor=actor,
