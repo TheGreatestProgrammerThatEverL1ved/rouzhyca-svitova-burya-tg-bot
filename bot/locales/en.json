@@ -439,6 +439,11 @@
     "trade_hub_title": "🔁 Trade Hub",
     "trades": "🔁 Trades"
   },
+  "buildings": {
+    "factory": "Factory",
+    "military_factory": "Military Factory",
+    "shipyard": "Shipyard"
+  },
   "modifiers": {
     "division_cap_multiplier": "🪖 Division cap multiplier\n",
     "factory_cost_multiplier": "🏭 Factory cost multiplier\n",
