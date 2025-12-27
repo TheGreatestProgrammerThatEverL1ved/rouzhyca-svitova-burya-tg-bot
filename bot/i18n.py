@@ -68,6 +68,55 @@ def _load_translations() -> Dict[str, Dict[str, Dict[str, str]]]:
     return translations
 
 
+def _collect_editable_keys(
+    translations: Mapping[str, Mapping[str, str]],
+    overrides: Mapping[str, Mapping[str, str]],
+    category: str,
+) -> List[str]:
+    keys: Dict[str, None] = {}
+    base_messages = translations.get(category, {})
+    if isinstance(base_messages, Mapping):
+        for key, value in base_messages.items():
+            if isinstance(value, str):
+                keys[str(key)] = None
+    override_messages = overrides.get(category, {})
+    if isinstance(override_messages, Mapping):
+        for key, value in override_messages.items():
+            if isinstance(value, str):
+                keys[str(key)] = None
+    return sorted(keys)
+
+
+def list_editable_locale_categories(
+    translations: Mapping[str, Mapping[str, str]],
+    overrides: Mapping[str, Mapping[str, str]],
+) -> List[str]:
+    """Return sorted editable locale categories across translations and overrides."""
+
+    categories: Dict[str, None] = {}
+    for context, messages in translations.items():
+        if not isinstance(messages, Mapping):
+            continue
+        if _collect_editable_keys(translations, overrides, context):
+            categories[str(context)] = None
+    for context, messages in overrides.items():
+        if not isinstance(messages, Mapping):
+            continue
+        if _collect_editable_keys(translations, overrides, context):
+            categories[str(context)] = None
+    return sorted(categories)
+
+
+def list_editable_locale_keys(
+    translations: Mapping[str, Mapping[str, str]],
+    overrides: Mapping[str, Mapping[str, str]],
+    category: str,
+) -> List[str]:
+    """Return sorted editable locale keys for *category*."""
+
+    return _collect_editable_keys(translations, overrides, category)
+
+
 class I18nManager:
     """Translation management tied to the bot configuration."""
 
@@ -171,4 +220,9 @@ class I18nManager:
         return _translator
 
 
-__all__ = ["I18nManager", "Translator"]
+__all__ = [
+    "I18nManager",
+    "Translator",
+    "list_editable_locale_categories",
+    "list_editable_locale_keys",
+]
