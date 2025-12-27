@@ -72,7 +72,6 @@ from .models import (
     Country,
     DEFAULT_TRADABLE_RESOURCES,
     Trade,
-    DEFAULT_RESOURCE_EMOJIS,
 )
 from .resource_filters import (
     all_resource_names as _all_resource_names,
@@ -300,17 +299,15 @@ PURCHASABLE_BUILDINGS = {
 }
 
 MODIFIER_LABELS = {
-    "income_multiplier": {"label": "Income multiplier", "emoji": "💵"},
-    "division_cap_multiplier": {"label": "Division cap multiplier", "emoji": "🪖"},
-    "ship_cap_multiplier": {"label": "Ship cap multiplier", "emoji": "🚢"},
-    "factory_cost_multiplier": {"label": "Factory cost multiplier", "emoji": "🏭"},
+    "income_multiplier": {"label": "Income multiplier"},
+    "division_cap_multiplier": {"label": "Division cap multiplier"},
+    "ship_cap_multiplier": {"label": "Ship cap multiplier"},
+    "factory_cost_multiplier": {"label": "Factory cost multiplier"},
     "military_factory_cost_multiplier": {
         "label": "Military factory cost multiplier",
-        "emoji": "⚔️",
     },
     "shipyard_cost_multiplier": {
         "label": "Shipyard cost multiplier",
-        "emoji": "⚓️",
     },
 }
 
@@ -576,7 +573,7 @@ def _resource_emojis(context) -> Dict[str, str]:
         mapping = context.application.bot_data.get("resource_emojis")
         if isinstance(mapping, dict) and mapping:
             return mapping
-    return DEFAULT_RESOURCE_EMOJIS
+    return {}
 
 
 def _refresh_resource_caps_cache(context, db: Database) -> None:
@@ -2822,7 +2819,11 @@ def _modifier_label(
         if translate is not None
         else default_label
     )
-    emoji = meta.get("emoji") if include_emoji else None
+    emoji = None
+    if translate and include_emoji:
+        translated = translate("modifier_emojis", modifier_key)
+        if translated and translated != modifier_key:
+            emoji = translated
     prefix = f"{emoji} " if emoji else ""
     return f"{prefix}{label}"
 
@@ -3030,7 +3031,9 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     application.bot_data["tradable_resources"] = list(tradable_resources)
     application.bot_data["rules"] = dict(snapshot.get("rules", {}))
     application.bot_data["registration_password"] = database.get_registration_password()
-    emoji_map = dict(DEFAULT_RESOURCE_EMOJIS)
+    default_language = i18n_manager.resolve_language(config.default_language)
+    translations = i18n_manager.available_translations().get(default_language, {})
+    emoji_map = dict(translations.get("resource_emojis", {}))
     if config.resource_emojis:
         emoji_map.update(config.resource_emojis)
     application.bot_data["resource_emojis"] = emoji_map
@@ -9453,8 +9456,7 @@ async def _admin_countries_table(
     if context is not None:
         emoji_map = _resource_emojis(context)
     else:
-        emoji_map = dict(DEFAULT_RESOURCE_EMOJIS)
-        emoji_map.update(config.resource_emojis)
+        emoji_map = dict(config.resource_emojis)
     wars = snapshot.get("wars", {})
 
     title = _translate(

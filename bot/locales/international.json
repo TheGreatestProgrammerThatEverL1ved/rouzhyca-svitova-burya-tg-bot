@@ -4,5 +4,24 @@
     "back": "⬅️",
     "cancel": "❌",
     "warning": "⚠️"
+  },
+  "modifier_emojis": {
+    "income_multiplier": "💵",
+    "division_cap_multiplier": "🪖",
+    "ship_cap_multiplier": "🚢",
+    "factory_cost_multiplier": "🏭",
+    "military_factory_cost_multiplier": "⚔️",
+    "shipyard_cost_multiplier": "⚓️"
+  },
+  "resource_emojis": {
+    "money": "💰",
+    "steel": "🔩",
+    "oil": "🛢️",
+    "divisions": "🪖",
+    "ships": "🚢",
+    "factories": "🏦",
+    "happiness": "😊",
+    "military_factories": "🏭",
+    "shipyards": "⚓️"
   }
 }

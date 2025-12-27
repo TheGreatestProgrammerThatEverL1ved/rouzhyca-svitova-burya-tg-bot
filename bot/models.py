@@ -15,24 +15,15 @@ DEFAULT_TRADABLE_RESOURCES = [
     "divisions",
     "ships",
 ]
-DEFAULT_RESOURCE_EMOJIS = {
-    "money": "💰",
-    "steel": "🔩",
-    "oil": "🛢️",
-    "divisions": "🪖",
-    "ships": "🚢",
-}
-
 MODIFIER_LABELS = {
-    "income_multiplier": {"label": "Income multiplier", "emoji": "💵"},
-    "division_cap_multiplier": {"label": "Division cap multiplier", "emoji": "🪖"},
-    "ship_cap_multiplier": {"label": "Ship cap multiplier", "emoji": "🚢"},
-    "factory_cost_multiplier": {"label": "Factory cost multiplier", "emoji": "🏭"},
+    "income_multiplier": {"label": "Income multiplier"},
+    "division_cap_multiplier": {"label": "Division cap multiplier"},
+    "ship_cap_multiplier": {"label": "Ship cap multiplier"},
+    "factory_cost_multiplier": {"label": "Factory cost multiplier"},
     "military_factory_cost_multiplier": {
         "label": "Military factory cost multiplier",
-        "emoji": "⚔️",
     },
-    "shipyard_cost_multiplier": {"label": "Shipyard cost multiplier", "emoji": "⚓️"},
+    "shipyard_cost_multiplier": {"label": "Shipyard cost multiplier"},
 }
 
 
@@ -44,7 +35,11 @@ def modifier_label(modifier: str, translator: Optional["Translator"] = None) -> 
         if translator is not None
         else default
     )
-    emoji = meta.get("emoji")
+    emoji = None
+    if translator:
+        translated = translator("modifier_emojis", modifier)
+        if translated and translated != modifier:
+            emoji = translated
     return f"{emoji} {label}" if emoji else label
 BASE_RESOURCES = [
     "money",
@@ -283,5 +278,4 @@ __all__ = [
     "Trade",
     "DEFAULT_TRADABLE_RESOURCES",
     "BASE_RESOURCES",
-    "DEFAULT_RESOURCE_EMOJIS",
 ]

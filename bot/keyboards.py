@@ -6,7 +6,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
-from .models import DEFAULT_RESOURCE_EMOJIS, DEFAULT_TRADABLE_RESOURCES
+from .models import DEFAULT_TRADABLE_RESOURCES
 from .utils import format_resource_label
 from .i18n import Translator
 
@@ -191,11 +191,7 @@ def tradable_resource_keyboard(
     resources: Optional[Iterable[str]] = None,
     translate: Optional[Translator] = None,
 ) -> InlineKeyboardMarkup:
-    emoji_map = (
-        DEFAULT_RESOURCE_EMOJIS
-        if not resource_emojis
-        else {**DEFAULT_RESOURCE_EMOJIS, **resource_emojis}
-    )
+    emoji_map = dict(resource_emojis or {})
     resource_list = list(resources) if resources is not None else list(DEFAULT_TRADABLE_RESOURCES)
     rows: List[List[InlineKeyboardButton]] = []
     current_row: List[InlineKeyboardButton] = []
