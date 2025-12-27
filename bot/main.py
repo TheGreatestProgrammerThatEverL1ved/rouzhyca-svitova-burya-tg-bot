@@ -286,14 +286,17 @@ ADMIN_PAGE_SIZE = 10
 PURCHASABLE_BUILDINGS = {
     "factories": {
         "fallback_label": "Factory",
+        "label_key": "factory",
         "modifier_key": "factory_cost_multiplier",
     },
     "military_factories": {
         "fallback_label": "Military Factory",
+        "label_key": "military_factory",
         "modifier_key": "military_factory_cost_multiplier",
     },
     "shipyards": {
         "fallback_label": "Shipyard",
+        "label_key": "shipyard",
         "modifier_key": "shipyard_cost_multiplier",
     },
 }
@@ -1307,23 +1310,23 @@ def _building_label_parts(
     *,
     translator: Optional[Translator] = None,
 ) -> Tuple[str, str]:
+    meta = PURCHASABLE_BUILDINGS.get(resource, {})
+    fallback = meta.get("fallback_label") if isinstance(meta, dict) else None
+    if not fallback:
+        fallback = resource.replace("_", " ").title()
+    building_key = meta.get("label_key") if isinstance(meta, dict) else None
+    translated = ""
+    if translator and building_key:
+        translated = translator("buildings", building_key)
+        if translated == building_key:
+            translated = ""
+    name = translated or fallback
     formatted = format_resource_label(
         resource, resource_emojis, translator=translator
     )
     if not formatted:
-        meta = PURCHASABLE_BUILDINGS.get(resource, {})
-        fallback = meta.get("fallback_label") if isinstance(meta, dict) else None
-        if not fallback:
-            fallback = resource.replace("_", " ").title()
-        return "", fallback
-    parts = formatted.split(" ", 1)
-    emoji = parts[0]
-    remainder = parts[1] if len(parts) == 2 else ""
-    meta = PURCHASABLE_BUILDINGS.get(resource, {})
-    fallback = meta.get("fallback_label") if isinstance(meta, dict) else None
-    if not fallback:
-        fallback = formatted
-    name = remainder or fallback
+        return "", name
+    emoji = formatted.split(" ", 1)[0]
     return emoji, name
 
 

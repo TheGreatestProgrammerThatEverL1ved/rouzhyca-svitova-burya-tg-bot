@@ -13,6 +13,11 @@
     "military_factory_cost_multiplier": "⚔️",
     "shipyard_cost_multiplier": "⚓️"
   },
+  "buildings": {
+    "factory": "Factory",
+    "military_factory": "Military Factory",
+    "shipyard": "Shipyard"
+  },
   "resource_emojis": {
     "money": "💰",
     "steel": "🔩",
