@@ -469,6 +469,7 @@
     "uranium": "Uranium"
   },
   "sysadmin_panel": {
+    "announcement_header": "📢 Announcement",
     "announcement_no_roles_selected": "No roles selected. Please choose at least one audience.",
     "logs_actor": "Actor: {actor}",
     "logs_after": "After",
