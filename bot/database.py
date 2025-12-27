@@ -960,6 +960,13 @@ class Database:
             if "players" not in data:
                 data["players"] = {}
             info = data["players"].setdefault(str(user_id), {"user_id": user_id})
+            previous_country = info.get("country")
+            if previous_country and previous_country in data["countries"]:
+                players = data["countries"][previous_country].setdefault("players", [])
+                if user_id in players:
+                    data["countries"][previous_country]["players"] = [
+                        pid for pid in players if pid != user_id
+                    ]
             info["country"] = country
             if name:
                 info["name"] = name
