@@ -689,15 +689,17 @@ def control_decision_admin_keyboard(
     for entry in decisions:
         number = entry.get("number")
         name = str(entry.get("name") or number)
+        edit_label = f"✏️ #{number} {name}"
+        if translate:
+            translated = translate(
+                "control_decisions", "edit_button", number=number, name=name
+            )
+            if translated != "edit_button":
+                edit_label = translated
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate,
-                        "control_decisions",
-                        "edit_button",
-                        f"✏️ #{number} {name}",
-                    ),
+                    text=edit_label,
                     callback_data=f"admin:control_decisions:edit:{number}",
                 ),
                 InlineKeyboardButton(
@@ -748,15 +750,21 @@ def control_decision_player_keyboard(
         number = entry.get("number")
         name = str(entry.get("name") or number)
         prefix = "✅" if selected_number == number else "⚪️"
+        option_label = f"{prefix} #{number} {name}"
+        if translate:
+            translated = translate(
+                "control_decisions",
+                "player_option",
+                prefix=prefix,
+                number=number,
+                name=name,
+            )
+            if translated != "player_option":
+                option_label = translated
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate,
-                        "control_decisions",
-                        "player_option",
-                        f"{prefix} #{number} {name}",
-                    ),
+                    text=option_label,
                     callback_data=f"country:decision_select:{number}",
                 )
             ]

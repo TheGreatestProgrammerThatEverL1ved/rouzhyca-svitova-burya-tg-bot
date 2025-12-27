@@ -341,6 +341,7 @@
     "disabled_resources_heading": "Disabled Resources",
     "global_variables_heading": "Global Variables",
     "modifiers_heading": "Modifiers",
+    "national_goal_heading": "National Goal",
     "resources_heading": "Resources"
   },
   "country_purchase": {
@@ -359,7 +360,35 @@
     "admin_button": "🏠 Admin",
     "back_button": "⬅️ Back",
     "buy_button": "{prefix}Buy {building} (-{cost})",
+    "control_decisions": "🧭 Control decisions",
     "main_menu_button": "🏠 Main Menu"
+  },
+  "control_decisions": {
+    "add_button": "➕ Add decision",
+    "admin_header": "Control decisions for <b>{country}</b> (move {move}).",
+    "changes_invalid": "Use the format <code>resource:amount</code> separated by commas or new lines.",
+    "countries_button": "🌍 Countries",
+    "country_missing": "Country selection expired.",
+    "country_unavailable": "Country not available.",
+    "delete_button": "🗑️ Remove",
+    "deleted": "<i>Decision #{number} removed.</i>",
+    "edit_button": "✏️ #{number} {name}",
+    "invalid_selection": "Invalid decision selection.",
+    "none_available": "No control decisions configured for this country.",
+    "player_header": "Control decisions for <b>{country}</b> (move {move}).",
+    "player_option": "{prefix} #{number} {name}",
+    "prompt_changes": "Enter resource changes as <code>resource:amount</code> pairs separated by commas or new lines.",
+    "prompt_country_admin": "Select a country to manage control decisions:",
+    "prompt_description": "Enter a description for decision #{number}.",
+    "prompt_name": "Enter a name for decision #{number}.",
+    "prompt_name_edit": "Update the name for decision #{number} (current: {name}).",
+    "saved": "<i>Decision #{number} saved.</i>",
+    "selection_failed": "Unable to select this decision.",
+    "selection_saved": "Decision saved for the current move."
+  },
+  "global_variables": {
+    "move_number": "Move number",
+    "tension": "Tension"
   },
   "edit_texts": {
     "back": "⬅️ Back",
@@ -510,7 +539,10 @@
     "countries_line": "{from_flag} {from_country} ⇄ {to_flag} {to_country}",
     "no_players": "No players",
     "signatures_label": "Signatures:",
-    "title": "Trade #{trade_id}"
+    "title": "Trade #{trade_id}",
+    "type_line": "Type: {trade_type}",
+    "type_peace": "Peace deal",
+    "type_standard": "Standard trade"
   },
   "trade_templates": {
     "nothing": "🚫 Nothing offered",
@@ -534,5 +566,11 @@
   "welcome": {
     "intro": "<b>Welcome to the Strategy Bot!</b>\nCoordinate with your allies, negotiate trades, and manage your nation.",
     "registration_hint": "To get started, please register using <code>/password &lt;your_password&gt;</code>."
+  },
+  "wars": {
+    "end_plain": "End without markers",
+    "end_with_decisions": "End and record control decisions",
+    "include_decisions": "Start and record current control decisions",
+    "without_decisions": "Start without decision markers"
   }
 }

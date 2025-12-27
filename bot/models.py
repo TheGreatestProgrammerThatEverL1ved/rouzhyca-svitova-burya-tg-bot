@@ -111,6 +111,14 @@ class Country:
         globals_heading = _label("country", "global_variables_heading", "Global Variables")
         none_label = _label("general", "none", "None")
 
+        def _global_label(key: str) -> str:
+            default = key.replace("_", " ").title()
+            if translator:
+                value = translator("global_variables", key)
+                if value != key:
+                    return value
+            return default
+
         goal_text = escape(self.national_goal) if self.national_goal else none_label
         resource_lines = [
             f"{escape(format_resource_label(key, resource_emojis, translator=translator))}: {value}"
@@ -128,7 +136,9 @@ class Country:
             )
             or none_label
         )
-        globals_text = "\n".join(f"{k.replace('_', ' ').title()}: {v}" for k, v in global_vars.items())
+        globals_text = "\n".join(
+            f"{escape(_global_label(k))}: {v}" for k, v in global_vars.items()
+        )
         return (
             f"{self.flag} <b>{self.name}</b>\n\n"
             f"<b>{goal_heading}</b>: {goal_text}\n\n"

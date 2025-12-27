@@ -341,6 +341,7 @@
     "disabled_resources_heading": "Вимкнені ресурси",
     "global_variables_heading": "Глобальні змінні",
     "modifiers_heading": "Модифікатори",
+    "national_goal_heading": "Національна мета",
     "resources_heading": "Ресурси"
   },
   "country_purchase": {
@@ -359,7 +360,35 @@
     "admin_button": "🏠 Адмін",
     "back_button": "⬅️ Назад",
     "buy_button": "{prefix}Купити {building} (-{cost})",
+    "control_decisions": "🧭 Контрольні рішення",
     "main_menu_button": "🏠 Головне меню"
+  },
+  "control_decisions": {
+    "add_button": "➕ Додати рішення",
+    "admin_header": "Контрольні рішення для <b>{country}</b> (хід {move}).",
+    "changes_invalid": "Використовуйте формат <code>resource:amount</code>, розділяючи комами або новими рядками.",
+    "countries_button": "🌍 Країни",
+    "country_missing": "Вибір країни втратив чинність.",
+    "country_unavailable": "Країна недоступна.",
+    "delete_button": "🗑️ Видалити",
+    "deleted": "<i>Рішення №{number} видалено.</i>",
+    "edit_button": "✏️ №{number} {name}",
+    "invalid_selection": "Неприпустимий вибір рішення.",
+    "none_available": "Для цієї країни не налаштовано контрольних рішень.",
+    "player_header": "Контрольні рішення для <b>{country}</b> (хід {move}).",
+    "player_option": "{prefix} №{number} {name}",
+    "prompt_changes": "Вкажіть зміни ресурсів у форматі <code>resource:amount</code>, розділяючи комами або новими рядками.",
+    "prompt_country_admin": "Оберіть країну для керування контрольними рішеннями:",
+    "prompt_description": "Введіть опис рішення №{number}.",
+    "prompt_name": "Введіть назву рішення №{number}.",
+    "prompt_name_edit": "Оновіть назву рішення №{number} (поточна: {name}).",
+    "saved": "<i>Рішення №{number} збережено.</i>",
+    "selection_failed": "Не вдалося вибрати це рішення.",
+    "selection_saved": "Рішення збережено для поточного ходу."
+  },
+  "global_variables": {
+    "move_number": "Номер ходу",
+    "tension": "Напруга"
   },
   "edit_texts": {
     "back": "⬅️ Назад",
@@ -494,7 +523,10 @@
     "countries_line": "{from_flag} {from_country} ⇄ {to_flag} {to_country}",
     "no_players": "Немає гравців",
     "signatures_label": "Підписи:",
-    "title": "Угода №{trade_id}"
+    "title": "Угода №{trade_id}",
+    "type_line": "Тип: {trade_type}",
+    "type_peace": "Мирна угода",
+    "type_standard": "Стандартна угода"
   },
   "trade_templates": {
     "nothing": "🚫 Нічого не пропонує",
@@ -518,5 +550,11 @@
   "welcome": {
     "intro": "Кожен хоче керувати світом. Але чи можеш <b>ТИ</b> змінити життя мільярдів людей на краще?\nВітаємо тебе у твоєму просторі вирішальних стратегій.\nВ цьому місці ти можеш аналізувати стан країни, купувати й продавати товари, укладати угоди, наносити незворотні удари своїми контрольними рішеннями та створити щось знаменне.\nПриймайте рішення спокійно й без імпульсів, адже дипломатія та помста - це ті речі, які подаються холодними.\nАле врахуйте, що загравшись ви можете отримати наслідки, які вже потім виправити буде неможливо",
     "registration_hint": "Щоб розпочати, зареєструйтеся за допомогою <code>/password &lt;your_password&gt;</code>."
+  },
+  "wars": {
+    "end_plain": "Завершити без позначок",
+    "end_with_decisions": "Завершити та зафіксувати контрольні рішення",
+    "include_decisions": "Почати та зафіксувати поточні контрольні рішення",
+    "without_decisions": "Почати без позначок рішень"
   }
 }
