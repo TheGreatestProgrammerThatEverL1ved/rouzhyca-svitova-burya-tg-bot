@@ -469,6 +469,7 @@
     "uranium": "Уран"
   },
   "sysadmin_panel": {
+    "announcement_header": "📢 Оголошення",
     "announcement_no_roles_selected": "Не вибрано жодної ролі. Будь ласка, оберіть хоча б одну аудиторію.",
     "logs_actor": "Учасник: {actor}",
     "logs_after": "Після",

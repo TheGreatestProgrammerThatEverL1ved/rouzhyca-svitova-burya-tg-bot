@@ -6113,7 +6113,12 @@ async def _apply_sysadmin_announcement(
         _clear_awaiting_input(context)
         return
 
-    payload = f"Announcement from the SysAdmin, {cleaned}"
+    header = translate(
+        "sysadmin_panel",
+        "announcement_header",
+        default="📢 Announcement",
+    )
+    payload = f"{header}\n\n{cleaned}"
     sent = await _broadcast_sysadmin_announcement(context, recipients, payload)
     message_context = state.get("message_context")
     _clear_awaiting_input(context)
