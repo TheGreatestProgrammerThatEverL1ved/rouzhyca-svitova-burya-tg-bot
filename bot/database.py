@@ -46,6 +46,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "resource_caps": {},
     "control_decisions": {},
     "control_decision_choices": {},
+    "control_decision_history": {},
     "wars": {},
     "text_overrides": {},
     "locale_overrides": {},
@@ -104,6 +105,7 @@ class Database:
                     continue
                 name = str(entry.get("name", "")).strip()
                 description = str(entry.get("description", "")).strip()
+                one_time = bool(entry.get("one_time", False))
                 changes_raw = entry.get("resource_changes", {})
                 if not isinstance(changes_raw, dict):
                     changes_raw = {}
@@ -123,12 +125,37 @@ class Database:
                         "number": number,
                         "name": name,
                         "description": description,
+                        "one_time": one_time,
                         "resource_changes": changes,
                     }
                 )
             if cleaned:
                 cleaned.sort(key=lambda item: item.get("number", 0))
                 normalised[country] = cleaned
+        return normalised
+
+    def _normalise_control_decision_history(
+        self, raw: Optional[Dict[str, Any]]
+    ) -> Dict[str, List[int]]:
+        if not isinstance(raw, dict):
+            return {}
+        normalised: Dict[str, List[int]] = {}
+        for country, entries in raw.items():
+            if not isinstance(entries, list):
+                continue
+            numbers: List[int] = []
+            seen = set()
+            for value in entries:
+                try:
+                    number = int(value)
+                except (TypeError, ValueError):
+                    continue
+                if number in seen:
+                    continue
+                seen.add(number)
+                numbers.append(number)
+            if numbers:
+                normalised[str(country)] = sorted(numbers)
         return normalised
 
     def _normalise_decision_markers(
@@ -385,6 +412,12 @@ class Database:
             if choices != raw_choices:
                 self._pending_write_after_load = True
             data["control_decision_choices"] = choices
+            control_decision_history = self._normalise_control_decision_history(
+                data.get("control_decision_history")
+            )
+            if control_decision_history != data.get("control_decision_history"):
+                self._pending_write_after_load = True
+            data["control_decision_history"] = control_decision_history
             wars = self._normalise_wars(data.get("wars"))
             if wars != data.get("wars"):
                 self._pending_write_after_load = True
@@ -728,10 +761,12 @@ class Database:
                 changes[key] = int(delta)
             except (TypeError, ValueError) as exc:
                 raise ValueError("resource change values must be integers") from exc
+        one_time = bool(decision.get("one_time", False))
         payload = {
             "number": number,
             "name": name,
             "description": description,
+            "one_time": one_time,
             "resource_changes": changes,
         }
 
@@ -778,8 +813,21 @@ class Database:
     def set_control_decision_choice(self, country: str, number: int, move: int) -> bool:
         with self._lock:
             decisions = self._data.setdefault("control_decisions", {}).get(country, [])
-            if not any(int(entry.get("number", -1)) == int(number) for entry in decisions):
+            entry = next(
+                (
+                    decision
+                    for decision in decisions
+                    if int(decision.get("number", -1)) == int(number)
+                ),
+                None,
+            )
+            if entry is None:
                 return False
+            if entry.get("one_time"):
+                history = self._data.setdefault("control_decision_history", {})
+                used_numbers = history.get(country, [])
+                if int(number) in {int(value) for value in used_numbers}:
+                    return False
 
             def mutator(data: Dict[str, Any]) -> None:
                 choices = data.setdefault("control_decision_choices", {})

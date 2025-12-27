@@ -10798,6 +10798,27 @@ async def _admin_control_decisions(
         await _display_input_prompt(context, state, header, query=query)
         return
 
+    if stage == "one_time" and len(params) > 1:
+        choice = params[1]
+        pending = state.get("pending_decision") or {}
+        if choice not in {"on", "off"}:
+            await query.answer()
+            return
+        pending["one_time"] = choice == "on"
+        state["pending_decision"] = pending
+        saved = db.upsert_control_decision(country, pending)
+        highlight = tr(
+            "saved",
+            default="<i>Decision #{number} saved.</i>",
+            number=saved.get("number"),
+        )
+        state.update({"flow": "control_decisions", "stage": "list"})
+        state.pop("pending_decision", None)
+        await _render_control_decision_list(
+            context, state, db, country, highlight=highlight, query=query
+        )
+        return
+
     if stage == "delete" and len(params) > 1:
         try:
             number = int(params[1])
@@ -10992,19 +11013,89 @@ async def _apply_control_decision_changes(
     pending["resource_changes"] = parsed
     number = pending.get("number") or db.next_control_decision_number(country)
     pending["number"] = number
-    saved = db.upsert_control_decision(country, pending)
-    highlight = translate(
-        "control_decisions",
-        "saved",
-        default="<i>Decision #{number} saved.</i>",
-        number=saved.get("number"),
-    )
-    state.update({"flow": "control_decisions", "stage": "list"})
-    state.pop("pending_decision", None)
+    pending.setdefault("one_time", False)
+    state["pending_decision"] = pending
+    state.update({"flow": "control_decisions", "stage": "one_time"})
     _clear_awaiting_input(context)
-    await _render_control_decision_list(
-        context, state, db, country, highlight=highlight
+    await _prompt_control_decision_one_time(
+        context, state, query=None, user_message=user_message
     )
+
+
+async def _prompt_control_decision_one_time(
+    context,
+    state: Dict,
+    *,
+    query=None,
+    user_message=None,
+) -> None:
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if query is not None and getattr(query, "from_user", None):
+            user_id = query.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    pending = state.get("pending_decision") or {}
+    one_time = bool(pending.get("one_time", False))
+    status = translate(
+        "control_decisions",
+        "one_time_status_on" if one_time else "one_time_status_off",
+        default="one-time" if one_time else "repeatable",
+    )
+    header = translate(
+        "control_decisions",
+        "prompt_one_time",
+        default="Set the one-time flag for decision #{number} (current: {status}).",
+        number=pending.get("number") or "?",
+        status=status,
+    )
+    on_label = translate(
+        "control_decisions", "one_time_on", default="✅ One-time"
+    )
+    off_label = translate(
+        "control_decisions", "one_time_off", default="♻️ Repeatable"
+    )
+    back_label = translate("general", "back", default="⬅️ Back")
+    keyboard = InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=on_label,
+                    callback_data="admin:control_decisions:one_time:on",
+                ),
+                InlineKeyboardButton(
+                    text=off_label,
+                    callback_data="admin:control_decisions:one_time:off",
+                ),
+            ],
+            [InlineKeyboardButton(text=back_label, callback_data="admin:control_decisions:country:back")],
+        ]
+    )
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(
+            header, parse_mode=ParseMode.HTML, reply_markup=keyboard
+        )
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=header,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+        return
+    if user_message is not None:
+        message = await user_message.reply_text(
+            header, parse_mode=ParseMode.HTML, reply_markup=keyboard
+        )
+        state["message_context"] = {
+            "chat_id": message.chat_id,
+            "message_id": message.message_id,
+        }
 
 async def _handle_global_variable_name_input(
     context, db: Database, name_text: str, user_message=None
@@ -13156,6 +13247,7 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
         move_number = _current_move_number(data)
         decisions = data.setdefault("control_decisions", {})
         choices = data.setdefault("control_decision_choices", {})
+        history = data.setdefault("control_decision_history", {})
         for name, info in data["countries"].items():
             country = build_country(info)
             money_income, divisions_gain, ships_gain = calculate_production(
@@ -13188,6 +13280,14 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                     except (TypeError, ValueError):
                         continue
                     info["resources"][resource] = int(info["resources"].get(resource, 0)) + change
+                if applied_entry.get("one_time"):
+                    used_numbers = history.setdefault(name, [])
+                    try:
+                        applied_number = int(applied_entry.get("number"))
+                    except (TypeError, ValueError):
+                        applied_number = None
+                    if applied_number is not None and applied_number not in used_numbers:
+                        used_numbers.append(applied_number)
                 applied_decisions[name] = {
                     "number": applied_entry.get("number"),
                     "name": applied_entry.get("name"),
