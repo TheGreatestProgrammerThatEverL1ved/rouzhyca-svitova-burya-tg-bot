@@ -3950,6 +3950,29 @@ async def _select_country_decision(
         return
 
     current_move = _current_move_number(snapshot)
+    selection = snapshot.get("control_decision_choices", {}).get(country_name)
+    selected_move = None
+    selected_number = None
+    if selection:
+        try:
+            selected_move = int(selection.get("move", 0))
+        except (TypeError, ValueError):
+            selected_move = None
+        try:
+            selected_number = int(selection.get("number"))
+        except (TypeError, ValueError):
+            selected_number = None
+    if selected_move == current_move and selected_number == number:
+        db.clear_control_decision_choice(country_name)
+        await query.answer(
+            translate(
+                "control_decisions",
+                "selection_cleared",
+                default="Decision cleared for the current move.",
+            )
+        )
+        await _show_country_decisions(query, context, config, db)
+        return
     success = db.set_control_decision_choice(country_name, number, current_move)
     if not success:
         await query.answer(

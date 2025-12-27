@@ -389,7 +389,8 @@
   "one_time_status_on": "one-time",
   "saved": "<i>Decision #{number} saved.</i>",
     "selection_failed": "Unable to select this decision.",
-    "selection_saved": "Decision saved for the current move."
+    "selection_saved": "Decision saved for the current move.",
+    "selection_cleared": "Decision cleared for the current move."
   },
   "global_variables": {
     "move_number": "Move number",

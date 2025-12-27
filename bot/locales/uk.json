@@ -389,7 +389,8 @@
   "one_time_status_on": "одноразове",
   "saved": "<i>Рішення №{number} збережено.</i>",
     "selection_failed": "Не вдалося вибрати це рішення.",
-    "selection_saved": "Рішення збережено для поточного ходу."
+    "selection_saved": "Рішення збережено для поточного ходу.",
+    "selection_cleared": "Рішення скасовано для поточного ходу."
   },
   "global_variables": {
     "move_number": "Номер ходу",
