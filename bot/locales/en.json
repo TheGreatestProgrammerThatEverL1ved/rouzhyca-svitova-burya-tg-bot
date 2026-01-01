@@ -426,6 +426,14 @@
     "summary": "Category: <code>{category}</code>\nLanguage: <code>{language_label}</code>",
     "updated": "Updated <b>{context}.{key}</b>.\n\n<pre>{value}</pre>"
   },
+  "edit_texts.categories": {
+    "general": "💬 General",
+    "country": "🏰 Country",
+    "trade": "🤝 Trade",
+    "wars": "⚔️ Wars",
+    "admin": "🛠️ Admin",
+    "sysadmin": "🖥️ SysAdmin"
+  },
   "errors": {
     "no_country_assignment": "You are not assigned to any country yet.",
     "not_admin": "You are not an administrator."

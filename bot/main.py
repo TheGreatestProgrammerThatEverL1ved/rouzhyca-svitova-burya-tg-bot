@@ -40,7 +40,10 @@ from .database import (
 from .i18n import (
     I18nManager,
     Translator,
+    edit_texts_category_contexts,
+    resolve_editable_locale_context,
     list_editable_locale_categories,
+    list_edit_texts_category_ids,
     list_editable_locale_keys,
 )
 from .keyboards import (
@@ -642,22 +645,37 @@ def _truncate_preview(text: str, limit: int = 60) -> str:
     return normalized[: max(0, limit - 1)].rstrip() + "…"
 
 
+def _resolve_edit_texts_context(
+    translations: Mapping[str, Mapping[str, str]],
+    overrides: Mapping[str, Mapping[str, str]],
+    category: str,
+    key: str,
+) -> str:
+    resolved = resolve_editable_locale_context(translations, overrides, category, key)
+    return resolved or category
+
+
 def _edit_texts_current_value(
     translations: Mapping[str, Mapping[str, str]],
     overrides: Mapping[str, Mapping[str, str]],
     category: str,
     key: str,
-) -> Tuple[str, Optional[str], str]:
+    *,
+    context: Optional[str] = None,
+) -> Tuple[str, Optional[str], str, str]:
+    resolved_context = context or _resolve_edit_texts_context(
+        translations, overrides, category, key
+    )
     base_value = (
-        translations.get(category, {}).get(key, "")
+        translations.get(resolved_context, {}).get(key, "")
         if isinstance(translations, Mapping)
         else ""
     )
     override_value = None
     if isinstance(overrides, Mapping):
-        override_value = overrides.get(category, {}).get(key)
+        override_value = overrides.get(resolved_context, {}).get(key)
     current_value = override_value if override_value is not None else base_value
-    return base_value, override_value, current_value
+    return base_value, override_value, current_value, resolved_context
 
 
 def _current_move_number(snapshot: Mapping[str, Any]) -> int:
@@ -5729,7 +5747,7 @@ async def _render_admin_edit_texts_menu(
     namespace = f"admin:edit_texts:key:{selected_category}"
     _reset_keyboard_tokens(state, namespace)
     for key in visible_keys:
-        _, _, current_value = _edit_texts_current_value(
+        _, _, current_value, _ = _edit_texts_current_value(
             translations, overrides, selected_category, key
         )
         token = _register_keyboard_token(state, namespace, key, prefix="k")
@@ -5806,6 +5824,7 @@ async def _render_admin_edit_texts_detail(
     state["edit_texts_language"] = language
     category = state.get("edit_texts_category")
     key = state.get("edit_texts_key")
+    resolved_context = state.get("edit_texts_context")
     if not category or not key:
         if query is not None:
             await query.answer(
@@ -5819,9 +5838,14 @@ async def _render_admin_edit_texts_detail(
         return
     translations = _edit_texts_translations(context, language)
     overrides = _edit_texts_overrides(context, db, language)
-    base_value, override_value, current_value = _edit_texts_current_value(
-        translations, overrides, category, key
+    base_value, override_value, current_value, resolved_context = _edit_texts_current_value(
+        translations,
+        overrides,
+        category,
+        key,
+        context=resolved_context,
     )
+    state["edit_texts_context"] = resolved_context
     heading = translate(
         "edit_texts",
         "detail_heading",
@@ -5833,7 +5857,7 @@ async def _render_admin_edit_texts_detail(
             "edit_texts",
             "detail_context",
             default="Context: <code>{context}</code>",
-            context=escape(category),
+            context=escape(resolved_context),
         ),
         translate(
             "edit_texts",
@@ -5935,6 +5959,8 @@ async def _admin_edit_texts(
                 page = None
         if category:
             state["edit_texts_category"] = category
+            state.pop("edit_texts_key", None)
+            state.pop("edit_texts_context", None)
         if page is not None:
             state["edit_texts_page"] = max(1, page)
         await _render_admin_edit_texts_menu(context, state, db, query=query)
@@ -5967,7 +5993,11 @@ async def _admin_edit_texts(
                 show_alert=True,
             )
             return
+        translations = _edit_texts_translations(context, language)
+        overrides = _edit_texts_overrides(context, db, language)
+        resolved_context = _resolve_edit_texts_context(translations, overrides, category, key)
         state["edit_texts_key"] = key
+        state["edit_texts_context"] = resolved_context
         await _render_admin_edit_texts_detail(context, state, db, query=query)
         return
 
@@ -5985,16 +6015,22 @@ async def _admin_edit_texts(
                 show_alert=True,
             )
             return
+        resolved_context = state.get("edit_texts_context")
         translations = _edit_texts_translations(context, language)
         overrides = _edit_texts_overrides(context, db, language)
-        _, _, current_value = _edit_texts_current_value(
-            translations, overrides, category, key
+        _, _, current_value, resolved_context = _edit_texts_current_value(
+            translations,
+            overrides,
+            category,
+            key,
+            context=resolved_context,
         )
+        state["edit_texts_context"] = resolved_context
         header = translate(
             "edit_texts",
             "prompt",
             default="Send the new value for <b>{context}.{key}</b>:",
-            context=escape(category),
+            context=escape(resolved_context),
             key=escape(key),
         )
         if current_value:
@@ -6027,13 +6063,7 @@ async def _admin_edit_texts(
             context, db, query.from_user.id if query else None
         )
         state["edit_texts_language"] = language
-        translations = _edit_texts_translations(context, language)
-        overrides = _edit_texts_overrides(context, db, language)
-        categories = list_editable_locale_categories(translations, overrides)
-        for required in ("resources", "global_variables"):
-            if required not in categories:
-                categories.append(required)
-        categories = sorted(set(categories))
+        categories = list_edit_texts_category_ids()
         category_list = ", ".join(f"<code>{escape(category)}</code>" for category in categories)
         header = translate(
             "edit_texts",
@@ -6063,6 +6093,7 @@ async def _admin_edit_texts(
         category = state.get("edit_texts_category")
         key = state.get("edit_texts_key")
         language = state.get("edit_texts_language")
+        resolved_context = state.get("edit_texts_context")
         if not category or not key or not language:
             await query.answer(
                 translate(
@@ -6074,7 +6105,14 @@ async def _admin_edit_texts(
             )
             return
         overrides = _edit_texts_overrides(context, db, language)
-        existing_override = overrides.get(category, {}).get(key)
+        resolved_context = resolved_context or _resolve_edit_texts_context(
+            _edit_texts_translations(context, language),
+            overrides,
+            category,
+            key,
+        )
+        state["edit_texts_context"] = resolved_context
+        existing_override = overrides.get(resolved_context, {}).get(key)
         if existing_override is None:
             await query.answer(
                 translate(
@@ -6086,14 +6124,14 @@ async def _admin_edit_texts(
             )
             await _render_admin_edit_texts_detail(context, state, db, query=query)
             return
-        removed = db.remove_locale_override(language, category, key)
+        removed = db.remove_locale_override(language, resolved_context, key)
         _refresh_locale_overrides_cache(context, db)
         highlight = (
             translate(
                 "edit_texts",
                 "removed",
                 default="Override removed for <b>{context}.{key}</b>.",
-                context=escape(category),
+                context=escape(resolved_context),
                 key=escape(key),
                 value=escape(existing_override or ""),
             )
@@ -11866,11 +11904,7 @@ def _edit_texts_add_categories(
     translations: Mapping[str, Mapping[str, str]],
     overrides: Mapping[str, Mapping[str, str]],
 ) -> List[str]:
-    categories = list_editable_locale_categories(translations, overrides)
-    for required in ("resources", "global_variables"):
-        if required not in categories:
-            categories.append(required)
-    return sorted(set(categories))
+    return list_edit_texts_category_ids()
 
 
 async def _apply_edit_text_add_category(
@@ -11912,12 +11946,14 @@ async def _apply_edit_text_add_category(
         )
         return
     state["edit_texts_category"] = category
+    contexts = edit_texts_category_contexts(category)
+    state["edit_texts_context"] = contexts[0] if contexts else category
     state.pop("edit_texts_key", None)
     header = translate(
         "edit_texts",
         "add_key_prompt",
         default="Enter the key name for <b>{context}</b>:",
-        context=escape(category),
+        context=escape(state["edit_texts_context"]),
     )
     state.update(
         {
@@ -11974,9 +12010,13 @@ async def _apply_edit_text_add_key(
         return
     translations = _edit_texts_translations(context, language)
     overrides = _edit_texts_overrides(context, db, language)
-    if key in translations.get(category, {}) or key in overrides.get(category, {}):
+    existing_context = resolve_editable_locale_context(
+        translations, overrides, category, key
+    )
+    if existing_context:
         _clear_awaiting_input(context)
         state["edit_texts_key"] = key
+        state["edit_texts_context"] = existing_context
         state.pop("edit_texts_add_categories", None)
         if user_message is not None:
             await user_message.reply_text(
@@ -11989,11 +12029,12 @@ async def _apply_edit_text_add_key(
         await _render_admin_edit_texts_detail(context, state, db)
         return
     state["edit_texts_key"] = key
+    state["edit_texts_context"] = state.get("edit_texts_context")
     header = translate(
         "edit_texts",
         "add_value_prompt",
         default="Send the value for <b>{context}.{key}</b>:",
-        context=escape(category),
+        context=escape(state.get("edit_texts_context") or category),
         key=escape(key),
     )
     state.update(
@@ -12023,6 +12064,7 @@ async def _apply_edit_text_update(
     language = state.get("edit_texts_language")
     category = state.get("edit_texts_category")
     key = state.get("edit_texts_key")
+    resolved_context = state.get("edit_texts_context")
     if not language or not category or not key:
         _clear_awaiting_input(context)
         if user_message is not None:
@@ -12043,21 +12085,27 @@ async def _apply_edit_text_update(
                     "value_required",
                     default="Value cannot be empty.",
                 )
-            )
+        )
         await _display_input_prompt(
             context,
             state,
             state.get("input_header", "Enter a value"),
         )
         return
-    db.set_locale_override(language, category, key, value)
+    translations = _edit_texts_translations(context, language)
+    overrides = _edit_texts_overrides(context, db, language)
+    resolved_context = resolved_context or _resolve_edit_texts_context(
+        translations, overrides, category, key
+    )
+    state["edit_texts_context"] = resolved_context
+    db.set_locale_override(language, resolved_context, key, value)
     _refresh_locale_overrides_cache(context, db)
     _clear_awaiting_input(context)
     highlight = translate(
         "edit_texts",
         "updated",
         default="Updated <b>{context}.{key}</b>.",
-        context=escape(category),
+        context=escape(resolved_context),
         key=escape(key),
         value=escape(value),
     )
@@ -12077,6 +12125,7 @@ async def _apply_edit_text_add_value(
     language = state.get("edit_texts_language")
     category = state.get("edit_texts_category")
     key = state.get("edit_texts_key")
+    resolved_context = state.get("edit_texts_context")
     if not language or not category or not key:
         _clear_awaiting_input(context)
         if user_message is not None:
@@ -12097,21 +12146,28 @@ async def _apply_edit_text_add_value(
                     "value_required",
                     default="Value cannot be empty.",
                 )
-            )
+        )
         await _display_input_prompt(
             context,
             state,
             state.get("input_header", "Enter a value"),
         )
         return
-    db.set_locale_override(language, category, key, value)
+    translations = _edit_texts_translations(context, language)
+    overrides = _edit_texts_overrides(context, db, language)
+    resolved_context = resolved_context or edit_texts_category_contexts(category)[0]
+    resolved_context = resolved_context or _resolve_edit_texts_context(
+        translations, overrides, category, key
+    )
+    state["edit_texts_context"] = resolved_context
+    db.set_locale_override(language, resolved_context, key, value)
     _refresh_locale_overrides_cache(context, db)
     _clear_awaiting_input(context)
     highlight = translate(
         "edit_texts",
         "added",
         default="Added <b>{context}.{key}</b>.\n\n<pre>{value}</pre>",
-        context=escape(category),
+        context=escape(resolved_context),
         key=escape(key),
         value=escape(value),
     )

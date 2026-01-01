@@ -8,7 +8,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
 from .models import DEFAULT_TRADABLE_RESOURCES
 from .utils import format_resource_label
-from .i18n import Translator
+from .i18n import Translator, edit_texts_category_label
 
 
 def _resolve_text(
@@ -484,11 +484,12 @@ def admin_edit_texts_category_rows(
     categories: Iterable[str],
     *,
     page: int,
+    translate: Optional[Translator] = None,
 ) -> List[List[InlineKeyboardButton]]:
     rows: List[List[InlineKeyboardButton]] = []
     current_row: List[InlineKeyboardButton] = []
     for category in list(categories)[:8]:
-        label = html.escape(str(category))
+        label = html.escape(edit_texts_category_label(category, translate))
         current_row.append(
             InlineKeyboardButton(
                 text=label,
@@ -559,7 +560,7 @@ def admin_edit_texts_keyboard(
     translate: Optional[Translator] = None,
     back_callback: str = "admin:panel:back",
 ) -> InlineKeyboardMarkup:
-    rows = admin_edit_texts_category_rows(categories, page=page)
+    rows = admin_edit_texts_category_rows(categories, page=page, translate=translate)
     rows.extend(admin_edit_texts_preview_rows(entries))
     rows.extend(admin_edit_texts_paging_row(page, has_next=has_next, translate=translate))
     rows.append(

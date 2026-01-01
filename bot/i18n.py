@@ -87,24 +87,146 @@ def _collect_editable_keys(
     return sorted(keys)
 
 
+EDIT_TEXTS_CATEGORIES: Dict[str, Dict[str, Any]] = {
+    "general": {
+        "label": "💬 General",
+        "contexts": [
+            "welcome",
+            "menu",
+            "general",
+            "guidance",
+            "language",
+            "registration",
+            "errors",
+            "validation",
+        ],
+    },
+    "country": {
+        "label": "🏰 Country",
+        "contexts": [
+            "country",
+            "country_view",
+            "country_purchase",
+            "resources",
+            "buildings",
+            "modifiers",
+        ],
+    },
+    "trade": {
+        "label": "🤝 Trade",
+        "contexts": [
+            "trade",
+            "trade_flow",
+            "trade_draft",
+            "trade_errors",
+            "trade_notifications",
+            "trade_summary",
+            "trade_templates",
+        ],
+    },
+    "wars": {
+        "label": "⚔️ Wars",
+        "contexts": [
+            "wars",
+            "control_decisions",
+        ],
+    },
+    "admin": {
+        "label": "🛠️ Admin",
+        "contexts": [
+            "admin",
+            "admin_add_admin",
+            "admin_assign_player",
+            "admin_check_country",
+            "admin_countries_table",
+            "admin_country_list",
+            "admin_create_country",
+            "admin_disabled_resources",
+            "admin_extra_resources",
+            "admin_flow",
+            "admin_globals",
+            "admin_i18n",
+            "admin_list_navigation",
+            "admin_modifiers",
+            "admin_panel",
+            "admin_password",
+            "admin_players",
+            "admin_remove_country",
+            "admin_remove_player",
+            "admin_resource_adjust",
+            "admin_resource_caps",
+            "admin_rules",
+            "admin_tradable_resources",
+            "edit_texts",
+            "global_variables",
+        ],
+    },
+    "sysadmin": {
+        "label": "🖥️ SysAdmin",
+        "contexts": [
+            "sysadmin_panel",
+            "sysadmin_roles",
+        ],
+    },
+}
+
+
+def edit_texts_category_contexts(category: str) -> List[str]:
+    info = EDIT_TEXTS_CATEGORIES.get(category)
+    contexts = info.get("contexts") if info else None
+    if isinstance(contexts, list) and contexts:
+        return list(contexts)
+    return [category]
+
+
+def list_edit_texts_category_ids() -> List[str]:
+    return list(EDIT_TEXTS_CATEGORIES.keys())
+
+
+def edit_texts_category_label(
+    category: str,
+    translate: Optional[Translator] = None,
+) -> str:
+    info = EDIT_TEXTS_CATEGORIES.get(category, {})
+    fallback = info.get("label") or category
+    if translate is None:
+        return str(fallback)
+    translated = translate("edit_texts.categories", category)
+    if not translated or translated == category:
+        return str(fallback)
+    return translated
+
+
+def resolve_editable_locale_context(
+    translations: Mapping[str, Mapping[str, str]],
+    overrides: Mapping[str, Mapping[str, str]],
+    category: str,
+    key: str,
+) -> Optional[str]:
+    contexts = edit_texts_category_contexts(category)
+    for context in contexts:
+        if key in overrides.get(context, {}):
+            return context
+    for context in contexts:
+        if key in translations.get(context, {}):
+            return context
+    return None
+
+
 def list_editable_locale_categories(
     translations: Mapping[str, Mapping[str, str]],
     overrides: Mapping[str, Mapping[str, str]],
 ) -> List[str]:
     """Return sorted editable locale categories across translations and overrides."""
 
-    categories: Dict[str, None] = {}
-    for context, messages in translations.items():
-        if not isinstance(messages, Mapping):
-            continue
-        if _collect_editable_keys(translations, overrides, context):
-            categories[str(context)] = None
-    for context, messages in overrides.items():
-        if not isinstance(messages, Mapping):
-            continue
-        if _collect_editable_keys(translations, overrides, context):
-            categories[str(context)] = None
-    return sorted(categories)
+    categories: List[str] = []
+    for category in EDIT_TEXTS_CATEGORIES:
+        contexts = edit_texts_category_contexts(category)
+        for context in contexts:
+            if _collect_editable_keys(translations, overrides, context):
+                categories.append(category)
+                break
+    return categories
 
 
 def list_editable_locale_keys(
@@ -114,7 +236,11 @@ def list_editable_locale_keys(
 ) -> List[str]:
     """Return sorted editable locale keys for *category*."""
 
-    return _collect_editable_keys(translations, overrides, category)
+    keys: Dict[str, None] = {}
+    for context in edit_texts_category_contexts(category):
+        for key in _collect_editable_keys(translations, overrides, context):
+            keys[key] = None
+    return sorted(keys)
 
 
 class I18nManager:
@@ -221,8 +347,13 @@ class I18nManager:
 
 
 __all__ = [
+    "EDIT_TEXTS_CATEGORIES",
     "I18nManager",
     "Translator",
+    "edit_texts_category_contexts",
+    "edit_texts_category_label",
     "list_editable_locale_categories",
     "list_editable_locale_keys",
+    "list_edit_texts_category_ids",
+    "resolve_editable_locale_context",
 ]
