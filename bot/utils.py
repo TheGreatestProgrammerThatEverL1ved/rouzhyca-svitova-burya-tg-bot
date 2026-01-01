@@ -282,6 +282,12 @@ def enforce_caps(country: Country, resource_caps: Mapping[str, Any]) -> None:
 
 
 def trade_from_record(record: Dict) -> Trade:
+    broadcasted_at = record.get("broadcasted_at")
+    if broadcasted_at is not None:
+        try:
+            broadcasted_at = float(broadcasted_at)
+        except (TypeError, ValueError):
+            broadcasted_at = None
     return Trade(
         trade_id=record["trade_id"],
         from_country=record["from_country"],
@@ -291,8 +297,9 @@ def trade_from_record(record: Dict) -> Trade:
         signatures={country: {int(pid): bool(signed) for pid, signed in players.items()} for country, players in record.get("signatures", {}).items()},
         created_at=float(record.get("created_at", time.time())),
         expires_at=float(record.get("expires_at", time.time())),
-        trade_type=str(record.get("trade_type", "standard") or "standard"),
+        trade_type=str(record.get("trade_type", "silent") or "silent"),
         notifications=list(record.get("notifications", [])),
+        broadcasted_at=broadcasted_at,
     )
 
 
@@ -308,6 +315,7 @@ def trade_to_record(trade: Trade) -> Dict:
         "expires_at": trade.expires_at,
         "trade_type": trade.trade_type,
         "notifications": trade.notifications,
+        "broadcasted_at": trade.broadcasted_at,
     }
 
 
