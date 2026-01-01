@@ -136,8 +136,9 @@ def trade_creation_keyboard(
     send_enabled: bool,
     translate: Optional[Translator] = None,
     *,
-    trade_type: str = "standard",
+    trade_type: str = "silent",
 ) -> InlineKeyboardMarkup:
+    trade_type = (trade_type or "silent").lower()
     if trade_type == "peace":
         type_label = _resolve_text(translate, "trade", "type_peace", "🕊️ Peace deal")
     elif trade_type == "silent":

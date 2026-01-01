@@ -160,8 +160,9 @@ class Trade:
     signatures: Dict[str, Dict[int, bool]]
     created_at: float
     expires_at: float
-    trade_type: str = "standard"
+    trade_type: str = "silent"
     notifications: List[Dict[str, int]] = field(default_factory=list)
+    broadcasted_at: Optional[float] = None
 
     def mark_signature(self, user_id: int, country: str, signed: bool) -> None:
         if country not in self.signatures:

@@ -4022,10 +4022,10 @@ def ensure_trade_draft(context, user_id: int, origin_country: Optional[str]) -> 
             "target": None,
             "offer_from": defaultdict(int),
             "offer_to": defaultdict(int),
-            "type": "standard",
+            "type": "silent",
         }
         context.user_data["trade_draft"] = draft
-    draft.setdefault("type", "standard")
+    draft.setdefault("type", "silent")
     return draft
 
 
@@ -4103,8 +4103,13 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
                 show_alert=True,
             )
             return
-        current_type = (draft.get("type") or "standard").lower()
-        draft["type"] = "peace" if current_type != "peace" else "standard"
+        trade_types = ["silent", "standard", "peace"]
+        current_type = (draft.get("type") or "silent").lower()
+        try:
+            current_index = trade_types.index(current_type)
+        except ValueError:
+            current_index = 0
+        draft["type"] = trade_types[(current_index + 1) % len(trade_types)]
         await show_trade_creation(query, context, draft, translate)
         return
 
@@ -4320,7 +4325,7 @@ def _trade_draft_description(
         target=target,
     )
     header = f"{header_title}\n{header_line}"
-    trade_type = (draft.get("type") or "standard").lower()
+    trade_type = (draft.get("type") or "silent").lower()
     if trade_type == "peace":
         type_label = _resolve("trade_draft", "type_peace", "🕊️ Peace deal")
     elif trade_type == "silent":
@@ -4476,7 +4481,7 @@ async def finalize_trade(
         signatures=signatures,
         created_at=now,
         expires_at=now + config.trade_timeout_seconds,
-        trade_type=(draft.get("type") or "standard").lower(),
+        trade_type=(draft.get("type") or "silent").lower(),
     )
 
     record = trade_to_record(trade)
@@ -4540,6 +4545,41 @@ async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
                 logger.warning("Failed to notify player %s: %s", player_id, exc)
 
     db.upsert_trade(trade.trade_id, trade_to_record(trade))
+
+
+async def broadcast_standard_trades(context, db: Database, snapshot: Dict) -> None:
+    recipients = _all_player_ids(db)
+    if not recipients:
+        return
+    players_lookup = _collect_player_names(snapshot)
+    country_flags = _collect_country_flags(snapshot)
+    emoji_map = _resource_emojis(context)
+    trades = snapshot.get("trades", {}) if isinstance(snapshot, dict) else {}
+    for trade_record in trades.values():
+        trade = trade_from_record(trade_record)
+        if trade.trade_type != "standard":
+            continue
+        if trade.broadcasted_at is not None:
+            continue
+        for player_id in recipients:
+            try:
+                translator = _get_translator(context, player_id)
+                summary_text = trade.summary(
+                    country_flags=country_flags,
+                    player_names=players_lookup,
+                    resource_emojis=emoji_map,
+                    translator=translator,
+                )
+                await context.bot.send_message(chat_id=player_id, text=summary_text)
+            except Exception as exc:  # pragma: no cover - best effort broadcast
+                logger.warning(
+                    "Failed to broadcast trade %s to player %s: %s",
+                    trade.trade_id,
+                    player_id,
+                    exc,
+                )
+        trade.broadcasted_at = time.time()
+        db.upsert_trade(trade.trade_id, trade_to_record(trade))
 
 
 def schedule_trade_timeout(context, trade_id: str, timeout: int) -> None:
@@ -14056,6 +14096,8 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                 timestamp=timestamp,
                 logger=game_logger,
             )
+
+    await broadcast_standard_trades(context, db, final_snapshot)
 
 
 def main(config_path: Optional[Path] = None) -> None:
