@@ -126,7 +126,7 @@ class Country:
         disabled_text = ", ".join(disabled_entries) if disabled_entries else none_label
         modifiers = (
             "\n".join(
-                f"**{modifier_label(key, translator)}**: x{value}"
+                f"<b>{modifier_label(key, translator)}</b>: x{value}"
                 for key, value in self.modifiers.items()
             )
             or none_label
