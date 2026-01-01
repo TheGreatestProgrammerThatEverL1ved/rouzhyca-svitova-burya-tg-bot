@@ -4321,11 +4321,12 @@ def _trade_draft_description(
     )
     header = f"{header_title}\n{header_line}"
     trade_type = (draft.get("type") or "standard").lower()
-    type_label = (
-        _resolve("trade_draft", "type_peace", "🕊️ Peace deal")
-        if trade_type == "peace"
-        else _resolve("trade_draft", "type_standard", "🤝 Standard trade")
-    )
+    if trade_type == "peace":
+        type_label = _resolve("trade_draft", "type_peace", "🕊️ Peace deal")
+    elif trade_type == "silent":
+        type_label = _resolve("trade_draft", "type_silent", "🤫 Silent trade")
+    else:
+        type_label = _resolve("trade_draft", "type_standard", "🤝 Standard trade")
     header = f"{header}\n{type_label}"
     offer_text = format_trade_offer(
         draft.get("offer_from", {}),

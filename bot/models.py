@@ -207,11 +207,12 @@ class Trade:
         trade_title = _translate(
             "trade_summary", "title", "Trade #{trade_id}", trade_id=self.trade_id
         )
-        type_label = (
-            _translate("trade_summary", "type_peace", "Peace deal")
-            if self.trade_type == "peace"
-            else _translate("trade_summary", "type_standard", "Standard trade")
-        )
+        if self.trade_type == "peace":
+            type_label = _translate("trade_summary", "type_peace", "🕊️ Peace deal")
+        elif self.trade_type == "silent":
+            type_label = _translate("trade_summary", "type_silent", "🤫 Silent trade")
+        else:
+            type_label = _translate("trade_summary", "type_standard", "🤝 Standard trade")
         type_line = _translate(
             "trade_summary",
             "type_line",
