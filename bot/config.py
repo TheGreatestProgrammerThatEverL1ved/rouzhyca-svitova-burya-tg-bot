@@ -377,7 +377,11 @@ DEFAULT_CONFIG = {
         "double_money_on_full_happiness": {
             "enabled": True,
             "modifiers": {"multiplier": 2.0, "happiness_threshold": 100},
-        }
+        },
+        "broadcast_standard_trades": {
+            "enabled": True,
+            "modifiers": {},
+        },
     },
     "resource_caps": {
         "happiness": {"min": 0, "max": 100},

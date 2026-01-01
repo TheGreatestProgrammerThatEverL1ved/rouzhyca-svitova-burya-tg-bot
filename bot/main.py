@@ -332,7 +332,11 @@ RULE_DEFINITIONS = {
                 "max": 100,
             },
         },
-    }
+    },
+    "broadcast_standard_trades": {
+        "label": "Broadcast standard trades",
+        "modifiers": {},
+    },
 }
 
 
@@ -14097,7 +14101,16 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                 logger=game_logger,
             )
 
-    await broadcast_standard_trades(context, db, final_snapshot)
+    should_broadcast_trades = True
+    if context.application:
+        rules_cache = context.application.bot_data.get("rules")
+        if isinstance(rules_cache, dict):
+            entry = rules_cache.get("broadcast_standard_trades")
+            if isinstance(entry, dict) and entry.get("enabled") is False:
+                should_broadcast_trades = False
+
+    if should_broadcast_trades:
+        await broadcast_standard_trades(context, db, final_snapshot)
 
 
 def main(config_path: Optional[Path] = None) -> None:
