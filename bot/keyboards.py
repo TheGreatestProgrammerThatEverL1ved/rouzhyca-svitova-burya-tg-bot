@@ -138,11 +138,14 @@ def trade_creation_keyboard(
     *,
     trade_type: str = "standard",
 ) -> InlineKeyboardMarkup:
-    type_label = (
-        _resolve_text(translate, "trade", "type_peace", "🕊️ Peace deal")
-        if trade_type == "peace"
-        else _resolve_text(translate, "trade", "type_standard", "🤝 Standard trade")
-    )
+    if trade_type == "peace":
+        type_label = _resolve_text(translate, "trade", "type_peace", "🕊️ Peace deal")
+    elif trade_type == "silent":
+        type_label = _resolve_text(translate, "trade", "type_silent", "🤫 Silent trade")
+    else:
+        type_label = _resolve_text(
+            translate, "trade", "type_standard", "🤝 Standard trade"
+        )
     return InlineKeyboardMarkup(
         [
             [

@@ -521,11 +521,17 @@
     "sign_trade": "✍️ Підписати угоду",
     "start_from_menu": "Спершу розпочніть угоду з меню угод.",
     "trade_sent": "📨 Угоду №{trade_id} надіслано до {target}.",
+    "type_peace": "🕊️ Мирна угода",
+    "type_silent": "🤫 Тиха угода",
+    "type_standard": "🤝 Стандартна угода",
     "unable_to_start": "Не вдалося розпочати угоду. Спробуйте ще раз із меню угод."
   },
   "trade_draft": {
     "countries_line": "{origin_flag} <b>{origin}</b> ⇄ {target_flag} <b>{target}</b>",
     "heading": "🤝 Чернетка угоди",
+    "type_peace": "🕊️ Мирна угода",
+    "type_silent": "🤫 Тиха угода",
+    "type_standard": "🤝 Стандартна угода",
     "unknown_country": "Невідомо"
   },
   "trade_flow": {
@@ -537,8 +543,9 @@
     "signatures_label": "Підписи:",
     "title": "Угода №{trade_id}",
     "type_line": "Тип: {trade_type}",
-    "type_peace": "Мирна угода",
-    "type_standard": "Стандартна угода"
+    "type_peace": "🕊️ Мирна угода",
+    "type_silent": "🤫 Тиха угода",
+    "type_standard": "🤝 Стандартна угода"
   },
   "trade_templates": {
     "nothing": "🚫 Нічого не пропонує",
