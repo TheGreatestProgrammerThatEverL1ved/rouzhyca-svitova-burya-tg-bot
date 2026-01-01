@@ -2984,9 +2984,9 @@ async def _apply_locale_override_name(
     confirmation = translate(
         "admin_extra_resources",
         "localize_saved",
-        default="Localized name for <b>{key}</b> saved for <b>{language}</b>.",
-        key=label,
-        language=language_label,
+        default="Localized name for <b>{text_key}</b> saved for <b>{lang_label}</b>.",
+        text_key=label,
+        lang_label=language_label,
     )
     keyboard = InlineKeyboardMarkup(
         [
@@ -6192,14 +6192,14 @@ async def _render_admin_edit_texts_detail(
         translate(
             "edit_texts",
             "detail_context",
-            default="Context: <code>{context}</code>",
-            context=escape(resolved_context),
+            default="Context: <code>{text_context}</code>",
+            text_context=escape(resolved_context),
         ),
         translate(
             "edit_texts",
             "detail_key",
-            default="Key: <code>{key}</code>",
-            key=escape(key),
+            default="Key: <code>{text_key}</code>",
+            text_key=escape(key),
         ),
         translate(
             "edit_texts",
@@ -6365,9 +6365,9 @@ async def _admin_edit_texts(
         header = translate(
             "edit_texts",
             "prompt",
-            default="Send the new value for <b>{context}.{key}</b>:",
-            context=escape(resolved_context),
-            key=escape(key),
+            default="Send the new value for <b>{text_context}.{text_key}</b>:",
+            text_context=escape(resolved_context),
+            text_key=escape(key),
         )
         if current_value:
             preview = translate(
@@ -6466,9 +6466,9 @@ async def _admin_edit_texts(
             translate(
                 "edit_texts",
                 "removed",
-                default="Override removed for <b>{context}.{key}</b>.",
-                context=escape(resolved_context),
-                key=escape(key),
+                default="Override removed for <b>{text_context}.{text_key}</b>.",
+                text_context=escape(resolved_context),
+                text_key=escape(key),
                 value=escape(existing_override or ""),
             )
             if removed
@@ -9950,9 +9950,9 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
                 header = translate(
                     "admin_extra_resources",
                     "localize_prompt_value",
-                    default="Enter the localized name for <b>{resource_key}</b> in <b>{language}</b>.",
+                    default="Enter the localized name for <b>{resource_key}</b> in <b>{lang_label}</b>.",
                     resource_key=escape(key),
-                    language=escape(_format_language_label(language, config)),
+                    lang_label=escape(_format_language_label(language, config)),
                 )
                 state["input_header"] = header
                 state["input_back_callback"] = "admin:extra_resources:localize:language:back"
@@ -12652,8 +12652,8 @@ async def _apply_edit_text_add_category(
     header = translate(
         "edit_texts",
         "add_key_prompt",
-        default="Enter the key name for <b>{context}</b>:",
-        context=escape(state["edit_texts_context"]),
+        default="Enter the key name for <b>{text_context}</b>:",
+        text_context=escape(state["edit_texts_context"]),
     )
     state.update(
         {
@@ -12733,9 +12733,9 @@ async def _apply_edit_text_add_key(
     header = translate(
         "edit_texts",
         "add_value_prompt",
-        default="Send the value for <b>{context}.{key}</b>:",
-        context=escape(state.get("edit_texts_context") or category),
-        key=escape(key),
+        default="Send the value for <b>{text_context}.{text_key}</b>:",
+        text_context=escape(state.get("edit_texts_context") or category),
+        text_key=escape(key),
     )
     state.update(
         {
@@ -12804,9 +12804,9 @@ async def _apply_edit_text_update(
     highlight = translate(
         "edit_texts",
         "updated",
-        default="Updated <b>{context}.{key}</b>.",
-        context=escape(resolved_context),
-        key=escape(key),
+        default="Updated <b>{text_context}.{text_key}</b>.",
+        text_context=escape(resolved_context),
+        text_key=escape(key),
         value=escape(value),
     )
     state.pop("edit_texts_key", None)
@@ -12866,9 +12866,9 @@ async def _apply_edit_text_add_value(
     highlight = translate(
         "edit_texts",
         "added",
-        default="Added <b>{context}.{key}</b>.\n\n<pre>{value}</pre>",
-        context=escape(resolved_context),
-        key=escape(key),
+        default="Added <b>{text_context}.{text_key}</b>.\n\n<pre>{value}</pre>",
+        text_context=escape(resolved_context),
+        text_key=escape(key),
         value=escape(value),
     )
     state.pop("edit_texts_key", None)
