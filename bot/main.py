@@ -1040,6 +1040,11 @@ def _resource_cap_detail_keyboard(
     translate: Translator,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
+    state = _admin_state(context)
+    _reset_keyboard_tokens(state, "admin:resource_caps:localize")
+    localize_token = _register_keyboard_token(
+        state, "admin:resource_caps:localize", resource, prefix="l"
+    )
     min_row = [
         InlineKeyboardButton(
             text=translate(
@@ -1130,6 +1135,18 @@ def _resource_cap_detail_keyboard(
                     default="🗑️ Remove cap",
                 ),
                 callback_data="admin:resource_caps:delete",
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=translate(
+                    "admin_resource_caps",
+                    "button_set_localized",
+                    default="🌐 Set localized name",
+                ),
+                callback_data=f"admin:extra_resources:localize:resource:select:{localize_token}",
             )
         ]
     )
@@ -1274,6 +1291,7 @@ async def _render_resource_cap_detail(
     entry = caps.get(resource)
     mapping = entry if isinstance(entry, Mapping) else {}
     emoji_map = _resource_emojis(context)
+    state["localize_back_callback"] = "admin:resource_caps:back"
     text = _resource_cap_detail_text(
         resource,
         mapping,
@@ -2689,6 +2707,321 @@ def _extra_resource_prompt(
         disabled=disabled_text,
         active=active_text,
     )
+
+
+def _extra_resources_menu_text(
+    country: str,
+    snapshot: Dict[str, Dict],
+    emoji_map: Optional[Dict[str, str]] = None,
+    translate: Optional[Translator] = None,
+) -> str:
+    info = snapshot.get("countries", {}).get(country, {})
+    extras_text = _format_extra_mapping(
+        info.get("extra_resources", {}), emoji_map, translate=translate
+    )
+    default_prompt = (
+        "<b>{country}</b> – extra resources.\n"
+        "Current extras: {extras}.\n\n"
+        "Choose an action:"
+    )
+    if translate is not None:
+        return translate(
+            "admin_extra_resources",
+            "menu_header",
+            default=default_prompt,
+            country=escape(country),
+            extras=extras_text,
+        )
+    return default_prompt.format(country=escape(country), extras=extras_text)
+
+
+def _extra_resources_menu_keyboard(
+    translate: Optional[Translator] = None,
+) -> InlineKeyboardMarkup:
+    edit_label = (
+        translate(
+            "admin_extra_resources",
+            "menu_edit_button",
+            default="✏️ Update extras",
+        )
+        if translate
+        else "✏️ Update extras"
+    )
+    localize_label = (
+        translate(
+            "admin_extra_resources",
+            "menu_localize_button",
+            default="🌐 Set localized name",
+        )
+        if translate
+        else "🌐 Set localized name"
+    )
+    back_label = (
+        translate("general", "back", default="⬅️ Back") if translate else "⬅️ Back"
+    )
+    return InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton(text=edit_label, callback_data="admin:extra_resources:edit")],
+            [
+                InlineKeyboardButton(
+                    text=localize_label,
+                    callback_data="admin:extra_resources:localize",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=back_label, callback_data="admin:extra_resources:country:back"
+                )
+            ],
+        ]
+    )
+
+
+def _build_localize_type_keyboard(
+    translate: Optional[Translator] = None,
+    *,
+    back_callback: str,
+) -> InlineKeyboardMarkup:
+    resource_label = (
+        translate(
+            "admin_extra_resources",
+            "localize_resource_button",
+            default="🧩 Resource name",
+        )
+        if translate
+        else "🧩 Resource name"
+    )
+    global_label = (
+        translate(
+            "admin_extra_resources",
+            "localize_global_button",
+            default="🌐 Global variable name",
+        )
+        if translate
+        else "🌐 Global variable name"
+    )
+    back_label = (
+        translate("general", "back", default="⬅️ Back") if translate else "⬅️ Back"
+    )
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=resource_label,
+                    callback_data="admin:extra_resources:localize:resource",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=global_label,
+                    callback_data="admin:extra_resources:localize:global",
+                )
+            ],
+            [InlineKeyboardButton(text=back_label, callback_data=back_callback)],
+        ]
+    )
+
+
+def _build_localize_language_keyboard(
+    config: BotConfig,
+    translate: Optional[Translator] = None,
+    *,
+    back_callback: str,
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    languages = config.languages or {}
+    for code in languages:
+        label = _format_language_label(code, config)
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=label, callback_data=f"admin:extra_resources:localize:language:set:{code}"
+                )
+            ]
+        )
+    back_label = (
+        translate("general", "back", default="⬅️ Back") if translate else "⬅️ Back"
+    )
+    rows.append([InlineKeyboardButton(text=back_label, callback_data=back_callback)])
+    return InlineKeyboardMarkup(rows)
+
+
+def _build_localize_global_keyboard(
+    context,
+    globals_list: List[str],
+    *,
+    prefix: str,
+    back_callback: str,
+    page: int,
+    translate: Optional[Translator] = None,
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    state = _admin_state(context)
+    _reset_keyboard_tokens(state, prefix)
+    visible, total_pages, current_page = _paginate(globals_list, page)
+    for name in visible:
+        token = _register_keyboard_token(state, prefix, name, prefix="g")
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=name, callback_data=f"{prefix}:select:{token}"
+                )
+            ]
+        )
+    if total_pages > 1:
+        rows.append(
+            _build_pagination_row(
+                prefix, current_page, total_pages, translate=translate
+            )
+        )
+    if not globals_list:
+        empty_label = (
+            translate(
+                "admin_extra_resources",
+                "localize_no_globals",
+                default="No global variables available.",
+            )
+            if translate
+            else "No global variables available."
+        )
+        rows.append([InlineKeyboardButton(text=empty_label, callback_data="admin:noop")])
+    back_label = (
+        translate("general", "back", default="⬅️ Back") if translate else "⬅️ Back"
+    )
+    rows.append([InlineKeyboardButton(text=back_label, callback_data=back_callback)])
+    return InlineKeyboardMarkup(rows)
+
+
+def _resolve_localize_resource_token(context, token: str) -> Optional[str]:
+    return _resolve_keyboard_token(
+        context, "admin:extra_resources:localize:resource", token
+    ) or _resolve_keyboard_token(context, "admin:resource_caps:localize", token)
+
+
+def _resolve_localize_global_token(context, token: str) -> Optional[str]:
+    return _resolve_keyboard_token(
+        context, "admin:extra_resources:localize:global", token
+    ) or _resolve_keyboard_token(context, "admin:globals:localize", token)
+
+
+async def _render_localize_language_picker(
+    query,
+    context,
+    config: BotConfig,
+    state: Dict,
+    translate: Translator,
+    *,
+    back_callback: str,
+) -> None:
+    languages = config.languages or {}
+    if not languages:
+        message = translate(
+            "admin_extra_resources",
+            "localize_language_missing",
+            default="No languages are configured.",
+        )
+        await query.edit_message_text(
+            message,
+            parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton(
+                            text=translate("general", "back", default="⬅️ Back"),
+                            callback_data=back_callback,
+                        )
+                    ]
+                ]
+            ),
+        )
+        return
+    prompt = translate(
+        "admin_extra_resources",
+        "localize_prompt_language",
+        default="Choose a language for the localized name:",
+    )
+    keyboard = _build_localize_language_keyboard(
+        config, translate, back_callback=back_callback
+    )
+    await query.edit_message_text(
+        prompt,
+        parse_mode=ParseMode.HTML,
+        reply_markup=keyboard,
+    )
+
+
+async def _apply_locale_override_name(
+    context, db: Database, value_text: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    translate = state.get("translator") or _admin_translator(
+        context,
+        user_message.from_user.id if user_message and user_message.from_user else None,
+    )
+    state["translator"] = translate
+    override_language = state.get("localize_language")
+    override_context = state.get("localize_context")
+    override_key = state.get("localize_key")
+    if not override_language or not override_context or not override_key:
+        _clear_awaiting_input(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_extra_resources",
+                    "localize_missing_selection",
+                    default="Selection expired. Please start again.",
+                )
+            )
+        return
+
+    normalized_value = value_text.strip()
+    db.set_locale_override(
+        override_language, override_context, override_key, normalized_value
+    )
+    _refresh_locale_overrides_cache(context, db)
+    language_label = escape(_format_language_label(override_language, context.application.bot_data["config"]))
+    label = escape(override_key)
+    confirmation = translate(
+        "admin_extra_resources",
+        "localize_saved",
+        default="Localized name for <b>{key}</b> saved for <b>{language}</b>.",
+        key=label,
+        language=language_label,
+    )
+    keyboard = InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=translate(
+                        "admin_extra_resources",
+                        "localize_set_another",
+                        default="🌐 Set another language",
+                    ),
+                    callback_data="admin:extra_resources:localize:language:back",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=translate("general", "back", default="⬅️ Back"),
+                    callback_data=state.get("localize_back_callback", "admin:panel:back"),
+                )
+            ],
+        ]
+    )
+    _clear_awaiting_input(context)
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=confirmation,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+    elif user_message is not None:
+        await user_message.reply_text(
+            confirmation, parse_mode=ParseMode.HTML, reply_markup=keyboard
+        )
 
 
 def _disabled_resource_prompt(
@@ -5262,6 +5595,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "global_variable_value":
             await _apply_global_variable_value(context, db, text_value, message)
+            return
+        if handler == "locale_override_name":
+            await _apply_locale_override_name(context, db, text_value, message)
             return
         if handler == "add_player_manual":
             await _apply_player_assignment(context, config, db, int(parsed_value), message)
@@ -8718,6 +9054,11 @@ async def _admin_global_variables(
                 "input_cancel_callback": "admin:panel:back",
             }
         )
+        state["localize_back_callback"] = "admin:globals:back"
+        _reset_keyboard_tokens(state, "admin:globals:localize")
+        localize_token = _register_keyboard_token(
+            state, "admin:globals:localize", variable, prefix="l"
+        )
         _set_awaiting_input(
             context,
             {
@@ -8741,6 +9082,16 @@ async def _admin_global_variables(
                             default="✏️ Set value",
                         ),
                         callback_data="admin:globals:value",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=translate(
+                            "admin_globals",
+                            "set_localized_button",
+                            default="🌐 Set localized name",
+                        ),
+                        callback_data=f"admin:extra_resources:localize:global:select:{localize_token}",
                     )
                 ],
                 [
@@ -9217,6 +9568,7 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id if query else None)
     state["translator"] = translate
+    state.setdefault("localize_back_callback", "admin:panel:back")
     if not params or not params[0]:
         state.clear()
         state["translator"] = translate
@@ -9285,30 +9637,19 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
                 )
                 return
             emoji_map = _resource_emojis(context)
-            header = _extra_resource_prompt(country, snapshot, emoji_map, translate)
+            header = _extra_resources_menu_text(country, snapshot, emoji_map, translate)
             state.update(
                 {
                     "country": country,
-                    "stage": "input",
-                    "input_header": header,
-                    "input_back_callback": "admin:extra_resources:country:back",
-                    "input_cancel_callback": "admin:panel:back",
+                    "stage": "menu",
+                    "localize_back_callback": "admin:extra_resources:menu",
                 }
             )
-            _set_awaiting_input(
-                context,
-                {
-                    "flow": "admin",
-                    "handler": "extra_resources",
-                    "input_type": "string",
-                    "error_message": translate(
-                        "validation",
-                        "resource_entry_format",
-                        default="Provide entries like 'uranium 5' or 'aluminium:3'.",
-                    ),
-                },
+            await query.edit_message_text(
+                header,
+                parse_mode=ParseMode.HTML,
+                reply_markup=_extra_resources_menu_keyboard(translate),
             )
-            await _display_input_prompt(context, state, header, query=query)
             return
         if len(params) > 1 and params[1] == "back":
             state.pop("country", None)
@@ -9330,6 +9671,323 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
                 ),
             )
             return
+        return
+
+    if stage == "menu":
+        country = state.get("country")
+        if not country:
+            await query.answer(
+                translate(
+                    "admin_extra_resources",
+                    "country_expired",
+                    default="Country selection is no longer valid. Please reopen the admin panel.",
+                ),
+                show_alert=True,
+            )
+            return
+        snapshot = db.snapshot()
+        emoji_map = _resource_emojis(context)
+        header = _extra_resources_menu_text(country, snapshot, emoji_map, translate)
+        await query.edit_message_text(
+            header,
+            parse_mode=ParseMode.HTML,
+            reply_markup=_extra_resources_menu_keyboard(translate),
+        )
+        return
+
+    if stage == "edit":
+        country = state.get("country")
+        if not country:
+            await query.answer(
+                translate(
+                    "admin_extra_resources",
+                    "country_expired",
+                    default="Country selection is no longer valid. Please reopen the admin panel.",
+                ),
+                show_alert=True,
+            )
+            return
+        snapshot = db.snapshot()
+        emoji_map = _resource_emojis(context)
+        header = _extra_resource_prompt(country, snapshot, emoji_map, translate)
+        state.update(
+            {
+                "stage": "input",
+                "input_header": header,
+                "input_back_callback": "admin:extra_resources:menu",
+                "input_cancel_callback": "admin:panel:back",
+            }
+        )
+        _set_awaiting_input(
+            context,
+            {
+                "flow": "admin",
+                "handler": "extra_resources",
+                "input_type": "string",
+                "error_message": translate(
+                    "validation",
+                    "resource_entry_format",
+                    default="Provide entries like 'uranium 5' or 'aluminium:3'.",
+                ),
+            },
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    if stage == "localize":
+        substage = params[1] if len(params) > 1 else "type"
+        back_callback = state.get("localize_back_callback", "admin:panel:back")
+        if substage in {"type", ""}:
+            header = translate(
+                "admin_extra_resources",
+                "localize_header",
+                default="Select what you want to localize:",
+            )
+            keyboard = _build_localize_type_keyboard(
+                translate, back_callback=back_callback
+            )
+            await query.edit_message_text(
+                header,
+                parse_mode=ParseMode.HTML,
+                reply_markup=keyboard,
+            )
+            return
+        if substage == "resource":
+            snapshot = db.snapshot()
+            resources = sorted(
+                set(_all_resource_names(snapshot))
+                | set(db.get_resource_caps().keys())
+                | set(BASE_RESOURCES)
+            )
+            if len(params) > 2 and params[2] == "page" and len(params) > 3:
+                try:
+                    page = int(params[3])
+                except ValueError:
+                    page = 0
+                state["localize_resource_page"] = page
+                await _show_resource_list(
+                    query,
+                    context,
+                    resources,
+                    prefix="admin:extra_resources:localize:resource",
+                    back_callback="admin:extra_resources:localize:type",
+                    prompt=translate(
+                        "admin_extra_resources",
+                        "localize_prompt_resource",
+                        default="Select a resource to localize:",
+                    ),
+                    page=page,
+                    translate=translate,
+                )
+                return
+            if len(params) > 2 and params[2] == "select" and len(params) > 3:
+                token = params[3]
+                resource = _resolve_localize_resource_token(context, token)
+                if not resource:
+                    await query.answer(
+                        translate(
+                            "admin_extra_resources",
+                            "resource_unavailable",
+                            default="Resource not available.",
+                        ),
+                        show_alert=True,
+                    )
+                    return
+                state["localize_context"] = "resources"
+                state["localize_key"] = resource
+                await _render_localize_language_picker(
+                    query,
+                    context,
+                    config,
+                    state,
+                    translate,
+                    back_callback="admin:extra_resources:localize:resource:back",
+                )
+                return
+            if len(params) > 2 and params[2] == "back":
+                await _show_resource_list(
+                    query,
+                    context,
+                    resources,
+                    prefix="admin:extra_resources:localize:resource",
+                    back_callback="admin:extra_resources:localize:type",
+                    prompt=translate(
+                        "admin_extra_resources",
+                        "localize_prompt_resource",
+                        default="Select a resource to localize:",
+                    ),
+                    page=state.get("localize_resource_page", 0),
+                    translate=translate,
+                )
+                return
+            state["localize_resource_page"] = 0
+            await _show_resource_list(
+                query,
+                context,
+                resources,
+                prefix="admin:extra_resources:localize:resource",
+                back_callback="admin:extra_resources:localize:type",
+                prompt=translate(
+                    "admin_extra_resources",
+                    "localize_prompt_resource",
+                    default="Select a resource to localize:",
+                ),
+                page=0,
+                translate=translate,
+            )
+            return
+        if substage == "global":
+            snapshot = db.snapshot()
+            globals_list = sorted(snapshot.get("global_variables", {}).keys())
+            if len(params) > 2 and params[2] == "page" and len(params) > 3:
+                try:
+                    page = int(params[3])
+                except ValueError:
+                    page = 0
+                state["localize_global_page"] = page
+                keyboard = _build_localize_global_keyboard(
+                    context,
+                    globals_list,
+                    prefix="admin:extra_resources:localize:global",
+                    back_callback="admin:extra_resources:localize:type",
+                    page=page,
+                    translate=translate,
+                )
+                prompt = translate(
+                    "admin_extra_resources",
+                    "localize_prompt_global",
+                    default="Select a global variable to localize:",
+                )
+                await query.edit_message_text(
+                    prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard
+                )
+                return
+            if len(params) > 2 and params[2] == "select" and len(params) > 3:
+                token = params[3]
+                variable = _resolve_localize_global_token(context, token)
+                if not variable:
+                    await query.answer(
+                        translate(
+                            "admin_globals",
+                            "variable_unavailable",
+                            default="Variable not available",
+                        ),
+                        show_alert=True,
+                    )
+                    return
+                state["localize_context"] = "global_variables"
+                state["localize_key"] = variable
+                await _render_localize_language_picker(
+                    query,
+                    context,
+                    config,
+                    state,
+                    translate,
+                    back_callback="admin:extra_resources:localize:global:back",
+                )
+                return
+            if len(params) > 2 and params[2] == "back":
+                keyboard = _build_localize_global_keyboard(
+                    context,
+                    globals_list,
+                    prefix="admin:extra_resources:localize:global",
+                    back_callback="admin:extra_resources:localize:type",
+                    page=state.get("localize_global_page", 0),
+                    translate=translate,
+                )
+                prompt = translate(
+                    "admin_extra_resources",
+                    "localize_prompt_global",
+                    default="Select a global variable to localize:",
+                )
+                await query.edit_message_text(
+                    prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard
+                )
+                return
+            state["localize_global_page"] = 0
+            keyboard = _build_localize_global_keyboard(
+                context,
+                globals_list,
+                prefix="admin:extra_resources:localize:global",
+                back_callback="admin:extra_resources:localize:type",
+                page=0,
+                translate=translate,
+            )
+            prompt = translate(
+                "admin_extra_resources",
+                "localize_prompt_global",
+                default="Select a global variable to localize:",
+            )
+            await query.edit_message_text(
+                prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard
+            )
+            return
+        if substage == "language":
+            if len(params) > 2 and params[2] == "set" and len(params) > 3:
+                language = params[3]
+                if language not in (config.languages or {}):
+                    await query.answer(
+                        translate(
+                            "admin_extra_resources",
+                            "localize_language_missing",
+                            default="No languages are configured.",
+                        ),
+                        show_alert=True,
+                    )
+                    return
+                state["localize_language"] = language
+                key = state.get("localize_key")
+                if not key:
+                    await query.answer(
+                        translate(
+                            "admin_extra_resources",
+                            "localize_missing_selection",
+                            default="Selection expired. Please start again.",
+                        ),
+                        show_alert=True,
+                    )
+                    return
+                header = translate(
+                    "admin_extra_resources",
+                    "localize_prompt_value",
+                    default="Enter the localized name for <b>{key}</b> in <b>{language}</b>.",
+                    key=escape(key),
+                    language=escape(_format_language_label(language, config)),
+                )
+                state["input_header"] = header
+                state["input_back_callback"] = "admin:extra_resources:localize:language:back"
+                state["input_cancel_callback"] = "admin:panel:back"
+                _set_awaiting_input(
+                    context,
+                    {
+                        "flow": "admin",
+                        "handler": "locale_override_name",
+                        "input_type": "string",
+                        "error_message": translate(
+                            "validation",
+                            "value_required",
+                            default="Value cannot be empty.",
+                        ),
+                    },
+                )
+                await _display_input_prompt(context, state, header, query=query)
+                return
+            if len(params) > 2 and params[2] == "back":
+                context_key = state.get("localize_context")
+                back_target = (
+                    "admin:extra_resources:localize:resource:back"
+                    if context_key == "resources"
+                    else "admin:extra_resources:localize:global:back"
+                )
+                await _render_localize_language_picker(
+                    query,
+                    context,
+                    config,
+                    state,
+                    translate,
+                    back_callback=back_target,
+                )
+                return
         return
 
     if stage == "input":
@@ -11787,10 +12445,12 @@ async def _apply_global_variable_value(
                     default="Global variable selection expired. Please reopen the admin menu.",
                 ),
                 parse_mode=ParseMode.HTML,
-            )
+        )
         _clear_admin_state(context)
         return
 
+    snapshot = db.snapshot()
+    was_existing = variable in snapshot.get("global_variables", {})
     if not value_text.strip():
         if user_message is not None:
             await user_message.reply_text(
@@ -11837,6 +12497,46 @@ async def _apply_global_variable_value(
     state.pop("variable", None)
     _clear_awaiting_input(context)
     await _render_global_variable_menu(context, state, db, highlight=highlight)
+    if not was_existing and user_message is not None:
+        state["localize_back_callback"] = "admin:globals:back"
+        _reset_keyboard_tokens(state, "admin:globals:localize")
+        localize_token = _register_keyboard_token(
+            state, "admin:globals:localize", variable, prefix="l"
+        )
+        localize_keyboard = InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton(
+                        text=translate(
+                            "admin_globals",
+                            "set_localized_button",
+                            default="🌐 Set localized name",
+                        ),
+                        callback_data=f"admin:extra_resources:localize:global:select:{localize_token}",
+                    )
+                ],
+                [
+                    InlineKeyboardButton(
+                        text=translate(
+                            "admin_globals",
+                            "back_button",
+                            default="⬅️ Back",
+                        ),
+                        callback_data="admin:globals:back",
+                    )
+                ],
+            ]
+        )
+        await user_message.reply_text(
+            translate(
+                "admin_globals",
+                "set_localized_prompt",
+                default="Set a localized name for <b>{name}</b>?",
+                name=escape(variable),
+            ),
+            parse_mode=ParseMode.HTML,
+            reply_markup=localize_keyboard,
+        )
 
 
 async def _apply_national_goal(context, db: Database, goal_text: str, user_message=None) -> None:
