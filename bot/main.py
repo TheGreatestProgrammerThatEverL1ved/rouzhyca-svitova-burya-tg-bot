@@ -5238,6 +5238,15 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         if handler == "edit_texts_value":
             await _apply_edit_text_update(context, db, text_value, message)
             return
+        if handler == "edit_texts_add_category":
+            await _apply_edit_text_add_category(context, db, text_value, message)
+            return
+        if handler == "edit_texts_add_key":
+            await _apply_edit_text_add_key(context, db, text_value, message)
+            return
+        if handler == "edit_texts_add_value":
+            await _apply_edit_text_add_value(context, db, text_value, message)
+            return
         if handler == "national_goal":
             await _apply_national_goal(context, db, text_value, message)
             return
@@ -5964,6 +5973,43 @@ async def _admin_edit_texts(
             {
                 "flow": "admin",
                 "handler": "edit_texts_value",
+            },
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    if command == "add":
+        language = state.get("edit_texts_language") or _edit_texts_language(
+            context, db, query.from_user.id if query else None
+        )
+        state["edit_texts_language"] = language
+        translations = _edit_texts_translations(context, language)
+        overrides = _edit_texts_overrides(context, db, language)
+        categories = list_editable_locale_categories(translations, overrides)
+        for required in ("resources", "global_variables"):
+            if required not in categories:
+                categories.append(required)
+        categories = sorted(set(categories))
+        category_list = ", ".join(f"<code>{escape(category)}</code>" for category in categories)
+        header = translate(
+            "edit_texts",
+            "add_category_prompt",
+            default="Enter the category for the new key: {categories}",
+            categories=category_list,
+        )
+        state.update(
+            {
+                "edit_texts_add_categories": categories,
+                "input_header": header,
+                "input_back_callback": "admin:edit_texts",
+                "input_cancel_callback": "admin:edit_texts",
+            }
+        )
+        _set_awaiting_input(
+            context,
+            {
+                "flow": "admin",
+                "handler": "edit_texts_add_category",
             },
         )
         await _display_input_prompt(context, state, header, query=query)
@@ -11772,6 +11818,157 @@ async def _apply_national_goal(context, db: Database, goal_text: str, user_messa
     )
 
 
+def _edit_texts_add_categories(
+    translations: Mapping[str, Mapping[str, str]],
+    overrides: Mapping[str, Mapping[str, str]],
+) -> List[str]:
+    categories = list_editable_locale_categories(translations, overrides)
+    for required in ("resources", "global_variables"):
+        if required not in categories:
+            categories.append(required)
+    return sorted(set(categories))
+
+
+async def _apply_edit_text_add_category(
+    context, db: Database, text_value: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    user_id = getattr(getattr(user_message, "from_user", None), "id", None)
+    translate = state.get("translator") or _admin_translator(context, user_id)
+    state["translator"] = translate
+    language = state.get("edit_texts_language") or _edit_texts_language(
+        context, db, user_id
+    )
+    state["edit_texts_language"] = language
+    translations = _edit_texts_translations(context, language)
+    overrides = _edit_texts_overrides(context, db, language)
+    categories = state.get("edit_texts_add_categories")
+    if not isinstance(categories, list) or not categories:
+        categories = _edit_texts_add_categories(translations, overrides)
+        state["edit_texts_add_categories"] = categories
+    category = text_value.strip()
+    if not category or (categories and category not in categories):
+        category_list = ", ".join(
+            f"<code>{escape(entry)}</code>" for entry in categories
+        )
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "edit_texts",
+                    "add_category_invalid",
+                    default="Please choose a valid category: {categories}",
+                    categories=category_list,
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header", "Enter a category"),
+        )
+        return
+    state["edit_texts_category"] = category
+    state.pop("edit_texts_key", None)
+    header = translate(
+        "edit_texts",
+        "add_key_prompt",
+        default="Enter the key name for <b>{context}</b>:",
+        context=escape(category),
+    )
+    state.update(
+        {
+            "input_header": header,
+            "input_back_callback": "admin:edit_texts",
+            "input_cancel_callback": "admin:edit_texts",
+        }
+    )
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "admin",
+            "handler": "edit_texts_add_key",
+        },
+    )
+    await _display_input_prompt(context, state, header)
+
+
+async def _apply_edit_text_add_key(
+    context, db: Database, text_value: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    user_id = getattr(getattr(user_message, "from_user", None), "id", None)
+    translate = state.get("translator") or _admin_translator(context, user_id)
+    state["translator"] = translate
+    language = state.get("edit_texts_language")
+    category = state.get("edit_texts_category")
+    if not language or not category:
+        _clear_awaiting_input(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "edit_texts",
+                    "selection_expired",
+                    default="Selection expired.",
+                )
+            )
+        return
+    key = text_value.strip()
+    if not key:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "validation",
+                    "value_required",
+                    default="Value cannot be empty.",
+                )
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header", "Enter a value"),
+        )
+        return
+    translations = _edit_texts_translations(context, language)
+    overrides = _edit_texts_overrides(context, db, language)
+    if key in translations.get(category, {}) or key in overrides.get(category, {}):
+        _clear_awaiting_input(context)
+        state["edit_texts_key"] = key
+        state.pop("edit_texts_add_categories", None)
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "edit_texts",
+                    "add_key_exists",
+                    default="That key already exists. Opening it for editing.",
+                )
+            )
+        await _render_admin_edit_texts_detail(context, state, db)
+        return
+    state["edit_texts_key"] = key
+    header = translate(
+        "edit_texts",
+        "add_value_prompt",
+        default="Send the value for <b>{context}.{key}</b>:",
+        context=escape(category),
+        key=escape(key),
+    )
+    state.update(
+        {
+            "input_header": header,
+            "input_back_callback": "admin:edit_texts",
+            "input_cancel_callback": "admin:edit_texts",
+        }
+    )
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "admin",
+            "handler": "edit_texts_add_value",
+        },
+    )
+    await _display_input_prompt(context, state, header)
+
+
 async def _apply_edit_text_update(
     context, db: Database, text_value: str, user_message=None
 ) -> None:
@@ -11821,6 +12018,61 @@ async def _apply_edit_text_update(
         value=escape(value),
     )
     state.pop("edit_texts_key", None)
+    await _render_admin_edit_texts_menu(
+        context, state, db, highlight=highlight
+    )
+
+
+async def _apply_edit_text_add_value(
+    context, db: Database, text_value: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    user_id = getattr(getattr(user_message, "from_user", None), "id", None)
+    translate = state.get("translator") or _admin_translator(context, user_id)
+    state["translator"] = translate
+    language = state.get("edit_texts_language")
+    category = state.get("edit_texts_category")
+    key = state.get("edit_texts_key")
+    if not language or not category or not key:
+        _clear_awaiting_input(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "edit_texts",
+                    "selection_expired",
+                    default="Selection expired.",
+                )
+            )
+        return
+    value = text_value.strip()
+    if not value:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "validation",
+                    "value_required",
+                    default="Value cannot be empty.",
+                )
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header", "Enter a value"),
+        )
+        return
+    db.set_locale_override(language, category, key, value)
+    _refresh_locale_overrides_cache(context, db)
+    _clear_awaiting_input(context)
+    highlight = translate(
+        "edit_texts",
+        "added",
+        default="Added <b>{context}.{key}</b>.\n\n<pre>{value}</pre>",
+        context=escape(category),
+        key=escape(key),
+        value=escape(value),
+    )
+    state.pop("edit_texts_key", None)
+    state.pop("edit_texts_add_categories", None)
     await _render_admin_edit_texts_menu(
         context, state, db, highlight=highlight
     )

@@ -564,6 +564,14 @@ def admin_edit_texts_keyboard(
     rows.append(
         [
             InlineKeyboardButton(
+                text=_resolve_text(translate, "edit_texts", "add_key", "➕ Add key"),
+                callback_data="admin:edit_texts:add",
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
                 text=_resolve_text(translate, "edit_texts", "back", "⬅️ Back"),
                 callback_data=back_callback,
             )
