@@ -426,6 +426,14 @@
     "summary": "Категорія: <code>{category}</code>\nМова: <code>{language_label}</code>",
     "updated": "Оновлено <b>{context}.{key}</b>.\n\n<pre>{value}</pre>"
   },
+  "edit_texts.categories": {
+    "general": "💬 Загальне",
+    "country": "🏰 Країна",
+    "trade": "🤝 Торгівля",
+    "wars": "⚔️ Війни",
+    "admin": "🛠️ Адмін",
+    "sysadmin": "🖥️ Сисадмін"
+  },
   "errors": {
     "no_country_assignment": "Вас ще не призначено до жодної країни.",
     "not_admin": "Ви не є адміністратором."
