@@ -397,6 +397,13 @@
     "tension": "Напруга"
   },
   "edit_texts": {
+    "add_category_invalid": "Будь ласка, оберіть дійсну категорію: {categories}",
+    "add_category_prompt": "Вкажіть категорію для нового ключа: {categories}",
+    "add_key": "➕ Додати ключ",
+    "add_key_exists": "Такий ключ уже існує. Відкриваю його для редагування.",
+    "add_key_prompt": "Вкажіть назву ключа для <b>{context}</b>:",
+    "add_value_prompt": "Надішліть значення для <b>{context}.{key}</b>:",
+    "added": "Додано <b>{context}.{key}</b>.\n\n<pre>{value}</pre>",
     "back": "⬅️ Назад",
     "detail_context": "Контекст: <code>{context}</code>",
     "detail_current": "Поточне значення:",
@@ -451,12 +458,12 @@
     "shipyard": "Верф"
   },
   "modifiers": {
-    "division_cap_multiplier": "🪖 Ліміт дивізій\n",
-    "factory_cost_multiplier": "🏭 Вартість заводів\n",
-    "income_multiplier": "\n💵 Множник доходу\n",
-    "military_factory_cost_multiplier": "⚔️ Вартість військових заводів\n",
-    "ship_cap_multiplier": "🚢 Ліміт кораблів\n",
-    "shipyard_cost_multiplier": "⚓️ Вартість верфей\n"
+    "division_cap_multiplier": "🪖 Ліміт дивізій",
+    "factory_cost_multiplier": "🏭 Вартість заводів",
+    "income_multiplier": "💵 Множник доходу",
+    "military_factory_cost_multiplier": "⚔️ Вартість військових заводів",
+    "ship_cap_multiplier": "🚢 Ліміт кораблів",
+    "shipyard_cost_multiplier": "⚓️ Вартість верфей"
   },
   "registration": {
     "already_registered": "Ви вже зареєстровані. Ми оновлюватимемо ваші дані для адміністраторів.",
@@ -521,11 +528,17 @@
     "sign_trade": "✍️ Підписати угоду",
     "start_from_menu": "Спершу розпочніть угоду з меню угод.",
     "trade_sent": "📨 Угоду №{trade_id} надіслано до {target}.",
+    "type_peace": "🕊️ Мирна угода",
+    "type_silent": "🤫 Тиха угода",
+    "type_standard": "🤝 Стандартна угода",
     "unable_to_start": "Не вдалося розпочати угоду. Спробуйте ще раз із меню угод."
   },
   "trade_draft": {
     "countries_line": "{origin_flag} <b>{origin}</b> ⇄ {target_flag} <b>{target}</b>",
     "heading": "🤝 Чернетка угоди",
+    "type_peace": "🕊️ Мирна угода",
+    "type_silent": "🤫 Тиха угода",
+    "type_standard": "🤝 Стандартна угода",
     "unknown_country": "Невідомо"
   },
   "trade_flow": {
@@ -537,8 +550,9 @@
     "signatures_label": "Підписи:",
     "title": "Угода №{trade_id}",
     "type_line": "Тип: {trade_type}",
-    "type_peace": "Мирна угода",
-    "type_standard": "Стандартна угода"
+    "type_peace": "🕊️ Мирна угода",
+    "type_silent": "🤫 Тиха угода",
+    "type_standard": "🤝 Стандартна угода"
   },
   "trade_templates": {
     "nothing": "🚫 Нічого не пропонує",

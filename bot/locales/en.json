@@ -397,6 +397,13 @@
     "tension": "Tension"
   },
   "edit_texts": {
+    "add_category_invalid": "Please choose a valid category: {categories}",
+    "add_category_prompt": "Enter the category for the new key: {categories}",
+    "add_key": "➕ Add key",
+    "add_key_exists": "That key already exists. Opening it for editing.",
+    "add_key_prompt": "Enter the key name for <b>{context}</b>:",
+    "add_value_prompt": "Send the value for <b>{context}.{key}</b>:",
+    "added": "Added <b>{context}.{key}</b>.\n\n<pre>{value}</pre>",
     "back": "⬅️ Back",
     "detail_context": "Context: <code>{context}</code>",
     "detail_current": "Current value:",
@@ -522,11 +529,17 @@
     "sign_trade": "✍️ Sign Trade",
     "start_from_menu": "Start a trade first from the trades menu.",
     "trade_sent": "📨 Trade #{trade_id} sent to {target}.",
+    "type_peace": "🕊️ Peace deal",
+    "type_silent": "🤫 Silent trade",
+    "type_standard": "🤝 Standard trade",
     "unable_to_start": "Unable to start trade. Try again from the trades menu."
   },
   "trade_draft": {
     "countries_line": "{origin_flag} <b>{origin}</b> ⇄ {target_flag} <b>{target}</b>",
     "heading": "🤝 Trade Draft",
+    "type_peace": "🕊️ Peace deal",
+    "type_silent": "🤫 Silent trade",
+    "type_standard": "🤝 Standard trade",
     "unknown_country": "Unknown"
   },
   "trade_errors": {
@@ -553,8 +566,9 @@
     "signatures_label": "Signatures:",
     "title": "Trade #{trade_id}",
     "type_line": "Type: {trade_type}",
-    "type_peace": "Peace deal",
-    "type_standard": "Standard trade"
+    "type_peace": "🕊️ Peace deal",
+    "type_silent": "🤫 Silent trade",
+    "type_standard": "🤝 Standard trade"
   },
   "trade_templates": {
     "nothing": "🚫 Nothing offered",

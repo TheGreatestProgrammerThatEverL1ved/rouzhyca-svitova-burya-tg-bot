@@ -4022,10 +4022,10 @@ def ensure_trade_draft(context, user_id: int, origin_country: Optional[str]) -> 
             "target": None,
             "offer_from": defaultdict(int),
             "offer_to": defaultdict(int),
-            "type": "standard",
+            "type": "silent",
         }
         context.user_data["trade_draft"] = draft
-    draft.setdefault("type", "standard")
+    draft.setdefault("type", "silent")
     return draft
 
 
@@ -4103,8 +4103,13 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
                 show_alert=True,
             )
             return
-        current_type = (draft.get("type") or "standard").lower()
-        draft["type"] = "peace" if current_type != "peace" else "standard"
+        trade_types = ["silent", "standard", "peace"]
+        current_type = (draft.get("type") or "silent").lower()
+        try:
+            current_index = trade_types.index(current_type)
+        except ValueError:
+            current_index = 0
+        draft["type"] = trade_types[(current_index + 1) % len(trade_types)]
         await show_trade_creation(query, context, draft, translate)
         return
 
@@ -4320,12 +4325,13 @@ def _trade_draft_description(
         target=target,
     )
     header = f"{header_title}\n{header_line}"
-    trade_type = (draft.get("type") or "standard").lower()
-    type_label = (
-        _resolve("trade_draft", "type_peace", "🕊️ Peace deal")
-        if trade_type == "peace"
-        else _resolve("trade_draft", "type_standard", "🤝 Standard trade")
-    )
+    trade_type = (draft.get("type") or "silent").lower()
+    if trade_type == "peace":
+        type_label = _resolve("trade_draft", "type_peace", "🕊️ Peace deal")
+    elif trade_type == "silent":
+        type_label = _resolve("trade_draft", "type_silent", "🤫 Silent trade")
+    else:
+        type_label = _resolve("trade_draft", "type_standard", "🤝 Standard trade")
     header = f"{header}\n{type_label}"
     offer_text = format_trade_offer(
         draft.get("offer_from", {}),
@@ -4475,7 +4481,7 @@ async def finalize_trade(
         signatures=signatures,
         created_at=now,
         expires_at=now + config.trade_timeout_seconds,
-        trade_type=(draft.get("type") or "standard").lower(),
+        trade_type=(draft.get("type") or "silent").lower(),
     )
 
     record = trade_to_record(trade)
@@ -4539,6 +4545,41 @@ async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
                 logger.warning("Failed to notify player %s: %s", player_id, exc)
 
     db.upsert_trade(trade.trade_id, trade_to_record(trade))
+
+
+async def broadcast_standard_trades(context, db: Database, snapshot: Dict) -> None:
+    recipients = _all_player_ids(db)
+    if not recipients:
+        return
+    players_lookup = _collect_player_names(snapshot)
+    country_flags = _collect_country_flags(snapshot)
+    emoji_map = _resource_emojis(context)
+    trades = snapshot.get("trades", {}) if isinstance(snapshot, dict) else {}
+    for trade_record in trades.values():
+        trade = trade_from_record(trade_record)
+        if trade.trade_type != "standard":
+            continue
+        if trade.broadcasted_at is not None:
+            continue
+        for player_id in recipients:
+            try:
+                translator = _get_translator(context, player_id)
+                summary_text = trade.summary(
+                    country_flags=country_flags,
+                    player_names=players_lookup,
+                    resource_emojis=emoji_map,
+                    translator=translator,
+                )
+                await context.bot.send_message(chat_id=player_id, text=summary_text)
+            except Exception as exc:  # pragma: no cover - best effort broadcast
+                logger.warning(
+                    "Failed to broadcast trade %s to player %s: %s",
+                    trade.trade_id,
+                    player_id,
+                    exc,
+                )
+        trade.broadcasted_at = time.time()
+        db.upsert_trade(trade.trade_id, trade_to_record(trade))
 
 
 def schedule_trade_timeout(context, trade_id: str, timeout: int) -> None:
@@ -5236,6 +5277,15 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "edit_texts_value":
             await _apply_edit_text_update(context, db, text_value, message)
+            return
+        if handler == "edit_texts_add_category":
+            await _apply_edit_text_add_category(context, db, text_value, message)
+            return
+        if handler == "edit_texts_add_key":
+            await _apply_edit_text_add_key(context, db, text_value, message)
+            return
+        if handler == "edit_texts_add_value":
+            await _apply_edit_text_add_value(context, db, text_value, message)
             return
         if handler == "national_goal":
             await _apply_national_goal(context, db, text_value, message)
@@ -5963,6 +6013,43 @@ async def _admin_edit_texts(
             {
                 "flow": "admin",
                 "handler": "edit_texts_value",
+            },
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    if command == "add":
+        language = state.get("edit_texts_language") or _edit_texts_language(
+            context, db, query.from_user.id if query else None
+        )
+        state["edit_texts_language"] = language
+        translations = _edit_texts_translations(context, language)
+        overrides = _edit_texts_overrides(context, db, language)
+        categories = list_editable_locale_categories(translations, overrides)
+        for required in ("resources", "global_variables"):
+            if required not in categories:
+                categories.append(required)
+        categories = sorted(set(categories))
+        category_list = ", ".join(f"<code>{escape(category)}</code>" for category in categories)
+        header = translate(
+            "edit_texts",
+            "add_category_prompt",
+            default="Enter the category for the new key: {categories}",
+            categories=category_list,
+        )
+        state.update(
+            {
+                "edit_texts_add_categories": categories,
+                "input_header": header,
+                "input_back_callback": "admin:edit_texts",
+                "input_cancel_callback": "admin:edit_texts",
+            }
+        )
+        _set_awaiting_input(
+            context,
+            {
+                "flow": "admin",
+                "handler": "edit_texts_add_category",
             },
         )
         await _display_input_prompt(context, state, header, query=query)
@@ -11771,6 +11858,157 @@ async def _apply_national_goal(context, db: Database, goal_text: str, user_messa
     )
 
 
+def _edit_texts_add_categories(
+    translations: Mapping[str, Mapping[str, str]],
+    overrides: Mapping[str, Mapping[str, str]],
+) -> List[str]:
+    categories = list_editable_locale_categories(translations, overrides)
+    for required in ("resources", "global_variables"):
+        if required not in categories:
+            categories.append(required)
+    return sorted(set(categories))
+
+
+async def _apply_edit_text_add_category(
+    context, db: Database, text_value: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    user_id = getattr(getattr(user_message, "from_user", None), "id", None)
+    translate = state.get("translator") or _admin_translator(context, user_id)
+    state["translator"] = translate
+    language = state.get("edit_texts_language") or _edit_texts_language(
+        context, db, user_id
+    )
+    state["edit_texts_language"] = language
+    translations = _edit_texts_translations(context, language)
+    overrides = _edit_texts_overrides(context, db, language)
+    categories = state.get("edit_texts_add_categories")
+    if not isinstance(categories, list) or not categories:
+        categories = _edit_texts_add_categories(translations, overrides)
+        state["edit_texts_add_categories"] = categories
+    category = text_value.strip()
+    if not category or (categories and category not in categories):
+        category_list = ", ".join(
+            f"<code>{escape(entry)}</code>" for entry in categories
+        )
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "edit_texts",
+                    "add_category_invalid",
+                    default="Please choose a valid category: {categories}",
+                    categories=category_list,
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header", "Enter a category"),
+        )
+        return
+    state["edit_texts_category"] = category
+    state.pop("edit_texts_key", None)
+    header = translate(
+        "edit_texts",
+        "add_key_prompt",
+        default="Enter the key name for <b>{context}</b>:",
+        context=escape(category),
+    )
+    state.update(
+        {
+            "input_header": header,
+            "input_back_callback": "admin:edit_texts",
+            "input_cancel_callback": "admin:edit_texts",
+        }
+    )
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "admin",
+            "handler": "edit_texts_add_key",
+        },
+    )
+    await _display_input_prompt(context, state, header)
+
+
+async def _apply_edit_text_add_key(
+    context, db: Database, text_value: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    user_id = getattr(getattr(user_message, "from_user", None), "id", None)
+    translate = state.get("translator") or _admin_translator(context, user_id)
+    state["translator"] = translate
+    language = state.get("edit_texts_language")
+    category = state.get("edit_texts_category")
+    if not language or not category:
+        _clear_awaiting_input(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "edit_texts",
+                    "selection_expired",
+                    default="Selection expired.",
+                )
+            )
+        return
+    key = text_value.strip()
+    if not key:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "validation",
+                    "value_required",
+                    default="Value cannot be empty.",
+                )
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header", "Enter a value"),
+        )
+        return
+    translations = _edit_texts_translations(context, language)
+    overrides = _edit_texts_overrides(context, db, language)
+    if key in translations.get(category, {}) or key in overrides.get(category, {}):
+        _clear_awaiting_input(context)
+        state["edit_texts_key"] = key
+        state.pop("edit_texts_add_categories", None)
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "edit_texts",
+                    "add_key_exists",
+                    default="That key already exists. Opening it for editing.",
+                )
+            )
+        await _render_admin_edit_texts_detail(context, state, db)
+        return
+    state["edit_texts_key"] = key
+    header = translate(
+        "edit_texts",
+        "add_value_prompt",
+        default="Send the value for <b>{context}.{key}</b>:",
+        context=escape(category),
+        key=escape(key),
+    )
+    state.update(
+        {
+            "input_header": header,
+            "input_back_callback": "admin:edit_texts",
+            "input_cancel_callback": "admin:edit_texts",
+        }
+    )
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "admin",
+            "handler": "edit_texts_add_value",
+        },
+    )
+    await _display_input_prompt(context, state, header)
+
+
 async def _apply_edit_text_update(
     context, db: Database, text_value: str, user_message=None
 ) -> None:
@@ -11820,6 +12058,61 @@ async def _apply_edit_text_update(
         value=escape(value),
     )
     state.pop("edit_texts_key", None)
+    await _render_admin_edit_texts_menu(
+        context, state, db, highlight=highlight
+    )
+
+
+async def _apply_edit_text_add_value(
+    context, db: Database, text_value: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    user_id = getattr(getattr(user_message, "from_user", None), "id", None)
+    translate = state.get("translator") or _admin_translator(context, user_id)
+    state["translator"] = translate
+    language = state.get("edit_texts_language")
+    category = state.get("edit_texts_category")
+    key = state.get("edit_texts_key")
+    if not language or not category or not key:
+        _clear_awaiting_input(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "edit_texts",
+                    "selection_expired",
+                    default="Selection expired.",
+                )
+            )
+        return
+    value = text_value.strip()
+    if not value:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "validation",
+                    "value_required",
+                    default="Value cannot be empty.",
+                )
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header", "Enter a value"),
+        )
+        return
+    db.set_locale_override(language, category, key, value)
+    _refresh_locale_overrides_cache(context, db)
+    _clear_awaiting_input(context)
+    highlight = translate(
+        "edit_texts",
+        "added",
+        default="Added <b>{context}.{key}</b>.\n\n<pre>{value}</pre>",
+        context=escape(category),
+        key=escape(key),
+        value=escape(value),
+    )
+    state.pop("edit_texts_key", None)
+    state.pop("edit_texts_add_categories", None)
     await _render_admin_edit_texts_menu(
         context, state, db, highlight=highlight
     )
@@ -13803,6 +14096,8 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                 timestamp=timestamp,
                 logger=game_logger,
             )
+
+    await broadcast_standard_trades(context, db, final_snapshot)
 
 
 def main(config_path: Optional[Path] = None) -> None:

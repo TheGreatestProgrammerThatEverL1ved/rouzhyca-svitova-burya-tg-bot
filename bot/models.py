@@ -160,8 +160,9 @@ class Trade:
     signatures: Dict[str, Dict[int, bool]]
     created_at: float
     expires_at: float
-    trade_type: str = "standard"
+    trade_type: str = "silent"
     notifications: List[Dict[str, int]] = field(default_factory=list)
+    broadcasted_at: Optional[float] = None
 
     def mark_signature(self, user_id: int, country: str, signed: bool) -> None:
         if country not in self.signatures:
@@ -207,11 +208,12 @@ class Trade:
         trade_title = _translate(
             "trade_summary", "title", "Trade #{trade_id}", trade_id=self.trade_id
         )
-        type_label = (
-            _translate("trade_summary", "type_peace", "Peace deal")
-            if self.trade_type == "peace"
-            else _translate("trade_summary", "type_standard", "Standard trade")
-        )
+        if self.trade_type == "peace":
+            type_label = _translate("trade_summary", "type_peace", "🕊️ Peace deal")
+        elif self.trade_type == "silent":
+            type_label = _translate("trade_summary", "type_silent", "🤫 Silent trade")
+        else:
+            type_label = _translate("trade_summary", "type_standard", "🤝 Standard trade")
         type_line = _translate(
             "trade_summary",
             "type_line",
