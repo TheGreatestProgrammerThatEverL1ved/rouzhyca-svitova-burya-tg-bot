@@ -397,6 +397,13 @@
     "tension": "Напруга"
   },
   "edit_texts": {
+    "add_category_invalid": "Будь ласка, оберіть дійсну категорію: {categories}",
+    "add_category_prompt": "Вкажіть категорію для нового ключа: {categories}",
+    "add_key": "➕ Додати ключ",
+    "add_key_exists": "Такий ключ уже існує. Відкриваю його для редагування.",
+    "add_key_prompt": "Вкажіть назву ключа для <b>{context}</b>:",
+    "add_value_prompt": "Надішліть значення для <b>{context}.{key}</b>:",
+    "added": "Додано <b>{context}.{key}</b>.\n\n<pre>{value}</pre>",
     "back": "⬅️ Назад",
     "detail_context": "Контекст: <code>{context}</code>",
     "detail_current": "Поточне значення:",

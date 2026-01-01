@@ -397,6 +397,13 @@
     "tension": "Tension"
   },
   "edit_texts": {
+    "add_category_invalid": "Please choose a valid category: {categories}",
+    "add_category_prompt": "Enter the category for the new key: {categories}",
+    "add_key": "➕ Add key",
+    "add_key_exists": "That key already exists. Opening it for editing.",
+    "add_key_prompt": "Enter the key name for <b>{context}</b>:",
+    "add_value_prompt": "Send the value for <b>{context}.{key}</b>:",
+    "added": "Added <b>{context}.{key}</b>.\n\n<pre>{value}</pre>",
     "back": "⬅️ Back",
     "detail_context": "Context: <code>{context}</code>",
     "detail_current": "Current value:",
