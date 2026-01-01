@@ -9950,8 +9950,8 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
                 header = translate(
                     "admin_extra_resources",
                     "localize_prompt_value",
-                    default="Enter the localized name for <b>{key}</b> in <b>{language}</b>.",
-                    key=escape(key),
+                    default="Enter the localized name for <b>{resource_key}</b> in <b>{language}</b>.",
+                    resource_key=escape(key),
                     language=escape(_format_language_label(language, config)),
                 )
                 state["input_header"] = header
