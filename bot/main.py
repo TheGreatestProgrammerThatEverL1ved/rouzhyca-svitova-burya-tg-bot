@@ -5323,32 +5323,66 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
             tc["resources"][resource] = tc["resources"].get(resource, 0) - amount
             fc["resources"][resource] = fc["resources"].get(resource, 0) + amount
 
-    db.update(mutator)
+    war_end_info: Optional[Dict[str, Any]] = None
+    with db.batch_update():
+        db.update(mutator)
 
-    # Enforce caps
-    snapshot = db.snapshot()
-    caps = _runtime_resource_caps(context, config, db)
-    for country_name in (trade.from_country, trade.to_country):
-        country_record = snapshot["countries"].get(country_name)
-        if not country_record:
-            continue
-        country_obj = build_country(country_record)
-        if caps:
-            enforce_caps(country_obj, caps)
-        db.update(
-            lambda data, country=country_name, resources=country_obj.resources: data["countries"][country]["resources"].update(
-                resources
+        # Enforce caps
+        snapshot = db.snapshot()
+        caps = _runtime_resource_caps(context, config, db)
+        for country_name in (trade.from_country, trade.to_country):
+            country_record = snapshot["countries"].get(country_name)
+            if not country_record:
+                continue
+            country_obj = build_country(country_record)
+            if caps:
+                enforce_caps(country_obj, caps)
+            db.update(
+                lambda data, country=country_name, resources=country_obj.resources: data["countries"][country]["resources"].update(
+                    resources
+                )
             )
-        )
 
-    post_caps_snapshot = db.snapshot()
-    after_states: Dict[str, Dict[str, int]] = {}
-    for country_name in (trade.from_country, trade.to_country):
-        info = post_caps_snapshot.get("countries", {}).get(country_name, {})
-        resources = info.get("resources", {}) if isinstance(info, dict) else {}
-        after_states[country_name] = {
-            key: int(resources.get(key, 0)) for key in resources_of_interest
-        }
+        post_caps_snapshot = db.snapshot()
+        after_states: Dict[str, Dict[str, int]] = {}
+        for country_name in (trade.from_country, trade.to_country):
+            info = post_caps_snapshot.get("countries", {}).get(country_name, {})
+            resources = info.get("resources", {}) if isinstance(info, dict) else {}
+            after_states[country_name] = {
+                key: int(resources.get(key, 0)) for key in resources_of_interest
+            }
+
+        if trade.trade_type == "peace":
+            choices = snapshot.get("control_decision_choices", {})
+            end_markers = {
+                country: meta
+                for country, meta in choices.items()
+                if country in {trade.from_country, trade.to_country}
+            }
+            war_end_info = db.end_war(
+                trade.from_country,
+                trade.to_country,
+                end_decisions=end_markers,
+                reason="peace_deal",
+                metadata={"trade_id": trade.trade_id},
+                defer_sync=True,
+            )
+
+        if trade.trade_type == "standard":
+            trade_record = trade_to_record(trade)
+
+            def mutator(data: Dict[str, Dict]) -> None:
+                settings = data.setdefault("settings", {})
+                pending = settings.get("pending_trade_broadcasts", [])
+                if not isinstance(pending, list):
+                    pending = []
+                pending.append(trade_record)
+                settings["pending_trade_broadcasts"] = pending
+                data["trades"].pop(trade.trade_id, None)
+
+            db.update(mutator)
+        else:
+            db.delete_trade(trade.trade_id)
 
     for country_name, role in (
         (trade.from_country, "from_country"),
@@ -5372,49 +5406,18 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
             logger=game_logger,
         )
 
-    war_end_info: Optional[Dict[str, Any]] = None
-    if trade.trade_type == "peace":
-        choices = snapshot.get("control_decision_choices", {})
-        end_markers = {
-            country: meta
-            for country, meta in choices.items()
-            if country in {trade.from_country, trade.to_country}
-        }
-        war_end_info = db.end_war(
-            trade.from_country,
-            trade.to_country,
-            end_decisions=end_markers,
-            reason="peace_deal",
-            metadata={"trade_id": trade.trade_id},
+    if war_end_info:
+        log_game_event(
+            "war_ended",
+            actor=actor,
+            metadata={
+                "countries": war_end_info.get("countries", []),
+                "reason": war_end_info.get("end_reason"),
+                "trade_id": trade.trade_id,
+            },
+            timestamp=time.time(),
+            logger=game_logger,
         )
-        if war_end_info:
-            log_game_event(
-                "war_ended",
-                actor=actor,
-                metadata={
-                    "countries": war_end_info.get("countries", []),
-                    "reason": war_end_info.get("end_reason"),
-                    "trade_id": trade.trade_id,
-                },
-                timestamp=time.time(),
-                logger=game_logger,
-            )
-
-    if trade.trade_type == "standard":
-        trade_record = trade_to_record(trade)
-
-        def mutator(data: Dict[str, Dict]) -> None:
-            settings = data.setdefault("settings", {})
-            pending = settings.get("pending_trade_broadcasts", [])
-            if not isinstance(pending, list):
-                pending = []
-            pending.append(trade_record)
-            settings["pending_trade_broadcasts"] = pending
-            data["trades"].pop(trade.trade_id, None)
-
-        db.update(mutator)
-    else:
-        db.delete_trade(trade.trade_id)
     if trade.trade_type == "peace":
         default_message = (
             "Peace deal executed; war concluded."
