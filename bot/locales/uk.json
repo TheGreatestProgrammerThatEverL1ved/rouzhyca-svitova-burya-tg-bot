@@ -570,6 +570,9 @@
   "trade_flow": {
     "resource_added": "Додано {amount} {resource_label} до сторони {side}."
   },
+  "trade_notifications": {
+    "executed_success": "Угоду виконано успішно!"
+  },
   "trade_summary": {
     "countries_line": "{from_flag} {from_country} ⇄ {to_flag} {to_country}",
     "no_players": "Немає гравців",
