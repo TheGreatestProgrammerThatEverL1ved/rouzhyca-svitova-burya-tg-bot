@@ -5,6 +5,7 @@ import json
 import logging
 import threading
 import time
+from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
@@ -70,6 +71,8 @@ class Database:
         self._lock = threading.RLock()
         self._had_tradable_resources_key = False
         self._pending_write_after_load = False
+        self._batch_depth = 0
+        self._pending_batch_write = False
         self.default_language = (default_language or "en").strip() or "en"
         self.cloud_storage = cloud_storage or CloudCubeStorage.from_env()
         if not self.cloud_storage:
@@ -512,13 +515,29 @@ class Database:
         with self._lock:
             return deepcopy(self._data)
 
-    def update(self, mutator) -> Dict[str, Any]:
+    def update(self, mutator, *, defer_sync: bool = False) -> Dict[str, Any]:
         """Apply *mutator* to the database and persist it."""
 
         with self._lock:
             mutator(self._data)
-            self._write()
+            if defer_sync or self._batch_depth > 0:
+                self._pending_batch_write = True
+            else:
+                self._write()
             return deepcopy(self._data)
+
+    @contextmanager
+    def batch_update(self) -> Iterable[None]:
+        with self._lock:
+            self._batch_depth += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._batch_depth = max(0, self._batch_depth - 1)
+                if self._batch_depth == 0 and self._pending_batch_write:
+                    self._pending_batch_write = False
+                    self._write()
 
     def get_resource_caps(self) -> Dict[str, Dict[str, Any]]:
         with self._lock:
@@ -961,6 +980,7 @@ class Database:
         end_decisions: Optional[Dict[str, Dict[str, Any]]] = None,
         reason: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
+        defer_sync: bool = False,
     ) -> Optional[Dict[str, Any]]:
         key = self._war_key(country_a, country_b)
         timestamp = time.time()
@@ -983,7 +1003,7 @@ class Database:
             result.update(deepcopy(entry))
             result.setdefault("key", key)
 
-        self.update(mutator)
+        self.update(mutator, defer_sync=defer_sync)
         return result or None
 
     # Country helpers --------------------------------------------------
