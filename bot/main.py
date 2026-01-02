@@ -4910,6 +4910,50 @@ async def broadcast_standard_trades(context, db: Database, snapshot: Dict) -> No
     country_flags = _collect_country_flags(snapshot)
     emoji_map = _resource_emojis(context)
     trades = snapshot.get("trades", {}) if isinstance(snapshot, dict) else {}
+    settings = snapshot.get("settings", {}) if isinstance(snapshot, dict) else {}
+    pending_records = settings.get("pending_trade_broadcasts", [])
+    if not isinstance(pending_records, list):
+        pending_records = []
+    trade_ids = set(trades.keys())
+    pending_to_archive: List[Dict[str, Any]] = []
+    pending_remove_ids: set[str] = set()
+    for pending_record in pending_records:
+        if not isinstance(pending_record, dict):
+            continue
+        trade_id = pending_record.get("trade_id")
+        if not trade_id:
+            continue
+        if trade_id in trade_ids:
+            pending_remove_ids.add(trade_id)
+            continue
+        trade = trade_from_record(pending_record)
+        if trade.trade_type != "standard":
+            pending_remove_ids.add(trade_id)
+            continue
+        if trade.broadcasted_at is not None:
+            pending_remove_ids.add(trade_id)
+            pending_to_archive.append(trade_to_record(trade))
+            continue
+        for player_id in recipients:
+            try:
+                translator = _get_translator(context, player_id)
+                summary_text = trade.summary(
+                    country_flags=country_flags,
+                    player_names=players_lookup,
+                    resource_emojis=emoji_map,
+                    translator=translator,
+                )
+                await context.bot.send_message(chat_id=player_id, text=summary_text)
+            except Exception as exc:  # pragma: no cover - best effort broadcast
+                logger.warning(
+                    "Failed to broadcast trade %s to player %s: %s",
+                    trade.trade_id,
+                    player_id,
+                    exc,
+                )
+        trade.broadcasted_at = time.time()
+        pending_remove_ids.add(trade_id)
+        pending_to_archive.append(trade_to_record(trade))
     for trade_record in trades.values():
         trade = trade_from_record(trade_record)
         if trade.trade_type != "standard":
@@ -4935,6 +4979,26 @@ async def broadcast_standard_trades(context, db: Database, snapshot: Dict) -> No
                 )
         trade.broadcasted_at = time.time()
         db.upsert_trade(trade.trade_id, trade_to_record(trade))
+    if pending_remove_ids or pending_to_archive:
+        def mutator(data: Dict[str, Dict]) -> None:
+            settings_data = data.setdefault("settings", {})
+            existing_pending = settings_data.get("pending_trade_broadcasts", [])
+            if not isinstance(existing_pending, list):
+                existing_pending = []
+            remaining_pending = []
+            for entry in existing_pending:
+                if isinstance(entry, dict) and entry.get("trade_id") in pending_remove_ids:
+                    continue
+                remaining_pending.append(entry)
+            settings_data["pending_trade_broadcasts"] = remaining_pending
+            if pending_to_archive:
+                history = data.setdefault("trade_history", [])
+                if not isinstance(history, list):
+                    history = []
+                    data["trade_history"] = history
+                history.extend(pending_to_archive)
+
+        db.update(mutator)
 
 
 def schedule_trade_timeout(context, trade_id: str, timeout: int) -> None:
@@ -5336,7 +5400,21 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
                 logger=game_logger,
             )
 
-    db.delete_trade(trade.trade_id)
+    if trade.trade_type == "standard":
+        trade_record = trade_to_record(trade)
+
+        def mutator(data: Dict[str, Dict]) -> None:
+            settings = data.setdefault("settings", {})
+            pending = settings.get("pending_trade_broadcasts", [])
+            if not isinstance(pending, list):
+                pending = []
+            pending.append(trade_record)
+            settings["pending_trade_broadcasts"] = pending
+            data["trades"].pop(trade.trade_id, None)
+
+        db.update(mutator)
+    else:
+        db.delete_trade(trade.trade_id)
     if trade.trade_type == "peace":
         default_message = (
             "Peace deal executed; war concluded."
