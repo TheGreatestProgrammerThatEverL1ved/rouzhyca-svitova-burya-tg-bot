@@ -530,6 +530,11 @@
   "sysadmin_panel": {
     "announcement_header": "📢 Announcement",
     "announcement_no_roles_selected": "No roles selected. Please choose at least one audience.",
+    "database_delete": "🗑️ Delete database",
+    "database_delete_action": "🗑️ Delete database",
+    "database_delete_backup_caption": "Database backup before deletion.",
+    "database_delete_confirm": "⚠️ This will delete all game data. A backup will be sent before deletion. Continue?",
+    "database_delete_success": "Database reset complete. Game data cleared.",
     "database_upload": "⬆️ Upload database",
     "database_upload_expired": "Database upload session expired. Please reopen the SysAdmin panel.",
     "database_upload_failed": "Unable to process the uploaded database file. Please try again.",

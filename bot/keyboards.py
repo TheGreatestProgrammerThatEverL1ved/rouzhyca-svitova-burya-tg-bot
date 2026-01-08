@@ -661,6 +661,17 @@ def sysadmin_panel_keyboard(
                     text=_resolve_text(
                         translate,
                         "sysadmin_panel",
+                        "database_delete",
+                        "🗑️ Delete database",
+                    ),
+                    callback_data="sysadmin:database_delete",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "sysadmin_panel",
                         "database_upload",
                         "⬆️ Upload database",
                     ),
