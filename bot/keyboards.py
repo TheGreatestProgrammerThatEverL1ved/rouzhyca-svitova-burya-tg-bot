@@ -874,38 +874,6 @@ def control_decision_changes_editor_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text="-10",
-                    callback_data=f"{adjust_callback_prefix}:-10",
-                ),
-                InlineKeyboardButton(
-                    text="-5",
-                    callback_data=f"{adjust_callback_prefix}:-5",
-                ),
-                InlineKeyboardButton(
-                    text="-1",
-                    callback_data=f"{adjust_callback_prefix}:-1",
-                ),
-            ]
-        )
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text="+1",
-                    callback_data=f"{adjust_callback_prefix}:+1",
-                ),
-                InlineKeyboardButton(
-                    text="+5",
-                    callback_data=f"{adjust_callback_prefix}:+5",
-                ),
-                InlineKeyboardButton(
-                    text="+10",
-                    callback_data=f"{adjust_callback_prefix}:+10",
-                ),
-            ]
-        )
-        rows.append(
-            [
-                InlineKeyboardButton(
                     text=_resolve_text(
                         translate, "control_decisions", "set_value", "✏️ Set value"
                     ),
