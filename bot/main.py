@@ -34,6 +34,7 @@ from telegram.ext import (
 from .config import BotConfig, _parse_admin_ids, load_config, resource_caps_to_dict
 from .database import (
     Database,
+    ControlDecisionChoiceResult,
     country_record_from_template,
     initialise_from_config,
 )
@@ -4240,6 +4241,13 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
     decisions = db.list_control_decisions(country_name)
     emoji_map = _resource_emojis(context)
     current_move = _current_move_number(snapshot)
+    history = snapshot.get("control_decision_history", {}).get(country_name, [])
+    used_numbers = set()
+    for value in history:
+        try:
+            used_numbers.add(int(value))
+        except (TypeError, ValueError):
+            continue
     selection = snapshot.get("control_decision_choices", {}).get(country_name)
     selected_number = None
     if selection and int(selection.get("move", 0)) == current_move:
@@ -4262,6 +4270,17 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             number = entry.get("number")
             name = escape(str(entry.get("name", number)))
             description = escape(entry.get("description", ""))
+            type_label = translate(
+                "control_decisions",
+                "type_one_time" if entry.get("one_time") else "type_repeatable",
+                default="One-time" if entry.get("one_time") else "Repeatable",
+            )
+            type_line = translate(
+                "control_decisions",
+                "type_line",
+                default="Type: {type}",
+                type=escape(type_label),
+            )
             changes_text = escape(
                 _format_decision_changes(
                     entry.get("resource_changes", {}),
@@ -4272,7 +4291,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             )
             selection_flag = " ✅" if selected_number == number else ""
             lines.append(
-                f"<b>#{number}</b> {name}{selection_flag}\n{description}\n<code>{changes_text}</code>"
+                f"<b>#{number}</b> {name}{selection_flag}\n{description}\n{type_line}\n<code>{changes_text}</code>"
             )
 
     header = translate(
@@ -4284,7 +4303,10 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
     )
     text = header + "\n\n" + "\n\n".join(lines)
     keyboard = control_decision_player_keyboard(
-        decisions, selected_number, translate
+        decisions,
+        selected_number,
+        used_numbers=used_numbers,
+        translate=translate,
     )
     await query.edit_message_text(
         text,
@@ -4348,8 +4370,17 @@ async def _select_country_decision(
         )
         await _show_country_decisions(query, context, config, db)
         return
-    success = db.set_control_decision_choice(country_name, number, current_move)
-    if not success:
+    result = db.set_control_decision_choice(country_name, number, current_move)
+    if result is ControlDecisionChoiceResult.ALREADY_USED:
+        await query.answer(
+            translate(
+                "control_decisions",
+                "already_activated",
+                default="This decision was already activated.",
+            ),
+            show_alert=True,
+        )
+    elif result is ControlDecisionChoiceResult.NOT_FOUND:
         await query.answer(
             translate(
                 "control_decisions",
