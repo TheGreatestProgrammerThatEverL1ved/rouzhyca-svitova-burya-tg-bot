@@ -7,6 +7,7 @@ import threading
 import time
 from contextlib import contextmanager
 from copy import deepcopy
+from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -54,6 +55,12 @@ DEFAULT_DB: Dict[str, Any] = {
     "text_overrides": {},
     "locale_overrides": {},
 }
+
+
+class ControlDecisionChoiceResult(Enum):
+    SAVED = "saved"
+    NOT_FOUND = "not_found"
+    ALREADY_USED = "already_used"
 
 
 class Database:
@@ -849,7 +856,9 @@ class Database:
         self.update(mutator)
         return result["deleted"]
 
-    def set_control_decision_choice(self, country: str, number: int, move: int) -> bool:
+    def set_control_decision_choice(
+        self, country: str, number: int, move: int
+    ) -> ControlDecisionChoiceResult:
         with self._lock:
             decisions = self._data.setdefault("control_decisions", {}).get(country, [])
             entry = next(
@@ -861,19 +870,19 @@ class Database:
                 None,
             )
             if entry is None:
-                return False
+                return ControlDecisionChoiceResult.NOT_FOUND
             if entry.get("one_time"):
                 history = self._data.setdefault("control_decision_history", {})
                 used_numbers = history.get(country, [])
                 if int(number) in {int(value) for value in used_numbers}:
-                    return False
+                    return ControlDecisionChoiceResult.ALREADY_USED
 
             def mutator(data: Dict[str, Any]) -> None:
                 choices = data.setdefault("control_decision_choices", {})
                 choices[country] = {"number": int(number), "move": int(move)}
 
             self.update(mutator)
-            return True
+            return ControlDecisionChoiceResult.SAVED
 
     def clear_control_decision_choice(self, country: str) -> None:
         def mutator(data: Dict[str, Any]) -> None:

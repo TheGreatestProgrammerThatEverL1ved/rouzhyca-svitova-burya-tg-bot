@@ -282,7 +282,11 @@ def test_control_decision_player_keyboard_selection_prefix():
         {"number": 2, "name": "Bravo"},
     ]
 
-    keyboard = keyboards.control_decision_player_keyboard(decisions, 2, translator)
+    keyboard = keyboards.control_decision_player_keyboard(
+        decisions,
+        2,
+        translate=translator,
+    )
 
     assert [len(row) for row in keyboard.inline_keyboard] == [1, 1, 1]
 
