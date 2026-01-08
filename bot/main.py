@@ -16,6 +16,7 @@ from pathlib import Path
 import signal
 import traceback
 from typing import Any, Deque, Dict, Iterable, List, Mapping, Optional, Tuple
+from copy import deepcopy
 
 from dotenv import find_dotenv, set_key
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
@@ -33,6 +34,7 @@ from telegram.ext import (
 
 from .config import BotConfig, _parse_admin_ids, load_config, resource_caps_to_dict
 from .database import (
+    DEFAULT_DB,
     Database,
     ControlDecisionChoiceResult,
     country_record_from_template,
@@ -6732,6 +6734,97 @@ async def _render_sysadmin_panel(query, translate: Translator) -> None:
     )
 
 
+def _database_reset_payload(snapshot: Dict[str, Any]) -> Dict[str, Any]:
+    payload = deepcopy(DEFAULT_DB)
+    preserve_keys = (
+        "admins",
+        "sysadmins",
+        "settings",
+        "locale_overrides",
+        "text_overrides",
+        "tradable_resources",
+    )
+    for key in preserve_keys:
+        value = snapshot.get(key)
+        if value is not None:
+            payload[key] = deepcopy(value)
+    return payload
+
+
+async def _sysadmin_confirm_database_delete(query, translate: Translator) -> None:
+    prompt = translate(
+        "sysadmin_panel",
+        "database_delete_confirm",
+        default=(
+            "⚠️ This will delete all game data. A backup will be sent before deletion. "
+            "Continue?"
+        ),
+    )
+    confirm_label = translate(
+        "sysadmin_panel",
+        "database_delete_action",
+        default="🗑️ Delete database",
+    )
+    cancel_label = translate("general", "cancel", default="❌ Cancel")
+    keyboard = InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=confirm_label,
+                    callback_data="sysadmin:database_delete:confirm",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=cancel_label,
+                    callback_data="sysadmin:panel",
+                )
+            ],
+        ]
+    )
+    await query.edit_message_text(
+        prompt,
+        reply_markup=keyboard,
+        parse_mode=ParseMode.HTML,
+    )
+
+
+async def _sysadmin_delete_database(
+    query, context, config: BotConfig, db: Database, translate: Translator
+) -> None:
+    chat_id = query.message.chat_id if query.message else query.from_user.id
+    caption = translate(
+        "sysadmin_panel",
+        "database_delete_backup_caption",
+        default="Database backup before deletion.",
+    )
+    try:
+        await context.bot.send_document(
+            chat_id=chat_id,
+            document=_database_snapshot_document(db),
+            caption=caption,
+        )
+    except TelegramError:
+        logger.exception("Failed to send database backup before deletion", exc_info=True)
+    except Exception:
+        logger.exception("Unexpected error sending database backup", exc_info=True)
+
+    snapshot = db.snapshot()
+    payload = _database_reset_payload(snapshot)
+    db.replace_data(payload)
+    _refresh_application_cache(context, config, db)
+    _clear_sysadmin_state(context)
+    confirmation = translate(
+        "sysadmin_panel",
+        "database_delete_success",
+        default="Database reset complete. Game data cleared.",
+    )
+    await query.edit_message_text(
+        confirmation,
+        reply_markup=sysadmin_panel_keyboard(translate),
+    )
+
+
 async def _broadcast_message(
     context, recipients: Iterable[int], text: str, *, label: str
 ) -> int:
@@ -8010,6 +8103,13 @@ async def handle_sysadmin_actions(
 
     if command == "database":
         await _send_database_export(query, context, db, translate)
+        return
+
+    if command == "database_delete":
+        if len(parts) > 1 and parts[1] == "confirm":
+            await _sysadmin_delete_database(query, context, config, db, translate)
+            return
+        await _sysadmin_confirm_database_delete(query, translate)
         return
 
     if command == "database_upload":
