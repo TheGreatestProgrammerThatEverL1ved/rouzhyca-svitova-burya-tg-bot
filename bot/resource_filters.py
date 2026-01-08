@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, List
+from typing import Any, Dict, List, MutableMapping
 
 try:  # pragma: no cover - import fallback for direct execution
     from .models import BASE_RESOURCES
@@ -47,8 +47,27 @@ def shared_base_resources(snapshot: Dict[str, Dict]) -> List[str]:
     return sorted(allowed)
 
 
+def resource_storage_for_country(
+    country_data: Dict[str, Any],
+    resource: str,
+    *,
+    normalize: bool = True,
+) -> MutableMapping[str, int]:
+    resources = country_data.setdefault("resources", {})
+    extra_resources = country_data.setdefault("extra_resources", {})
+    is_extra = resource not in BASE_RESOURCES or resource in extra_resources
+    if is_extra:
+        if normalize:
+            resources.pop(resource, None)
+        return extra_resources
+    if normalize:
+        extra_resources.pop(resource, None)
+    return resources
+
+
 __all__ = [
     "resource_list_for_country",
     "all_resource_names",
     "shared_base_resources",
+    "resource_storage_for_country",
 ]

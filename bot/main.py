@@ -85,6 +85,7 @@ from .models import (
 from .resource_filters import (
     all_resource_names as _all_resource_names,
     resource_list_for_country,
+    resource_storage_for_country,
     shared_base_resources as _shared_base_resources,
 )
 from .utils import (
@@ -13707,7 +13708,7 @@ async def _apply_resource_adjustment(
             country_data = data.get("countries", {}).get(country)
             if not country_data:
                 return
-            resources = country_data.setdefault("resources", {})
+            resources = resource_storage_for_country(country_data, resource)
             try:
                 before_value = int(resources.get(resource, 0))
             except (TypeError, ValueError):
@@ -15478,13 +15479,14 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                         ),
                         None,
                     )
-            if applied_entry:
-                for resource, delta in applied_entry.get("resource_changes", {}).items():
-                    try:
-                        change = int(delta)
-                    except (TypeError, ValueError):
-                        continue
-                    info["resources"][resource] = int(info["resources"].get(resource, 0)) + change
+                if applied_entry:
+                    for resource, delta in applied_entry.get("resource_changes", {}).items():
+                        try:
+                            change = int(delta)
+                        except (TypeError, ValueError):
+                            continue
+                        storage = resource_storage_for_country(info, resource)
+                        storage[resource] = int(storage.get(resource, 0)) + change
                 for variable, delta in applied_entry.get("global_changes", {}).items():
                     try:
                         change = int(delta)
