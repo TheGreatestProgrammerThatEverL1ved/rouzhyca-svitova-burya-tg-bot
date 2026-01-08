@@ -48,6 +48,7 @@ class CountryConfig(BaseModel):
     name: str
     flag: str
     resources: Dict[str, int]
+    description: str = ""
     extra_resources: Dict[str, int] = Field(default_factory=dict)
     disabled_resources: List[str] = Field(default_factory=list)
     modifiers: Optional[CountryModifiers] = None
@@ -417,6 +418,7 @@ DEFAULT_CONFIG = {
             "name": "Exampleland",
             "flag": "🇺🇳",
             "resources": dict(_DEFAULT_COUNTRY_RESOURCES),
+            "description": "",
             "extra_resources": {},
             "disabled_resources": [],
             "modifiers": None,

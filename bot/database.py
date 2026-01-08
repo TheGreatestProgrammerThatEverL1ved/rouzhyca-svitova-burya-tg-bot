@@ -456,10 +456,13 @@ class Database:
                     if not isinstance(entry, dict):
                         continue
                     goal = entry.get("national_goal")
-                    if isinstance(goal, str):
-                        continue
-                    entry["national_goal"] = ""
-                    self._pending_write_after_load = True
+                    if not isinstance(goal, str):
+                        entry["national_goal"] = ""
+                        self._pending_write_after_load = True
+                    description = entry.get("description")
+                    if not isinstance(description, str):
+                        entry["description"] = ""
+                        self._pending_write_after_load = True
             return data
 
     def _write(self) -> None:
@@ -1100,6 +1103,17 @@ class Database:
         self.update(mutator)
         return normalized
 
+    def set_country_description(self, name: str, description: str) -> str:
+        normalized = str(description or "").strip()
+
+        def mutator(data: Dict[str, Any]) -> None:
+            country = data.get("countries", {}).get(name)
+            if isinstance(country, dict):
+                country["description"] = normalized
+
+        self.update(mutator)
+        return normalized
+
     def next_trade_id(self) -> str:
         with self._lock:
             trade_id = str(self._data.setdefault("sequence", {}).setdefault("trade_id", 1))
@@ -1251,6 +1265,7 @@ def country_record_from_template(
         "name": template.name,
         "flag": template.flag,
         "resources": dict(template_data.get("resources", {})),
+        "description": template_data.get("description", ""),
         "extra_resources": dict(template_data.get("extra_resources", {})),
         "disabled_resources": list(template_data.get("disabled_resources", [])),
         "modifiers": modifiers,

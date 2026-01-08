@@ -43,6 +43,15 @@
   "admin_country_list": {
     "empty": "Немає доступних країн"
   },
+  "admin_country_description": {
+    "country_unavailable": "Країна недоступна.",
+    "detail_text": "{flag} <b>{country}</b>\n\n<b>{description_heading}</b>:\n{description}",
+    "edit_button": "✏️ Редагувати опис",
+    "input_header": "Введіть опис для <b>{country}</b> (поточний: {current}).\nНадішліть порожнє повідомлення, щоб очистити опис.",
+    "prompt": "Оберіть країну, щоб переглянути або відредагувати її опис:",
+    "selection_expired": "Вибір країни прострочено. Будь ласка, почніть знову.",
+    "updated": "Опис оновлено для <b>{country}</b>. Поточний опис: {description}."
+  },
   "admin_create_country": {
     "awaiting_name": "Очікуємо на введення назви",
     "custom_country_button": "✏️ Власна країна",
@@ -183,6 +192,7 @@
     "country_created": "✅ Країну <b>{country}</b> створено.",
     "country_created_default": "✅ Країну <b>{country}</b> створено з типовою конфігурацією.",
     "country_exists": "⚠️ Країна з таким шаблоном вже існує.",
+    "country_description": "📝 Опис країни",
     "country_modifiers": "🛠️ Модифікатори країни",
     "country_removed": "🗑️ Країну <b>{country}</b> видалено.",
     "country_unavailable": "⚠️ Обрана країна більше недоступна.",
@@ -356,6 +366,7 @@
     "resource_not_available": "Ресурс недоступний"
   },
   "country": {
+    "description_heading": "Опис",
     "disabled_resources_heading": "Вимкнені ресурси",
     "global_variables_heading": "Глобальні змінні",
     "modifiers_heading": "Модифікатори",

@@ -43,6 +43,15 @@
   "admin_country_list": {
     "empty": "No countries available"
   },
+  "admin_country_description": {
+    "country_unavailable": "Country not available.",
+    "detail_text": "{flag} <b>{country}</b>\n\n<b>{description_heading}</b>:\n{description}",
+    "edit_button": "✏️ Edit description",
+    "input_header": "Enter a description for <b>{country}</b> (current: {current}).\nSend an empty message to clear the description.",
+    "prompt": "Select a country to view or edit its description:",
+    "selection_expired": "Country selection expired. Please start again.",
+    "updated": "Description updated for <b>{country}</b>. Current description: {description}."
+  },
   "admin_create_country": {
     "awaiting_name": "Awaiting name input",
     "custom_country_button": "✏️ Custom country",
@@ -183,6 +192,7 @@
     "country_created": "✅ Country <b>{country}</b> created.",
     "country_created_default": "✅ Country <b>{country}</b> created with the default configuration.",
     "country_exists": "⚠️ A country with this template already exists.",
+    "country_description": "📝 Country description",
     "country_modifiers": "🛠️ Country modifiers",
     "country_removed": "🗑️ Country <b>{country}</b> removed.",
     "country_unavailable": "⚠️ Selected country is no longer available.",
@@ -356,6 +366,7 @@
     "resource_not_available": "Resource not available"
   },
   "country": {
+    "description_heading": "Description",
     "disabled_resources_heading": "Disabled Resources",
     "global_variables_heading": "Global Variables",
     "modifiers_heading": "Modifiers",
