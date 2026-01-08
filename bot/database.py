@@ -300,6 +300,170 @@ class Database:
             }
         return wars
 
+    def _normalize_payload(self, data: Dict[str, Any]) -> tuple[Dict[str, Any], bool, bool]:
+        pending_write = False
+        had_tradable_resources_key = "tradable_resources" in data
+        if not isinstance(data.get("tradable_resources"), list):
+            data["tradable_resources"] = []
+
+        settings = data.get("settings")
+        if not isinstance(settings, dict):
+            settings = {}
+            pending_write = True
+        legacy_password = ""
+        if "enable_i18n" not in settings:
+            settings["enable_i18n"] = DEFAULT_DB["settings"]["enable_i18n"]
+            pending_write = True
+        enable_i18n = settings.get("enable_i18n")
+        if not isinstance(enable_i18n, bool):
+            settings["enable_i18n"] = DEFAULT_DB["settings"]["enable_i18n"]
+            pending_write = True
+        if "default_language" not in settings:
+            settings["default_language"] = self.default_language
+            pending_write = True
+        default_language = settings.get("default_language")
+        if not isinstance(default_language, str) or not default_language.strip():
+            settings["default_language"] = self.default_language
+            pending_write = True
+        global_vars = data.get("global_variables")
+        if isinstance(global_vars, dict) and "registration_password" in global_vars:
+            legacy_value = global_vars.pop("registration_password", "")
+            legacy_password = legacy_value if isinstance(legacy_value, str) else ""
+            pending_write = True
+        if legacy_password:
+            settings.setdefault("registration_password", legacy_password)
+        if "registration_password" not in settings:
+            settings["registration_password"] = DEFAULT_DB["settings"]["registration_password"]
+            pending_write = True
+        data["settings"] = settings
+
+        global_vars = data.setdefault("global_variables", {})
+        move_value = global_vars.get("move_number")
+        try:
+            move_number = int(move_value)
+        except (TypeError, ValueError):
+            move_number = DEFAULT_DB["global_variables"].get("move_number", 1)
+            pending_write = True
+        if move_number < 1:
+            move_number = 1
+            pending_write = True
+        global_vars["move_number"] = move_number
+
+        sysadmins = data.get("sysadmins")
+        if not isinstance(sysadmins, list):
+            data["sysadmins"] = []
+            pending_write = True
+        rules = data.get("rules")
+        normalized_rules: Dict[str, Dict[str, Any]] = {}
+        if isinstance(rules, dict):
+            for name, entry in rules.items():
+                if isinstance(entry, dict):
+                    enabled = bool(entry.get("enabled", False))
+                    modifiers = entry.get("modifiers", {})
+                    if not isinstance(modifiers, dict):
+                        modifiers = {}
+                        pending_write = True
+                    normalized_rules[name] = {
+                        "enabled": enabled,
+                        "modifiers": modifiers,
+                    }
+                elif isinstance(entry, bool):
+                    normalized_rules[name] = {"enabled": bool(entry), "modifiers": {}}
+                    pending_write = True
+            if normalized_rules != rules:
+                data["rules"] = normalized_rules
+                pending_write = True
+            else:
+                data["rules"] = dict(rules)
+        else:
+            data["rules"] = {}
+            if rules not in (None, {}):
+                pending_write = True
+
+        raw_caps = data.get("resource_caps")
+        legacy_caps: Dict[str, Any] = {}
+        for legacy_key in ("divisions_per_steel", "ships_per_oil"):
+            if legacy_key in data:
+                legacy_caps[legacy_key] = data.pop(legacy_key)
+                pending_write = True
+        if isinstance(raw_caps, dict):
+            legacy_caps.update(raw_caps)
+        elif raw_caps not in (None, {}):
+            pending_write = True
+        normalised_caps = self._normalise_resource_caps(legacy_caps)
+        if normalised_caps != legacy_caps:
+            pending_write = True
+        data["resource_caps"] = normalised_caps
+
+        control_decisions = self._normalise_control_decisions(
+            data.get("control_decisions")
+        )
+        if control_decisions != data.get("control_decisions"):
+            pending_write = True
+        data["control_decisions"] = control_decisions
+        raw_choices = data.get("control_decision_choices")
+        choices: Dict[str, Dict[str, int]] = {}
+        if isinstance(raw_choices, dict):
+            for country, entry in raw_choices.items():
+                if not isinstance(entry, dict):
+                    continue
+                try:
+                    number = int(entry.get("number"))
+                    move_number = int(entry.get("move", global_vars["move_number"]))
+                except (TypeError, ValueError):
+                    continue
+                choices[country] = {"number": number, "move": move_number}
+        if choices != raw_choices:
+            pending_write = True
+        data["control_decision_choices"] = choices
+        control_decision_history = self._normalise_control_decision_history(
+            data.get("control_decision_history")
+        )
+        if control_decision_history != data.get("control_decision_history"):
+            pending_write = True
+        data["control_decision_history"] = control_decision_history
+        wars = self._normalise_wars(data.get("wars"))
+        if wars != data.get("wars"):
+            pending_write = True
+        data["wars"] = wars
+        text_overrides = data.get("text_overrides")
+        normalized_text_overrides = self._normalise_locale_overrides(text_overrides)
+        if normalized_text_overrides != (text_overrides if isinstance(text_overrides, dict) else {}):
+            pending_write = True
+        data["text_overrides"] = normalized_text_overrides
+        locale_overrides = data.get("locale_overrides")
+        normalized_locale_overrides = self._normalise_locale_overrides(locale_overrides)
+        if not normalized_locale_overrides and normalized_text_overrides:
+            normalized_locale_overrides = deepcopy(normalized_text_overrides)
+            pending_write = True
+        if normalized_locale_overrides != (locale_overrides if isinstance(locale_overrides, dict) else {}):
+            pending_write = True
+        data["locale_overrides"] = normalized_locale_overrides
+        players = data.get("players")
+        if isinstance(players, dict):
+            for info in players.values():
+                if not isinstance(info, dict):
+                    continue
+                language = info.get("language")
+                if isinstance(language, str) and language.strip():
+                    continue
+                info["language"] = self.default_language
+                pending_write = True
+        countries = data.get("countries")
+        if isinstance(countries, dict):
+            for entry in countries.values():
+                if not isinstance(entry, dict):
+                    continue
+                goal = entry.get("national_goal")
+                if not isinstance(goal, str):
+                    entry["national_goal"] = ""
+                    pending_write = True
+                description = entry.get("description")
+                if not isinstance(description, str):
+                    entry["description"] = ""
+                    pending_write = True
+        return data, pending_write, had_tradable_resources_key
+
     def _load(self) -> Dict[str, Any]:
         if not self.path.exists():
             self._had_tradable_resources_key = False
@@ -310,166 +474,9 @@ class Database:
             return payload
         with self.path.open("r", encoding="utf-8") as fh:
             data = json.load(fh)
-            self._had_tradable_resources_key = "tradable_resources" in data
-            if not isinstance(data.get("tradable_resources"), list):
-                data["tradable_resources"] = []
-
-            settings = data.get("settings")
-            if not isinstance(settings, dict):
-                settings = {}
-                self._pending_write_after_load = True
-            legacy_password = ""
-            if "enable_i18n" not in settings:
-                settings["enable_i18n"] = DEFAULT_DB["settings"]["enable_i18n"]
-                self._pending_write_after_load = True
-            enable_i18n = settings.get("enable_i18n")
-            if not isinstance(enable_i18n, bool):
-                settings["enable_i18n"] = DEFAULT_DB["settings"]["enable_i18n"]
-                self._pending_write_after_load = True
-            if "default_language" not in settings:
-                settings["default_language"] = self.default_language
-                self._pending_write_after_load = True
-            default_language = settings.get("default_language")
-            if not isinstance(default_language, str) or not default_language.strip():
-                settings["default_language"] = self.default_language
-                self._pending_write_after_load = True
-            global_vars = data.get("global_variables")
-            if isinstance(global_vars, dict) and "registration_password" in global_vars:
-                legacy_value = global_vars.pop("registration_password", "")
-                legacy_password = legacy_value if isinstance(legacy_value, str) else ""
-                self._pending_write_after_load = True
-            if legacy_password:
-                settings.setdefault("registration_password", legacy_password)
-            if "registration_password" not in settings:
-                settings["registration_password"] = DEFAULT_DB["settings"]["registration_password"]
-                self._pending_write_after_load = True
-            data["settings"] = settings
-            global_vars = data.setdefault("global_variables", {})
-            move_value = global_vars.get("move_number")
-            try:
-                move_number = int(move_value)
-            except (TypeError, ValueError):
-                move_number = DEFAULT_DB["global_variables"].get("move_number", 1)
-                self._pending_write_after_load = True
-            if move_number < 1:
-                move_number = 1
-                self._pending_write_after_load = True
-            global_vars["move_number"] = move_number
-            sysadmins = data.get("sysadmins")
-            if not isinstance(sysadmins, list):
-                data["sysadmins"] = []
-                self._pending_write_after_load = True
-            rules = data.get("rules")
-            normalized_rules: Dict[str, Dict[str, Any]] = {}
-            if isinstance(rules, dict):
-                for name, entry in rules.items():
-                    if isinstance(entry, dict):
-                        enabled = bool(entry.get("enabled", False))
-                        modifiers = entry.get("modifiers", {})
-                        if not isinstance(modifiers, dict):
-                            modifiers = {}
-                            self._pending_write_after_load = True
-                        normalized_rules[name] = {
-                            "enabled": enabled,
-                            "modifiers": modifiers,
-                        }
-                    elif isinstance(entry, bool):
-                        normalized_rules[name] = {"enabled": bool(entry), "modifiers": {}}
-                        self._pending_write_after_load = True
-                if normalized_rules != rules:
-                    data["rules"] = normalized_rules
-                    self._pending_write_after_load = True
-                else:
-                    data["rules"] = dict(rules)
-            else:
-                data["rules"] = {}
-                if rules not in (None, {}):
-                    self._pending_write_after_load = True
-            if legacy_password and not self._pending_write_after_load:
-                # Ensure we persist migration when password moved without prior flag
-                self._pending_write_after_load = True
-
-            raw_caps = data.get("resource_caps")
-            legacy_caps: Dict[str, Any] = {}
-            for legacy_key in ("divisions_per_steel", "ships_per_oil"):
-                if legacy_key in data:
-                    legacy_caps[legacy_key] = data.pop(legacy_key)
-                    self._pending_write_after_load = True
-            if isinstance(raw_caps, dict):
-                legacy_caps.update(raw_caps)
-            elif raw_caps not in (None, {}):
-                self._pending_write_after_load = True
-            normalised_caps = self._normalise_resource_caps(legacy_caps)
-            if normalised_caps != legacy_caps:
-                self._pending_write_after_load = True
-            data["resource_caps"] = normalised_caps
-            control_decisions = self._normalise_control_decisions(
-                data.get("control_decisions")
-            )
-            if control_decisions != data.get("control_decisions"):
-                self._pending_write_after_load = True
-            data["control_decisions"] = control_decisions
-            raw_choices = data.get("control_decision_choices")
-            choices: Dict[str, Dict[str, int]] = {}
-            if isinstance(raw_choices, dict):
-                for country, entry in raw_choices.items():
-                    if not isinstance(entry, dict):
-                        continue
-                    try:
-                        number = int(entry.get("number"))
-                        move_number = int(entry.get("move", global_vars["move_number"]))
-                    except (TypeError, ValueError):
-                        continue
-                    choices[country] = {"number": number, "move": move_number}
-            if choices != raw_choices:
-                self._pending_write_after_load = True
-            data["control_decision_choices"] = choices
-            control_decision_history = self._normalise_control_decision_history(
-                data.get("control_decision_history")
-            )
-            if control_decision_history != data.get("control_decision_history"):
-                self._pending_write_after_load = True
-            data["control_decision_history"] = control_decision_history
-            wars = self._normalise_wars(data.get("wars"))
-            if wars != data.get("wars"):
-                self._pending_write_after_load = True
-            data["wars"] = wars
-            text_overrides = data.get("text_overrides")
-            normalized_text_overrides = self._normalise_locale_overrides(text_overrides)
-            if normalized_text_overrides != (text_overrides if isinstance(text_overrides, dict) else {}):
-                self._pending_write_after_load = True
-            data["text_overrides"] = normalized_text_overrides
-            locale_overrides = data.get("locale_overrides")
-            normalized_locale_overrides = self._normalise_locale_overrides(locale_overrides)
-            if not normalized_locale_overrides and normalized_text_overrides:
-                normalized_locale_overrides = deepcopy(normalized_text_overrides)
-                self._pending_write_after_load = True
-            if normalized_locale_overrides != (locale_overrides if isinstance(locale_overrides, dict) else {}):
-                self._pending_write_after_load = True
-            data["locale_overrides"] = normalized_locale_overrides
-            players = data.get("players")
-            if isinstance(players, dict):
-                for info in players.values():
-                    if not isinstance(info, dict):
-                        continue
-                    language = info.get("language")
-                    if isinstance(language, str) and language.strip():
-                        continue
-                    info["language"] = self.default_language
-                    self._pending_write_after_load = True
-            countries = data.get("countries")
-            if isinstance(countries, dict):
-                for entry in countries.values():
-                    if not isinstance(entry, dict):
-                        continue
-                    goal = entry.get("national_goal")
-                    if not isinstance(goal, str):
-                        entry["national_goal"] = ""
-                        self._pending_write_after_load = True
-                    description = entry.get("description")
-                    if not isinstance(description, str):
-                        entry["description"] = ""
-                        self._pending_write_after_load = True
+            data, pending_write, had_tradable_resources_key = self._normalize_payload(data)
+            self._had_tradable_resources_key = had_tradable_resources_key
+            self._pending_write_after_load = pending_write
             return data
 
     def _write(self) -> None:
@@ -523,6 +530,19 @@ class Database:
     # Public API
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
+            return deepcopy(self._data)
+
+    def replace_data(self, snapshot: Dict[str, Any]) -> Dict[str, Any]:
+        if not isinstance(snapshot, dict):
+            raise ValueError("Database snapshot must be a JSON object")
+        data = deepcopy(DEFAULT_DB)
+        for key, value in snapshot.items():
+            data[key] = value
+        normalised, _, had_tradable_resources_key = self._normalize_payload(data)
+        with self._lock:
+            self._data = normalised
+            self._had_tradable_resources_key = had_tradable_resources_key
+            self._write()
             return deepcopy(self._data)
 
     def update(self, mutator, *, defer_sync: bool = False) -> Dict[str, Any]:

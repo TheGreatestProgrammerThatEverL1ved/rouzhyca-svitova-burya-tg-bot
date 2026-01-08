@@ -655,6 +655,17 @@ def sysadmin_panel_keyboard(
                     ),
                     callback_data="sysadmin:database",
                 ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "sysadmin_panel",
+                        "database_upload",
+                        "⬆️ Upload database",
+                    ),
+                    callback_data="sysadmin:database_upload",
+                ),
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate,

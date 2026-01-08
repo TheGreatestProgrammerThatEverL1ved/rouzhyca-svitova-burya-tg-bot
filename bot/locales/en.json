@@ -530,6 +530,12 @@
   "sysadmin_panel": {
     "announcement_header": "📢 Announcement",
     "announcement_no_roles_selected": "No roles selected. Please choose at least one audience.",
+    "database_upload": "⬆️ Upload database",
+    "database_upload_expired": "Database upload session expired. Please reopen the SysAdmin panel.",
+    "database_upload_failed": "Unable to process the uploaded database file. Please try again.",
+    "database_upload_invalid": "The uploaded file does not contain valid JSON.",
+    "database_upload_prompt": "⬆️ Upload a database snapshot.\n\nSend a database JSON file as a document to replace the current data.",
+    "database_upload_success": "Database upload applied successfully.",
     "logs_actor": "Actor: {actor}",
     "logs_after": "After",
     "logs_before": "Before",

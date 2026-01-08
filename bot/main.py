@@ -600,6 +600,30 @@ def _refresh_locale_overrides_cache(context, db: Database) -> None:
         context.application.bot_data["locale_overrides"] = db.get_locale_overrides()
 
 
+def _refresh_application_cache(context, config: BotConfig, db: Database) -> None:
+    if not context.application:
+        return
+    _sync_i18n_settings(config, db)
+    tradable_resources = _initialise_tradable_resources(db, config)
+    context.application.bot_data["tradable_resources"] = list(tradable_resources)
+    snapshot = db.snapshot()
+    context.application.bot_data["rules"] = dict(snapshot.get("rules", {}))
+    context.application.bot_data["registration_password"] = db.get_registration_password()
+    caps_snapshot = db.get_resource_caps()
+    if not caps_snapshot and config.resource_caps:
+        caps_snapshot = resource_caps_to_dict(config.resource_caps)
+    context.application.bot_data["resource_caps"] = caps_snapshot
+    _refresh_locale_overrides_cache(context, db)
+    manager = context.application.bot_data.get("i18n")
+    if isinstance(manager, I18nManager):
+        default_language = manager.resolve_language(config.default_language)
+        translations = manager.available_translations().get(default_language, {})
+        emoji_map = dict(translations.get("resource_emojis", {})) if isinstance(translations, dict) else {}
+        if config.resource_emojis:
+            emoji_map.update(config.resource_emojis)
+        context.application.bot_data["resource_emojis"] = emoji_map
+
+
 def _edit_texts_language(context, db: Database, user_id: Optional[int]) -> str:
     if context is None or not context.application:
         return "en"
@@ -3421,6 +3445,7 @@ def build_application(config: BotConfig) -> Tuple[Database, "Application"]:  # t
     application.add_handler(CommandHandler("language", language))
     application.add_handler(CommandHandler("password", password))
     application.add_handler(CallbackQueryHandler(handle_callback))
+    application.add_handler(MessageHandler(filters.Document.ALL, handle_document_message))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))
     application.add_error_handler(handle_application_error)
     return database, application
@@ -5793,6 +5818,101 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     )
 
 
+async def handle_document_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.effective_user is None or update.message is None:
+        return
+    message = update.message
+    document = message.document
+    if document is None:
+        return
+    awaiting = context.user_data.get("awaiting_input")
+    if not awaiting or awaiting.get("handler") != "database_upload":
+        return
+    config: BotConfig = context.application.bot_data["config"]
+    db: Database = context.application.bot_data["db"]
+    translate = _sysadmin_translator(context, update.effective_user.id)
+    state = _sysadmin_state(context)
+    state["translator"] = translate
+    if not is_sysadmin(update.effective_user.id, config, db):
+        await message.reply_text(
+            translate("admin_panel", "not_admin", default="You are not an administrator.")
+        )
+        _clear_sysadmin_state(context)
+        return
+    if state.get("flow") != "database_upload":
+        await message.reply_text(
+            translate(
+                "sysadmin_panel",
+                "database_upload_expired",
+                default="Database upload session expired. Please reopen the SysAdmin panel.",
+            )
+        )
+        _clear_sysadmin_state(context)
+        return
+    try:
+        file = await context.bot.get_file(document.file_id)
+        payload_bytes = await file.download_as_bytearray()
+        payload_text = payload_bytes.decode("utf-8")
+        snapshot = json.loads(payload_text)
+        if not isinstance(snapshot, dict):
+            raise ValueError("Snapshot must be a JSON object")
+    except json.JSONDecodeError:
+        await message.reply_text(
+            translate(
+                "sysadmin_panel",
+                "database_upload_invalid",
+                default="The uploaded file does not contain valid JSON.",
+            )
+        )
+        await _render_sysadmin_database_upload_prompt(context, translate, state)
+        return
+    except ValueError:
+        await message.reply_text(
+            translate(
+                "sysadmin_panel",
+                "database_upload_invalid",
+                default="The uploaded file does not contain valid JSON.",
+            )
+        )
+        await _render_sysadmin_database_upload_prompt(context, translate, state)
+        return
+    except Exception:
+        logger.exception("Failed to parse uploaded database snapshot", exc_info=True)
+        await message.reply_text(
+            translate(
+                "sysadmin_panel",
+                "database_upload_failed",
+                default="Unable to process the uploaded database file. Please try again.",
+            )
+        )
+        await _render_sysadmin_database_upload_prompt(context, translate, state)
+        return
+    try:
+        db.replace_data(snapshot)
+        _refresh_application_cache(context, config, db)
+    except Exception:
+        logger.exception("Failed to replace database from uploaded snapshot", exc_info=True)
+        await message.reply_text(
+            translate(
+                "sysadmin_panel",
+                "database_upload_failed",
+                default="Unable to process the uploaded database file. Please try again.",
+            )
+        )
+        await _render_sysadmin_database_upload_prompt(context, translate, state)
+        return
+    confirmation = translate(
+        "sysadmin_panel",
+        "database_upload_success",
+        default="Database upload applied successfully.",
+    )
+    _clear_sysadmin_state(context)
+    await message.reply_text(
+        confirmation,
+        reply_markup=sysadmin_panel_keyboard(translate),
+    )
+
+
 async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     awaiting = context.user_data.get("awaiting_amount")
     draft = context.user_data.get("trade_draft")
@@ -6984,6 +7104,66 @@ async def _sysadmin_prompt_announcement_input(
     await _display_input_prompt(context, state, header, query=query)
 
 
+async def _render_sysadmin_database_upload_prompt(
+    context,
+    translate: Translator,
+    state: Dict[str, Any],
+    *,
+    query=None,
+) -> None:
+    prompt = translate(
+        "sysadmin_panel",
+        "database_upload_prompt",
+        default="Send a database JSON file to replace the current database snapshot.",
+    )
+    markup = _build_text_input_markup(
+        state.get("input_back_callback"),
+        state.get("input_cancel_callback"),
+        translate,
+    )
+    message_context = state.get("message_context")
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(
+            prompt,
+            parse_mode=ParseMode.HTML,
+            reply_markup=markup,
+        )
+        return
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=prompt,
+            parse_mode=ParseMode.HTML,
+            reply_markup=markup,
+        )
+
+
+async def _sysadmin_prompt_database_upload(
+    query,
+    context,
+    translate: Translator,
+) -> None:
+    state = _sysadmin_state(context)
+    state.update(
+        {
+            "flow": "database_upload",
+            "input_back_callback": "sysadmin:panel",
+            "input_cancel_callback": "sysadmin:panel",
+        }
+    )
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "sysadmin",
+            "handler": "database_upload",
+            "state_key": "sysadmin_state",
+        },
+    )
+    await _render_sysadmin_database_upload_prompt(context, translate, state, query=query)
+
+
 async def _send_database_export(query, context, db: Database, translate: Translator) -> None:
     document, persisted = _database_export_document(db)
     caption = translate(
@@ -7830,6 +8010,10 @@ async def handle_sysadmin_actions(
 
     if command == "database":
         await _send_database_export(query, context, db, translate)
+        return
+
+    if command == "database_upload":
+        await _sysadmin_prompt_database_upload(query, context, translate)
         return
 
     if command == "env":
