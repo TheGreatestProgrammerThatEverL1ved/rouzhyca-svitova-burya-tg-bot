@@ -140,6 +140,7 @@ EDIT_TEXTS_CATEGORIES: Dict[str, Dict[str, Any]] = {
             "admin_check_country",
             "admin_countries_table",
             "admin_country_list",
+            "admin_country_description",
             "admin_create_country",
             "admin_disabled_resources",
             "admin_extra_resources",

@@ -77,6 +77,7 @@ from .models import (
     Country,
     DEFAULT_TRADABLE_RESOURCES,
     Trade,
+    render_markdown_html,
 )
 from .resource_filters import (
     all_resource_names as _all_resource_names,
@@ -2326,6 +2327,7 @@ async def _handle_custom_country_input(
             "name": name,
             "flag": flag_value,
             "resources": dict(config.default_country),
+            "description": "",
             "extra_resources": {},
             "disabled_resources": [],
             "modifiers": config.default_modifiers.dict(),
@@ -5729,6 +5731,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         if handler == "national_goal":
             await _apply_national_goal(context, db, text_value, message)
             return
+        if handler == "country_description":
+            await _apply_country_description(context, db, text_value, message)
+            return
         _clear_awaiting_input(context)
         return
 
@@ -7985,6 +7990,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         await _admin_national_goal(query, parts[1:], context, config, db)
         return
 
+    if command == "country_description":
+        await _admin_country_description(query, parts[1:], context, config, db)
+        return
+
     if command == "wars":
         await _admin_wars(query, parts[1:], context, config, db)
         return
@@ -8073,6 +8082,7 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
             "name": candidate,
             "flag": "🏳️",
             "resources": dict(config.default_country),
+            "description": "",
             "extra_resources": {},
             "disabled_resources": [],
             "modifiers": config.default_modifiers.dict(),
@@ -11151,6 +11161,92 @@ async def _render_national_goal_detail(
         )
 
 
+async def _render_country_description_detail(
+    context,
+    translate: Translator,
+    db: Database,
+    country: str,
+    *,
+    query=None,
+    message_context: Optional[Dict[str, int]] = None,
+    user_message=None,
+) -> None:
+    snapshot = db.snapshot()
+    record = snapshot.get("countries", {}).get(country)
+    if not isinstance(record, dict):
+        if query:
+            await query.answer(
+                translate(
+                    "admin_country_description",
+                    "country_unavailable",
+                    default="Country no longer available.",
+                ),
+                show_alert=True,
+            )
+        return
+
+    flag = record.get("flag", "🏳️")
+    description_heading = translate(
+        "country", "description_heading", default="Description"
+    )
+    none_label = translate("general", "none", default="None")
+    description_value = record.get("description") or ""
+    description_text = (
+        render_markdown_html(description_value) if description_value else none_label
+    )
+    detail_text = translate(
+        "admin_country_description",
+        "detail_text",
+        default=(
+            "{flag} <b>{country}</b>\n\n<b>{description_heading}</b>:\n{description}"
+        ),
+        flag=escape(flag),
+        country=escape(country),
+        description_heading=description_heading,
+        description=description_text,
+    )
+    edit_label = translate(
+        "admin_country_description", "edit_button", default="✏️ Edit description"
+    )
+    back_label = translate("general", "back", default="⬅️ Back")
+    admin_label = translate("country_view", "admin_button", default="🏠 Admin")
+    markup = InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=edit_label, callback_data="admin:country_description:edit"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=back_label,
+                    callback_data="admin:country_description:country:back",
+                )
+            ],
+            [InlineKeyboardButton(text=admin_label, callback_data="admin:panel:back")],
+        ]
+    )
+
+    if query is not None:
+        await query.edit_message_text(
+            detail_text, parse_mode=ParseMode.HTML, reply_markup=markup
+        )
+        return
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context.get("chat_id"),
+            message_id=message_context.get("message_id"),
+            text=detail_text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=markup,
+        )
+        return
+    if user_message is not None:
+        await user_message.reply_text(
+            detail_text, parse_mode=ParseMode.HTML, reply_markup=markup
+        )
+
+
 async def _admin_national_goal(
     query, params: List[str], context, config: BotConfig, db: Database
 ) -> None:
@@ -11276,6 +11372,138 @@ async def _admin_national_goal(
         _set_awaiting_input(
             context,
             {"flow": "admin", "handler": "national_goal", "input_type": "string"},
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    await query.answer()
+
+
+async def _admin_country_description(
+    query, params: List[str], context, config: BotConfig, db: Database
+) -> None:
+    state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
+    prompt = translate(
+        "admin_country_description",
+        "prompt",
+        default="Select a country to view or edit its description:",
+    )
+    if not params or not params[0]:
+        state.clear()
+        state.update({"flow": "country_description", "stage": "country", "page": 0})
+        await _show_country_list(
+            query,
+            context,
+            db,
+            page=0,
+            prefix="admin:country_description:country",
+            back_callback="admin:panel:back",
+            prompt=prompt,
+            translate=translate,
+        )
+        return
+
+    stage = params[0]
+    if stage == "country":
+        if len(params) > 1 and params[1] == "page" and len(params) > 2:
+            try:
+                page = int(params[2])
+            except ValueError:
+                page = 0
+            state["page"] = page
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:country_description:country",
+                back_callback="admin:panel:back",
+                prompt=prompt,
+                translate=translate,
+            )
+            return
+        if len(params) > 1 and params[1] == "back":
+            page = state.get("page", 0)
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:country_description:country",
+                back_callback="admin:panel:back",
+                prompt=prompt,
+                translate=translate,
+            )
+            return
+        if len(params) > 1 and params[1] == "select" and len(params) > 2:
+            token = params[2]
+            country_name = _resolve_keyboard_token(
+                context, "admin:country_description:country", token
+            )
+            if not country_name:
+                await query.answer(
+                    translate(
+                        "admin_country_description",
+                        "country_unavailable",
+                        default="Country not available.",
+                    ),
+                    show_alert=True,
+                )
+                return
+            state.update({"stage": "detail", "country": country_name})
+            _store_message_context(state, query)
+            await _render_country_description_detail(
+                context, translate, db, country_name, query=query
+            )
+            return
+        return
+
+    if stage == "edit":
+        country_name = state.get("country")
+        if not country_name:
+            await query.answer(
+                translate(
+                    "admin_country_description",
+                    "selection_expired",
+                    default="Country selection expired. Please start again.",
+                ),
+                show_alert=True,
+            )
+            return
+        snapshot = db.snapshot()
+        current_description = (
+            snapshot.get("countries", {})
+            .get(country_name, {})
+            .get("description", "")
+        )
+        current_display = (
+            escape(current_description)
+            if current_description
+            else translate("general", "none", default="None")
+        )
+        header = translate(
+            "admin_country_description",
+            "input_header",
+            default=(
+                "Enter a description for <b>{country}</b> (current: {current}).\n"
+                "Send an empty message to clear the description."
+            ),
+            country=escape(country_name),
+            current=current_display,
+        )
+        state.update(
+            {
+                "stage": "detail",
+                "input_header": header,
+                "input_back_callback": "admin:country_description:country:back",
+                "input_cancel_callback": "admin:panel:back",
+            }
+        )
+        _set_awaiting_input(
+            context,
+            {"flow": "admin", "handler": "country_description", "input_type": "string"},
         )
         await _display_input_prompt(context, state, header, query=query)
         return
@@ -12673,6 +12901,73 @@ async def _apply_national_goal(context, db: Database, goal_text: str, user_messa
     state.update({"stage": "detail", "country": country})
     _clear_awaiting_input(context)
     await _render_national_goal_detail(
+        context,
+        translate,
+        db,
+        country,
+        message_context=state.get("message_context"),
+    )
+
+
+async def _apply_country_description(
+    context, db: Database, description_text: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+
+    country = state.get("country")
+    if not country:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_country_description",
+                    "selection_expired",
+                    default="Country selection expired. Please start again.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        _clear_admin_state(context)
+        return
+
+    snapshot = db.snapshot()
+    if country not in snapshot.get("countries", {}):
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_country_description",
+                    "country_unavailable",
+                    default="Country not available.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        _clear_admin_state(context)
+        return
+
+    normalized = db.set_country_description(country, description_text)
+    description_display = (
+        escape(normalized) if normalized else translate("general", "none", default="None")
+    )
+    confirmation = translate(
+        "admin_country_description",
+        "updated",
+        default=(
+            "Description updated for <b>{country}</b>. Current description: {description}."
+        ),
+        country=escape(country),
+        description=description_display,
+    )
+    if user_message is not None:
+        await user_message.reply_text(confirmation, parse_mode=ParseMode.HTML)
+
+    state.update({"stage": "detail", "country": country})
+    _clear_awaiting_input(context)
+    await _render_country_description_detail(
         context,
         translate,
         db,

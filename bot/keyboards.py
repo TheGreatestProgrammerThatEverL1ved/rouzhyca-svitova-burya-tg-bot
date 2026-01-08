@@ -402,6 +402,17 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     text=_resolve_text(
                         translate,
                         "admin_panel",
+                        "country_description",
+                        "📝 Country description",
+                    ),
+                    callback_data="admin:country_description",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
                         "control_decisions",
                         "🎛️ Control decisions",
                     ),

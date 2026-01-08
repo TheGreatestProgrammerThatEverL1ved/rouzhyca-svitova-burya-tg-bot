@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from html import escape
+import re
 from typing import Dict, List, Optional, TYPE_CHECKING
+
+from markdown import markdown as render_markdown
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .i18n import I18nManager, Translator
@@ -25,6 +28,21 @@ MODIFIER_LABELS = {
     },
     "shipyard_cost_multiplier": {"label": "Shipyard cost multiplier"},
 }
+
+
+def render_markdown_html(text: str) -> str:
+    if not text:
+        return ""
+    html = render_markdown(text, extensions=["extra"], output_format="xhtml")
+    html = html.replace("<strong>", "<b>").replace("</strong>", "</b>")
+    html = html.replace("<em>", "<i>").replace("</em>", "</i>")
+    html = html.replace("<pre><code>", "<pre>").replace("</code></pre>", "</pre>")
+    html = re.sub(r"</?(ul|ol)>", "", html)
+    html = html.replace("<li>", "• ").replace("</li>", "\n")
+    html = html.replace("</p>\n<p>", "\n\n").replace("</p><p>", "\n\n")
+    html = html.replace("<p>", "").replace("</p>", "")
+    html = html.replace("<br />", "\n").replace("<br/>", "\n").replace("<br>", "\n")
+    return html.strip()
 
 
 def modifier_label(modifier: str, translator: Optional["Translator"] = None) -> str:
@@ -60,6 +78,7 @@ class Country:
     flag: str
     resources: Dict[str, int]
     national_goal: str = ""
+    description: str = ""
     extra_resources: Dict[str, int] = field(default_factory=dict)
     disabled_resources: List[str] = field(default_factory=list)
     modifiers: Dict[str, float] = field(default_factory=dict)
@@ -100,6 +119,7 @@ class Country:
             return default
 
         goal_heading = _label("country", "national_goal_heading", "National Goal")
+        description_heading = _label("country", "description_heading", "Description")
         resources_heading = _label("country", "resources_heading", "Resources")
         disabled_heading = _label("country", "disabled_resources_heading", "Disabled Resources")
         modifiers_heading = _label("country", "modifiers_heading", "Modifiers")
@@ -115,6 +135,10 @@ class Country:
             return default
 
         goal_text = escape(self.national_goal) if self.national_goal else none_label
+        description_value = self.description.strip()
+        description_text = (
+            render_markdown_html(description_value) if description_value else none_label
+        )
         resource_lines = [
             f"{escape(format_resource_label(key, resource_emojis, translator=translator))}: {value}"
             for key, value in self.all_resources().items()
@@ -137,6 +161,7 @@ class Country:
         return (
             f"{self.flag} <b>{self.name}</b>\n\n"
             f"<b>{goal_heading}</b>: {goal_text}\n\n"
+            f"<b>{description_heading}</b>:\n{description_text}\n\n"
             f"<b>{resources_heading}</b>:\n" + "\n".join(resource_lines) + "\n\n"
             f"<b>{disabled_heading}</b>: {disabled_text}\n\n"
             f"<b>{modifiers_heading}</b>:\n{modifiers}\n\n"
