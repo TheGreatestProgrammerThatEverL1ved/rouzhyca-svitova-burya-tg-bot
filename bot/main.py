@@ -13767,6 +13767,170 @@ def _evaluate_resource_expression(
     return _eval_node(parsed)
 
 
+class _ConditionParseError(ValueError):
+    pass
+
+
+def _split_adjustment_input(value: str) -> Tuple[str, Optional[str]]:
+    expression_text, separator, condition_text = value.partition(";")
+    expression = expression_text.strip()
+    if not expression:
+        raise ValueError("Missing expression.")
+    if not separator:
+        return expression, None
+    condition = condition_text.strip()
+    if condition.lower().startswith("if "):
+        condition = condition[3:].strip()
+    if not condition:
+        raise _ConditionParseError("Missing condition.")
+    return expression, condition
+
+
+def _tokenize_condition_expression(expression: str) -> List[Tuple[str, str]]:
+    pattern = re.compile(
+        r"\s*(?:(?P<number>\d+(?:\.\d+)?)|(?P<ident>[A-Za-z_][A-Za-z0-9_]*)|"
+        r"(?P<op><=|>=|==|!=|<|>)|(?P<lparen>\()|(?P<rparen>\)))"
+    )
+    tokens: List[Tuple[str, str]] = []
+    index = 0
+    while index < len(expression):
+        match = pattern.match(expression, index)
+        if not match:
+            raise _ConditionParseError("Invalid token.")
+        index = match.end()
+        if match.group("number"):
+            tokens.append(("NUMBER", match.group("number")))
+            continue
+        if match.group("ident"):
+            ident = match.group("ident")
+            lowered = ident.lower()
+            if lowered == "and":
+                tokens.append(("AND", lowered))
+            elif lowered == "or":
+                tokens.append(("OR", lowered))
+            else:
+                tokens.append(("IDENT", ident))
+            continue
+        if match.group("op"):
+            tokens.append(("OP", match.group("op")))
+            continue
+        if match.group("lparen"):
+            tokens.append(("LPAREN", "("))
+            continue
+        if match.group("rparen"):
+            tokens.append(("RPAREN", ")"))
+            continue
+    return tokens
+
+
+def _parse_condition_expression(
+    expression: str, allowed_identifiers: set[str]
+) -> Tuple[str, Any]:
+    tokens = _tokenize_condition_expression(expression)
+    if not tokens:
+        raise _ConditionParseError("Empty condition.")
+    index = 0
+
+    def peek() -> Optional[Tuple[str, str]]:
+        if index < len(tokens):
+            return tokens[index]
+        return None
+
+    def consume(expected: Optional[str] = None) -> Tuple[str, str]:
+        nonlocal index
+        if index >= len(tokens):
+            raise _ConditionParseError("Unexpected end of condition.")
+        token = tokens[index]
+        if expected and token[0] != expected:
+            raise _ConditionParseError("Unexpected token.")
+        index += 1
+        return token
+
+    def parse_expression() -> Tuple[str, Any]:
+        node = parse_or()
+        if index != len(tokens):
+            raise _ConditionParseError("Unexpected token at end of condition.")
+        return node
+
+    def parse_or() -> Tuple[str, Any]:
+        node = parse_and()
+        while True:
+            current = peek()
+            if current and current[0] == "OR":
+                consume("OR")
+                node = ("or", node, parse_and())
+            else:
+                break
+        return node
+
+    def parse_and() -> Tuple[str, Any]:
+        node = parse_term()
+        while True:
+            current = peek()
+            if current and current[0] == "AND":
+                consume("AND")
+                node = ("and", node, parse_term())
+            else:
+                break
+        return node
+
+    def parse_term() -> Tuple[str, Any]:
+        current = peek()
+        if current and current[0] == "LPAREN":
+            consume("LPAREN")
+            node = parse_or()
+            if not peek() or peek()[0] != "RPAREN":
+                raise _ConditionParseError("Missing closing parenthesis.")
+            consume("RPAREN")
+            return node
+        return parse_comparison()
+
+    def parse_comparison() -> Tuple[str, Any]:
+        token_type, token_value = consume("IDENT")
+        if token_value not in allowed_identifiers:
+            raise _ConditionParseError("Unknown identifier.")
+        op_token = consume("OP")
+        number_token = consume("NUMBER")
+        try:
+            number_value = float(number_token[1])
+        except ValueError as exc:
+            raise _ConditionParseError("Invalid number.") from exc
+        return ("cmp", token_value, op_token[1], number_value)
+
+    return parse_expression()
+
+
+def _evaluate_condition_expression(
+    node: Tuple[str, Any], variables: Mapping[str, float]
+) -> bool:
+    kind = node[0]
+    if kind == "cmp":
+        _, identifier, operator, right = node
+        left = float(variables.get(identifier, 0.0))
+        if operator == "<":
+            return left < right
+        if operator == "<=":
+            return left <= right
+        if operator == ">":
+            return left > right
+        if operator == ">=":
+            return left >= right
+        if operator == "==":
+            return left == right
+        if operator == "!=":
+            return left != right
+        raise _ConditionParseError("Unsupported operator.")
+    if kind == "and":
+        return _evaluate_condition_expression(node[1], variables) and _evaluate_condition_expression(
+            node[2], variables
+        )
+    if kind == "or":
+        return _evaluate_condition_expression(node[1], variables) or _evaluate_condition_expression(
+            node[2], variables
+        )
+    raise _ConditionParseError("Unsupported condition.")
+
+
 async def _apply_resource_adjustment(
     context, config: BotConfig, db: Database, amount: int | str, user_message=None
 ) -> None:
@@ -13784,6 +13948,8 @@ async def _apply_resource_adjustment(
     if not resource or not scope or not mode:
         return
     expression: Optional[str] = None
+    condition_text: Optional[str] = None
+    condition_expr: Optional[Tuple[str, Any]] = None
     delta: Optional[int] = None
     if scope == "single":
         amount_value: Optional[int] = None
@@ -13836,7 +14002,34 @@ async def _apply_resource_adjustment(
             return
     else:
         if isinstance(amount, str):
-            expression = amount.strip()
+            try:
+                expression, condition_text = _split_adjustment_input(amount.strip())
+            except _ConditionParseError:
+                if user_message is not None:
+                    await user_message.reply_text(
+                        translate(
+                            "admin_resource_adjust",
+                            "condition_invalid",
+                            default=(
+                                "Couldn't parse that condition. Use comparisons like "
+                                "<code>factories &gt;= 2</code> combined with <code>and</code>/<code>or</code>."
+                            ),
+                        ),
+                        parse_mode=ParseMode.HTML,
+                    )
+                default_header = translate(
+                    "admin_resource_adjust",
+                    "prompt_value_default",
+                    default="Enter a value.",
+                )
+                await _display_input_prompt(
+                    context,
+                    state,
+                    state.get("input_header", default_header),
+                )
+                return
+            except ValueError:
+                expression = ""
         else:
             magnitude = abs(amount)
             delta = magnitude if mode == "give" else -magnitude
@@ -13860,6 +14053,30 @@ async def _apply_resource_adjustment(
                     state.get("input_header", default_header),
                 )
                 return
+
+    if scope != "single" and isinstance(amount, str) and not expression:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_resource_adjust",
+                    "expression_invalid",
+                    default=(
+                        "Couldn't evaluate that expression. Use numbers, + - * /, "
+                        "parentheses, and resource names."
+                    ),
+                )
+            )
+        default_header = translate(
+            "admin_resource_adjust",
+            "prompt_value_default",
+            default="Enter a value.",
+        )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header", default_header),
+        )
+        return
 
     caps = _runtime_resource_caps(context, config, db)
     caps_active = bool(caps)
@@ -13947,6 +14164,35 @@ async def _apply_resource_adjustment(
             countries = snapshot.get("countries", {})
             total_countries = len(countries)
             allowed_identifiers, global_values = _resource_expression_identifiers(snapshot)
+            if condition_text:
+                try:
+                    condition_expr = _parse_condition_expression(
+                        condition_text, allowed_identifiers
+                    )
+                except _ConditionParseError:
+                    if user_message is not None:
+                        await user_message.reply_text(
+                            translate(
+                                "admin_resource_adjust",
+                                "condition_invalid",
+                                default=(
+                                    "Couldn't parse that condition. Use comparisons like "
+                                    "<code>factories &gt;= 2</code> combined with <code>and</code>/<code>or</code>."
+                                ),
+                            ),
+                            parse_mode=ParseMode.HTML,
+                        )
+                    default_header = translate(
+                        "admin_resource_adjust",
+                        "prompt_value_default",
+                        default="Enter a value.",
+                    )
+                    await _display_input_prompt(
+                        context,
+                        state,
+                        state.get("input_header", default_header),
+                    )
+                    return
             for country_name, country_data in countries.items():
                 disabled = set(country_data.get("disabled_resources", []))
                 if skip_disabled and resource in disabled:
@@ -13955,6 +14201,10 @@ async def _apply_resource_adjustment(
                 variables = _resource_expression_variables(
                     country_data, allowed_identifiers, global_values
                 )
+                if condition_expr and not _evaluate_condition_expression(
+                    condition_expr, variables
+                ):
+                    continue
                 try:
                     value = _evaluate_resource_expression(
                         expression, variables, allowed_identifiers
@@ -14013,6 +14263,44 @@ async def _apply_resource_adjustment(
                 do_update = False
 
         if do_update:
+            condition_used = False
+            allowed_identifiers: Optional[set[str]] = None
+            global_values: Optional[Dict[str, float]] = None
+            if not expression_used and condition_text:
+                snapshot = db.snapshot()
+                allowed_identifiers, global_values = _resource_expression_identifiers(
+                    snapshot
+                )
+                try:
+                    condition_expr = _parse_condition_expression(
+                        condition_text, allowed_identifiers
+                    )
+                except _ConditionParseError:
+                    if user_message is not None:
+                        await user_message.reply_text(
+                            translate(
+                                "admin_resource_adjust",
+                                "condition_invalid",
+                                default=(
+                                    "Couldn't parse that condition. Use comparisons like "
+                                    "<code>factories &gt;= 2</code> combined with <code>and</code>/<code>or</code>."
+                                ),
+                            ),
+                            parse_mode=ParseMode.HTML,
+                        )
+                    default_header = translate(
+                        "admin_resource_adjust",
+                        "prompt_value_default",
+                        default="Enter a value.",
+                    )
+                    await _display_input_prompt(
+                        context,
+                        state,
+                        state.get("input_header", default_header),
+                    )
+                    return
+                condition_used = True
+
             def mutator(data: Dict[str, Dict]) -> None:
                 nonlocal applied, total_countries
                 for country_name, country_data in data.get("countries", {}).items():
@@ -14021,6 +14309,16 @@ async def _apply_resource_adjustment(
                     disabled = set(country_data.get("disabled_resources", []))
                     if skip_disabled and resource in disabled:
                         continue
+                    if condition_expr and not expression_used:
+                        variables = _resource_expression_variables(
+                            country_data,
+                            allowed_identifiers or set(),
+                            global_values or {},
+                        )
+                        if not _evaluate_condition_expression(
+                            condition_expr, variables
+                        ):
+                            continue
                     country_delta = delta
                     if expression_used:
                         country_delta = expression_deltas.get(country_name)
@@ -14106,9 +14404,11 @@ async def _apply_resource_adjustment(
                     else:
                         result_text = translate(
                             "admin_resource_adjust",
-                            "result_global_disabled",
+                            "nothing_to_change" if condition_used else "result_global_disabled",
                             default=(
-                                "No eligible countries to adjust — <b>{resource}</b> is disabled everywhere."
+                                "Nothing to change."
+                                if condition_used
+                                else "No eligible countries to adjust — <b>{resource}</b> is disabled everywhere."
                             ),
                             resource=escape(resource),
                         )
