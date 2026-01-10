@@ -846,6 +846,7 @@ def control_decision_changes_editor_keyboard(
     allow_text_input: bool = True,
     resource_callback: str = "admin:control_decisions:changes:resource",
     global_callback: str = "admin:control_decisions:changes:global",
+    country_callback: str = "admin:control_decisions:changes:country",
     adjust_callback_prefix: str = "admin:control_decisions:changes:adjust",
     set_callback: str = "admin:control_decisions:changes:set",
     remove_callback: str = "admin:control_decisions:changes:remove",
@@ -869,6 +870,19 @@ def control_decision_changes_editor_keyboard(
                 ),
                 callback_data=global_callback,
             ),
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(
+                    translate,
+                    "control_decisions",
+                    "select_country_resource",
+                    "🏳️ Country resources",
+                ),
+                callback_data=country_callback,
+            )
         ]
     )
     if has_selection:
