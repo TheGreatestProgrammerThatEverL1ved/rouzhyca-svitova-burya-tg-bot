@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import ast
 import io
 import json
 import logging
@@ -5606,7 +5607,10 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
 
         handler = awaiting.get("handler")
         if handler == "resource_adjust":
-            await _apply_resource_adjustment(context, config, db, int(parsed_value), message)
+            if input_type == "string":
+                await _apply_resource_adjustment(context, config, db, text_value, message)
+            else:
+                await _apply_resource_adjustment(context, config, db, int(parsed_value), message)
             return
         if handler == "resource_caps_add":
             await _apply_resource_cap_add(context, config, db, text_value, message)
@@ -9312,12 +9316,13 @@ async def _admin_resource_adjust(
                     "input_cancel_callback": "admin:panel:back",
                 }
             )
+            input_type = "int" if scope == "single" else "string"
             _set_awaiting_input(
                 context,
                 {
                     "flow": "admin",
                     "handler": "resource_adjust",
-                    "input_type": "int",
+                    "input_type": input_type,
                 },
             )
             await _display_input_prompt(context, state, header, query=query)
@@ -13654,8 +13659,116 @@ async def _apply_registration_password(
         )
 
 
+def _coerce_expression_number(value: Any) -> Optional[float]:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _resource_expression_identifiers(
+    snapshot: Dict[str, Dict],
+) -> Tuple[set[str], Dict[str, float]]:
+    resource_names = set(BASE_RESOURCES)
+    resource_names.update(_all_resource_names(snapshot))
+    numeric_globals: Dict[str, float] = {}
+    for name, value in snapshot.get("global_variables", {}).items():
+        if name in resource_names:
+            continue
+        numeric_value = _coerce_expression_number(value)
+        if numeric_value is None:
+            continue
+        numeric_globals[name] = numeric_value
+    allowed = set(resource_names)
+    allowed.update(numeric_globals.keys())
+    return allowed, numeric_globals
+
+
+def _resource_expression_variables(
+    country_data: Dict[str, Any],
+    allowed_identifiers: Iterable[str],
+    global_values: Mapping[str, float],
+) -> Dict[str, float]:
+    variables = {name: 0.0 for name in allowed_identifiers}
+    resources = country_data.get("resources", {})
+    extra_resources = country_data.get("extra_resources", {})
+    resources_map = resources if isinstance(resources, dict) else {}
+    extra_resources_map = extra_resources if isinstance(extra_resources, dict) else {}
+    for name, value in resources_map.items():
+        numeric_value = _coerce_expression_number(value)
+        variables[name] = numeric_value if numeric_value is not None else 0.0
+    for name, value in extra_resources_map.items():
+        numeric_value = _coerce_expression_number(value)
+        variables[name] = numeric_value if numeric_value is not None else 0.0
+    for name, value in global_values.items():
+        if name in resources_map or name in extra_resources_map:
+            continue
+        variables[name] = value
+    return variables
+
+
+def _normalize_expression_result(value: float) -> int:
+    if not math.isfinite(value):
+        raise ValueError("Expression result is not finite.")
+    rounded = round(value)
+    if not math.isclose(value, rounded, abs_tol=1e-9):
+        raise ValueError("Expression must evaluate to an integer.")
+    return int(rounded)
+
+
+def _evaluate_resource_expression(
+    expression: str,
+    variables: Mapping[str, float],
+    allowed_identifiers: set[str],
+) -> float:
+    try:
+        parsed = ast.parse(expression, mode="eval")
+    except SyntaxError as exc:
+        raise ValueError("Invalid expression syntax.") from exc
+
+    def _eval_node(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return _eval_node(node.body)
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+                return float(node.value)
+            raise ValueError("Only numeric literals are allowed.")
+        if isinstance(node, ast.Name):
+            if node.id not in allowed_identifiers:
+                raise ValueError(f"Unknown identifier: {node.id}")
+            return float(variables.get(node.id, 0.0))
+        if isinstance(node, ast.BinOp):
+            left = _eval_node(node.left)
+            right = _eval_node(node.right)
+            if isinstance(node.op, ast.Add):
+                return left + right
+            if isinstance(node.op, ast.Sub):
+                return left - right
+            if isinstance(node.op, ast.Mult):
+                return left * right
+            if isinstance(node.op, ast.Div):
+                if right == 0:
+                    raise ValueError("Division by zero.")
+                return left / right
+            raise ValueError("Unsupported operator.")
+        if isinstance(node, ast.UnaryOp):
+            operand = _eval_node(node.operand)
+            if isinstance(node.op, ast.UAdd):
+                return operand
+            if isinstance(node.op, ast.USub):
+                return -operand
+            raise ValueError("Unsupported unary operator.")
+        raise ValueError("Unsupported expression element.")
+
+    return _eval_node(parsed)
+
+
 async def _apply_resource_adjustment(
-    context, config: BotConfig, db: Database, amount: int, user_message=None
+    context, config: BotConfig, db: Database, amount: int | str, user_message=None
 ) -> None:
     state = _admin_state(context)
     translate = state.get("translator")
@@ -13670,28 +13783,83 @@ async def _apply_resource_adjustment(
     mode = state.get("mode")
     if not resource or not scope or not mode:
         return
-    magnitude = abs(amount)
-    delta = magnitude if mode == "give" else -magnitude
-    if delta == 0:
-        if user_message is not None:
-            await user_message.reply_text(
-                translate(
+    expression: Optional[str] = None
+    delta: Optional[int] = None
+    if scope == "single":
+        amount_value: Optional[int] = None
+        if isinstance(amount, str):
+            try:
+                amount_value = int(amount)
+            except ValueError:
+                if user_message is not None:
+                    await user_message.reply_text(
+                        translate(
+                            "validation",
+                            "invalid_integer",
+                            default="Please provide a valid integer.",
+                        )
+                    )
+                default_header = translate(
                     "admin_resource_adjust",
-                    "nothing_to_change",
-                    default="Nothing to change.",
+                    "prompt_value_default",
+                    default="Enter a value.",
                 )
+                await _display_input_prompt(
+                    context,
+                    state,
+                    state.get("input_header", default_header),
+                )
+                return
+        else:
+            amount_value = amount
+        magnitude = abs(amount_value)
+        delta = magnitude if mode == "give" else -magnitude
+        if delta == 0:
+            if user_message is not None:
+                await user_message.reply_text(
+                    translate(
+                        "admin_resource_adjust",
+                        "nothing_to_change",
+                        default="Nothing to change.",
+                    )
+                )
+            default_header = translate(
+                "admin_resource_adjust",
+                "prompt_value_default",
+                default="Enter a value.",
             )
-        default_header = translate(
-            "admin_resource_adjust",
-            "prompt_value_default",
-            default="Enter a value.",
-        )
-        await _display_input_prompt(
-            context,
-            state,
-            state.get("input_header", default_header),
-        )
-        return
+            await _display_input_prompt(
+                context,
+                state,
+                state.get("input_header", default_header),
+            )
+            return
+    else:
+        if isinstance(amount, str):
+            expression = amount.strip()
+        else:
+            magnitude = abs(amount)
+            delta = magnitude if mode == "give" else -magnitude
+            if delta == 0:
+                if user_message is not None:
+                    await user_message.reply_text(
+                        translate(
+                            "admin_resource_adjust",
+                            "nothing_to_change",
+                            default="Nothing to change.",
+                        )
+                    )
+                default_header = translate(
+                    "admin_resource_adjust",
+                    "prompt_value_default",
+                    default="Enter a value.",
+                )
+                await _display_input_prompt(
+                    context,
+                    state,
+                    state.get("input_header", default_header),
+                )
+                return
 
     caps = _runtime_resource_caps(context, config, db)
     caps_active = bool(caps)
@@ -13769,49 +13937,124 @@ async def _apply_resource_adjustment(
 
         applied = 0
         total_countries = 0
+        eligible_countries = 0
+        expression_deltas: Dict[str, int] = {}
+        expression_used = expression is not None
+        do_update = True
 
-        def mutator(data: Dict[str, Dict]) -> None:
-            nonlocal applied, total_countries
-            for country_name, country_data in data.get("countries", {}).items():
-                total_countries += 1
+        if expression_used:
+            snapshot = db.snapshot()
+            countries = snapshot.get("countries", {})
+            total_countries = len(countries)
+            allowed_identifiers, global_values = _resource_expression_identifiers(snapshot)
+            for country_name, country_data in countries.items():
                 disabled = set(country_data.get("disabled_resources", []))
                 if skip_disabled and resource in disabled:
                     continue
-                resources = country_data.setdefault("resources", {})
+                eligible_countries += 1
+                variables = _resource_expression_variables(
+                    country_data, allowed_identifiers, global_values
+                )
                 try:
-                    before_value = int(resources.get(resource, 0))
-                except (TypeError, ValueError):
-                    before_value = 0
-                resources[resource] = before_value + delta
-                if caps_active:
-                    payload = dict(country_data)
-                    payload.setdefault("name", country_name)
-                    country_obj = build_country(payload)
-                    enforce_caps(country_obj, caps)
-                    resources.update(country_obj.resources)
-                try:
-                    after_value = int(resources.get(resource, 0))
-                except (TypeError, ValueError):
-                    after_value = before_value + delta
-                if before_value != after_value:
-                    changes[country_name] = (before_value, after_value)
-                applied += 1
+                    value = _evaluate_resource_expression(
+                        expression, variables, allowed_identifiers
+                    )
+                    amount_value = abs(_normalize_expression_result(value))
+                except ValueError:
+                    if user_message is not None:
+                        await user_message.reply_text(
+                            translate(
+                                "admin_resource_adjust",
+                                "expression_invalid",
+                                default=(
+                                    "Couldn't evaluate that expression. Use numbers, + - * /, "
+                                    "parentheses, and resource names."
+                                ),
+                            )
+                        )
+                    default_header = translate(
+                        "admin_resource_adjust",
+                        "prompt_value_default",
+                        default="Enter a value.",
+                    )
+                    await _display_input_prompt(
+                        context,
+                        state,
+                        state.get("input_header", default_header),
+                    )
+                    return
+                country_delta = amount_value if mode == "give" else -amount_value
+                if country_delta != 0:
+                    expression_deltas[country_name] = country_delta
 
-        db.update(mutator)
-        action_key = "action_added" if delta > 0 else "action_removed"
-        action_text = translate(
-            "admin_resource_adjust",
-            action_key,
-            default="added to" if delta > 0 else "removed from",
-        )
-        if skip_disabled:
             if total_countries == 0:
                 result_text = translate(
                     "admin_resource_adjust",
                     "no_countries",
                     default="No countries registered to adjust.",
                 )
-            elif applied:
+                do_update = False
+            elif skip_disabled and eligible_countries == 0:
+                result_text = translate(
+                    "admin_resource_adjust",
+                    "result_global_disabled",
+                    default=(
+                        "No eligible countries to adjust — <b>{resource}</b> is disabled everywhere."
+                    ),
+                    resource=escape(resource),
+                )
+                do_update = False
+            elif not expression_deltas:
+                result_text = translate(
+                    "admin_resource_adjust",
+                    "nothing_to_change",
+                    default="Nothing to change.",
+                )
+                do_update = False
+
+        if do_update:
+            def mutator(data: Dict[str, Dict]) -> None:
+                nonlocal applied, total_countries
+                for country_name, country_data in data.get("countries", {}).items():
+                    if not expression_used:
+                        total_countries += 1
+                    disabled = set(country_data.get("disabled_resources", []))
+                    if skip_disabled and resource in disabled:
+                        continue
+                    country_delta = delta
+                    if expression_used:
+                        country_delta = expression_deltas.get(country_name)
+                    if not country_delta:
+                        continue
+                    resources = country_data.setdefault("resources", {})
+                    try:
+                        before_value = int(resources.get(resource, 0))
+                    except (TypeError, ValueError):
+                        before_value = 0
+                    resources[resource] = before_value + country_delta
+                    if caps_active:
+                        payload = dict(country_data)
+                        payload.setdefault("name", country_name)
+                        country_obj = build_country(payload)
+                        enforce_caps(country_obj, caps)
+                        resources.update(country_obj.resources)
+                    try:
+                        after_value = int(resources.get(resource, 0))
+                    except (TypeError, ValueError):
+                        after_value = before_value + country_delta
+                    if before_value != after_value:
+                        changes[country_name] = (before_value, after_value)
+                    applied += 1
+
+            db.update(mutator)
+
+            if expression_used and applied == 0:
+                result_text = translate(
+                    "admin_resource_adjust",
+                    "nothing_to_change",
+                    default="Nothing to change.",
+                )
+            elif expression_used:
                 noun_key = "noun_country" if applied == 1 else "noun_countries"
                 noun = translate(
                     "admin_resource_adjust",
@@ -13820,30 +14063,64 @@ async def _apply_resource_adjustment(
                 )
                 result_text = translate(
                     "admin_resource_adjust",
-                    "result_global_limited",
-                    default="{amount} {resource} {action} {count} eligible {noun}.",
-                    amount=abs(delta),
-                    resource=escape(resource),
-                    action=action_text,
+                    "result_global_expression_limited" if skip_disabled else "result_global_expression",
+                    default=(
+                        "Expression applied to {count} eligible {noun}."
+                        if skip_disabled
+                        else "Expression applied to {count} {noun}."
+                    ),
                     count=applied,
                     noun=noun,
                 )
             else:
-                result_text = translate(
+                action_key = "action_added" if delta > 0 else "action_removed"
+                action_text = translate(
                     "admin_resource_adjust",
-                    "result_global_disabled",
-                    default="No eligible countries to adjust — <b>{resource}</b> is disabled everywhere.",
-                    resource=escape(resource),
+                    action_key,
+                    default="added to" if delta > 0 else "removed from",
                 )
-        else:
-            result_text = translate(
-                "admin_resource_adjust",
-                "result_global",
-                default="{amount} {resource} {action} all countries.",
-                amount=abs(delta),
-                resource=escape(resource),
-                action=action_text,
-            )
+                if skip_disabled:
+                    if total_countries == 0:
+                        result_text = translate(
+                            "admin_resource_adjust",
+                            "no_countries",
+                            default="No countries registered to adjust.",
+                        )
+                    elif applied:
+                        noun_key = "noun_country" if applied == 1 else "noun_countries"
+                        noun = translate(
+                            "admin_resource_adjust",
+                            noun_key,
+                            default="country" if applied == 1 else "countries",
+                        )
+                        result_text = translate(
+                            "admin_resource_adjust",
+                            "result_global_limited",
+                            default="{amount} {resource} {action} {count} eligible {noun}.",
+                            amount=abs(delta),
+                            resource=escape(resource),
+                            action=action_text,
+                            count=applied,
+                            noun=noun,
+                        )
+                    else:
+                        result_text = translate(
+                            "admin_resource_adjust",
+                            "result_global_disabled",
+                            default=(
+                                "No eligible countries to adjust — <b>{resource}</b> is disabled everywhere."
+                            ),
+                            resource=escape(resource),
+                        )
+                else:
+                    result_text = translate(
+                        "admin_resource_adjust",
+                        "result_global",
+                        default="{amount} {resource} {action} all countries.",
+                        amount=abs(delta),
+                        resource=escape(resource),
+                        action=action_text,
+                    )
 
     message_context = state.get("message_context")
     translate = translate or _admin_translator(context)
@@ -13904,20 +14181,24 @@ async def _apply_resource_adjustment(
     if changes:
         for country_name, change in changes.items():
             before_value, after_value = change
+            delta_value = after_value - before_value
+            metadata = {
+                "mode": mode,
+                "scope": scope,
+                "resource": resource,
+                "delta": delta_value,
+                "skip_disabled": state.get("skip_disabled", False),
+                "handler": "_apply_resource_adjustment",
+            }
+            if expression is not None:
+                metadata["expression"] = expression
             log_game_event(
                 "admin_resource_adjustment",
                 actor=actor,
                 target_country=country_name,
                 resources_before={resource: before_value},
                 resources_after={resource: after_value},
-                metadata={
-                    "mode": mode,
-                    "scope": scope,
-                    "resource": resource,
-                    "delta": delta,
-                    "skip_disabled": state.get("skip_disabled", False),
-                    "handler": "_apply_resource_adjustment",
-                },
+                metadata=metadata,
                 timestamp=timestamp,
                 logger=game_logger,
             )
