@@ -117,7 +117,20 @@ class Database:
                     continue
                 name = str(entry.get("name", "")).strip()
                 description = str(entry.get("description", "")).strip()
-                one_time = bool(entry.get("one_time", False))
+                enabled = bool(entry.get("enabled", True))
+                max_uses_raw = entry.get("max_uses")
+                if max_uses_raw is None:
+                    if "one_time" in entry:
+                        max_uses = 1 if bool(entry.get("one_time", False)) else 0
+                    else:
+                        max_uses = 1
+                else:
+                    try:
+                        max_uses = int(max_uses_raw)
+                    except (TypeError, ValueError):
+                        max_uses = 1
+                if max_uses < 0:
+                    max_uses = 0
                 changes_raw = entry.get("resource_changes", {})
                 if not isinstance(changes_raw, dict):
                     changes_raw = {}
@@ -164,7 +177,8 @@ class Database:
                         "number": number,
                         "name": name,
                         "description": description,
-                        "one_time": one_time,
+                        "enabled": enabled,
+                        "max_uses": max_uses,
                         "resource_changes": changes,
                         "global_changes": global_changes,
                         "conditions": conditions,
@@ -177,26 +191,33 @@ class Database:
 
     def _normalise_control_decision_history(
         self, raw: Optional[Dict[str, Any]]
-    ) -> Dict[str, List[int]]:
+    ) -> Dict[str, Dict[int, int]]:
         if not isinstance(raw, dict):
             return {}
-        normalised: Dict[str, List[int]] = {}
+        normalised: Dict[str, Dict[int, int]] = {}
         for country, entries in raw.items():
-            if not isinstance(entries, list):
+            counts: Dict[int, int] = {}
+            if isinstance(entries, dict):
+                for key, value in entries.items():
+                    try:
+                        number = int(key)
+                        count = int(value)
+                    except (TypeError, ValueError):
+                        continue
+                    if count <= 0:
+                        continue
+                    counts[number] = count
+            elif isinstance(entries, list):
+                for value in entries:
+                    try:
+                        number = int(value)
+                    except (TypeError, ValueError):
+                        continue
+                    counts[number] = counts.get(number, 0) + 1
+            else:
                 continue
-            numbers: List[int] = []
-            seen = set()
-            for value in entries:
-                try:
-                    number = int(value)
-                except (TypeError, ValueError):
-                    continue
-                if number in seen:
-                    continue
-                seen.add(number)
-                numbers.append(number)
-            if numbers:
-                normalised[str(country)] = sorted(numbers)
+            if counts:
+                normalised[str(country)] = dict(sorted(counts.items()))
         return normalised
 
     def _normalise_decision_markers(
@@ -904,12 +925,25 @@ class Database:
                 condition_text = str(condition).strip()
                 if condition_text:
                     conditions.append(condition_text)
-        one_time = bool(decision.get("one_time", False))
+        enabled = bool(decision.get("enabled", True))
+        if "max_uses" in decision:
+            max_uses_raw = decision.get("max_uses")
+        elif "one_time" in decision:
+            max_uses_raw = 1 if bool(decision.get("one_time", False)) else 0
+        else:
+            max_uses_raw = 1
+        try:
+            max_uses = int(max_uses_raw)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("max_uses must be an integer") from exc
+        if max_uses < 0:
+            max_uses = 0
         payload = {
             "number": number,
             "name": name,
             "description": description,
-            "one_time": one_time,
+            "enabled": enabled,
+            "max_uses": max_uses,
             "resource_changes": changes,
             "global_changes": global_changes,
             "country_resource_changes": country_resource_changes,
@@ -971,11 +1005,32 @@ class Database:
             )
             if entry is None:
                 return ControlDecisionChoiceResult.NOT_FOUND
-            if entry.get("one_time"):
-                history = self._data.setdefault("control_decision_history", {})
-                used_numbers = history.get(country, [])
-                if int(number) in {int(value) for value in used_numbers}:
-                    return ControlDecisionChoiceResult.ALREADY_USED
+            if entry.get("enabled", True) is False:
+                return ControlDecisionChoiceResult.NOT_FOUND
+            history = self._data.setdefault("control_decision_history", {})
+            raw_counts = history.get(country, {})
+            counts: Dict[int, int] = {}
+            if isinstance(raw_counts, dict):
+                for key, value in raw_counts.items():
+                    try:
+                        count_number = int(key)
+                        count_value = int(value)
+                    except (TypeError, ValueError):
+                        continue
+                    counts[count_number] = count_value
+            elif isinstance(raw_counts, list):
+                for value in raw_counts:
+                    try:
+                        count_number = int(value)
+                    except (TypeError, ValueError):
+                        continue
+                    counts[count_number] = counts.get(count_number, 0) + 1
+            try:
+                max_uses = int(entry.get("max_uses", 1))
+            except (TypeError, ValueError):
+                max_uses = 1
+            if max_uses > 0 and counts.get(int(number), 0) >= max_uses:
+                return ControlDecisionChoiceResult.ALREADY_USED
 
             def mutator(data: Dict[str, Any]) -> None:
                 choices = data.setdefault("control_decision_choices", {})
