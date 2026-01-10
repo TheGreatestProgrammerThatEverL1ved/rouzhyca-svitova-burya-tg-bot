@@ -851,6 +851,7 @@ def control_decision_changes_editor_keyboard(
     remove_callback: str = "admin:control_decisions:changes:remove",
     done_callback: str = "admin:control_decisions:changes:done",
     text_callback: str = "admin:control_decisions:changes:text",
+    conditions_callback: str = "admin:control_decisions:changes:conditions",
     back_callback: str = "admin:control_decisions:country:back",
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
@@ -887,6 +888,16 @@ def control_decision_changes_editor_keyboard(
                 ),
             ]
         )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text=_resolve_text(
+                    translate, "control_decisions", "conditions_button", "🧩 Conditions"
+                ),
+                callback_data=conditions_callback,
+            )
+        ]
+    )
     if allow_text_input:
         rows.append(
             [

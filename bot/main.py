@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import math
+import operator
 import re
 import time
 from datetime import datetime, timezone
@@ -764,6 +765,179 @@ def _format_decision_changes(
         prefix = "+" if int(delta) >= 0 else ""
         parts.append(f"{label}: {prefix}{int(delta)}")
     return ", ".join(parts)
+
+
+_CONTROL_DECISION_OPERATORS = {
+    ">": operator.gt,
+    ">=": operator.ge,
+    "<": operator.lt,
+    "<=": operator.le,
+    "==": operator.eq,
+    "!=": operator.ne,
+}
+_CONTROL_DECISION_EXPRESSION = re.compile(r"^(.+?)\s*(>=|<=|==|!=|>|<)\s*(.+)$")
+_CONTROL_DECISION_WAR = re.compile(r"^at\s+war(?:\s+with\s+(.+))?$", re.IGNORECASE)
+
+
+def _normalise_condition_entries(raw: Any) -> List[str]:
+    if isinstance(raw, str):
+        raw_entries = [raw]
+    elif isinstance(raw, list):
+        raw_entries = raw
+    else:
+        return []
+    conditions: List[str] = []
+    for entry in raw_entries:
+        if entry is None:
+            continue
+        text = str(entry).strip()
+        if text:
+            conditions.append(text)
+    return conditions
+
+
+def _normalise_condition_key(token: str) -> str:
+    cleaned = re.sub(r"[^a-z0-9_\s-]", "", token.lower())
+    cleaned = cleaned.replace("-", " ")
+    cleaned = re.sub(r"\s+", "_", cleaned).strip("_")
+    return cleaned
+
+
+def _match_country_name(snapshot: Mapping[str, Any], name: str) -> Optional[str]:
+    if not name:
+        return None
+    countries = snapshot.get("countries", {})
+    if name in countries:
+        return name
+    lower_name = name.lower()
+    for country in countries.keys():
+        if str(country).lower() == lower_name:
+            return country
+    return None
+
+
+def _country_at_war(
+    snapshot: Mapping[str, Any], country: str, opponent: Optional[str] = None
+) -> bool:
+    if not country:
+        return False
+    country_match = _match_country_name(snapshot, country)
+    if not country_match:
+        return False
+    opponent_match = _match_country_name(snapshot, opponent) if opponent else None
+    for entry in snapshot.get("wars", {}).values():
+        if entry.get("ended_at") is not None:
+            continue
+        countries = [str(name) for name in entry.get("countries", [])]
+        if country_match not in countries:
+            continue
+        if opponent_match:
+            if opponent_match in countries:
+                return True
+            continue
+        return True
+    return False
+
+
+def _lookup_resource_value(
+    country_data: Mapping[str, Any], resource_name: str
+) -> Optional[float]:
+    resources = country_data.get("resources", {})
+    extra_resources = country_data.get("extra_resources", {})
+    if resource_name in resources:
+        return float(resources.get(resource_name, 0))
+    if resource_name in extra_resources:
+        return float(extra_resources.get(resource_name, 0))
+    lowered = resource_name.lower()
+    for key, value in resources.items():
+        if str(key).lower() == lowered:
+            return float(value)
+    for key, value in extra_resources.items():
+        if str(key).lower() == lowered:
+            return float(value)
+    normalized = _normalise_condition_key(resource_name)
+    for key, value in resources.items():
+        if _normalise_condition_key(str(key)) == normalized:
+            return float(value)
+    for key, value in extra_resources.items():
+        if _normalise_condition_key(str(key)) == normalized:
+            return float(value)
+    return None
+
+
+def _lookup_global_value(snapshot: Mapping[str, Any], name: str) -> Optional[float]:
+    globals_map = snapshot.get("global_variables", {})
+    if name in globals_map:
+        return float(globals_map.get(name, 0))
+    lowered = name.lower()
+    for key, value in globals_map.items():
+        if str(key).lower() == lowered:
+            return float(value)
+    normalized = _normalise_condition_key(name)
+    for key, value in globals_map.items():
+        if _normalise_condition_key(str(key)) == normalized:
+            return float(value)
+    return None
+
+
+def _resolve_condition_operand(
+    token: str, snapshot: Mapping[str, Any], country: str
+) -> Optional[float]:
+    raw = token.strip()
+    if not raw:
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        pass
+    global_match = re.match(r"^global[\s.-]+(.+)$", raw, re.IGNORECASE)
+    if global_match:
+        name = _normalise_condition_key(global_match.group(1))
+        return _lookup_global_value(snapshot, name)
+    if "." in raw:
+        country_part, resource_part = raw.split(".", 1)
+        target_country = _match_country_name(snapshot, country_part.strip())
+        if not target_country:
+            return None
+        country_data = snapshot.get("countries", {}).get(target_country, {})
+        resource_name = _normalise_condition_key(resource_part)
+        return _lookup_resource_value(country_data, resource_name)
+    country_data = snapshot.get("countries", {}).get(country, {})
+    resource_name = _normalise_condition_key(raw)
+    return _lookup_resource_value(country_data, resource_name)
+
+
+def _evaluate_control_decision_condition(
+    condition: str, snapshot: Mapping[str, Any], country: str
+) -> bool:
+    match = _CONTROL_DECISION_WAR.match(condition.strip())
+    if match:
+        opponent = match.group(1).strip() if match.group(1) else None
+        return _country_at_war(snapshot, country, opponent=opponent)
+    expression = _CONTROL_DECISION_EXPRESSION.match(condition.strip())
+    if not expression:
+        return False
+    left_token, operator_token, right_token = expression.groups()
+    left_value = _resolve_condition_operand(left_token, snapshot, country)
+    right_value = _resolve_condition_operand(right_token, snapshot, country)
+    if left_value is None or right_value is None:
+        return False
+    comparator = _CONTROL_DECISION_OPERATORS.get(operator_token)
+    if comparator is None:
+        return False
+    return comparator(left_value, right_value)
+
+
+def _control_decision_conditions_pass(
+    decision: Mapping[str, Any], snapshot: Mapping[str, Any], country: str
+) -> bool:
+    conditions = _normalise_condition_entries(decision.get("conditions"))
+    if not conditions:
+        return True
+    return all(
+        _evaluate_control_decision_condition(condition, snapshot, country)
+        for condition in conditions
+    )
 
 
 def _runtime_resource_caps(
@@ -4286,7 +4460,12 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             selected_number = None
 
     lines: List[str] = []
-    if not decisions:
+    eligible_decisions = [
+        entry
+        for entry in decisions
+        if _control_decision_conditions_pass(entry, snapshot, country_name)
+    ]
+    if not eligible_decisions:
         lines.append(
             translate(
                 "control_decisions",
@@ -4295,7 +4474,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             )
         )
     else:
-        for entry in decisions:
+        for entry in eligible_decisions:
             number = entry.get("number")
             name = escape(str(entry.get("name", number)))
             description = escape(entry.get("description", ""))
@@ -4332,7 +4511,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
     )
     text = header + "\n\n" + "\n\n".join(lines)
     keyboard = control_decision_player_keyboard(
-        decisions,
+        eligible_decisions,
         selected_number,
         used_numbers=used_numbers,
         translate=translate,
@@ -4373,6 +4552,26 @@ async def _select_country_decision(
             ),
             show_alert=True,
         )
+        return
+
+    decision = next(
+        (
+            entry
+            for entry in db.list_control_decisions(country_name)
+            if int(entry.get("number", -1)) == number
+        ),
+        None,
+    )
+    if decision and not _control_decision_conditions_pass(decision, snapshot, country_name):
+        await query.answer(
+            translate(
+                "control_decisions",
+                "conditions_not_met",
+                default="This decision is not available right now.",
+            ),
+            show_alert=True,
+        )
+        await _show_country_decisions(query, context, config, db)
         return
 
     current_move = _current_move_number(snapshot)
@@ -5694,6 +5893,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "control_decision_change_value":
             await _apply_control_decision_change_value(context, db, int(parsed_value), message)
+            return
+        if handler == "control_decision_conditions":
+            await _apply_control_decision_conditions(context, db, text_value, message)
             return
         if handler == "assign_role_manual":
             role = panel_state.get("role")
@@ -12267,9 +12469,39 @@ async def _admin_control_decisions(
         pending = state.get("pending_decision") or {}
         pending.setdefault("resource_changes", {})
         pending.setdefault("global_changes", {})
+        pending.setdefault("conditions", [])
         state["pending_decision"] = pending
         if action in {"editor", "back"}:
             await _render_control_decision_changes_editor(context, state, db, query=query)
+            return
+        if action == "conditions":
+            header = translate(
+                "control_decisions",
+                "prompt_conditions",
+                default=(
+                    "Enter conditions (one per line). Examples: "
+                    "<code>At war</code>, <code>At war with X</code>, "
+                    "<code>global.tension >= 3</code>, <code>oil > 10</code>, "
+                    "<code>country1.oil > country2.oil</code>. "
+                    "Send <code>none</code> to clear."
+                ),
+            )
+            state.update(
+                {
+                    "input_header": header,
+                    "input_back_callback": "admin:control_decisions:changes:editor",
+                    "input_cancel_callback": "admin:panel:back",
+                }
+            )
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "control_decision_conditions",
+                    "input_type": "string",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
             return
         if action == "resource":
             snapshot = db.snapshot()
@@ -12605,6 +12837,7 @@ async def _apply_control_decision_description(
     )
     pending.setdefault("resource_changes", {})
     pending.setdefault("global_changes", {})
+    pending.setdefault("conditions", [])
     _clear_awaiting_input(context)
     await _render_control_decision_changes_editor(
         context, state, db, user_message=user_message
@@ -12648,9 +12881,11 @@ async def _render_control_decision_changes_editor(
     pending = state.get("pending_decision") or {}
     pending.setdefault("resource_changes", {})
     pending.setdefault("global_changes", {})
+    pending.setdefault("conditions", [])
     emoji_map = _resource_emojis(context)
     resource_changes = pending.get("resource_changes", {})
     global_changes = pending.get("global_changes", {})
+    conditions = _normalise_condition_entries(pending.get("conditions"))
     number = pending.get("number") or "?"
     scope = state.get("decision_change_scope")
     target = state.get("decision_change_target")
@@ -12683,12 +12918,28 @@ async def _render_control_decision_changes_editor(
         emoji_map,
         translate,
     )
+    if conditions:
+        conditions_summary = ", ".join(escape(condition) for condition in conditions)
+    else:
+        conditions_summary = translate(
+            "control_decisions",
+            "conditions_none",
+            default="None",
+        )
+    conditions_line = translate(
+        "control_decisions",
+        "conditions_line",
+        default="Conditions: {conditions}",
+        conditions=conditions_summary,
+    )
     lines = [header]
     if highlight:
         lines.extend(["", highlight])
     if selection_line:
         lines.extend(["", selection_line])
-    lines.extend(["", instructions, "", f"<code>{escape(changes_text)}</code>"])
+    lines.extend(
+        ["", instructions, "", f"<code>{escape(changes_text)}</code>", "", conditions_line]
+    )
     text = "\n".join(lines)
     keyboard = control_decision_changes_editor_keyboard(
         has_selection=bool(scope and target),
@@ -12894,6 +13145,38 @@ async def _apply_control_decision_changes(
     _clear_awaiting_input(context)
     await _prompt_control_decision_one_time(
         context, state, query=None, user_message=user_message
+    )
+
+
+async def _apply_control_decision_conditions(
+    context, db: Database, value_text: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    if state.get("flow") != "control_decisions":
+        _clear_awaiting_input(context)
+        return
+    pending = state.get("pending_decision") or {}
+    raw = value_text.strip()
+    if raw.lower() in {"none", "clear"}:
+        conditions: List[str] = []
+    else:
+        conditions = [
+            entry.strip()
+            for entry in re.split(r"[,\n]+", raw)
+            if entry.strip()
+        ]
+    pending["conditions"] = conditions
+    state["pending_decision"] = pending
+    _clear_awaiting_input(context)
+    await _render_control_decision_changes_editor(
+        context, state, db, user_message=user_message
     )
 
 
