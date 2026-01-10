@@ -855,6 +855,42 @@ class Database:
                 global_changes[key] = int(delta)
             except (TypeError, ValueError) as exc:
                 raise ValueError("global change values must be integers") from exc
+        country_changes_raw = decision.get("country_resource_changes", {})
+        if isinstance(country_changes_raw, list):
+            country_changes_entries = country_changes_raw
+        elif isinstance(country_changes_raw, dict):
+            country_changes_entries = [
+                {"country": country_name, "resources": resources}
+                for country_name, resources in country_changes_raw.items()
+            ]
+        else:
+            raise ValueError("country_resource_changes must be a mapping or list")
+        country_resource_changes: Dict[str, Dict[str, int]] = {}
+        for entry in country_changes_entries:
+            if not isinstance(entry, dict):
+                continue
+            country_name = str(entry.get("country", "")).strip()
+            if not country_name:
+                continue
+            resources = entry.get("resources")
+            if isinstance(resources, dict):
+                resource_items = resources.items()
+            else:
+                resource = entry.get("resource")
+                delta = entry.get("delta")
+                resource_items = [(resource, delta)]
+            for resource, delta in resource_items:
+                if resource is None:
+                    continue
+                resource_key = str(resource).strip()
+                if not resource_key:
+                    continue
+                try:
+                    country_resource_changes.setdefault(country_name, {})[resource_key] = int(delta)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(
+                        "country resource change values must be integers"
+                    ) from exc
         conditions: List[str] = []
         raw_conditions = decision.get("conditions")
         if isinstance(raw_conditions, str):
@@ -876,6 +912,7 @@ class Database:
             "one_time": one_time,
             "resource_changes": changes,
             "global_changes": global_changes,
+            "country_resource_changes": country_resource_changes,
             "conditions": conditions,
         }
 
