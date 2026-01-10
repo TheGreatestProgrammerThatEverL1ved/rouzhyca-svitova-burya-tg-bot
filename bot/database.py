@@ -132,6 +132,33 @@ class Database:
                         changes[res_name] = int(delta)
                     except (TypeError, ValueError):
                         continue
+                global_raw = entry.get("global_changes", {})
+                if not isinstance(global_raw, dict):
+                    global_raw = {}
+                global_changes: Dict[str, int] = {}
+                for variable, delta in global_raw.items():
+                    if variable is None:
+                        continue
+                    variable_name = str(variable).strip()
+                    if not variable_name:
+                        continue
+                    try:
+                        global_changes[variable_name] = int(delta)
+                    except (TypeError, ValueError):
+                        continue
+                conditions: List[str] = []
+                raw_conditions = entry.get("conditions")
+                if isinstance(raw_conditions, str):
+                    condition_text = raw_conditions.strip()
+                    if condition_text:
+                        conditions.append(condition_text)
+                elif isinstance(raw_conditions, list):
+                    for condition in raw_conditions:
+                        if condition is None:
+                            continue
+                        condition_text = str(condition).strip()
+                        if condition_text:
+                            conditions.append(condition_text)
                 cleaned.append(
                     {
                         "number": number,
@@ -139,6 +166,8 @@ class Database:
                         "description": description,
                         "one_time": one_time,
                         "resource_changes": changes,
+                        "global_changes": global_changes,
+                        "conditions": conditions,
                     }
                 )
             if cleaned:
@@ -826,6 +855,19 @@ class Database:
                 global_changes[key] = int(delta)
             except (TypeError, ValueError) as exc:
                 raise ValueError("global change values must be integers") from exc
+        conditions: List[str] = []
+        raw_conditions = decision.get("conditions")
+        if isinstance(raw_conditions, str):
+            condition_text = raw_conditions.strip()
+            if condition_text:
+                conditions.append(condition_text)
+        elif isinstance(raw_conditions, list):
+            for condition in raw_conditions:
+                if condition is None:
+                    continue
+                condition_text = str(condition).strip()
+                if condition_text:
+                    conditions.append(condition_text)
         one_time = bool(decision.get("one_time", False))
         payload = {
             "number": number,
@@ -834,6 +876,7 @@ class Database:
             "one_time": one_time,
             "resource_changes": changes,
             "global_changes": global_changes,
+            "conditions": conditions,
         }
 
         def mutator(data: Dict[str, Any]) -> None:
