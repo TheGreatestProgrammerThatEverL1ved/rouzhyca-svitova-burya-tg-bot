@@ -738,12 +738,26 @@ def control_decision_admin_keyboard(
             )
             if translated != "edit_button":
                 edit_label = translated
+        enabled = entry.get("enabled", True)
+        toggle_label = (
+            _resolve_text(translate, "control_decisions", "disable_button", "🚫 Disable")
+            if enabled
+            else _resolve_text(translate, "control_decisions", "enable_button", "✅ Enable")
+        )
         rows.append(
             [
                 InlineKeyboardButton(
                     text=edit_label,
                     callback_data=f"admin:control_decisions:edit:{number}",
                 ),
+                InlineKeyboardButton(
+                    text=toggle_label,
+                    callback_data=f"admin:control_decisions:toggle:{number}",
+                ),
+            ]
+        )
+        rows.append(
+            [
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate,
@@ -752,7 +766,7 @@ def control_decision_admin_keyboard(
                         "🗑️ Remove",
                     ),
                     callback_data=f"admin:control_decisions:delete:{number}",
-                ),
+                )
             ]
         )
     rows.append(
@@ -786,25 +800,13 @@ def control_decision_player_keyboard(
     decisions: Iterable[Mapping[str, Any]],
     selected_number: Optional[int],
     *,
-    used_numbers: Optional[Iterable[int]] = None,
     translate: Optional[Translator] = None,
 ) -> InlineKeyboardMarkup:
-    used_numbers_set = set(used_numbers or [])
     rows: List[List[InlineKeyboardButton]] = []
     for entry in decisions:
         number = entry.get("number")
         name = str(entry.get("name") or number)
-        is_used = False
-        if entry.get("one_time") and used_numbers_set:
-            try:
-                number_value = int(number)
-            except (TypeError, ValueError):
-                number_value = None
-            if number_value is not None and number_value in used_numbers_set:
-                is_used = True
-        if is_used:
-            prefix = "❌"
-        elif selected_number == number:
+        if selected_number == number:
             prefix = "✅"
         else:
             prefix = "⚪️"

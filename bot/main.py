@@ -988,6 +988,62 @@ def _control_decision_conditions_pass(
     )
 
 
+def _control_decision_usage_counts(history_entry: Any) -> Dict[int, int]:
+    counts: Dict[int, int] = {}
+    if isinstance(history_entry, dict):
+        for key, value in history_entry.items():
+            try:
+                number = int(key)
+                count = int(value)
+            except (TypeError, ValueError):
+                continue
+            if count <= 0:
+                continue
+            counts[number] = count
+    elif isinstance(history_entry, list):
+        for value in history_entry:
+            try:
+                number = int(value)
+            except (TypeError, ValueError):
+                continue
+            counts[number] = counts.get(number, 0) + 1
+    return counts
+
+
+def _control_decision_max_uses(entry: Mapping[str, Any]) -> int:
+    try:
+        max_uses = int(entry.get("max_uses", 1))
+    except (TypeError, ValueError):
+        max_uses = 1
+    if max_uses < 0:
+        max_uses = 0
+    return max_uses
+
+
+def _control_decision_uses_remaining(
+    entry: Mapping[str, Any], usage_counts: Dict[int, int]
+) -> Optional[int]:
+    max_uses = _control_decision_max_uses(entry)
+    if max_uses == 0:
+        return None
+    number = entry.get("number")
+    try:
+        number_value = int(number)
+    except (TypeError, ValueError):
+        return 0
+    used = usage_counts.get(number_value, 0)
+    return max(max_uses - used, 0)
+
+
+def _control_decision_is_available(
+    entry: Mapping[str, Any], usage_counts: Dict[int, int]
+) -> bool:
+    if entry.get("enabled", True) is False:
+        return False
+    remaining = _control_decision_uses_remaining(entry, usage_counts)
+    return remaining is None or remaining > 0
+
+
 def _runtime_resource_caps(
     context, config: BotConfig, db: Optional[Database] = None
 ) -> Dict[str, Dict[str, Any]]:
@@ -4492,13 +4548,8 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
     decisions = db.list_control_decisions(country_name)
     emoji_map = _resource_emojis(context)
     current_move = _current_move_number(snapshot)
-    history = snapshot.get("control_decision_history", {}).get(country_name, [])
-    used_numbers = set()
-    for value in history:
-        try:
-            used_numbers.add(int(value))
-        except (TypeError, ValueError):
-            continue
+    history_entry = snapshot.get("control_decision_history", {}).get(country_name, {})
+    usage_counts = _control_decision_usage_counts(history_entry)
     selection = snapshot.get("control_decision_choices", {}).get(country_name)
     selected_number = None
     if selection and int(selection.get("move", 0)) == current_move:
@@ -4512,6 +4563,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
         entry
         for entry in decisions
         if _control_decision_conditions_pass(entry, snapshot, country_name)
+        and _control_decision_is_available(entry, usage_counts)
     ]
     if not eligible_decisions:
         lines.append(
@@ -4526,17 +4578,33 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             number = entry.get("number")
             name = escape(str(entry.get("name", number)))
             description = escape(entry.get("description", ""))
-            type_label = translate(
-                "control_decisions",
-                "type_one_time" if entry.get("one_time") else "type_repeatable",
-                default="One-time" if entry.get("one_time") else "Repeatable",
-            )
-            type_line = translate(
-                "control_decisions",
-                "type_line",
-                default="Type: {type}",
-                type=escape(type_label),
-            )
+            remaining = _control_decision_uses_remaining(entry, usage_counts)
+            if remaining is None:
+                uses_text = translate(
+                    "control_decisions",
+                    "uses_unlimited",
+                    default="Unlimited",
+                )
+                uses_line = translate(
+                    "control_decisions",
+                    "uses_line_unlimited",
+                    default="Uses: {uses}",
+                    uses=escape(uses_text),
+                )
+            else:
+                try:
+                    number_value = int(number)
+                except (TypeError, ValueError):
+                    number_value = None
+                used_count = usage_counts.get(number_value, 0) if number_value is not None else 0
+                max_uses = _control_decision_max_uses(entry)
+                uses_line = translate(
+                    "control_decisions",
+                    "uses_line",
+                    default="Uses: {used}/{max}",
+                    used=used_count,
+                    max=max_uses,
+                )
             changes_text = escape(
                 _format_decision_changes(
                     entry.get("resource_changes", {}),
@@ -4550,7 +4618,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             )
             selection_flag = " ✅" if selected_number == number else ""
             lines.append(
-                f"<b>#{number}</b> {name}{selection_flag}\n{description}\n{type_line}\n<code>{changes_text}</code>"
+                f"<b>#{number}</b> {name}{selection_flag}\n{description}\n{uses_line}\n<code>{changes_text}</code>"
             )
 
     header = translate(
@@ -4564,7 +4632,6 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
     keyboard = control_decision_player_keyboard(
         eligible_decisions,
         selected_number,
-        used_numbers=used_numbers,
         translate=translate,
     )
     await query.edit_message_text(
@@ -4624,6 +4691,32 @@ async def _select_country_decision(
         )
         await _show_country_decisions(query, context, config, db)
         return
+    if decision:
+        history_entry = snapshot.get("control_decision_history", {}).get(country_name, {})
+        usage_counts = _control_decision_usage_counts(history_entry)
+        if decision.get("enabled", True) is False:
+            await query.answer(
+                translate(
+                    "control_decisions",
+                    "decision_disabled",
+                    default="This decision is currently disabled.",
+                ),
+                show_alert=True,
+            )
+            await _show_country_decisions(query, context, config, db)
+            return
+        remaining = _control_decision_uses_remaining(decision, usage_counts)
+        if remaining is not None and remaining <= 0:
+            await query.answer(
+                translate(
+                    "control_decisions",
+                    "max_uses_reached",
+                    default="This decision has no remaining uses.",
+                ),
+                show_alert=True,
+            )
+            await _show_country_decisions(query, context, config, db)
+            return
 
     current_move = _current_move_number(snapshot)
     selection = snapshot.get("control_decision_choices", {}).get(country_name)
@@ -5947,6 +6040,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "control_decision_conditions":
             await _apply_control_decision_conditions(context, db, text_value, message)
+            return
+        if handler == "control_decision_uses":
+            await _apply_control_decision_uses(context, db, int(parsed_value), message)
             return
         if handler == "assign_role_manual":
             role = panel_state.get("role")
@@ -12293,6 +12389,8 @@ async def _render_control_decision_list(
     decisions = db.list_control_decisions(country)
     move_number = _current_move_number(snapshot)
     selection = snapshot.get("control_decision_choices", {}).get(country)
+    history_entry = snapshot.get("control_decision_history", {}).get(country, {})
+    usage_counts = _control_decision_usage_counts(history_entry)
     selected_number: Optional[int] = None
     if selection and int(selection.get("move", 0)) == move_number:
         try:
@@ -12306,6 +12404,44 @@ async def _render_control_decision_list(
             number = entry.get("number")
             name = escape(str(entry.get("name", number)))
             description = escape(entry.get("description", ""))
+            status = translate(
+                "control_decisions",
+                "status_enabled" if entry.get("enabled", True) else "status_disabled",
+                default="Enabled" if entry.get("enabled", True) else "Disabled",
+            )
+            status_line = translate(
+                "control_decisions",
+                "status_line",
+                default="Status: {status}",
+                status=escape(status),
+            )
+            remaining = _control_decision_uses_remaining(entry, usage_counts)
+            if remaining is None:
+                uses_text = translate(
+                    "control_decisions",
+                    "uses_unlimited",
+                    default="Unlimited",
+                )
+                uses_line = translate(
+                    "control_decisions",
+                    "uses_line_unlimited",
+                    default="Uses: {uses}",
+                    uses=escape(uses_text),
+                )
+            else:
+                try:
+                    number_value = int(number)
+                except (TypeError, ValueError):
+                    number_value = None
+                used_count = usage_counts.get(number_value, 0) if number_value is not None else 0
+                max_uses = _control_decision_max_uses(entry)
+                uses_line = translate(
+                    "control_decisions",
+                    "uses_line",
+                    default="Uses: {used}/{max}",
+                    used=used_count,
+                    max=max_uses,
+                )
             changes_text = escape(
                 _format_decision_changes(
                     entry.get("resource_changes", {}),
@@ -12319,7 +12455,10 @@ async def _render_control_decision_list(
             )
             selected_flag = " ✅" if selected_number == number else ""
             lines.append(
-                f"<b>#{number}</b> {name}{selected_flag}\n{description}\n<code>{changes_text}</code>"
+                (
+                    f"<b>#{number}</b> {name}{selected_flag}\n{description}\n"
+                    f"{status_line}\n{uses_line}\n<code>{changes_text}</code>"
+                )
             )
     else:
         lines.append(
@@ -12868,28 +13007,41 @@ async def _admin_control_decisions(
             await _display_input_prompt(context, state, header, query=query)
             return
         if action == "done":
-            state.update({"flow": "control_decisions", "stage": "one_time"})
-            await _prompt_control_decision_one_time(context, state, query=query)
+            state.update({"flow": "control_decisions", "stage": "uses"})
+            await _prompt_control_decision_uses(context, state, query=query)
             return
         await query.answer()
         return
 
-    if stage == "one_time" and len(params) > 1:
-        choice = params[1]
-        pending = state.get("pending_decision") or {}
-        if choice not in {"on", "off"}:
-            await query.answer()
+    if stage == "toggle" and len(params) > 1:
+        try:
+            number = int(params[1])
+        except ValueError:
+            number = None
+        decisions = db.list_control_decisions(country)
+        decision = next(
+            (entry for entry in decisions if int(entry.get("number", -1)) == number),
+            None,
+        )
+        if decision is None:
+            await query.answer(
+                tr("selection_failed", default="Decision not available."),
+                show_alert=True,
+            )
             return
-        pending["one_time"] = choice == "on"
-        state["pending_decision"] = pending
-        saved = db.upsert_control_decision(country, pending)
+        updated = dict(decision)
+        updated["enabled"] = not bool(decision.get("enabled", True))
+        saved = db.upsert_control_decision(country, updated)
         highlight = tr(
-            "saved",
-            default="<i>Decision #{number} saved.</i>",
+            "toggle_enabled" if saved.get("enabled", True) else "toggle_disabled",
+            default=(
+                "<i>Decision #{number} enabled.</i>"
+                if saved.get("enabled", True)
+                else "<i>Decision #{number} disabled.</i>"
+            ),
             number=saved.get("number"),
         )
         state.update({"flow": "control_decisions", "stage": "list"})
-        state.pop("pending_decision", None)
         await _render_control_decision_list(
             context, state, db, country, highlight=highlight, query=query
         )
@@ -13411,11 +13563,12 @@ async def _apply_control_decision_changes(
     pending["global_changes"] = parsed.get("globals", {})
     number = pending.get("number") or db.next_control_decision_number(country)
     pending["number"] = number
-    pending.setdefault("one_time", False)
+    pending.setdefault("max_uses", 1)
+    pending.setdefault("enabled", True)
     state["pending_decision"] = pending
-    state.update({"flow": "control_decisions", "stage": "one_time"})
+    state.update({"flow": "control_decisions", "stage": "uses"})
     _clear_awaiting_input(context)
-    await _prompt_control_decision_one_time(
+    await _prompt_control_decision_uses(
         context, state, query=None, user_message=user_message
     )
 
@@ -13452,7 +13605,79 @@ async def _apply_control_decision_conditions(
     )
 
 
-async def _prompt_control_decision_one_time(
+async def _apply_control_decision_uses(
+    context, db: Database, value: int, user_message=None
+) -> None:
+    state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    if state.get("flow") != "control_decisions":
+        _clear_awaiting_input(context)
+        return
+    if value < 0:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "control_decisions",
+                    "uses_invalid",
+                    default="Please provide a non-negative integer.",
+                )
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get(
+                "input_header",
+                translate(
+                    "control_decisions",
+                    "prompt_uses",
+                    default=(
+                        "How many uses should this decision have? "
+                        "(current: {uses}, 0 for unlimited)"
+                    ),
+                    uses=(state.get("pending_decision") or {}).get("max_uses", 1),
+                ),
+            ),
+        )
+        return
+    pending = state.get("pending_decision") or {}
+    pending["max_uses"] = int(value)
+    pending.setdefault("enabled", True)
+    state["pending_decision"] = pending
+    country = state.get("country")
+    if not country:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "control_decisions",
+                    "country_missing",
+                    default="Country selection expired.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        _clear_admin_state(context)
+        return
+    saved = db.upsert_control_decision(country, pending)
+    highlight = translate(
+        "control_decisions",
+        "saved",
+        default="<i>Decision #{number} saved.</i>",
+        number=saved.get("number"),
+    )
+    state.update({"flow": "control_decisions", "stage": "list"})
+    state.pop("pending_decision", None)
+    _clear_awaiting_input(context)
+    await _render_control_decision_list(
+        context, state, db, country, highlight=highlight, query=None
+    )
+
+
+async def _prompt_control_decision_uses(
     context,
     state: Dict,
     *,
@@ -13467,65 +13692,41 @@ async def _prompt_control_decision_one_time(
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
     pending = state.get("pending_decision") or {}
-    one_time = bool(pending.get("one_time", False))
-    status = translate(
-        "control_decisions",
-        "one_time_status_on" if one_time else "one_time_status_off",
-        default="one-time" if one_time else "repeatable",
-    )
+    if "max_uses" not in pending:
+        pending["max_uses"] = 1
+    if "enabled" not in pending:
+        pending["enabled"] = True
+    state["pending_decision"] = pending
+    current_uses = pending.get("max_uses", 1)
     header = translate(
         "control_decisions",
-        "prompt_one_time",
-        default="Set the one-time flag for decision #{number} (current: {status}).",
+        "prompt_uses",
+        default=(
+            "How many uses should decision #{number} have? "
+            "(current: {uses}, 0 for unlimited)"
+        ),
         number=pending.get("number") or "?",
-        status=status,
+        uses=current_uses,
     )
-    on_label = translate(
-        "control_decisions", "one_time_on", default="✅ One-time"
+    state.update(
+        {
+            "input_header": header,
+            "input_back_callback": "admin:control_decisions:changes:editor",
+            "input_cancel_callback": "admin:panel:back",
+        }
     )
-    off_label = translate(
-        "control_decisions", "one_time_off", default="♻️ Repeatable"
-    )
-    back_label = translate("general", "back", default="⬅️ Back")
-    keyboard = InlineKeyboardMarkup(
-        [
-            [
-                InlineKeyboardButton(
-                    text=on_label,
-                    callback_data="admin:control_decisions:one_time:on",
-                ),
-                InlineKeyboardButton(
-                    text=off_label,
-                    callback_data="admin:control_decisions:one_time:off",
-                ),
-            ],
-            [InlineKeyboardButton(text=back_label, callback_data="admin:control_decisions:country:back")],
-        ]
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "admin",
+            "handler": "control_decision_uses",
+            "input_type": "int",
+        },
     )
     if query is not None:
-        _store_message_context(state, query)
-        await query.edit_message_text(
-            header, parse_mode=ParseMode.HTML, reply_markup=keyboard
-        )
+        await _display_input_prompt(context, state, header, query=query)
         return
-    message_context = state.get("message_context")
-    if message_context:
-        await context.bot.edit_message_text(
-            chat_id=message_context["chat_id"],
-            message_id=message_context["message_id"],
-            text=header,
-            parse_mode=ParseMode.HTML,
-            reply_markup=keyboard,
-        )
-        return
-    if user_message is not None:
-        message = await user_message.reply_text(
-            header, parse_mode=ParseMode.HTML, reply_markup=keyboard
-        )
-        state["message_context"] = {
-            "chat_id": message.chat_id,
-            "message_id": message.message_id,
-        }
+    await _display_input_prompt(context, state, header, user_message=user_message)
 
 async def _handle_global_variable_name_input(
     context, db: Database, name_text: str, user_message=None
@@ -16644,14 +16845,18 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                         except (TypeError, ValueError):
                             continue
                         global_vars[variable] = int(global_vars.get(variable, 0)) + change
-                    if applied_entry.get("one_time"):
-                        used_numbers = history.setdefault(name, [])
-                        try:
-                            applied_number = int(applied_entry.get("number"))
-                        except (TypeError, ValueError):
-                            applied_number = None
-                        if applied_number is not None and applied_number not in used_numbers:
-                            used_numbers.append(applied_number)
+                    used_numbers = history.setdefault(name, {})
+                    try:
+                        applied_number = int(applied_entry.get("number"))
+                    except (TypeError, ValueError):
+                        applied_number = None
+                    if applied_number is not None:
+                        if not isinstance(used_numbers, dict):
+                            used_numbers = {}
+                            history[name] = used_numbers
+                        used_numbers[applied_number] = (
+                            int(used_numbers.get(applied_number, 0)) + 1
+                        )
                     applied_decisions[name] = {
                         "number": applied_entry.get("number"),
                         "name": applied_entry.get("name"),
