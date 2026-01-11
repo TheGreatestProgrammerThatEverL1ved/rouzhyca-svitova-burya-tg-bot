@@ -432,7 +432,7 @@
     "uses_line_unlimited": "Uses: {uses}",
     "uses_unlimited": "Unlimited",
     "prompt_changes": "Enter resource changes as <code>resource:amount</code> or <code>global.variable:amount</code> pairs separated by commas or new lines.",
-    "prompt_conditions": "Enter conditions (one per line). Examples: <code>At war</code>, <code>At war with X</code>, <code>global.tension >= 3</code>, <code>oil > 10</code>, <code>country1.oil > country2.oil</code>. Send <code>none</code> to clear.",
+    "prompt_conditions": "Enter conditions (one per line). Formatting rules: operators <code>&gt;=</code>, <code>&lt;=</code>, <code>==</code>, <code>!=</code>, <code>&gt;</code>, <code>&lt;</code>; globals use <code>global.&lt;name&gt;</code>; country resources use <code>&lt;country&gt;.&lt;resource&gt;</code> (country name must match configured country names, case-insensitive); resource names are case-insensitive and spaces/hyphens are treated as underscores by <code>_normalise_condition_key</code> (e.g., <code>Heavy Industry</code>, <code>heavy-industry</code>, <code>heavy_industry</code>). Examples: <code>At war</code>, <code>At war with X</code>, <code>global.tension &gt;= 3</code>, <code>oil &gt; 10</code>, <code>country1.oil &gt; country2.oil</code>. Send <code>none</code> to clear.",
     "prompt_country_admin": "Select a country to manage control decisions:",
     "prompt_description": "Enter a description for decision #{number}.",
     "prompt_name": "Enter a name for decision #{number}.",
