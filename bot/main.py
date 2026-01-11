@@ -4714,6 +4714,29 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
                     used=used_count,
                     max=max_uses,
                 )
+            reason_line = ""
+            if status == "unavailable":
+                reason_key = None
+                reason_default = "Unavailable"
+                if entry.get("enabled", True) is False:
+                    reason_key = "unavailable_reason_disabled"
+                    reason_default = "Disabled by admins"
+                elif remaining is not None and remaining <= 0:
+                    reason_key = "unavailable_reason_used"
+                    reason_default = "Already used"
+                elif resource_failed:
+                    reason_key = "unavailable_reason_resources"
+                    reason_default = "Not enough resources"
+                elif local_failed:
+                    reason_key = "unavailable_reason_conditions"
+                    reason_default = "Conditions aren't met"
+                if reason_key:
+                    reason_text = translate(
+                        "control_decisions",
+                        reason_key,
+                        default=reason_default,
+                    )
+                    reason_line = f"\n{escape(reason_text)}"
             changes_text = escape(
                 _format_decision_changes(
                     entry.get("resource_changes", {}),
@@ -4732,7 +4755,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             else:
                 prefix = "⚪️"
             lines.append(
-                f"{prefix} <b>#{number}</b> {name}\n{description}\n{uses_line}\n<code>{changes_text}</code>"
+                f"{prefix} <b>#{number}</b> {name}\n{description}\n{uses_line}{reason_line}\n<code>{changes_text}</code>"
             )
 
     header = translate(
