@@ -4758,11 +4758,14 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             )
             available = _control_decision_is_available(entry, usage_counts)
             selectable = not local_failed and not resource_failed and available
-            status = (
-                "unavailable"
-                if not selectable
-                else ("selected" if selected_number == number else "available")
-            )
+            if entry.get("enabled", True) is False:
+                status = "disabled"
+            else:
+                status = (
+                    "unavailable"
+                    if not selectable
+                    else ("selected" if selected_number == number else "available")
+                )
             status_icon = _control_decision_player_status_icon(translate, status)
             entry_with_status = dict(entry)
             entry_with_status["_player_status"] = status
@@ -4797,7 +4800,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
                     max=max_uses,
                 )
             reason_line = ""
-            if status == "unavailable":
+            if status in {"unavailable", "disabled"}:
                 reason_key = None
                 reason_default = "Unavailable"
                 if entry.get("enabled", True) is False:
