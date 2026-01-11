@@ -11,7 +11,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 - **Inline admin workflows** – Paginated selectors, numeric keypads, and quick mass actions keep country management fast and entirely button-driven.
 - **Configurable rules** – A single `config.json` file controls rules, optional modifiers, default resources, and admin IDs.
 - **Durable storage** – Game state lives in `data/database.json`. Writes are atomic to guard against corruption and can be
-  mirrored to a CloudCube bucket when credentials are provided.
+  mirrored to an R2 bucket when credentials are provided.
 
 ## Project layout
 
@@ -105,26 +105,29 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
 3. **Database path expectations**
 
-   - Game state is stored in `data/database.json`. Heroku’s filesystem is ephemeral, so changes reset on dyno restart unless you enable CloudCube syncing (see below). Locally, this file is written next to the repo and will persist between runs (including when secrets are loaded from `.env`).
+   - Game state is stored in `data/database.json`. Heroku’s filesystem is ephemeral, so changes reset on dyno restart unless you enable R2 syncing (see below). Locally, this file is written next to the repo and will persist between runs (including when secrets are loaded from `.env`).
 - Ensure the `data/` directory exists at deploy time so the bot can create or update `database.json` without permission issues.
 
-### Optional CloudCube backup/restore
+### Optional R2 backup/restore
 
-CloudCube credentials let the bot mirror its critical files to S3 without changing local behavior. Set the following config vars on Heroku (or in your local `.env`) to enable the sync layer:
+R2 credentials let the bot mirror its critical files to S3-compatible storage without changing local behavior. Set the following config vars on Heroku (or in your local `.env`) to enable the sync layer:
 
-- `CLOUDCUBE_URL` – the bucket URL provided by the add-on (for example `https://cloud-cube-eu.s3.amazonaws.com/abcd`). The first label of the host is treated as the bucket name (`cloud-cube-eu` in the example), and the path segment becomes the object prefix (`abcd`). Any extra prefix (for example to separate environments) is appended automatically.
-- `CLOUDCUBE_ACCESS_KEY_ID` – access key from the CloudCube dashboard.
-- `CLOUDCUBE_SECRET_ACCESS_KEY` – secret key from the CloudCube dashboard.
+- `R2_ACCOUNT_ID` – Cloudflare account ID hosting the bucket.
+- `R2_ACCESS_KEY_ID` – access key ID for the R2 bucket.
+- `R2_SECRET_ACCESS_KEY` – secret access key for the R2 bucket.
+- `R2_BUCKET` – bucket name.
+- `R2_ENDPOINT_URL` – optional override for the S3 endpoint URL.
+- `R2_REGION` – optional region override (defaults to `auto` when unset).
 
-When all three variables are present, the bot will:
+When the required variables are present, the bot will:
 
-- Restore `data/database.json` from CloudCube at startup if the object exists, then continue writing locally while uploading every change back to the same key (`data/database.json`).
-- Continue writing gameplay audit logs to `data/audit.log` with rotation, while also mirroring the current log file to `logs/audit.log` in the CloudCube bucket at regular intervals.
+- Restore `data/database.json` from R2 at startup if the object exists, then continue writing locally while uploading every change back to the R2 key at `svitova_burya/data/database.json`.
+- Continue writing gameplay audit logs to `data/audit.log` with rotation, while also mirroring the current log file to `svitova_burya/logs/audit.log` in the R2 bucket at regular intervals.
 
-The CloudCube helper detects missing credentials, unknown buckets, or 403 *AccessDenied* responses and logs why remote sync was skipped before continuing with local files. This means:
+The R2 helper detects missing credentials, unknown buckets, or 403 *AccessDenied* responses and logs why remote sync was skipped before continuing with local files. This means:
 
-- **Heroku:** The JSON database is read from CloudCube during startup and each write is pushed back. If the add-on is missing or permissions are denied, state resets with each dyno cycle because only the local file system is available.
-- **Local development:** The bot keeps `data/database.json` on disk as before and mirrors to CloudCube when credentials exist. If the bucket is unreachable or credentials are wrong, the failure is logged and the app continues using only local persistence.
+- **Heroku:** The JSON database is read from R2 during startup and each write is pushed back. If the bucket is missing or permissions are denied, state resets with each dyno cycle because only the local file system is available.
+- **Local development:** The bot keeps `data/database.json` on disk as before and mirrors to R2 when credentials exist. If the bucket is unreachable or credentials are wrong, the failure is logged and the app continues using only local persistence.
 
 ## Game loop highlights
 
