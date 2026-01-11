@@ -802,26 +802,37 @@ def control_decision_player_keyboard(
     *,
     translate: Optional[Translator] = None,
 ) -> InlineKeyboardMarkup:
+    def status_icon(value: Optional[str]) -> str:
+        defaults = {
+            "available": "⚪️",
+            "selected": "🟢",
+            "unavailable": "🔴",
+        }
+        normalized = value or "available"
+        return _resolve_text(
+            translate,
+            "control_decisions",
+            f"status_{normalized}",
+            defaults.get(normalized, "⚪️"),
+        )
+
     rows: List[List[InlineKeyboardButton]] = []
     for entry in decisions:
         number = entry.get("number")
         name = str(entry.get("name") or number)
         status = entry.get("_player_status")
-        if status == "unavailable":
-            prefix = "❌"
-        elif status == "selected" or selected_number == number:
-            prefix = "✅"
+        if status == "selected" or selected_number == number:
             status = "selected"
         else:
-            prefix = "⚪️"
             status = status or "available"
-        option_label = f"{prefix} #{number} {name}"
+        icon = status_icon(status if status == "unavailable" else status)
+        option_label = f"{icon} #{number} {name}"
         if translate:
             translated = translate(
                 "control_decisions",
                 "player_option",
-                prefix=prefix,
-                status=status,
+                prefix=icon,
+                status=icon,
                 number=number,
                 name=name,
             )

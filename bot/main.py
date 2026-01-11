@@ -1137,6 +1137,16 @@ def _control_decision_is_available(
     return remaining is None or remaining > 0
 
 
+def _control_decision_player_status_icon(translate: Translator, status: str) -> str:
+    defaults = {
+        "available": "⚪️",
+        "selected": "🟢",
+        "unavailable": "🔴",
+    }
+    key = f"status_{status}"
+    return translate("control_decisions", key, default=defaults.get(status, "⚪️"))
+
+
 def _project_control_decision_resources(
     snapshot: Mapping[str, Any],
     country: str,
@@ -4743,6 +4753,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
                 if not selectable
                 else ("selected" if selected_number == number else "available")
             )
+            status_icon = _control_decision_player_status_icon(translate, status)
             entry_with_status = dict(entry)
             entry_with_status["_player_status"] = status
             decisions_with_status.append(entry_with_status)
@@ -4809,14 +4820,8 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
                     translate,
                 )
             )
-            if status == "unavailable":
-                prefix = "❌"
-            elif status == "selected":
-                prefix = "✅"
-            else:
-                prefix = "⚪️"
             lines.append(
-                f"{prefix} <b>#{number}</b> {name}\n{description}\n{uses_line}{reason_line}\n<code>{changes_text}</code>"
+                f"{status_icon} <b>#{number}</b> {name}\n{description}\n{uses_line}{reason_line}\n<code>{changes_text}</code>"
             )
 
     header = translate(
@@ -12752,7 +12757,11 @@ async def _render_control_decision_list(
                     translate,
                 )
             )
-            selected_flag = " ✅" if selected_number == number else ""
+            selected_flag = (
+                f" {_control_decision_player_status_icon(translate, 'selected')}"
+                if selected_number == number
+                else ""
+            )
             lines.append(
                 (
                     f"<b>#{number}</b> {name}{selected_flag}\n{description}\n"
