@@ -24,7 +24,7 @@ from .config import (
 from .storage import R2Storage
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "database.json"
-R2_DB_KEY = "data/database.json"
+R2_DB_KEY = "svitova_burya/data/database.json"
 
 
 logger = logging.getLogger(__name__)
@@ -541,9 +541,9 @@ class Database:
             return
         try:
             logger.info(
-                "Attempting to restore database from R2 bucket %s with prefix %s",
+                "Attempting to restore database from R2 bucket %s with key %s",
                 self.cloud_storage.config.bucket,
-                "svitova_burya/",
+                R2_DB_KEY,
             )
             restored = self.cloud_storage.download_to_file(R2_DB_KEY, self.path)
             if restored:
@@ -560,9 +560,9 @@ class Database:
             return
         try:
             logger.info(
-                "Syncing database to R2 bucket %s with prefix %s",
+                "Syncing database to R2 bucket %s with key %s",
                 self.cloud_storage.config.bucket,
-                "svitova_burya/",
+                R2_DB_KEY,
             )
             uploaded = self.cloud_storage.upload_file(self.path, R2_DB_KEY)
             if uploaded:
