@@ -988,6 +988,45 @@ def _control_decision_conditions_pass(
     )
 
 
+def _control_decision_condition_has_foreign_reference(
+    condition: str, snapshot: Mapping[str, Any], country: str
+) -> bool:
+    if _CONTROL_DECISION_WAR.match(condition.strip()):
+        return False
+    expression = _CONTROL_DECISION_EXPRESSION.match(condition.strip())
+    if not expression:
+        return False
+    left_token, _, right_token = expression.groups()
+    for token in (left_token, right_token):
+        if "." not in token:
+            continue
+        country_part = token.split(".", 1)[0].strip()
+        if country_part.lower() == "global":
+            continue
+        target_country = _match_country_name(snapshot, country_part)
+        if target_country and target_country != country:
+            return True
+    return False
+
+
+def _control_decision_condition_failures(
+    decision: Mapping[str, Any], snapshot: Mapping[str, Any], country: str
+) -> Tuple[bool, bool]:
+    conditions = _normalise_condition_entries(decision.get("conditions"))
+    if not conditions:
+        return False, False
+    local_failed = False
+    foreign_failed = False
+    for condition in conditions:
+        if _evaluate_control_decision_condition(condition, snapshot, country):
+            continue
+        if _control_decision_condition_has_foreign_reference(condition, snapshot, country):
+            foreign_failed = True
+        else:
+            local_failed = True
+    return local_failed, foreign_failed
+
+
 def _control_decision_usage_counts(history_entry: Any) -> Dict[int, int]:
     counts: Dict[int, int] = {}
     if isinstance(history_entry, dict):
@@ -4571,9 +4610,11 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
     else:
         for entry in decisions:
             number = entry.get("number")
-            conditions_pass = _control_decision_conditions_pass(entry, snapshot, country_name)
+            local_failed, foreign_failed = _control_decision_condition_failures(
+                entry, snapshot, country_name
+            )
             available = _control_decision_is_available(entry, usage_counts)
-            selectable = conditions_pass and available
+            selectable = not local_failed and available
             status = (
                 "unavailable"
                 if not selectable
@@ -4691,17 +4732,21 @@ async def _select_country_decision(
         ),
         None,
     )
-    if decision and not _control_decision_conditions_pass(decision, snapshot, country_name):
-        await query.answer(
-            translate(
-                "control_decisions",
-                "conditions_not_met",
-                default="This decision is not available right now.",
-            ),
-            show_alert=True,
+    if decision:
+        local_failed, _ = _control_decision_condition_failures(
+            decision, snapshot, country_name
         )
-        await _show_country_decisions(query, context, config, db)
-        return
+        if local_failed:
+            await query.answer(
+                translate(
+                    "control_decisions",
+                    "conditions_not_met",
+                    default="This decision is not available right now.",
+                ),
+                show_alert=True,
+            )
+            await _show_country_decisions(query, context, config, db)
+            return
     if decision:
         history_entry = snapshot.get("control_decision_history", {}).get(country_name, {})
         usage_counts = _control_decision_usage_counts(history_entry)
@@ -16803,6 +16848,7 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
         }
 
     applied_decisions: Dict[str, Dict[str, Any]] = {}
+    failed_decisions: Dict[str, Dict[str, Any]] = {}
 
     def mutator(data: Dict[str, Dict]) -> None:
         global_vars = data.setdefault("global_variables", {})
@@ -16835,6 +16881,17 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                         ),
                         None,
                     )
+                if applied_entry:
+                    local_failed, foreign_failed = _control_decision_condition_failures(
+                        applied_entry, data, name
+                    )
+                    if foreign_failed:
+                        failed_decisions[name] = {
+                            "number": applied_entry.get("number"),
+                            "name": applied_entry.get("name"),
+                        }
+                    if local_failed or foreign_failed:
+                        applied_entry = None
                 if applied_entry:
                     for resource, delta in applied_entry.get("resource_changes", {}).items():
                         try:
@@ -16947,7 +17004,19 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                     info = countries.get(country_name, {}) if isinstance(countries, dict) else {}
                     flag = info.get("flag", "🏳️") if isinstance(info, dict) else "🏳️"
                     country_label = f"{flag} {country_name}".strip()
+                    failed_decision = failed_decisions.get(country_name)
                     decision = applied_decisions.get(country_name)
+                    if failed_decision:
+                        line = translator(
+                            "move_broadcast",
+                            "control_decision_failed",
+                            default=(
+                                "Country ({country}) control decision failed due to unmet foreign conditions"
+                            ),
+                            country=country_label,
+                        )
+                        lines.append(line)
+                        continue
                     if not decision:
                         line = translator(
                             "move_broadcast",
