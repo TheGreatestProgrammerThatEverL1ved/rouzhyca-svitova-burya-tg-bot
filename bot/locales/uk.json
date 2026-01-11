@@ -426,7 +426,7 @@
     "status_available": "⚪️",
     "status_selected": "🟢",
     "status_unavailable": "🔴",
-    "status_enabled": "🟢",
+    "status_enabled": "⚪️",
     "status_disabled": "🔴",
     "toggle_enabled": "<i>Рішення №{number} увімкнено.</i>",
     "toggle_disabled": "<i>Рішення №{number} вимкнено.</i>",

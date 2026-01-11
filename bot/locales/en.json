@@ -434,7 +434,7 @@
     "status_available": "⚪️",
     "status_selected": "🟢",
     "status_unavailable": "🔴",
-    "status_enabled": "🟢",
+    "status_enabled": "⚪️",
     "status_disabled": "🔴",
     "toggle_enabled": "<i>Decision #{number} enabled.</i>",
     "toggle_disabled": "<i>Decision #{number} disabled.</i>",
