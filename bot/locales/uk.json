@@ -2,6 +2,10 @@
   "admin": {
     "next_move_executed": "Наступний хід виконано для всіх країн."
   },
+  "move_broadcast": {
+    "header": "Контрольні рішення ходу {move}:",
+    "no_decision": "Країна ({country}) цього ходу не виконала жодного контрольного рішення"
+  },
   "admin_add_admin": {
     "already_admin_alert": "Вже адміністратор",
     "already_admin_reply": "Користувач уже є адміністратором.",
