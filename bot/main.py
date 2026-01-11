@@ -1083,6 +1083,65 @@ def _control_decision_is_available(
     return remaining is None or remaining > 0
 
 
+def _project_control_decision_resources(
+    snapshot: Mapping[str, Any],
+    country: str,
+    decision: Mapping[str, Any],
+) -> Dict[str, Dict[str, int]]:
+    affected_countries = {country}
+    country_resource_changes = _normalise_country_resource_changes(
+        decision.get("country_resource_changes")
+    )
+    affected_countries.update(country_resource_changes.keys())
+    projected: Dict[str, Dict[str, int]] = {}
+    for target_country in affected_countries:
+        country_info = snapshot.get("countries", {}).get(target_country)
+        if not isinstance(country_info, Mapping):
+            continue
+        resources = dict(country_info.get("resources", {}) or {})
+        extra_resources = dict(country_info.get("extra_resources", {}) or {})
+        working_copy: Dict[str, Dict[str, int]] = {
+            "resources": {key: int(value) for key, value in resources.items()},
+            "extra_resources": {
+                key: int(value) for key, value in extra_resources.items()
+            },
+        }
+        if target_country == country:
+            for resource, delta in decision.get("resource_changes", {}).items():
+                try:
+                    change = int(delta)
+                except (TypeError, ValueError):
+                    continue
+                storage = resource_storage_for_country(working_copy, resource)
+                storage[resource] = int(storage.get(resource, 0)) + change
+        for resource, delta in country_resource_changes.get(target_country, {}).items():
+            try:
+                change = int(delta)
+            except (TypeError, ValueError):
+                continue
+            storage = resource_storage_for_country(working_copy, resource)
+            storage[resource] = int(storage.get(resource, 0)) + change
+        totals: Dict[str, int] = {}
+        totals.update({key: int(value) for key, value in working_copy["resources"].items()})
+        totals.update(
+            {key: int(value) for key, value in working_copy["extra_resources"].items()}
+        )
+        projected[target_country] = totals
+    return projected
+
+
+def _control_decision_projection_has_negative(
+    snapshot: Mapping[str, Any],
+    country: str,
+    decision: Mapping[str, Any],
+) -> bool:
+    projected = _project_control_decision_resources(snapshot, country, decision)
+    for resources in projected.values():
+        if any(value < 0 for value in resources.values()):
+            return True
+    return False
+
+
 def _runtime_resource_caps(
     context, config: BotConfig, db: Optional[Database] = None
 ) -> Dict[str, Dict[str, Any]]:
@@ -4613,8 +4672,11 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             local_failed, foreign_failed = _control_decision_condition_failures(
                 entry, snapshot, country_name
             )
+            resource_failed = _control_decision_projection_has_negative(
+                snapshot, country_name, entry
+            )
             available = _control_decision_is_available(entry, usage_counts)
-            selectable = not local_failed and available
+            selectable = not local_failed and not resource_failed and available
             status = (
                 "unavailable"
                 if not selectable
@@ -4737,6 +4799,20 @@ async def _select_country_decision(
             decision, snapshot, country_name
         )
         if local_failed:
+            await query.answer(
+                translate(
+                    "control_decisions",
+                    "conditions_not_met",
+                    default="This decision is not available right now.",
+                ),
+                show_alert=True,
+            )
+            await _show_country_decisions(query, context, config, db)
+            return
+        resource_failed = _control_decision_projection_has_negative(
+            snapshot, country_name, decision
+        )
+        if resource_failed:
             await query.answer(
                 translate(
                     "control_decisions",
@@ -16892,6 +16968,14 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                         }
                     if local_failed or foreign_failed:
                         applied_entry = None
+                if applied_entry and _control_decision_projection_has_negative(
+                    data, name, applied_entry
+                ):
+                    failed_decisions[name] = {
+                        "number": applied_entry.get("number"),
+                        "name": applied_entry.get("name"),
+                    }
+                    applied_entry = None
                 if applied_entry:
                     for resource, delta in applied_entry.get("resource_changes", {}).items():
                         try:
