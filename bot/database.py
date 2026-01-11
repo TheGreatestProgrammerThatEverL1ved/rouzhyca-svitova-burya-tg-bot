@@ -21,10 +21,10 @@ from .config import (
     resource_cap_to_dict,
     resource_caps_to_dict,
 )
-from .storage import CloudCubeStorage
+from .storage import R2Storage
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "database.json"
-CLOUDCUBE_DB_KEY = "data/database.json"
+R2_DB_KEY = "data/database.json"
 
 
 logger = logging.getLogger(__name__)
@@ -71,7 +71,7 @@ class Database:
         path: Optional[Path] = None,
         *,
         default_language: str = "en",
-        cloud_storage: Optional[CloudCubeStorage] = None,
+        cloud_storage: Optional[R2Storage] = None,
     ) -> None:
         self.path = path or DATA_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -81,10 +81,10 @@ class Database:
         self._batch_depth = 0
         self._pending_batch_write = False
         self.default_language = (default_language or "en").strip() or "en"
-        self.cloud_storage = cloud_storage or CloudCubeStorage.from_env()
+        self.cloud_storage = cloud_storage or R2Storage.from_env()
         if not self.cloud_storage:
-            logger.info("CloudCube disabled or misconfigured; using local JSON storage only")
-        self._restore_from_cloudcube()
+            logger.info("R2 disabled or misconfigured; using local JSON storage only")
+        self._restore_from_r2()
         self._data = self._load()
         if self._pending_write_after_load:
             self._write()
@@ -534,46 +534,46 @@ class Database:
         with tmp_path.open("w", encoding="utf-8") as fh:
             json.dump(self._data, fh, indent=2, ensure_ascii=False)
         tmp_path.replace(self.path)
-        self._sync_to_cloudcube()
+        self._sync_to_r2()
 
-    def _restore_from_cloudcube(self) -> None:
+    def _restore_from_r2(self) -> None:
         if not self.cloud_storage:
             return
         try:
             logger.info(
-                "Attempting to restore database from CloudCube bucket %s with prefix %s",
+                "Attempting to restore database from R2 bucket %s with prefix %s",
                 self.cloud_storage.config.bucket,
-                self.cloud_storage.config.prefix or "<root>",
+                "svitova_burya/",
             )
-            restored = self.cloud_storage.download_to_file(CLOUDCUBE_DB_KEY, self.path)
+            restored = self.cloud_storage.download_to_file(R2_DB_KEY, self.path)
             if restored:
-                logger.info("Restored database from CloudCube into %s", self.path)
+                logger.info("Restored database from R2 into %s", self.path)
             else:
-                logger.info("CloudCube restore unavailable; continuing with local data at %s", self.path)
+                logger.info("R2 restore unavailable; continuing with local data at %s", self.path)
         except Exception:
             logger.exception(
-                "CloudCube restore skipped due to error; falling back to local data"
+                "R2 restore skipped due to error; falling back to local data"
             )
 
-    def _sync_to_cloudcube(self) -> None:
+    def _sync_to_r2(self) -> None:
         if not self.cloud_storage:
             return
         try:
             logger.info(
-                "Syncing database to CloudCube bucket %s with prefix %s",
+                "Syncing database to R2 bucket %s with prefix %s",
                 self.cloud_storage.config.bucket,
-                self.cloud_storage.config.prefix or "<root>",
+                "svitova_burya/",
             )
-            uploaded = self.cloud_storage.upload_file(self.path, CLOUDCUBE_DB_KEY)
+            uploaded = self.cloud_storage.upload_file(self.path, R2_DB_KEY)
             if uploaded:
-                logger.info("Database synced to CloudCube at key %s", CLOUDCUBE_DB_KEY)
+                logger.info("Database synced to R2 at key %s", R2_DB_KEY)
             else:
                 logger.warning(
-                    "CloudCube sync skipped due to missing permissions or connectivity; local copy remains the source of truth"
+                    "R2 sync skipped due to missing permissions or connectivity; local copy remains the source of truth"
                 )
         except Exception:
             logger.exception(
-                "Failed to sync database to CloudCube; continuing with local copy"
+                "Failed to sync database to R2; continuing with local copy"
             )
 
     # ------------------------------------------------------------------

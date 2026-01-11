@@ -9,12 +9,12 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
-from .storage import CloudCubeStorage
+from .storage import R2Storage
 
 
 GAME_LOGGER_NAME = "bot.gameplay"
 DEFAULT_AUDIT_LOG_PATH = Path("data") / "audit.log"
-CLOUDCUBE_AUDIT_LOG_KEY = "logs/audit.log"
+R2_AUDIT_LOG_KEY = "logs/audit.log"
 
 
 class StructuredAuditFormatter(logging.Formatter):
@@ -46,33 +46,33 @@ def configure_game_logger(
     max_bytes: int = 1_000_000,
     backup_count: int = 5,
     logger: Optional[logging.Logger] = None,
-    cloudcube_storage: Optional[CloudCubeStorage] = None,
-    cloudcube_log_key: str = CLOUDCUBE_AUDIT_LOG_KEY,
+    r2_storage: Optional[R2Storage] = None,
+    r2_log_key: str = R2_AUDIT_LOG_KEY,
     upload_interval_seconds: int = 30,
 ) -> logging.Logger:
     """Configure the gameplay audit logger with a rotating JSON handler.
 
-    When CloudCube credentials are available, a CloudCube-enabled handler is
+    When R2 credentials are available, an R2-enabled handler is
     installed that mirrors the local log file to S3 on a timed cadence.
     """
 
     logger = logger or get_game_logger()
     log_path = Path(log_path or DEFAULT_AUDIT_LOG_PATH)
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    storage = cloudcube_storage or CloudCubeStorage.from_env()
+    storage = r2_storage or R2Storage.from_env()
 
     if storage:
         logging.getLogger(__name__).info(
-            "CloudCube audit log mirroring enabled for bucket %s with prefix %s",
+            "R2 audit log mirroring enabled for bucket %s with prefix %s",
             storage.config.bucket,
-            storage.config.prefix or "<root>",
+            "svitova_burya/",
         )
     else:
         logging.getLogger(__name__).info(
-            "CloudCube audit log mirroring disabled or misconfigured; writing to local files only"
+            "R2 audit log mirroring disabled or misconfigured; writing to local files only"
         )
 
-    handler_cls = CloudCubeLogHandler if storage else RotatingFileHandler
+    handler_cls = R2LogHandler if storage else RotatingFileHandler
     handler_kwargs = {
         "maxBytes": max_bytes,
         "backupCount": backup_count,
@@ -82,7 +82,7 @@ def configure_game_logger(
         handler_kwargs.update(
             {
                 "storage": storage,
-                "remote_key": cloudcube_log_key,
+                "remote_key": r2_log_key,
                 "upload_interval_seconds": upload_interval_seconds,
             }
         )
@@ -106,14 +106,14 @@ def configure_game_logger(
     return logger
 
 
-class CloudCubeLogHandler(RotatingFileHandler):
-    """Rotating file handler that mirrors log files to CloudCube."""
+class R2LogHandler(RotatingFileHandler):
+    """Rotating file handler that mirrors log files to R2."""
 
     def __init__(
         self,
         filename: Path,
         *,
-        storage: CloudCubeStorage,
+        storage: R2Storage,
         remote_key: str,
         upload_interval_seconds: int,
         maxBytes: int,
@@ -144,7 +144,7 @@ class CloudCubeLogHandler(RotatingFileHandler):
             self._upload(force=True)
         except Exception:
             # No record available here; log to root logger instead of raising.
-            logging.getLogger(__name__).exception("Failed to sync audit log to CloudCube")
+            logging.getLogger(__name__).exception("Failed to sync audit log to R2")
 
     def _maybe_upload(self) -> None:
         now = time.monotonic()
@@ -236,4 +236,3 @@ def _isoformat(timestamp: Optional[float] = None) -> str:
         timestamp = time.time()
     dt = datetime.fromtimestamp(timestamp, tz=timezone.utc)
     return dt.isoformat().replace("+00:00", "Z")
-
