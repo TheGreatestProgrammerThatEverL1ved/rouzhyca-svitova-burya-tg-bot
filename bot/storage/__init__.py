@@ -1,5 +1,7 @@
 """Storage helpers for optional remote syncing."""
 
-from .cloudcube import CloudCubeStorage
+from .r2 import R2Storage
 
-__all__ = ["CloudCubeStorage"]
+CloudCubeStorage = R2Storage
+
+__all__ = ["R2Storage", "CloudCubeStorage"]

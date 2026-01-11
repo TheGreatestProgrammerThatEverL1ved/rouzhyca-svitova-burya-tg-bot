@@ -1,0 +1,261 @@
+"""Lightweight R2 (S3) helper for uploading and downloading objects."""
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Optional
+
+import boto3
+from botocore.client import Config
+from botocore.exceptions import BotoCoreError, ClientError
+
+logger = logging.getLogger(__name__)
+
+
+R2_KEY_PREFIX = "svitova_burya"
+
+
+@dataclass(frozen=True)
+class R2Config:
+    account_id: str
+    bucket: str
+    access_key_id: str
+    secret_access_key: str
+    endpoint_url: Optional[str] = None
+    region: str = "auto"
+
+    @property
+    def resolved_endpoint_url(self) -> str:
+        if self.endpoint_url:
+            return self.endpoint_url
+        return f"https://{self.account_id}.r2.cloudflarestorage.com"
+
+
+class R2BucketMissingError(RuntimeError):
+    """Raised when the configured R2 bucket cannot be found."""
+
+
+class R2ForbiddenError(RuntimeError):
+    """Raised when the R2 credentials are rejected (HTTP 403)."""
+
+
+class R2Storage:
+    """Thin wrapper around R2 for storing bot data."""
+
+    def __init__(
+        self,
+        *,
+        account_id: str,
+        bucket: str,
+        access_key_id: str,
+        secret_access_key: str,
+        endpoint_url: Optional[str] = None,
+        region: str = "auto",
+    ) -> None:
+        self.config = R2Config(
+            account_id=account_id,
+            bucket=bucket,
+            access_key_id=access_key_id,
+            secret_access_key=secret_access_key,
+            endpoint_url=endpoint_url,
+            region=region or "auto",
+        )
+        session = boto3.session.Session()
+        client_config = Config(signature_version="s3v4")
+        self._client = session.client(
+            "s3",
+            aws_access_key_id=self.config.access_key_id,
+            aws_secret_access_key=self.config.secret_access_key,
+            region_name=self.config.region or "auto",
+            endpoint_url=self.config.resolved_endpoint_url,
+            config=client_config,
+        )
+        self._ensure_bucket_exists()
+        logger.info(
+            "Initialised R2 storage for bucket %s with prefix %s",
+            self.config.bucket,
+            f"{R2_KEY_PREFIX}/",
+        )
+
+    @classmethod
+    def from_env(cls) -> Optional["R2Storage"]:
+        account_id = os.getenv("R2_ACCOUNT_ID")
+        access_key_id = os.getenv("R2_ACCESS_KEY_ID")
+        secret_access_key = os.getenv("R2_SECRET_ACCESS_KEY")
+        bucket = os.getenv("R2_BUCKET")
+        endpoint_url = os.getenv("R2_ENDPOINT_URL")
+        region = os.getenv("R2_REGION") or "auto"
+        required = (account_id, access_key_id, secret_access_key, bucket)
+        if not all(required):
+            if any(required):
+                logger.warning("R2 credentials are incomplete; remote sync disabled")
+            return None
+        try:
+            storage = cls(
+                account_id=account_id,
+                access_key_id=access_key_id,
+                secret_access_key=secret_access_key,
+                bucket=bucket,
+                endpoint_url=endpoint_url,
+                region=region,
+            )
+            logger.info(
+                "Initialised R2 client from environment for bucket %s", storage.config.bucket
+            )
+            return storage
+        except R2BucketMissingError as exc:
+            logger.warning("R2 bucket %s does not exist; remote sync disabled", str(exc))
+            return None
+        except R2ForbiddenError as exc:
+            logger.warning(
+                "R2 credentials for bucket %s were rejected; remote sync disabled",
+                str(exc),
+            )
+            return None
+        except Exception:
+            logger.exception("Failed to initialise R2 client")
+            return None
+
+    def _ensure_bucket_exists(self) -> None:
+        bucket = self.config.bucket
+        self._log_request("HEAD Bucket")
+        logger.debug("Checking R2 bucket availability", extra={"bucket": bucket})
+        try:
+            self._client.head_bucket(Bucket=bucket)
+        except ClientError as exc:
+            self._log_response_error("HEAD Bucket", exc)
+            error_code = self._error_code(exc)
+            if error_code in ("404", "NoSuchBucket"):
+                raise R2BucketMissingError(bucket) from exc
+            if error_code in ("403", "AccessDenied"):
+                logger.info(
+                    "R2 bucket %s denied HEAD access; continuing with object-level operations",
+                    bucket,
+                )
+                return
+            raise
+        except BotoCoreError as exc:
+            self._log_response_error("HEAD Bucket", exc)
+            raise R2BucketMissingError(bucket) from exc
+
+    def _normalise_key(self, key: str) -> str:
+        cleaned = key.lstrip("/")
+        prefix = f"{R2_KEY_PREFIX}/"
+        if not cleaned:
+            return prefix
+        if cleaned == R2_KEY_PREFIX:
+            return prefix
+        if cleaned.startswith(prefix):
+            return cleaned
+        return f"{prefix}{cleaned}"
+
+    def _log_request(self, operation: str, *, key: Optional[str] = None) -> None:
+        target = f"s3://{self.config.bucket}/{key}" if key else f"s3://{self.config.bucket}"
+        logger.info("R2 request: %s %s", operation, target)
+
+    def _log_response_error(
+        self, operation: str, exc: Exception, *, key: Optional[str] = None
+    ) -> None:
+        target = f"s3://{self.config.bucket}/{key}" if key else f"s3://{self.config.bucket}"
+        if isinstance(exc, ClientError) and hasattr(exc, "response"):
+            err = exc.response.get("Error", {})
+            code = err.get("Code") or exc.__class__.__name__
+            message = err.get("Message") or str(exc)
+        else:
+            code = exc.__class__.__name__
+            message = str(exc)
+        logger.warning("R2 response: %s %s -> %s (%s)", operation, target, code, message)
+
+    @staticmethod
+    def _error_code(exc: ClientError) -> Optional[str]:
+        return exc.response.get("Error", {}).get("Code") if hasattr(exc, "response") else None
+
+    @classmethod
+    def _is_not_found(cls, exc: ClientError) -> bool:
+        return cls._error_code(exc) in ("404", "NoSuchKey")
+
+    @classmethod
+    def _is_forbidden(cls, exc: ClientError) -> bool:
+        return cls._error_code(exc) in ("403", "AccessDenied")
+
+    def upload_file(self, path: Path, key: str) -> bool:
+        bucket = self.config.bucket
+        full_key = self._normalise_key(key)
+        self._log_request("PUT Object", key=full_key)
+        logger.debug(
+            "Uploading file to R2",
+            extra={"bucket": bucket, "key": full_key, "path": str(path)},
+        )
+        try:
+            self._client.upload_file(str(path), bucket, full_key)
+            logger.debug("Uploaded %s to s3://%s/%s", path, bucket, full_key)
+            return True
+        except ClientError as exc:
+            self._log_response_error("PUT Object", exc, key=full_key)
+            if self._is_forbidden(exc):
+                logger.warning(
+                    "R2 upload forbidden for bucket %s; continuing locally", bucket
+                )
+                return False
+            logger.exception("Failed to upload %s to R2", path)
+            return False
+        except BotoCoreError as exc:
+            self._log_response_error("PUT Object", exc, key=full_key)
+            logger.exception("Failed to upload %s to R2", path)
+            return False
+
+    def download_to_file(self, key: str, destination: Path) -> bool:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        bucket = self.config.bucket
+        full_key = self._normalise_key(key)
+        self._log_request("GET Object", key=full_key)
+        logger.debug(
+            "Downloading file from R2",
+            extra={"bucket": bucket, "key": full_key, "destination": str(destination)},
+        )
+        try:
+            tmp_path = destination.with_suffix(destination.suffix + ".tmp")
+            self._client.download_file(bucket, full_key, str(tmp_path))
+            tmp_path.replace(destination)
+            logger.debug("Downloaded s3://%s/%s to %s", bucket, full_key, destination)
+            return True
+        except ClientError as exc:
+            self._log_response_error("GET Object", exc, key=full_key)
+            if self._is_not_found(exc):
+                logger.info("R2 object %s not found; skipping restore", full_key)
+                return False
+            if self._is_forbidden(exc):
+                logger.warning(
+                    "R2 access denied for bucket %s; continuing with local data", bucket
+                )
+                return False
+            logger.exception("Failed to download %s from R2", key)
+            return False
+        except BotoCoreError as exc:
+            self._log_response_error("GET Object", exc, key=full_key)
+            logger.exception("Failed to download %s from R2", key)
+            return False
+
+    def download_file(self, key: str, destination: Path) -> bool:
+        """Alias for :meth:`download_to_file` for API parity."""
+
+        return self.download_to_file(key, destination)
+
+    def download_bytes(self, key: str) -> Optional[bytes]:
+        full_key = self._normalise_key(key)
+        self._log_request("GET Object (bytes)", key=full_key)
+        try:
+            response = self._client.get_object(Bucket=self.config.bucket, Key=full_key)
+            return response["Body"].read()
+        except ClientError as exc:
+            self._log_response_error("GET Object (bytes)", exc, key=full_key)
+            if self._is_not_found(exc) or self._is_forbidden(exc):
+                return None
+            logger.exception("Failed to read %s from R2", key)
+            return None
+        except BotoCoreError as exc:
+            self._log_response_error("GET Object (bytes)", exc, key=full_key)
+            logger.exception("Failed to read %s from R2", key)
+            return None
