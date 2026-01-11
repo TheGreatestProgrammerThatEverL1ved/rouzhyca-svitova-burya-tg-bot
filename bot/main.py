@@ -12673,10 +12673,18 @@ async def _admin_control_decisions(
                 "control_decisions",
                 "prompt_conditions",
                 default=(
-                    "Enter conditions (one per line). Examples: "
+                    "Enter conditions (one per line). Formatting rules: "
+                    "operators <code>&gt;=</code>, <code>&lt;=</code>, <code>==</code>, "
+                    "<code>!=</code>, <code>&gt;</code>, <code>&lt;</code>; globals use "
+                    "<code>global.&lt;name&gt;</code>; country resources use "
+                    "<code>&lt;country&gt;.&lt;resource&gt;</code> (country name must match "
+                    "configured country names, case-insensitive); resource names are "
+                    "case-insensitive and spaces/hyphens are treated as underscores by "
+                    "<code>_normalise_condition_key</code> (e.g., <code>Heavy Industry</code>, "
+                    "<code>heavy-industry</code>, <code>heavy_industry</code>). Examples: "
                     "<code>At war</code>, <code>At war with X</code>, "
-                    "<code>global.tension >= 3</code>, <code>oil > 10</code>, "
-                    "<code>country1.oil > country2.oil</code>. "
+                    "<code>global.tension &gt;= 3</code>, <code>oil &gt; 10</code>, "
+                    "<code>country1.oil &gt; country2.oil</code>. "
                     "Send <code>none</code> to clear."
                 ),
             )
