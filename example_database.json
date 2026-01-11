@@ -1,0 +1,304 @@
+{
+  "countries": {
+    "Utopia": {
+      "name": "Utopia",
+      "flag": "🏳️",
+      "resources": {
+        "money": 1000,
+        "happiness": 75,
+        "factories": 5,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 10,
+        "ships": 3,
+        "steel": 20,
+        "oil": 15
+      },
+      "description": "A **markdown** description for Utopia.",
+      "extra_resources": {
+        "aluminum": 5,
+        "rubber": 2
+      },
+      "disabled_resources": [
+        "oil"
+      ],
+      "modifiers": {
+        "income_multiplier": 1.1,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 0.9,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.05,
+        "shipyard_cost_multiplier": 0.95
+      },
+      "national_goal": "Unify the continent.",
+      "players": [
+        11111111
+      ]
+    },
+    "Arcadia": {
+      "name": "Arcadia",
+      "flag": "🏴",
+      "resources": {
+        "money": 800,
+        "happiness": 60,
+        "factories": 4,
+        "military_factories": 3,
+        "shipyards": 2,
+        "divisions": 8,
+        "ships": 4,
+        "steel": 10,
+        "oil": 25
+      },
+      "description": "",
+      "extra_resources": {},
+      "disabled_resources": [],
+      "modifiers": {
+        "income_multiplier": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "",
+      "players": [
+        22222222
+      ]
+    }
+  },
+  "players": {
+    "11111111": {
+      "user_id": 11111111,
+      "name": "Alice Example",
+      "username": "alice",
+      "country": "Utopia",
+      "language": "en"
+    },
+    "22222222": {
+      "user_id": 22222222,
+      "name": "Bob Example",
+      "country": "Arcadia",
+      "language": "uk"
+    }
+  },
+  "trades": {
+    "1": {
+      "trade_id": "1",
+      "from_country": "Utopia",
+      "to_country": "Arcadia",
+      "offer_from": {
+        "steel": 5,
+        "money": 100
+      },
+      "offer_to": {
+        "oil": 3
+      },
+      "signatures": {
+        "Utopia": {
+          "11111111": true
+        },
+        "Arcadia": {
+          "22222222": false
+        }
+      },
+      "created_at": 1710000000.0,
+      "expires_at": 1710003600.0,
+      "trade_type": "standard",
+      "notifications": [
+        {
+          "chat_id": 11111111,
+          "message_id": 1001
+        }
+      ],
+      "broadcasted_at": 1710001000.0
+    }
+  },
+  "global_variables": {
+    "tension": 2,
+    "move_number": 3,
+    "custom_variable": 42
+  },
+  "sequence": {
+    "trade_id": 2
+  },
+  "admins": [
+    11111111
+  ],
+  "sysadmins": [
+    99999999
+  ],
+  "tradable_resources": [
+    "money",
+    "steel",
+    "oil",
+    "divisions",
+    "ships",
+    "aluminum"
+  ],
+  "settings": {
+    "registration_password": "secret",
+    "enable_i18n": true,
+    "default_language": "en",
+    "pending_trade_broadcasts": [
+      {
+        "trade_id": "2",
+        "from_country": "Arcadia",
+        "to_country": "Utopia",
+        "offer_from": {
+          "oil": 2
+        },
+        "offer_to": {
+          "money": 150
+        },
+        "signatures": {
+          "Arcadia": {
+            "22222222": true
+          },
+          "Utopia": {
+            "11111111": false
+          }
+        },
+        "created_at": 1710007200.0,
+        "expires_at": 1710010800.0,
+        "trade_type": "standard",
+        "notifications": [],
+        "broadcasted_at": null
+      }
+    ]
+  },
+  "trade_history": [
+    {
+      "trade_id": "0",
+      "from_country": "Utopia",
+      "to_country": "Arcadia",
+      "offer_from": {
+        "money": 50
+      },
+      "offer_to": {
+        "steel": 1
+      },
+      "signatures": {
+        "Utopia": {
+          "11111111": true
+        },
+        "Arcadia": {
+          "22222222": true
+        }
+      },
+      "created_at": 1709990000.0,
+      "expires_at": 1709993600.0,
+      "trade_type": "silent",
+      "notifications": [],
+      "broadcasted_at": 1709991000.0
+    }
+  ],
+  "rules": {
+    "double_money_on_full_happiness": {
+      "enabled": true,
+      "modifiers": {
+        "multiplier": 2
+      }
+    }
+  },
+  "resource_caps": {
+    "divisions": {
+      "min": 0,
+      "max": 200,
+      "per_resource": {
+        "steel": 2.0
+      }
+    },
+    "ships": {
+      "max": 50,
+      "per_resource": {
+        "oil": 1.5
+      }
+    },
+    "money": {
+      "min": 0
+    }
+  },
+  "control_decisions": {
+    "Utopia": [
+      {
+        "number": 1,
+        "name": "Mobilize factories",
+        "description": "Increase production.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {
+          "military_factories": 1
+        },
+        "global_changes": {
+          "tension": 1
+        },
+        "country_resource_changes": {
+          "Arcadia": {
+            "oil": -2
+          }
+        },
+        "conditions": [
+          "factories >= 3",
+          "global.tension >= 2",
+          "at war with Arcadia"
+        ]
+      }
+    ]
+  },
+  "control_decision_choices": {
+    "Utopia": {
+      "number": 1,
+      "move": 3
+    }
+  },
+  "control_decision_history": {
+    "Utopia": {
+      "1": 2,
+      "3": 1
+    }
+  },
+  "wars": {
+    "Arcadia|Utopia": {
+      "countries": [
+        "Arcadia",
+        "Utopia"
+      ],
+      "started_at": 1709980000.0,
+      "ended_at": null,
+      "started_by": 11111111,
+      "ended_by": null,
+      "start_decisions": {
+        "Utopia": {
+          "number": 1,
+          "move": 3
+        }
+      },
+      "end_decisions": {},
+      "end_reason": null,
+      "end_metadata": {}
+    }
+  },
+  "text_overrides": {
+    "en": {
+      "menu": {
+        "trades": "🔁 Trades (custom)"
+      }
+    }
+  },
+  "locale_overrides": {
+    "uk": {
+      "menu": {
+        "trades": "🔁 Угоди (custom)"
+      }
+    }
+  },
+  "seed_metadata": {
+    "global_variables": {
+      "tension": 0,
+      "move_number": 1
+    },
+    "settings": {
+      "registration_password": "secret"
+    }
+  }
+}
