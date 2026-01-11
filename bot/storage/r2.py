@@ -75,11 +75,11 @@ class R2Storage:
             config=client_config,
         )
         self._ensure_bucket_exists()
-        prefix_display = self.base_prefix.strip("/") if self.base_prefix else "(none)"
+        prefix_display = f"/{self.base_prefix.strip('/')}/" if self.base_prefix else "/"
         logger.info(
             "Initialised R2 storage for bucket %s with prefix %s",
             self.config.bucket,
-            f"{prefix_display}/",
+            prefix_display,
         )
 
     @classmethod
@@ -150,14 +150,14 @@ class R2Storage:
         # Build prefix from base_prefix only (from env variable R2_PREFIX)
         prefix = self.base_prefix.strip("/") if self.base_prefix else ""
         if not prefix:
-            return cleaned if cleaned else ""
-        full_prefix = f"{prefix}/"
+            return f"/{cleaned}" if cleaned else "/"
+        full_prefix = f"/{prefix}/"
         if not cleaned:
-            return prefix
+            return f"/{prefix}"
         if cleaned == prefix:
-            return prefix
-        if cleaned.startswith(full_prefix):
-            return cleaned
+            return f"/{prefix}"
+        if cleaned.startswith(f"{prefix}/"):
+            return f"/{cleaned}"
         return f"{full_prefix}{cleaned}"
 
     def object_key(self, filename: str) -> str:

@@ -62,10 +62,11 @@ def configure_game_logger(
     storage = r2_storage or R2Storage.from_env()
 
     if storage:
+        prefix_display = f"/{storage.base_prefix.strip('/')}/" if storage.base_prefix else "/"
         logging.getLogger(__name__).info(
             "R2 audit log mirroring enabled for bucket %s with prefix %s",
             storage.config.bucket,
-            f"{storage.base_prefix}/",
+            prefix_display,
         )
     else:
         logging.getLogger(__name__).info(
