@@ -99,6 +99,33 @@ def test_error_alert_suppressed(monkeypatch: pytest.MonkeyPatch) -> None:
     assert main._error_alert_suppressed("boom") is False
 
 
+def test_summarize_update_for_alert() -> None:
+    button_yes = SimpleNamespace(text="Yes", callback_data="yes")
+    button_no = SimpleNamespace(text="No", callback_data="no")
+    reply_markup = SimpleNamespace(inline_keyboard=[[button_yes, button_no]])
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=123),
+        message_id=456,
+        reply_markup=reply_markup,
+    )
+    user = SimpleNamespace(id=42, username="alice")
+    callback_query = SimpleNamespace(data="yes", from_user=user, message=message)
+    update = SimpleNamespace(
+        callback_query=callback_query,
+        effective_user=user,
+        effective_message=message,
+    )
+
+    summary = main._summarize_update_for_alert(update)
+
+    assert "callback_data: yes" in summary
+    assert "from_user: 42 (@alice)" in summary
+    assert "chat_id=123" in summary
+    assert "message_id=456" in summary
+    assert '"text": "Yes"' in summary
+    assert '"callback_data": "no"' in summary
+
+
 def test_keyboard_token_helpers() -> None:
     state = {}
     token_one = main._register_keyboard_token(state, "admin:test", "alpha", prefix="x")
