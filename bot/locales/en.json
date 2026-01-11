@@ -2,6 +2,10 @@
   "admin": {
     "next_move_executed": "Next move executed for all countries."
   },
+  "move_broadcast": {
+    "header": "Move {move} control decisions:",
+    "no_decision": "Country ({country}) didn't perform any control decision this move"
+  },
   "admin_add_admin": {
     "already_admin_alert": "Already an admin",
     "already_admin_reply": "User is already an admin.",

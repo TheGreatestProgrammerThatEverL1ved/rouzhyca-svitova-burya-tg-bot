@@ -16928,6 +16928,62 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                 logger=game_logger,
             )
 
+    recipients = _all_player_ids(db)
+    if recipients:
+        resource_emojis = _resource_emojis(context)
+        move_number = max(1, _current_move_number(final_snapshot) - 1)
+        countries = final_snapshot.get("countries", {}) if isinstance(final_snapshot, dict) else {}
+        for player_id in recipients:
+            try:
+                translator = _get_translator(context, player_id)
+                header = translator(
+                    "move_broadcast",
+                    "header",
+                    default="Move {move} control decisions:",
+                    move=move_number,
+                )
+                lines = [header]
+                for country_name in sorted(countries.keys()):
+                    info = countries.get(country_name, {}) if isinstance(countries, dict) else {}
+                    flag = info.get("flag", "🏳️") if isinstance(info, dict) else "🏳️"
+                    country_label = f"{flag} {country_name}".strip()
+                    decision = applied_decisions.get(country_name)
+                    if not decision:
+                        line = translator(
+                            "move_broadcast",
+                            "no_decision",
+                            default="Country ({country}) didn't perform any control decision this move",
+                            country=country_label,
+                        )
+                        lines.append(line)
+                        continue
+                    decision_number = decision.get("number")
+                    decision_name = decision.get("name") or ""
+                    changes = _format_decision_changes(
+                        decision.get("resource_changes", {}),
+                        decision.get("global_changes", {}),
+                        _normalise_country_resource_changes(
+                            decision.get("country_resource_changes")
+                        ),
+                        resource_emojis,
+                        translator,
+                    )
+                    decision_label = f"#{decision_number}" if decision_number is not None else "#?"
+                    name_suffix = f" {decision_name}".rstrip()
+                    lines.append(
+                        (
+                            f"Country ({country_label}) selected decision "
+                            f"{decision_label}{name_suffix}: {changes}"
+                        ).strip()
+                    )
+                await context.bot.send_message(chat_id=player_id, text="\n".join(lines))
+            except Exception as exc:  # pragma: no cover - best effort broadcast
+                logger.warning(
+                    "Failed to broadcast move decisions to player %s: %s",
+                    player_id,
+                    exc,
+                )
+
     should_broadcast_trades = True
     if context.application:
         rules_cache = context.application.bot_data.get("rules")
