@@ -806,17 +806,22 @@ def control_decision_player_keyboard(
     for entry in decisions:
         number = entry.get("number")
         name = str(entry.get("name") or number)
-        if selected_number == number:
+        status = entry.get("_player_status")
+        if status == "unavailable":
+            prefix = "❌"
+        elif status == "selected" or selected_number == number:
             prefix = "✅"
+            status = "selected"
         else:
             prefix = "⚪️"
+            status = status or "available"
         option_label = f"{prefix} #{number} {name}"
         if translate:
             translated = translate(
                 "control_decisions",
                 "player_option",
                 prefix=prefix,
-                status=prefix,
+                status=status,
                 number=number,
                 name=name,
             )

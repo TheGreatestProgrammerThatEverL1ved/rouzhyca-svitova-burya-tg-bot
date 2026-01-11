@@ -4559,13 +4559,8 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             selected_number = None
 
     lines: List[str] = []
-    eligible_decisions = [
-        entry
-        for entry in decisions
-        if _control_decision_conditions_pass(entry, snapshot, country_name)
-        and _control_decision_is_available(entry, usage_counts)
-    ]
-    if not eligible_decisions:
+    decisions_with_status: List[Dict[str, Any]] = []
+    if not decisions:
         lines.append(
             translate(
                 "control_decisions",
@@ -4574,8 +4569,19 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             )
         )
     else:
-        for entry in eligible_decisions:
+        for entry in decisions:
             number = entry.get("number")
+            conditions_pass = _control_decision_conditions_pass(entry, snapshot, country_name)
+            available = _control_decision_is_available(entry, usage_counts)
+            selectable = conditions_pass and available
+            status = (
+                "unavailable"
+                if not selectable
+                else ("selected" if selected_number == number else "available")
+            )
+            entry_with_status = dict(entry)
+            entry_with_status["_player_status"] = status
+            decisions_with_status.append(entry_with_status)
             name = escape(str(entry.get("name", number)))
             description = escape(entry.get("description", ""))
             remaining = _control_decision_uses_remaining(entry, usage_counts)
@@ -4616,9 +4622,14 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
                     translate,
                 )
             )
-            selection_flag = " ✅" if selected_number == number else ""
+            if status == "unavailable":
+                prefix = "❌"
+            elif status == "selected":
+                prefix = "✅"
+            else:
+                prefix = "⚪️"
             lines.append(
-                f"<b>#{number}</b> {name}{selection_flag}\n{description}\n{uses_line}\n<code>{changes_text}</code>"
+                f"{prefix} <b>#{number}</b> {name}\n{description}\n{uses_line}\n<code>{changes_text}</code>"
             )
 
     header = translate(
@@ -4630,7 +4641,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
     )
     text = header + "\n\n" + "\n\n".join(lines)
     keyboard = control_decision_player_keyboard(
-        eligible_decisions,
+        decisions_with_status,
         selected_number,
         translate=translate,
     )
