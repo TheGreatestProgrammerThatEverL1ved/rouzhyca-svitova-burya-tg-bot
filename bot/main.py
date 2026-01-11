@@ -4307,7 +4307,14 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
         translator=translate,
     )
     war_lines = _format_war_lines(
-        snapshot.get("wars", {}).values(), country_name, translate
+        snapshot.get("wars", {}).values(),
+        country_name,
+        translate,
+        country_flags={
+            name: info.get("flag", "🏳️")
+            for name, info in snapshot.get("countries", {}).items()
+            if isinstance(info, dict)
+        },
     )
     if war_lines:
         war_heading = translate(
@@ -5274,6 +5281,8 @@ def _format_war_lines(
     wars: Iterable[Dict[str, Any]],
     country_name: str,
     translator: Optional[Translator] = None,
+    *,
+    country_flags: Optional[Dict[str, str]] = None,
 ) -> List[str]:
     lines: List[str] = []
     for entry in wars:
@@ -5281,6 +5290,8 @@ def _format_war_lines(
         if country_name not in countries or len(countries) != 2:
             continue
         opponent = countries[0] if countries[1] == country_name else countries[1]
+        opponent_flag = country_flags.get(opponent, "🏳️") if country_flags else "🏳️"
+        opponent_label = f"{opponent_flag} {opponent}".strip()
         started_at = _format_timestamp(entry.get("started_at"))
         ended_at = _format_timestamp(entry.get("ended_at"))
         status = (
@@ -5309,10 +5320,32 @@ def _format_war_lines(
                 date=ended_at,
             ) if translator and ended_at else f"ended {ended_at}" if ended_at else ""
             meta = ", ".join([part for part in (start_text, end_text, end_reason_text) if part])
-            lines.append(f"🕊️ vs {opponent} ({status}{f', {meta}' if meta else ''})")
+            lines.append(f"🕊️ vs {opponent_label} ({status}{f', {meta}' if meta else ''})")
         else:
             meta = start_text or ""
-            lines.append(f"⚔️ vs {opponent} ({status}{f', {meta}' if meta else ''})")
+            lines.append(f"⚔️ vs {opponent_label} ({status}{f', {meta}' if meta else ''})")
+    return lines
+
+
+def _format_war_status_lines(
+    wars: Iterable[Dict[str, Any]],
+    countries: Dict[str, Any],
+    translator: Optional[Translator] = None,
+) -> List[str]:
+    flags = {
+        name: info.get("flag", "🏳️")
+        for name, info in countries.items()
+        if isinstance(info, dict)
+    }
+    lines: List[str] = []
+    for country_name in sorted(countries.keys()):
+        war_lines = _format_war_lines(
+            wars, country_name, translator, country_flags=flags
+        )
+        if not war_lines:
+            continue
+        country_label = f"{flags.get(country_name, '🏳️')} {country_name}".strip()
+        lines.extend(f"{country_label} {line}" for line in war_lines)
     return lines
 
 
@@ -5978,6 +6011,31 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
             timestamp=time.time(),
             logger=game_logger,
         )
+        recipients = _all_player_ids(db)
+        if recipients:
+            snapshot = db.snapshot()
+            countries = snapshot.get("countries", {}) if isinstance(snapshot, dict) else {}
+            for player_id in recipients:
+                try:
+                    translator = _get_translator(context, player_id)
+                    war_lines = _format_war_status_lines(
+                        [war_end_info], countries, translator
+                    )
+                    if not war_lines:
+                        continue
+                    war_heading = translator(
+                        "country_view", "wars_heading", default="⚔️ War status"
+                    )
+                    await context.bot.send_message(
+                        chat_id=player_id,
+                        text="\n".join([war_heading, *war_lines]),
+                    )
+                except Exception as exc:  # pragma: no cover - best effort broadcast
+                    logger.warning(
+                        "Failed to broadcast war end to player %s: %s",
+                        player_id,
+                        exc,
+                    )
     if trade.trade_type == "peace":
         default_message = (
             "Peace deal executed; war concluded."
@@ -11213,6 +11271,11 @@ async def _admin_countries_table(
     else:
         emoji_map = dict(config.resource_emojis)
     wars = snapshot.get("wars", {})
+    war_flags = {
+        name: info.get("flag", "🏳️")
+        for name, info in snapshot.get("countries", {}).items()
+        if isinstance(info, dict)
+    }
 
     title = _translate(
         "admin_countries_table", "title", "<b>Countries overview</b>"
@@ -11263,6 +11326,7 @@ async def _admin_countries_table(
             [entry for entry in wars.values() if entry.get("ended_at") is None],
             name,
             translator,
+            country_flags=war_flags,
         )
         if active_wars:
             lines.append(
@@ -11383,7 +11447,14 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 translator=admin_translate,
             )
             war_lines = _format_war_lines(
-                snapshot.get("wars", {}).values(), country_name, admin_translate
+                snapshot.get("wars", {}).values(),
+                country_name,
+                admin_translate,
+                country_flags={
+                    name: info.get("flag", "🏳️")
+                    for name, info in snapshot.get("countries", {}).items()
+                    if isinstance(info, dict)
+                },
             )
             if war_lines:
                 wars_heading = admin_translate(
@@ -17093,10 +17164,10 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
             )
 
     recipients = _all_player_ids(db)
+    countries = final_snapshot.get("countries", {}) if isinstance(final_snapshot, dict) else {}
     if recipients:
         resource_emojis = _resource_emojis(context)
         move_number = max(1, _current_move_number(final_snapshot) - 1)
-        countries = final_snapshot.get("countries", {}) if isinstance(final_snapshot, dict) else {}
         for player_id in recipients:
             try:
                 translator = _get_translator(context, player_id)
@@ -17156,6 +17227,34 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
             except Exception as exc:  # pragma: no cover - best effort broadcast
                 logger.warning(
                     "Failed to broadcast move decisions to player %s: %s",
+                    player_id,
+                    exc,
+                )
+
+    war_entries = (
+        list(final_snapshot.get("wars", {}).values())
+        if isinstance(final_snapshot, dict)
+        else []
+    )
+    if recipients and war_entries:
+        for player_id in recipients:
+            try:
+                translator = _get_translator(context, player_id)
+                war_lines = _format_war_status_lines(
+                    war_entries, countries, translator
+                )
+                if not war_lines:
+                    continue
+                war_heading = translator(
+                    "country_view", "wars_heading", default="⚔️ War status"
+                )
+                await context.bot.send_message(
+                    chat_id=player_id,
+                    text="\n".join([war_heading, *war_lines]),
+                )
+            except Exception as exc:  # pragma: no cover - best effort broadcast
+                logger.warning(
+                    "Failed to broadcast war status to player %s: %s",
                     player_id,
                     exc,
                 )
