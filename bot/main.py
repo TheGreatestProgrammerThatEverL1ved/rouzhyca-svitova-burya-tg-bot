@@ -17,7 +17,7 @@ from html import escape
 from pathlib import Path
 import signal
 import traceback
-from typing import Any, Deque, Dict, Iterable, List, Mapping, Optional, Tuple
+from typing import Any, Awaitable, Callable, Deque, Dict, Iterable, List, Mapping, Optional, Tuple
 from copy import deepcopy
 
 from dotenv import find_dotenv, set_key
@@ -5496,9 +5496,6 @@ async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
 
 
 async def broadcast_standard_trades(context, db: Database, snapshot: Dict) -> None:
-    recipients = _all_player_ids(db)
-    if not recipients:
-        return
     players_lookup = _collect_player_names(snapshot)
     country_flags = _collect_country_flags(snapshot)
     emoji_map = _resource_emojis(context)
@@ -5527,23 +5524,22 @@ async def broadcast_standard_trades(context, db: Database, snapshot: Dict) -> No
             pending_remove_ids.add(trade_id)
             pending_to_archive.append(trade_to_record(trade))
             continue
-        for player_id in recipients:
-            try:
-                translator = _get_translator(context, player_id)
-                summary_text = trade.summary(
-                    country_flags=country_flags,
-                    player_names=players_lookup,
-                    resource_emojis=emoji_map,
-                    translator=translator,
-                )
-                await context.bot.send_message(chat_id=player_id, text=summary_text)
-            except Exception as exc:  # pragma: no cover - best effort broadcast
-                logger.warning(
-                    "Failed to broadcast trade %s to player %s: %s",
-                    trade.trade_id,
-                    player_id,
-                    exc,
-                )
+        async def send_trade(player_id: int) -> None:
+            translator = _get_translator(context, player_id)
+            summary_text = trade.summary(
+                country_flags=country_flags,
+                player_names=players_lookup,
+                resource_emojis=emoji_map,
+                translator=translator,
+            )
+            await context.bot.send_message(chat_id=player_id, text=summary_text)
+
+        await _broadcast_to_all_players(
+            context,
+            db,
+            send_trade,
+            label=f"trade {trade.trade_id}",
+        )
         trade.broadcasted_at = time.time()
         pending_remove_ids.add(trade_id)
         pending_to_archive.append(trade_to_record(trade))
@@ -5553,23 +5549,22 @@ async def broadcast_standard_trades(context, db: Database, snapshot: Dict) -> No
             continue
         if trade.broadcasted_at is not None:
             continue
-        for player_id in recipients:
-            try:
-                translator = _get_translator(context, player_id)
-                summary_text = trade.summary(
-                    country_flags=country_flags,
-                    player_names=players_lookup,
-                    resource_emojis=emoji_map,
-                    translator=translator,
-                )
-                await context.bot.send_message(chat_id=player_id, text=summary_text)
-            except Exception as exc:  # pragma: no cover - best effort broadcast
-                logger.warning(
-                    "Failed to broadcast trade %s to player %s: %s",
-                    trade.trade_id,
-                    player_id,
-                    exc,
-                )
+        async def send_trade(player_id: int) -> None:
+            translator = _get_translator(context, player_id)
+            summary_text = trade.summary(
+                country_flags=country_flags,
+                player_names=players_lookup,
+                resource_emojis=emoji_map,
+                translator=translator,
+            )
+            await context.bot.send_message(chat_id=player_id, text=summary_text)
+
+        await _broadcast_to_all_players(
+            context,
+            db,
+            send_trade,
+            label=f"trade {trade.trade_id}",
+        )
         trade.broadcasted_at = time.time()
         db.upsert_trade(trade.trade_id, trade_to_record(trade))
     if pending_remove_ids or pending_to_archive:
@@ -6011,31 +6006,30 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
             timestamp=time.time(),
             logger=game_logger,
         )
-        recipients = _all_player_ids(db)
-        if recipients:
-            snapshot = db.snapshot()
-            countries = snapshot.get("countries", {}) if isinstance(snapshot, dict) else {}
-            for player_id in recipients:
-                try:
-                    translator = _get_translator(context, player_id)
-                    war_lines = _format_war_status_lines(
-                        [war_end_info], countries, translator
-                    )
-                    if not war_lines:
-                        continue
-                    war_heading = translator(
-                        "country_view", "wars_heading", default="⚔️ War status"
-                    )
-                    await context.bot.send_message(
-                        chat_id=player_id,
-                        text="\n".join([war_heading, *war_lines]),
-                    )
-                except Exception as exc:  # pragma: no cover - best effort broadcast
-                    logger.warning(
-                        "Failed to broadcast war end to player %s: %s",
-                        player_id,
-                        exc,
-                    )
+        snapshot = db.snapshot()
+        countries = snapshot.get("countries", {}) if isinstance(snapshot, dict) else {}
+
+        async def send_war_end(player_id: int) -> None:
+            translator = _get_translator(context, player_id)
+            war_lines = _format_war_status_lines(
+                [war_end_info], countries, translator
+            )
+            if not war_lines:
+                return
+            war_heading = translator(
+                "country_view", "wars_heading", default="⚔️ War status"
+            )
+            await context.bot.send_message(
+                chat_id=player_id,
+                text="\n".join([war_heading, *war_lines]),
+            )
+
+        await _broadcast_to_all_players(
+            context,
+            db,
+            send_war_end,
+            label="war end",
+        )
     if trade.trade_type == "peace":
         default_message = (
             "Peace deal executed; war concluded."
@@ -7402,6 +7396,31 @@ async def _broadcast_message(
             sent += 1
         except Exception:
             logger.exception("Failed to send %s", label, exc_info=True)
+    return sent
+
+
+async def _broadcast_to_all_players(
+    context,
+    db: Database,
+    send_fn: Callable[[int], Awaitable[None]],
+    *,
+    label: str,
+) -> int:
+    recipients = set(_all_player_ids(db))
+    if not recipients:
+        return 0
+    sent = 0
+    for player_id in recipients:
+        try:
+            await send_fn(player_id)
+            sent += 1
+        except Exception as exc:  # pragma: no cover - best effort broadcast
+            logger.warning(
+                "Failed to broadcast %s to player %s: %s",
+                label,
+                player_id,
+                exc,
+            )
     return sent
 
 
@@ -17163,101 +17182,100 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                 logger=game_logger,
             )
 
-    recipients = _all_player_ids(db)
     countries = final_snapshot.get("countries", {}) if isinstance(final_snapshot, dict) else {}
-    if recipients:
-        resource_emojis = _resource_emojis(context)
-        move_number = max(1, _current_move_number(final_snapshot) - 1)
-        for player_id in recipients:
-            try:
-                translator = _get_translator(context, player_id)
-                header = translator(
+    resource_emojis = _resource_emojis(context)
+    move_number = max(1, _current_move_number(final_snapshot) - 1)
+
+    async def send_move_decisions(player_id: int) -> None:
+        translator = _get_translator(context, player_id)
+        header = translator(
+            "move_broadcast",
+            "header",
+            default="Move {move} control decisions:",
+            move=move_number,
+        )
+        lines = [header]
+        for country_name in sorted(countries.keys()):
+            info = countries.get(country_name, {}) if isinstance(countries, dict) else {}
+            flag = info.get("flag", "🏳️") if isinstance(info, dict) else "🏳️"
+            country_label = f"{flag} {country_name}".strip()
+            failed_decision = failed_decisions.get(country_name)
+            decision = applied_decisions.get(country_name)
+            if failed_decision:
+                line = translator(
                     "move_broadcast",
-                    "header",
-                    default="Move {move} control decisions:",
-                    move=move_number,
+                    "control_decision_failed",
+                    default=(
+                        "Country ({country}) control decision failed due to unmet foreign conditions"
+                    ),
+                    country=country_label,
                 )
-                lines = [header]
-                for country_name in sorted(countries.keys()):
-                    info = countries.get(country_name, {}) if isinstance(countries, dict) else {}
-                    flag = info.get("flag", "🏳️") if isinstance(info, dict) else "🏳️"
-                    country_label = f"{flag} {country_name}".strip()
-                    failed_decision = failed_decisions.get(country_name)
-                    decision = applied_decisions.get(country_name)
-                    if failed_decision:
-                        line = translator(
-                            "move_broadcast",
-                            "control_decision_failed",
-                            default=(
-                                "Country ({country}) control decision failed due to unmet foreign conditions"
-                            ),
-                            country=country_label,
-                        )
-                        lines.append(line)
-                        continue
-                    if not decision:
-                        line = translator(
-                            "move_broadcast",
-                            "no_decision",
-                            default="Country ({country}) didn't perform any control decision this move",
-                            country=country_label,
-                        )
-                        lines.append(line)
-                        continue
-                    decision_number = decision.get("number")
-                    decision_name = decision.get("name") or ""
-                    changes = _format_decision_changes(
-                        decision.get("resource_changes", {}),
-                        decision.get("global_changes", {}),
-                        _normalise_country_resource_changes(
-                            decision.get("country_resource_changes")
-                        ),
-                        resource_emojis,
-                        translator,
-                    )
-                    decision_label = f"#{decision_number}" if decision_number is not None else "#?"
-                    name_suffix = f" {decision_name}".rstrip()
-                    lines.append(
-                        (
-                            f"Country ({country_label}) selected decision "
-                            f"{decision_label}{name_suffix}: {changes}"
-                        ).strip()
-                    )
-                await context.bot.send_message(chat_id=player_id, text="\n".join(lines))
-            except Exception as exc:  # pragma: no cover - best effort broadcast
-                logger.warning(
-                    "Failed to broadcast move decisions to player %s: %s",
-                    player_id,
-                    exc,
+                lines.append(line)
+                continue
+            if not decision:
+                line = translator(
+                    "move_broadcast",
+                    "no_decision",
+                    default="Country ({country}) didn't perform any control decision this move",
+                    country=country_label,
                 )
+                lines.append(line)
+                continue
+            decision_number = decision.get("number")
+            decision_name = decision.get("name") or ""
+            changes = _format_decision_changes(
+                decision.get("resource_changes", {}),
+                decision.get("global_changes", {}),
+                _normalise_country_resource_changes(
+                    decision.get("country_resource_changes")
+                ),
+                resource_emojis,
+                translator,
+            )
+            decision_label = f"#{decision_number}" if decision_number is not None else "#?"
+            name_suffix = f" {decision_name}".rstrip()
+            lines.append(
+                (
+                    f"Country ({country_label}) selected decision "
+                    f"{decision_label}{name_suffix}: {changes}"
+                ).strip()
+            )
+        await context.bot.send_message(chat_id=player_id, text="\n".join(lines))
+
+    await _broadcast_to_all_players(
+        context,
+        db,
+        send_move_decisions,
+        label="move decisions",
+    )
 
     war_entries = (
         list(final_snapshot.get("wars", {}).values())
         if isinstance(final_snapshot, dict)
         else []
     )
-    if recipients and war_entries:
-        for player_id in recipients:
-            try:
-                translator = _get_translator(context, player_id)
-                war_lines = _format_war_status_lines(
-                    war_entries, countries, translator
-                )
-                if not war_lines:
-                    continue
-                war_heading = translator(
-                    "country_view", "wars_heading", default="⚔️ War status"
-                )
-                await context.bot.send_message(
-                    chat_id=player_id,
-                    text="\n".join([war_heading, *war_lines]),
-                )
-            except Exception as exc:  # pragma: no cover - best effort broadcast
-                logger.warning(
-                    "Failed to broadcast war status to player %s: %s",
-                    player_id,
-                    exc,
-                )
+    if war_entries:
+        async def send_war_status(player_id: int) -> None:
+            translator = _get_translator(context, player_id)
+            war_lines = _format_war_status_lines(
+                war_entries, countries, translator
+            )
+            if not war_lines:
+                return
+            war_heading = translator(
+                "country_view", "wars_heading", default="⚔️ War status"
+            )
+            await context.bot.send_message(
+                chat_id=player_id,
+                text="\n".join([war_heading, *war_lines]),
+            )
+
+        await _broadcast_to_all_players(
+            context,
+            db,
+            send_war_status,
+            label="war status",
+        )
 
     should_broadcast_trades = True
     if context.application:
