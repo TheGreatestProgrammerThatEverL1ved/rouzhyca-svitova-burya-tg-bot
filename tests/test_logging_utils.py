@@ -60,7 +60,7 @@ def test_structured_audit_formatter_falls_back_to_message():
 
 
 def test_configure_game_logger_attaches_rotating_handler(tmp_path, monkeypatch):
-    monkeypatch.setattr(logging_utils.CloudCubeStorage, "from_env", mock.Mock(return_value=None))
+    monkeypatch.setattr(logging_utils.R2Storage, "from_env", mock.Mock(return_value=None))
 
     logger = logging.getLogger("test.audit")
     logger.handlers.clear()

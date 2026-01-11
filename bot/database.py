@@ -24,7 +24,7 @@ from .config import (
 from .storage import R2Storage
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "database.json"
-R2_DB_KEY = "svitova_burya/data/database.json"
+R2_DB_KEY = "data/database.json"
 
 
 logger = logging.getLogger(__name__)

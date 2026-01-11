@@ -14,8 +14,6 @@ from botocore.exceptions import BotoCoreError, ClientError
 logger = logging.getLogger(__name__)
 
 
-R2_KEY_PREFIX = "svitova_burya"
-
 
 @dataclass(frozen=True)
 class R2Config:
@@ -77,7 +75,7 @@ class R2Storage:
             config=client_config,
         )
         self._ensure_bucket_exists()
-        prefix_display = f"{R2_KEY_PREFIX}/{self.base_prefix}" if self.base_prefix else R2_KEY_PREFIX
+        prefix_display = self.base_prefix.strip("/") if self.base_prefix else "(none)"
         logger.info(
             "Initialised R2 storage for bucket %s with prefix %s",
             self.config.bucket,
@@ -149,14 +147,13 @@ class R2Storage:
 
     def _normalise_key(self, key: str) -> str:
         cleaned = key.lstrip("/")
-        # Build prefix from R2_KEY_PREFIX and base_prefix
-        prefix_parts = [R2_KEY_PREFIX]
-        if self.base_prefix:
-            prefix_parts.append(self.base_prefix)
-        prefix = "/".join(prefix_parts)
+        # Build prefix from base_prefix only (from env variable R2_PREFIX)
+        prefix = self.base_prefix.strip("/") if self.base_prefix else ""
+        if not prefix:
+            return cleaned if cleaned else ""
         full_prefix = f"{prefix}/"
         if not cleaned:
-            return full_prefix.rstrip("/")
+            return prefix
         if cleaned == prefix:
             return prefix
         if cleaned.startswith(full_prefix):
