@@ -427,7 +427,7 @@
     "status_selected": "🟢",
     "status_unavailable": "🔴",
     "status_enabled": "⚪️",
-    "status_disabled": "🔴",
+    "status_disabled": "\uD83D\uDFE1",
     "toggle_enabled": "<i>Рішення №{number} увімкнено.</i>",
     "toggle_disabled": "<i>Рішення №{number} вимкнено.</i>",
     "uses_invalid": "Будь ласка, введіть невід’ємне ціле число.",
