@@ -204,6 +204,13 @@ def _format_exception_details(error: BaseException | None) -> str:
     return formatted or repr(error)
 
 
+def _is_message_not_modified_error(error: BaseException | None) -> bool:
+    if not isinstance(error, BadRequest):
+        return False
+    message = str(error)
+    return "message is not modified" in message.lower()
+
+
 def _summarize_update_for_alert(update: object) -> str:
     if update is None:
         return "Update summary: unavailable"
@@ -3826,6 +3833,9 @@ def _sync_i18n_settings(config: BotConfig, database: Database) -> None:
 
 async def handle_application_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     error = getattr(context, "error", None)
+    if _is_message_not_modified_error(error):
+        logger.info("Ignoring BadRequest: message is not modified.")
+        return
     logger.exception(
         "Unhandled application exception while processing update %s", update, exc_info=True
     )
