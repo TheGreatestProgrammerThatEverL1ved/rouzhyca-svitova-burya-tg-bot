@@ -9,12 +9,12 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
-from .storage import R2Storage
+from .storage.r2 import R2_KEY_PREFIX, R2Storage
 
 
 GAME_LOGGER_NAME = "bot.gameplay"
 DEFAULT_AUDIT_LOG_PATH = Path("data") / "audit.log"
-R2_AUDIT_LOG_KEY = "logs/audit.log"
+R2_AUDIT_LOG_KEY = f"{R2_KEY_PREFIX}/logs/audit.log"
 
 
 class StructuredAuditFormatter(logging.Formatter):
@@ -65,7 +65,7 @@ def configure_game_logger(
         logging.getLogger(__name__).info(
             "R2 audit log mirroring enabled for bucket %s with prefix %s",
             storage.config.bucket,
-            "svitova_burya/",
+            f"{R2_KEY_PREFIX}/",
         )
     else:
         logging.getLogger(__name__).info(
