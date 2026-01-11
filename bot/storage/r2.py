@@ -25,6 +25,7 @@ class R2Config:
     secret_access_key: str
     endpoint_url: Optional[str] = None
     region: str = "auto"
+    prefix: str = ""
 
     @property
     def resolved_endpoint_url(self) -> str:
@@ -53,6 +54,7 @@ class R2Storage:
         secret_access_key: str,
         endpoint_url: Optional[str] = None,
         region: str = "auto",
+        prefix: Optional[str] = None,
     ) -> None:
         self.config = R2Config(
             account_id=account_id,
@@ -61,7 +63,9 @@ class R2Storage:
             secret_access_key=secret_access_key,
             endpoint_url=endpoint_url,
             region=region or "auto",
+            prefix=prefix or "",
         )
+        self.base_prefix = self.config.prefix
         session = boto3.session.Session()
         client_config = Config(signature_version="s3v4")
         self._client = session.client(
@@ -73,10 +77,11 @@ class R2Storage:
             config=client_config,
         )
         self._ensure_bucket_exists()
+        prefix_display = f"{R2_KEY_PREFIX}/{self.base_prefix}" if self.base_prefix else R2_KEY_PREFIX
         logger.info(
             "Initialised R2 storage for bucket %s with prefix %s",
             self.config.bucket,
-            f"{R2_KEY_PREFIX}/",
+            f"{prefix_display}/",
         )
 
     @classmethod
@@ -87,6 +92,7 @@ class R2Storage:
         bucket = os.getenv("R2_BUCKET")
         endpoint_url = os.getenv("R2_ENDPOINT_URL")
         region = os.getenv("R2_REGION") or "auto"
+        prefix = os.getenv("R2_PREFIX")
         required = (account_id, access_key_id, secret_access_key, bucket)
         if not all(required):
             if any(required):
@@ -100,6 +106,7 @@ class R2Storage:
                 bucket=bucket,
                 endpoint_url=endpoint_url,
                 region=region,
+                prefix=prefix
             )
             logger.info(
                 "Initialised R2 client from environment for bucket %s", storage.config.bucket
@@ -142,14 +149,23 @@ class R2Storage:
 
     def _normalise_key(self, key: str) -> str:
         cleaned = key.lstrip("/")
-        prefix = f"{R2_KEY_PREFIX}/"
+        # Build prefix from R2_KEY_PREFIX and base_prefix
+        prefix_parts = [R2_KEY_PREFIX]
+        if self.base_prefix:
+            prefix_parts.append(self.base_prefix)
+        prefix = "/".join(prefix_parts)
+        full_prefix = f"{prefix}/"
         if not cleaned:
+            return full_prefix.rstrip("/")
+        if cleaned == prefix:
             return prefix
-        if cleaned == R2_KEY_PREFIX:
-            return prefix
-        if cleaned.startswith(prefix):
+        if cleaned.startswith(full_prefix):
             return cleaned
-        return f"{prefix}{cleaned}"
+        return f"{full_prefix}{cleaned}"
+
+    def object_key(self, filename: str) -> str:
+        """Build an object key combining the base prefix with the filename."""
+        return self._normalise_key(filename)
 
     def _log_request(self, operation: str, *, key: Optional[str] = None) -> None:
         target = f"s3://{self.config.bucket}/{key}" if key else f"s3://{self.config.bucket}"
