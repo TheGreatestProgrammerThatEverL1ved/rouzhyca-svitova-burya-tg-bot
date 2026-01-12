@@ -37,12 +37,13 @@ def render_markdown_html(text: str) -> str:
     html = html.replace("<strong>", "<b>").replace("</strong>", "</b>")
     html = html.replace("<em>", "<i>").replace("</em>", "</i>")
     html = html.replace("<pre><code>", "<pre>").replace("</code></pre>", "</pre>")
-    html = re.sub(r"<h[1-6]>(.*?)</h[1-6]>", r"<b>\1</b>\n", html, flags=re.DOTALL)
+    html = re.sub(r"<h[1-6]>(.*?)</h[1-6]>", r"<b>\1</b>", html, flags=re.DOTALL)
     html = re.sub(r"</?(ul|ol)>", "", html)
     html = html.replace("<li>", "• ").replace("</li>", "\n")
     html = html.replace("</p>\n<p>", "\n\n").replace("</p><p>", "\n\n")
     html = html.replace("<p>", "").replace("</p>", "")
     html = html.replace("<br />", "\n").replace("<br/>", "\n").replace("<br>", "\n")
+    html = re.sub(r"\n{3,}", "\n\n", html)
     return html.strip()
 
 
