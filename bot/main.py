@@ -21,7 +21,7 @@ from typing import Any, Awaitable, Callable, Deque, Dict, Iterable, List, Mappin
 from copy import deepcopy
 
 from dotenv import find_dotenv, set_key
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Message, Update
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, TelegramError
 from telegram.ext import (
@@ -134,6 +134,7 @@ APP_LOG_FORMATTER = logging.Formatter(
 )
 ERROR_ALERT_SUPPRESSION_SECONDS = 300
 _LAST_ERROR_ALERTS: Dict[str, float] = {}
+_HTML_TAG_RE = re.compile(r"</?[a-z][^>]*>", re.IGNORECASE)
 
 
 class _BufferingLogHandler(logging.Handler):
@@ -157,6 +158,24 @@ def _ensure_app_log_handler() -> None:
     handler = _BufferingLogHandler(APP_LOG_BUFFER)
     logging.getLogger().addHandler(handler)
     _APP_LOG_HANDLER = handler
+
+
+def _message_text_with_entities(message: Optional[Message]) -> str:
+    if message is None or message.text is None:
+        return ""
+    if message.entities or message.caption_entities:
+        return message.text_html or message.text_markdown_v2 or message.text or ""
+    return message.text or ""
+
+
+def _render_stored_text(text: str, *, allow_markdown: bool = False) -> str:
+    if not text:
+        return ""
+    if _HTML_TAG_RE.search(text):
+        return text
+    if allow_markdown:
+        return render_markdown_html(text)
+    return escape(text)
 
 
 def _application_log_candidates() -> List[Path]:
@@ -2686,7 +2705,7 @@ async def _handle_custom_country_input(
         )
         return
 
-    text = message.text.strip()
+    text = _message_text_with_entities(message).strip()
     if not text:
         await message.reply_text(
             translate(
@@ -4771,7 +4790,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             entry_with_status["_player_status"] = status
             decisions_with_status.append(entry_with_status)
             name = escape(str(entry.get("name", number)))
-            description = escape(entry.get("description", ""))
+            description = _render_stored_text(entry.get("description", ""))
             remaining = _control_decision_uses_remaining(entry, usage_counts)
             if remaining is None:
                 uses_text = translate(
@@ -6169,7 +6188,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             _clear_awaiting_input(context)
             return
 
-        text_value = message.text.strip()
+        text_value = _message_text_with_entities(message).strip()
         input_type = awaiting.get("input_type", "string")
         parsed_value = text_value
         error_prompt = awaiting.get("error_message")
@@ -12099,7 +12118,7 @@ async def _render_national_goal_detail(
     )
     none_label = translate("general", "none", default="None")
     goal_value = record.get("national_goal") or ""
-    goal_text = escape(goal_value) if goal_value else none_label
+    goal_text = _render_stored_text(goal_value) if goal_value else none_label
     detail_text = translate(
         "admin_national_goal",
         "detail_text",
@@ -12179,7 +12198,9 @@ async def _render_country_description_detail(
     none_label = translate("general", "none", default="None")
     description_value = record.get("description") or ""
     description_text = (
-        render_markdown_html(description_value) if description_value else none_label
+        _render_stored_text(description_value, allow_markdown=True)
+        if description_value
+        else none_label
     )
     detail_text = translate(
         "admin_country_description",
@@ -12720,7 +12741,7 @@ async def _render_control_decision_list(
         for entry in decisions:
             number = entry.get("number")
             name = escape(str(entry.get("name", number)))
-            description = escape(entry.get("description", ""))
+            description = _render_stored_text(entry.get("description", ""))
             status = translate(
                 "control_decisions",
                 "status_enabled" if entry.get("enabled", True) else "status_disabled",
@@ -14293,7 +14314,11 @@ async def _apply_national_goal(context, db: Database, goal_text: str, user_messa
         return
 
     normalized = db.set_national_goal(country, goal_text)
-    goal_display = escape(normalized) if normalized else translate("general", "none", default="None")
+    goal_display = (
+        _render_stored_text(normalized)
+        if normalized
+        else translate("general", "none", default="None")
+    )
     confirmation = translate(
         "admin_national_goal",
         "updated",
@@ -14357,7 +14382,9 @@ async def _apply_country_description(
 
     normalized = db.set_country_description(country, description_text)
     description_display = (
-        escape(normalized) if normalized else translate("general", "none", default="None")
+        _render_stored_text(normalized, allow_markdown=True)
+        if normalized
+        else translate("general", "none", default="None")
     )
     confirmation = translate(
         "admin_country_description",
