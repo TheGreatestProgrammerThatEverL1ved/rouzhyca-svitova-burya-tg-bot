@@ -20,6 +20,8 @@ DEFAULT_TRADABLE_RESOURCES = [
 ]
 MODIFIER_LABELS = {
     "factory_production": {"label": "Factory production"},
+    "military_factory_production": {"label": "Military factory production"},
+    "shipyard_production": {"label": "Shipyard production"},
     "division_cap_multiplier": {"label": "Division cap multiplier"},
     "ship_cap_multiplier": {"label": "Ship cap multiplier"},
     "factory_cost_multiplier": {"label": "Factory cost multiplier"},

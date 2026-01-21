@@ -51,7 +51,11 @@ def test_build_country_and_calculate_production() -> None:
         "national_goal": "Prosperity",
         "extra_resources": {"uranium": 3},
         "disabled_resources": ["oil"],
-        "modifiers": {"factory_production": 1.2},
+        "modifiers": {
+            "factory_production": 1.2,
+            "military_factory_production": 1.5,
+            "shipyard_production": 0.8,
+        },
         "players": [101, 202],
     }
 
@@ -70,7 +74,7 @@ def test_build_country_and_calculate_production() -> None:
             "modifiers": {"multiplier": 2.5, "happiness_threshold": 90},
         }
     }
-    assert utils_module.calculate_production(country, rules) == (300, 20, 10)
+    assert utils_module.calculate_production(country, rules) == (300, 30, 8)
 
 
 def test_coerce_int_and_float_valid_invalid() -> None:
