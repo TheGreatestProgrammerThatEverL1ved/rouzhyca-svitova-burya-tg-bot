@@ -19,12 +19,21 @@ LOGGER = logging.getLogger(__name__)
 class CountryModifiers(BaseModel):
     """Runtime multipliers applied to a country."""
 
-    income_multiplier: float = 1.0
+    factory_production: float = 1.0
     division_cap_multiplier: float = 1.0
     ship_cap_multiplier: float = 1.0
     factory_cost_multiplier: float = 1.0
     military_factory_cost_multiplier: float = 1.0
     shipyard_cost_multiplier: float = 1.0
+
+    @root_validator(pre=True)
+    def _alias_income_multiplier(cls, values: Any) -> Any:
+        if not isinstance(values, dict):
+            return values
+        if "factory_production" not in values and "income_multiplier" in values:
+            values = dict(values)
+            values["factory_production"] = values["income_multiplier"]
+        return values
 
 
 class PurchasePrices(BaseModel):
@@ -364,7 +373,7 @@ _DEFAULT_COUNTRY_RESOURCES = {
 }
 
 _DEFAULT_MODIFIERS = {
-    "income_multiplier": 1.0,
+    "factory_production": 1.0,
     "division_cap_multiplier": 1.0,
     "ship_cap_multiplier": 1.0,
     "factory_cost_multiplier": 1.0,

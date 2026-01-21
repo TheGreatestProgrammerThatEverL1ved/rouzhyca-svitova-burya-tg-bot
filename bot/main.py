@@ -394,7 +394,7 @@ PURCHASABLE_BUILDINGS = {
 }
 
 MODIFIER_LABELS = {
-    "income_multiplier": {"label": "Income multiplier"},
+    "factory_production": {"label": "Factory production"},
     "division_cap_multiplier": {"label": "Division cap multiplier"},
     "ship_cap_multiplier": {"label": "Ship cap multiplier"},
     "factory_cost_multiplier": {"label": "Factory cost multiplier"},
@@ -405,6 +405,29 @@ MODIFIER_LABELS = {
         "label": "Shipyard cost multiplier",
     },
 }
+MODIFIER_ALIASES = {"income_multiplier": "factory_production"}
+
+
+def _canonical_modifier_key(modifier_key: str) -> str:
+    return MODIFIER_ALIASES.get(modifier_key, modifier_key)
+
+
+def _modifier_value(
+    values: Dict[str, float],
+    modifier_key: str,
+    defaults: Optional[Dict[str, float]] = None,
+) -> Optional[float]:
+    canonical = _canonical_modifier_key(modifier_key)
+    if canonical in values:
+        return values[canonical]
+    if canonical != modifier_key and modifier_key in values:
+        return values[modifier_key]
+    for alias, target in MODIFIER_ALIASES.items():
+        if target == canonical and alias in values:
+            return values[alias]
+    if defaults is None:
+        return None
+    return defaults.get(canonical, defaults.get(modifier_key, 1.0))
 
 RULE_DEFINITIONS = {
     "double_money_on_full_happiness": {
@@ -3670,9 +3693,9 @@ async def _render_disabled_resource_selector(
 
 
 def _modifier_names(snapshot: Dict[str, Dict], country: str, config: BotConfig) -> List[str]:
-    names = set(config.default_modifiers.dict().keys())
+    names = {_canonical_modifier_key(key) for key in config.default_modifiers.dict().keys()}
     modifiers = snapshot.get("countries", {}).get(country, {}).get("modifiers", {})
-    names.update(modifiers.keys())
+    names.update(_canonical_modifier_key(key) for key in modifiers.keys())
     return sorted(names)
 
 
@@ -3682,17 +3705,18 @@ def _modifier_label(
     *,
     include_emoji: bool = True,
 ) -> str:
-    meta = MODIFIER_LABELS.get(modifier_key, {})
-    default_label = meta.get("label") or modifier_key.replace("_", " ").title()
+    canonical = _canonical_modifier_key(modifier_key)
+    meta = MODIFIER_LABELS.get(canonical, {})
+    default_label = meta.get("label") or canonical.replace("_", " ").title()
     label = (
-        translate("modifiers", modifier_key, default=default_label)
+        translate("modifiers", canonical, default=default_label)
         if translate is not None
         else default_label
     )
     emoji = None
     if translate and include_emoji:
-        translated = translate("modifier_emojis", modifier_key)
-        if translated and translated != modifier_key:
+        translated = translate("modifier_emojis", canonical)
+        if translated and translated != canonical:
             emoji = translated
     prefix = f"{emoji} " if emoji else ""
     return f"{prefix}{label}"
@@ -3739,7 +3763,7 @@ def _build_modifier_keyboard(
     if modifier_names:
         visible, total_pages, current_page = _paginate(modifier_names, page)
         for name in visible:
-            value = values.get(name)
+            value = _modifier_value(values, name)
             label = _modifier_label(name, translator)
             display = (
                 f"{label} ({value:.2f})"
@@ -6290,15 +6314,17 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                     panel_state.get("input_header", "Enter a value"),
                 )
                 return
+            modifier_key = _canonical_modifier_key(modifier_key)
             panel_state["modifier"] = modifier_key
             panel_state["stage"] = "value"
             country = panel_state.get("country")
             snapshot = db.snapshot()
-            current_value = (
+            current_value = _modifier_value(
                 snapshot.get("countries", {})
                 .get(country or "", {})
-                .get("modifiers", {})
-                .get(modifier_key, config.default_modifiers.dict().get(modifier_key, 1.0))
+                .get("modifiers", {}),
+                modifier_key,
+                config.default_modifiers.dict(),
             )
             header = (
                 f"Set the value for <b>{modifier_key}</b> in <b>{country}</b> (current: {current_value})."
@@ -10545,7 +10571,9 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                     show_alert=True,
                 )
                 return
-            current_value = values.get(modifier, config.default_modifiers.dict().get(modifier, 1.0))
+            current_value = _modifier_value(
+                values, modifier, config.default_modifiers.dict()
+            )
             header = translate(
                 "admin_modifiers",
                 "input_header_value",
@@ -16559,7 +16587,7 @@ async def _apply_modifier_update(
         if not country_data:
             return
         modifiers = country_data.setdefault("modifiers", {})
-        modifiers[modifier] = value
+        modifiers[_canonical_modifier_key(modifier)] = value
 
     db.update(mutator)
     message_context = state.get("message_context")

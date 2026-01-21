@@ -524,7 +524,7 @@
   "modifiers": {
     "division_cap_multiplier": "🪖 Ліміт дивізій",
     "factory_cost_multiplier": "🏭 Вартість заводів",
-    "income_multiplier": "💵 Множник доходу",
+    "factory_production": "💵 Виробництво фабрик",
     "military_factory_cost_multiplier": "⚔️ Вартість військових заводів",
     "ship_cap_multiplier": "🚢 Ліміт кораблів",
     "shipyard_cost_multiplier": "⚓️ Вартість верфей"
