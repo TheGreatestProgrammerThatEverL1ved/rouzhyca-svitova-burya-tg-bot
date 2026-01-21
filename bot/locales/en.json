@@ -532,7 +532,7 @@
   "modifiers": {
     "division_cap_multiplier": "🪖 Division cap multiplier\n",
     "factory_cost_multiplier": "🏭 Factory cost multiplier\n",
-    "income_multiplier": "\n💵 Income multiplier\n",
+    "factory_production": "\n💵 Factory production\n",
     "military_factory_cost_multiplier": "⚔️ Military factory cost multiplier\n",
     "ship_cap_multiplier": "🚢 Ship cap multiplier\n",
     "shipyard_cost_multiplier": "⚓️ Shipyard cost multiplier\n"

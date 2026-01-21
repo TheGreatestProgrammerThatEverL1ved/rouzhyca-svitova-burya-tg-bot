@@ -23,7 +23,7 @@
         "oil"
       ],
       "modifiers": {
-        "income_multiplier": 1.1,
+        "factory_production": 1.1,
         "division_cap_multiplier": 1.0,
         "ship_cap_multiplier": 0.9,
         "factory_cost_multiplier": 1.0,
@@ -53,7 +53,7 @@
       "extra_resources": {},
       "disabled_resources": [],
       "modifiers": {
-        "income_multiplier": 1.0,
+        "factory_production": 1.0,
         "division_cap_multiplier": 1.0,
         "ship_cap_multiplier": 1.0,
         "factory_cost_multiplier": 1.0,

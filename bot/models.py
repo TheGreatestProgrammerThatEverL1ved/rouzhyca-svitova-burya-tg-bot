@@ -19,7 +19,7 @@ DEFAULT_TRADABLE_RESOURCES = [
     "ships",
 ]
 MODIFIER_LABELS = {
-    "income_multiplier": {"label": "Income multiplier"},
+    "factory_production": {"label": "Factory production"},
     "division_cap_multiplier": {"label": "Division cap multiplier"},
     "ship_cap_multiplier": {"label": "Ship cap multiplier"},
     "factory_cost_multiplier": {"label": "Factory cost multiplier"},
@@ -28,6 +28,7 @@ MODIFIER_LABELS = {
     },
     "shipyard_cost_multiplier": {"label": "Shipyard cost multiplier"},
 }
+MODIFIER_ALIASES = {"income_multiplier": "factory_production"}
 
 
 def render_markdown_html(text: str) -> str:
@@ -48,17 +49,18 @@ def render_markdown_html(text: str) -> str:
 
 
 def modifier_label(modifier: str, translator: Optional["Translator"] = None) -> str:
-    meta = MODIFIER_LABELS.get(modifier, {})
-    default = meta.get("label") or modifier.replace("_", " ").title()
+    canonical = MODIFIER_ALIASES.get(modifier, modifier)
+    meta = MODIFIER_LABELS.get(canonical, {})
+    default = meta.get("label") or canonical.replace("_", " ").title()
     label = (
-        translator("modifiers", modifier, default=default)
+        translator("modifiers", canonical, default=default)
         if translator is not None
         else default
     )
     emoji = None
     if translator:
-        translated = translator("modifier_emojis", modifier)
-        if translated and translated != modifier:
+        translated = translator("modifier_emojis", canonical)
+        if translated and translated != canonical:
             emoji = translated
     return f"{emoji} {label}" if emoji else label
 BASE_RESOURCES = [

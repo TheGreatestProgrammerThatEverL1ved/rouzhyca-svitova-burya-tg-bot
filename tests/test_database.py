@@ -97,7 +97,7 @@ def test_initialise_database_seeds_missing_entries(tmp_path: Path) -> None:
                 name="Seedland",
                 flag="🏳️",
                 resources={"money": 100},
-                modifiers=CountryModifiers(income_multiplier=1.1),
+                modifiers=CountryModifiers(factory_production=1.1),
             )
         ],
         seed_countries=["Seedland"],
@@ -127,7 +127,7 @@ def test_initialise_database_preserves_existing_values(tmp_path: Path) -> None:
             "resources": {"money": 500},
             "extra_resources": {},
             "disabled_resources": [],
-            "modifiers": {"income_multiplier": 2.0},
+            "modifiers": {"factory_production": 2.0},
             "players": [1],
         }
         data["players"]["1"] = {

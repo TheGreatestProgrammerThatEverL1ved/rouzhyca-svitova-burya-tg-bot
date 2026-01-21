@@ -55,7 +55,7 @@ This repository uses a JSON database stored at `data/database.json`. The format 
     "extra_resources": { "aluminum": 5 },
     "disabled_resources": ["oil"],
     "modifiers": {
-      "income_multiplier": 1.0,
+      "factory_production": 1.0,
       "division_cap_multiplier": 1.0,
       "ship_cap_multiplier": 1.0,
       "factory_cost_multiplier": 1.0,

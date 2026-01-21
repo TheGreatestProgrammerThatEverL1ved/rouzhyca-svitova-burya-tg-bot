@@ -51,7 +51,7 @@ def test_build_country_and_calculate_production() -> None:
         "national_goal": "Prosperity",
         "extra_resources": {"uranium": 3},
         "disabled_resources": ["oil"],
-        "modifiers": {"income_multiplier": 1.2},
+        "modifiers": {"factory_production": 1.2},
         "players": [101, 202],
     }
 

@@ -168,8 +168,10 @@ def format_trade_offer(
 def calculate_production(country: Country, rules: Dict[str, Any]) -> Tuple[int, int, int]:
     """Return (money_income, divisions_gain, ships_gain)."""
 
-    income_multiplier = country.modifiers.get("income_multiplier", 1.0)
-    base_money = float(country.resources.get("factories", 0) * 50 * income_multiplier)
+    production_multiplier = country.modifiers.get(
+        "factory_production", country.modifiers.get("income_multiplier", 1.0)
+    )
+    base_money = float(country.resources.get("factories", 0) * 50 * production_multiplier)
     rule_entry = rules.get("double_money_on_full_happiness", {}) if rules else {}
     enabled = False
     multiplier = 2.0
