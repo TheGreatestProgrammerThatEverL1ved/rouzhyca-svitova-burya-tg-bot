@@ -20,6 +20,8 @@ class CountryModifiers(BaseModel):
     """Runtime multipliers applied to a country."""
 
     factory_production: float = 1.0
+    military_factory_production: float = 1.0
+    shipyard_production: float = 1.0
     division_cap_multiplier: float = 1.0
     ship_cap_multiplier: float = 1.0
     factory_cost_multiplier: float = 1.0
@@ -374,6 +376,8 @@ _DEFAULT_COUNTRY_RESOURCES = {
 
 _DEFAULT_MODIFIERS = {
     "factory_production": 1.0,
+    "military_factory_production": 1.0,
+    "shipyard_production": 1.0,
     "division_cap_multiplier": 1.0,
     "ship_cap_multiplier": 1.0,
     "factory_cost_multiplier": 1.0,

@@ -196,8 +196,14 @@ def calculate_production(country: Country, rules: Dict[str, Any]) -> Tuple[int, 
         money_income = base_money * multiplier
     money_income = int(money_income)
 
-    divisions_gain = int(country.resources.get("military_factories", 0) * 10)
-    ships_gain = int(country.resources.get("shipyards", 0) * 10)
+    military_factory_multiplier = float(
+        country.modifiers.get("military_factory_production", 1.0)
+    )
+    shipyard_multiplier = float(country.modifiers.get("shipyard_production", 1.0))
+    divisions_gain = int(
+        country.resources.get("military_factories", 0) * 10 * military_factory_multiplier
+    )
+    ships_gain = int(country.resources.get("shipyards", 0) * 10 * shipyard_multiplier)
     return money_income, divisions_gain, ships_gain
 
 
