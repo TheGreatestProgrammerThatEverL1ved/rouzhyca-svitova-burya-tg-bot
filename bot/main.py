@@ -97,6 +97,7 @@ from .utils import (
     enforce_caps,
     format_trade_offer,
     format_resource_label,
+    _humanize_resource_name,
     player_country,
     trade_from_record,
     trade_to_record,
@@ -998,6 +999,56 @@ def _normalise_condition_key(token: str) -> str:
     cleaned = cleaned.replace("-", " ")
     cleaned = re.sub(r"\s+", "_", cleaned).strip("_")
     return cleaned
+
+
+def _localize_condition_resource_name(
+    resource_name: str, translator: Optional[Translator]
+) -> str:
+    normalized = _normalise_condition_key(resource_name)
+    label = None
+    if translator:
+        translated = translator("resources", normalized)
+        if translated and translated != normalized:
+            label = translated
+    if not label:
+        label = _humanize_resource_name(normalized)
+    if not label:
+        label = resource_name.strip()
+    return label
+
+
+def _format_condition_operand(token: str, translator: Optional[Translator]) -> str:
+    raw = token.strip()
+    if not raw:
+        return raw
+    try:
+        float(raw)
+    except ValueError:
+        pass
+    else:
+        return raw
+    if re.match(r"^global[\s.-]+", raw, re.IGNORECASE):
+        return raw
+    if "." in raw:
+        country_part, resource_part = raw.split(".", 1)
+        resource_label = _localize_condition_resource_name(resource_part, translator)
+        return f"{country_part.strip()}.{resource_label}"
+    return _localize_condition_resource_name(raw, translator)
+
+
+def _format_control_decision_condition(
+    condition: str, translator: Optional[Translator]
+) -> str:
+    stripped = condition.strip()
+    if _CONTROL_DECISION_WAR.match(stripped):
+        return condition
+    expression = _CONTROL_DECISION_EXPRESSION.match(stripped)
+    if not expression:
+        return condition
+    left_token, operator_token, right_token = expression.groups()
+    left_text = _format_condition_operand(left_token, translator)
+    right_text = _format_condition_operand(right_token, translator)
+    return f"{left_text} {operator_token} {right_text}"
 
 
 def _match_country_name(snapshot: Mapping[str, Any], name: str) -> Optional[str]:
@@ -5609,7 +5660,11 @@ async def _show_country_decisions(
                     reason_line = f"\n{escape(reason_text)}"
             conditions = _normalise_condition_entries(entry.get("conditions"))
             if conditions:
-                conditions_text = escape(", ".join(conditions))
+                condition_labels = [
+                    _format_control_decision_condition(condition, translate)
+                    for condition in conditions
+                ]
+                conditions_text = escape(", ".join(condition_labels))
                 conditions_line = translate(
                     "control_decisions",
                     "conditions_line",
@@ -14793,7 +14848,11 @@ async def _render_control_decision_changes_editor(
         translate,
     )
     if conditions:
-        conditions_summary = ", ".join(escape(condition) for condition in conditions)
+        condition_labels = [
+            _format_control_decision_condition(condition, translate)
+            for condition in conditions
+        ]
+        conditions_summary = ", ".join(escape(condition) for condition in condition_labels)
     else:
         conditions_summary = translate(
             "control_decisions",
