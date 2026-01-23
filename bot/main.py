@@ -5607,6 +5607,21 @@ async def _show_country_decisions(
                         default=reason_default,
                     )
                     reason_line = f"\n{escape(reason_text)}"
+            conditions = _normalise_condition_entries(entry.get("conditions"))
+            if conditions:
+                conditions_text = escape(", ".join(conditions))
+                conditions_line = translate(
+                    "control_decisions",
+                    "conditions_line",
+                    default="Conditions: {conditions}",
+                    conditions=conditions_text,
+                )
+            else:
+                conditions_line = translate(
+                    "control_decisions",
+                    "conditions_none",
+                    default="None",
+                )
             changes_text = escape(
                 _format_decision_changes(
                     entry.get("resource_changes", {}),
@@ -5619,7 +5634,7 @@ async def _show_country_decisions(
                 )
             )
             lines.append(
-                f"{status_icon} <b>#{number}</b> {name}\n{description}{reason_line}\n<code>{changes_text}</code>"
+                f"{status_icon} <b>#{number}</b> {name}\n{description}{reason_line}\n{conditions_line}\n<code>{changes_text}</code>"
             )
 
     header = translate(

@@ -27,6 +27,8 @@
     "shipyards": "⚓️"
   },
   "control_decisions": {
+    "conditions_line": "Conditions: {conditions}",
+    "conditions_none": "None",
     "player_option_with_uses": "{status} #{number} {name} ({uses})"
   }
 }
