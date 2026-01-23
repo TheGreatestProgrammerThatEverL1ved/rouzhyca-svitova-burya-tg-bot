@@ -292,11 +292,11 @@ def test_control_decision_player_keyboard_selection_prefix():
 
     first_row = keyboard.inline_keyboard[0]
     assert first_row[0].text == "control_decisions:player_option"
-    assert first_row[0].callback_data == "country:decision_select:1"
+    assert first_row[0].callback_data == "country:decision_select:1:page:0"
 
     second_row = keyboard.inline_keyboard[1]
     assert second_row[0].text == "control_decisions:player_option"
-    assert second_row[0].callback_data == "country:decision_select:2"
+    assert second_row[0].callback_data == "country:decision_select:2:page:0"
 
     back_row = keyboard.inline_keyboard[2]
     assert back_row[0].text == "general:back"

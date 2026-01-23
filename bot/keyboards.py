@@ -801,6 +801,8 @@ def control_decision_player_keyboard(
     selected_number: Optional[int],
     *,
     translate: Optional[Translator] = None,
+    page: int = 0,
+    total_pages: int = 1,
 ) -> InlineKeyboardMarkup:
     def status_icon(value: Optional[str]) -> str:
         defaults = {
@@ -842,9 +844,15 @@ def control_decision_player_keyboard(
             [
                 InlineKeyboardButton(
                     text=option_label,
-                    callback_data=f"country:decision_select:{number}",
+                    callback_data=f"country:decision_select:{number}:page:{page}",
                 )
             ]
+        )
+    if total_pages > 1:
+        rows.append(
+            _build_player_pagination_row(
+                "country:decisions", page, total_pages, translate=translate
+            )
         )
     rows.append(
         [
@@ -855,6 +863,42 @@ def control_decision_player_keyboard(
         ]
     )
     return InlineKeyboardMarkup(rows)
+
+
+def _build_player_pagination_row(
+    prefix: str,
+    current_page: int,
+    total_pages: int,
+    *,
+    translate: Optional[Translator] = None,
+) -> List[InlineKeyboardButton]:
+    row: List[InlineKeyboardButton] = []
+    prev_text = _resolve_text(translate, "admin_list_navigation", "prev", "⬅️ Prev")
+    next_text = _resolve_text(translate, "admin_list_navigation", "next", "Next ➡️")
+    if translate:
+        indicator_text = translate(
+            "admin_list_navigation",
+            "page_indicator",
+            default="{current}/{total}",
+            current=current_page + 1,
+            total=total_pages,
+        )
+    else:
+        indicator_text = f"{current_page + 1}/{total_pages}"
+    if current_page > 0:
+        row.append(
+            InlineKeyboardButton(
+                text=prev_text, callback_data=f"{prefix}:page:{current_page - 1}"
+            )
+        )
+    row.append(InlineKeyboardButton(text=indicator_text, callback_data="admin:noop"))
+    if current_page < total_pages - 1:
+        row.append(
+            InlineKeyboardButton(
+                text=next_text, callback_data=f"{prefix}:page:{current_page + 1}"
+            )
+        )
+    return row
 
 
 def control_decision_changes_editor_keyboard(
