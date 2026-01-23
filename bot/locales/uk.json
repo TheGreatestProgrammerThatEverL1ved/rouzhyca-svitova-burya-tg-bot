@@ -566,14 +566,14 @@
     "shipyard": "Верф"
   },
   "modifiers": {
-    "division_cap_multiplier": "🪖 Ліміт дивізій",
-    "factory_cost_multiplier": "🏭 Вартість заводів",
+    "division_cap_multiplier": "Ліміт дивізій",
+    "factory_cost_multiplier": "Вартість заводів",
     "factory_production": "Виробництво фабрик",
     "military_factory_production": "Виробництво військових заводів",
-    "military_factory_cost_multiplier": "⚔️ Вартість військових заводів",
-    "ship_cap_multiplier": "🚢 Ліміт кораблів",
+    "military_factory_cost_multiplier": "Вартість військових заводів",
+    "ship_cap_multiplier": "Ліміт кораблів",
     "shipyard_production": "Виробництво верфей",
-    "shipyard_cost_multiplier": "⚓️ Вартість верфей"
+    "shipyard_cost_multiplier": "Вартість верфей"
   },
   "registration": {
     "already_registered": "Ви вже зареєстровані. Ми оновлюватимемо ваші дані для адміністраторів.",

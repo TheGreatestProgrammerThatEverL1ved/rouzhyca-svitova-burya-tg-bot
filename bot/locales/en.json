@@ -574,14 +574,14 @@
     "shipyard": "Shipyard"
   },
   "modifiers": {
-    "division_cap_multiplier": "🪖 Division cap multiplier\n",
-    "factory_cost_multiplier": "🏭 Factory cost multiplier\n",
-    "factory_production": "Factory production\n",
-    "military_factory_production": "Military factory production\n",
-    "military_factory_cost_multiplier": "⚔️ Military factory cost multiplier\n",
-    "ship_cap_multiplier": "🚢 Ship cap multiplier\n",
-    "shipyard_production": "Shipyard production\n",
-    "shipyard_cost_multiplier": "⚓️ Shipyard cost multiplier\n"
+    "division_cap_multiplier": "Division cap multiplier",
+    "factory_cost_multiplier": "Factory cost multiplier",
+    "factory_production": "Factory production",
+    "military_factory_production": "Military factory production",
+    "military_factory_cost_multiplier": "Military factory cost multiplier",
+    "ship_cap_multiplier": "Ship cap multiplier",
+    "shipyard_production": "Shipyard production",
+    "shipyard_cost_multiplier": "shipyard cost multiplier"
   },
   "registration": {
     "already_registered": "You are already registered. We'll keep your details up to date for the admins.",
