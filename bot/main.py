@@ -5563,11 +5563,11 @@ async def _show_country_decisions(
                     "uses_unlimited",
                     default="Unlimited",
                 )
-                uses_line = translate(
+                uses_label = translate(
                     "control_decisions",
                     "uses_line_unlimited",
                     default="Uses: {uses}",
-                    uses=escape(uses_text),
+                    uses=uses_text,
                 )
             else:
                 try:
@@ -5576,13 +5576,14 @@ async def _show_country_decisions(
                     number_value = None
                 used_count = usage_counts.get(number_value, 0) if number_value is not None else 0
                 max_uses = _control_decision_max_uses(entry)
-                uses_line = translate(
+                uses_label = translate(
                     "control_decisions",
                     "uses_line",
                     default="Uses: {used}/{max}",
                     used=used_count,
                     max=max_uses,
                 )
+            entry_with_status["_player_uses_label"] = uses_label
             reason_line = ""
             if status in {"unavailable", "disabled"}:
                 reason_key = None
@@ -5618,7 +5619,7 @@ async def _show_country_decisions(
                 )
             )
             lines.append(
-                f"{status_icon} <b>#{number}</b> {name}\n{description}\n{uses_line}{reason_line}\n<code>{changes_text}</code>"
+                f"{status_icon} <b>#{number}</b> {name}\n{description}{reason_line}\n<code>{changes_text}</code>"
             )
 
     header = translate(

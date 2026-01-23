@@ -831,13 +831,39 @@ def control_decision_player_keyboard(
         number = entry.get("number")
         name = str(entry.get("name") or number)
         status = entry.get("_player_status")
+        uses_label = entry.get("_player_uses_label")
         if status == "selected" or selected_number == number:
             status = "selected"
         else:
             status = status or "available"
         icon = status_icon(status if status == "unavailable" else status)
         option_label = f"{icon} #{number} {name}"
-        if translate:
+        if translate and uses_label:
+            translated = translate(
+                "control_decisions",
+                "player_option_with_uses",
+                prefix=icon,
+                status=icon,
+                number=number,
+                name=name,
+                uses=uses_label,
+            )
+            if translated != "player_option_with_uses":
+                option_label = translated
+            else:
+                base_translated = translate(
+                    "control_decisions",
+                    "player_option",
+                    prefix=icon,
+                    status=icon,
+                    number=number,
+                    name=name,
+                )
+                if base_translated != "player_option":
+                    option_label = f"{base_translated} ({uses_label})"
+                else:
+                    option_label = f"{option_label} ({uses_label})"
+        elif translate:
             translated = translate(
                 "control_decisions",
                 "player_option",
@@ -848,6 +874,8 @@ def control_decision_player_keyboard(
             )
             if translated != "player_option":
                 option_label = translated
+        elif uses_label:
+            option_label = f"{option_label} ({uses_label})"
         rows.append(
             [
                 InlineKeyboardButton(

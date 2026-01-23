@@ -463,6 +463,7 @@
     "none_available": "Для цієї країни не налаштовано контрольних рішень.",
     "player_header": "Контрольні рішення для <b>{country}</b> (хід {move}).",
     "player_option": "{status} №{number} {name}",
+    "player_option_with_uses": "{status} №{number} {name} ({uses})",
     "unavailable_reason_conditions": "Умови не виконані",
     "unavailable_reason_disabled": "Вимкнено адміністраторами",
     "unavailable_reason_used": "Вже використано",

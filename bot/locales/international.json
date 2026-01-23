@@ -25,5 +25,8 @@
     "happiness": "😊",
     "military_factories": "🏭",
     "shipyards": "⚓️"
+  },
+  "control_decisions": {
+    "player_option_with_uses": "{status} #{number} {name} ({uses})"
   }
 }
