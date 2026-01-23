@@ -5333,6 +5333,21 @@ async def _process_country_deal_purchase(
         )
         if query is not None:
             await query.answer(alert_text, show_alert=True)
+            if query.message is not None and translate is not None:
+                await query.message.reply_text(
+                    translate(
+                        "country_deals",
+                        "insufficient_funds_reply",
+                        money=money_label,
+                        resource=resource_label,
+                        cost=cost_display,
+                        amount=quantity,
+                        default=(
+                            f"❌ Insufficient {money_label} to buy {quantity} {resource_label}. "
+                            f"Need {cost_display}."
+                        ),
+                    )
+                )
         if message is not None and translate is not None:
             await message.reply_text(
                 translate(
@@ -5357,6 +5372,16 @@ async def _process_country_deal_purchase(
         )
         if query is not None:
             await query.answer(alert_text, show_alert=True)
+            if query.message is not None and translate is not None:
+                await query.message.reply_text(
+                    translate(
+                        "country_deals",
+                        "limit_exceeded_reply",
+                        label=deal["label"],
+                        remaining=remaining,
+                        default="❌ You can only buy {remaining} more this move for {label}.",
+                    )
+                )
         if message is not None and translate is not None:
             await message.reply_text(
                 translate(
@@ -5388,6 +5413,17 @@ async def _process_country_deal_purchase(
         )
         if query is not None:
             await query.answer(alert_text)
+            if query.message is not None and translate is not None:
+                await query.message.reply_text(
+                    translate(
+                        "country_deals",
+                        "purchase_success_reply",
+                        resource=resource_label,
+                        cost=cost_display,
+                        amount=quantity,
+                        default=f"✅ Purchased {quantity} {resource_label} for {cost_display}.",
+                    )
+                )
         if message is not None and translate is not None:
             await message.reply_text(
                 translate(
@@ -5409,6 +5445,14 @@ async def _process_country_deal_purchase(
                 ),
                 show_alert=True,
             )
+            if query.message is not None and translate is not None:
+                await query.message.reply_text(
+                    translate(
+                        "country_deals",
+                        "resource_disabled_alert",
+                        default="That resource is currently disabled.",
+                    )
+                )
     else:
         if query is not None:
             await query.answer(
