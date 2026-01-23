@@ -415,6 +415,7 @@
     "countries_button": "🌍 Countries",
     "country_missing": "Country selection expired.",
     "country_unavailable": "Country not available.",
+    "control_decisions": "⚪️ - decision available\n🔴 - decision unavailable (already used/conditions not met)\n🟡 - contact admins\n🟢 - control decision selected (will be executed at the end of the move)",
     "delete_button": "🗑️ Remove",
     "deleted": "<i>Decision #{number} removed.</i>",
     "decision_disabled": "This decision is currently disabled.",
