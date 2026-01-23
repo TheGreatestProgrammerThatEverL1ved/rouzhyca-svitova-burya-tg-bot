@@ -470,6 +470,7 @@
     "none_available": "No control decisions configured for this country.",
     "player_header": "Control decisions for <b>{country}</b> (move {move}).",
     "player_option": "{status} #{number} {name}",
+    "player_option_with_uses": "{status} #{number} {name} ({uses})",
     "unavailable_reason_conditions": "Conditions aren't met",
     "unavailable_reason_disabled": "Disabled by admins",
     "unavailable_reason_used": "Already used",
