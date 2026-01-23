@@ -4463,6 +4463,7 @@ def _build_country_view_keyboard(
     has_control_decisions: bool = False,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
+    disabled_resources = set(country.disabled_resources)
     if has_control_decisions:
         rows.append(
             [
@@ -4477,6 +4478,8 @@ def _build_country_view_keyboard(
             ]
         )
     for resource in PURCHASABLE_BUILDINGS:
+        if resource in disabled_resources:
+            continue
         cost = _calculate_purchase_cost(config, country, resource)
         if cost is None:
             continue
@@ -4634,6 +4637,17 @@ async def _handle_country_purchase(
         await show_country_view(query, context, config, db)
         return
     country = build_country(country_record)
+    if resource in set(country.disabled_resources):
+        await query.answer(
+            translate(
+                "country_purchase",
+                "purchase_unavailable",
+                default="Purchasing not available.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
     cost = _calculate_purchase_cost(config, country, resource)
     if cost is None:
         await query.answer(
@@ -4656,6 +4670,10 @@ async def _handle_country_purchase(
         country_data = countries.get(country_name)
         if not country_data:
             result["status"] = "missing"
+            return
+        disabled = set(country_data.get("disabled_resources", []))
+        if resource in disabled:
+            result["status"] = "disabled"
             return
         resources = country_data.setdefault("resources", {})
         current_money = int(resources.get("money", 0))
@@ -4737,6 +4755,15 @@ async def _handle_country_purchase(
                 default=f"✅ Purchased {building_label} for {cost_display}.",
             )
             await query.message.reply_text(reply_text)
+    elif status == "disabled":
+        await query.answer(
+            translate(
+                "country_purchase",
+                "purchase_unavailable",
+                default="Purchasing not available.",
+            ),
+            show_alert=True,
+        )
     else:
         await query.answer(
             translate(
