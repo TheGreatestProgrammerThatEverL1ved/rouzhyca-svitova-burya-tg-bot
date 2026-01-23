@@ -525,11 +525,11 @@
   "modifiers": {
     "division_cap_multiplier": "🪖 Ліміт дивізій",
     "factory_cost_multiplier": "🏭 Вартість заводів",
-    "factory_production": "💵 Виробництво фабрик",
-    "military_factory_production": "🏭 Виробництво військових заводів",
+    "factory_production": "Виробництво фабрик",
+    "military_factory_production": "Виробництво військових заводів",
     "military_factory_cost_multiplier": "⚔️ Вартість військових заводів",
     "ship_cap_multiplier": "🚢 Ліміт кораблів",
-    "shipyard_production": "⚓️ Виробництво верфей",
+    "shipyard_production": "Виробництво верфей",
     "shipyard_cost_multiplier": "⚓️ Вартість верфей"
   },
   "registration": {
