@@ -168,10 +168,12 @@ def format_trade_offer(
 def calculate_production(country: Country, rules: Dict[str, Any]) -> Tuple[int, int, int]:
     """Return (money_income, divisions_gain, ships_gain)."""
 
+    disabled = set(country.disabled_resources)
     production_multiplier = country.modifiers.get(
         "factory_production", country.modifiers.get("income_multiplier", 1.0)
     )
-    base_money = float(country.resources.get("factories", 0) * 50 * production_multiplier)
+    factories = 0 if "factories" in disabled else country.resources.get("factories", 0)
+    base_money = float(factories * 50 * production_multiplier)
     rule_entry = rules.get("double_money_on_full_happiness", {}) if rules else {}
     enabled = False
     multiplier = 2.0
@@ -200,10 +202,12 @@ def calculate_production(country: Country, rules: Dict[str, Any]) -> Tuple[int, 
         country.modifiers.get("military_factory_production", 1.0)
     )
     shipyard_multiplier = float(country.modifiers.get("shipyard_production", 1.0))
-    divisions_gain = int(
-        country.resources.get("military_factories", 0) * 10 * military_factory_multiplier
+    military_factories = (
+        0 if "military_factories" in disabled else country.resources.get("military_factories", 0)
     )
-    ships_gain = int(country.resources.get("shipyards", 0) * 10 * shipyard_multiplier)
+    shipyards = 0 if "shipyards" in disabled else country.resources.get("shipyards", 0)
+    divisions_gain = int(military_factories * 10 * military_factory_multiplier)
+    ships_gain = int(shipyards * 10 * shipyard_multiplier)
     return money_income, divisions_gain, ships_gain
 
 
