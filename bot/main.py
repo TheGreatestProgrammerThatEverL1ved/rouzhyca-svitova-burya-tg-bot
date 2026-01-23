@@ -4908,7 +4908,17 @@ async def _show_country_decisions(
         country=escape(country_name),
         move=current_move,
     )
-    text = header + "\n\n" + "\n\n".join(lines)
+    legend = translate(
+        "control_decisions",
+        "control_decisions",
+        default=(
+            "⚪️ - decision available\n"
+            "🔴 - decision unavailable (already used/conditions not met)\n"
+            "🟡 - contact admins\n"
+            "🟢 - control decision selected (will be executed at the end of the move)"
+        ),
+    )
+    text = header + "\n\n" + "\n\n".join(lines) + "\n\n" + legend
     keyboard = control_decision_player_keyboard(
         decisions_with_status,
         selected_number,
