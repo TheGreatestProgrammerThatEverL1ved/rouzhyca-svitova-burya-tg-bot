@@ -29,6 +29,7 @@ This repository uses a JSON database stored at `data/database.json`. The format 
   "tradable_resources": [],
   "settings": {},
   "trade_history": [],
+  "deal_purchases": {},
   "rules": {},
   "resource_caps": {},
   "control_decisions": {},
@@ -54,6 +55,15 @@ This repository uses a JSON database stored at `data/database.json`. The format 
     "description": "Markdown text",
     "extra_resources": { "aluminum": 5 },
     "disabled_resources": ["oil"],
+    "deals": [
+      {
+        "id": "steel-export",
+        "label": "Steel export",
+        "resource": "steel",
+        "price_per_unit": 20,
+        "max_per_move": 5
+      }
+    ],
     "modifiers": {
       "factory_production": 1.0,
       "military_factory_production": 1.0,
@@ -74,8 +84,9 @@ Notes:
 
 * `resources` is the primary resource map.
 * `extra_resources` holds non-base resources.
-* `disabled_resources` hides selected resources from some UI flows.
+* `disabled_resources` hides selected resources from UI flows and ignores them in production.
 * `players` is a list of player IDs assigned to the country.
+* `deals` lists per-country deals for players to purchase resources.
 
 ***
 
@@ -134,6 +145,25 @@ Notes:
 ## `trade_history` (list of trade records)
 
 A historical archive of trades with the **same schema** as `trades`.
+
+***
+
+## `deal_purchases`
+
+Tracks country deal purchases per move.
+
+```json
+"deal_purchases": {
+  "CountryName": {
+    "3": {
+      "steel-export": 2
+    }
+  }
+}
+```
+
+* Keys are country names, then move numbers (as strings), then deal IDs.
+* Values are total units purchased for that move.
 
 ***
 

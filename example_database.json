@@ -22,6 +22,15 @@
       "disabled_resources": [
         "oil"
       ],
+      "deals": [
+        {
+          "id": "utopia-steel",
+          "label": "Steel shipment",
+          "resource": "steel",
+          "price_per_unit": 20,
+          "max_per_move": 5
+        }
+      ],
       "modifiers": {
         "factory_production": 1.1,
         "military_factory_production": 1.0,
@@ -54,6 +63,15 @@
       "description": "",
       "extra_resources": {},
       "disabled_resources": [],
+      "deals": [
+        {
+          "id": "arcadia-oil",
+          "label": "Oil delivery",
+          "resource": "oil",
+          "price_per_unit": 30,
+          "max_per_move": 4
+        }
+      ],
       "modifiers": {
         "factory_production": 1.0,
         "military_factory_production": 1.0,
@@ -196,6 +214,13 @@
       "broadcasted_at": 1709991000.0
     }
   ],
+  "deal_purchases": {
+    "Utopia": {
+      "3": {
+        "utopia-steel": 2
+      }
+    }
+  },
   "rules": {
     "double_money_on_full_happiness": {
       "enabled": true,
