@@ -4564,10 +4564,24 @@ async def handle_country_actions(
         await _handle_country_purchase(query, parts[1], context, config, db)
         return
     if action == "decisions":
-        await _show_country_decisions(query, context, config, db)
+        page = 0
+        if len(parts) > 2 and parts[1] == "page":
+            try:
+                page = int(parts[2])
+            except (TypeError, ValueError):
+                page = 0
+        await _show_country_decisions(query, context, config, db, page=page)
         return
     if action == "decision_select" and len(parts) > 1:
-        await _select_country_decision(query, parts[1], context, config, db)
+        page = 0
+        if len(parts) > 3 and parts[2] == "page":
+            try:
+                page = int(parts[3])
+            except (TypeError, ValueError):
+                page = 0
+        await _select_country_decision(
+            query, parts[1], context, config, db, page=page
+        )
         return
     if action == "decisions_back":
         await show_country_view(query, context, config, db)
@@ -4753,7 +4767,9 @@ async def _handle_country_purchase(
     await show_country_view(query, context, config, db)
 
 
-async def _show_country_decisions(query, context, config: BotConfig, db: Database) -> None:
+async def _show_country_decisions(
+    query, context, config: BotConfig, db: Database, page: int = 0
+) -> None:
     translate = _get_translator(context, query.from_user.id)
     snapshot = db.snapshot()
     country_name = player_country(snapshot, query.from_user.id)
@@ -4770,6 +4786,9 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
         return
 
     decisions = db.list_control_decisions(country_name)
+    visible_decisions, total_pages, current_page = _paginate(
+        decisions, page, per_page=5
+    )
     emoji_map = _resource_emojis(context)
     current_move = _current_move_number(snapshot)
     history_entry = snapshot.get("control_decision_history", {}).get(country_name, {})
@@ -4793,7 +4812,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
             )
         )
     else:
-        for entry in decisions:
+        for entry in visible_decisions:
             number = entry.get("number")
             local_failed, foreign_failed = _control_decision_condition_failures(
                 entry, snapshot, country_name
@@ -4894,6 +4913,8 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
         decisions_with_status,
         selected_number,
         translate=translate,
+        page=current_page,
+        total_pages=total_pages,
     )
     await query.edit_message_text(
         text,
@@ -4903,7 +4924,7 @@ async def _show_country_decisions(query, context, config: BotConfig, db: Databas
 
 
 async def _select_country_decision(
-    query, number_token: str, context, config: BotConfig, db: Database
+    query, number_token: str, context, config: BotConfig, db: Database, page: int = 0
 ) -> None:
     translate = _get_translator(context, query.from_user.id)
     snapshot = db.snapshot()
@@ -4954,7 +4975,7 @@ async def _select_country_decision(
                 ),
                 show_alert=True,
             )
-            await _show_country_decisions(query, context, config, db)
+            await _show_country_decisions(query, context, config, db, page=page)
             return
         resource_failed = _control_decision_projection_has_negative(
             snapshot, country_name, decision
@@ -4968,7 +4989,7 @@ async def _select_country_decision(
                 ),
                 show_alert=True,
             )
-            await _show_country_decisions(query, context, config, db)
+            await _show_country_decisions(query, context, config, db, page=page)
             return
     if decision:
         history_entry = snapshot.get("control_decision_history", {}).get(country_name, {})
@@ -4982,7 +5003,7 @@ async def _select_country_decision(
                 ),
                 show_alert=True,
             )
-            await _show_country_decisions(query, context, config, db)
+            await _show_country_decisions(query, context, config, db, page=page)
             return
         remaining = _control_decision_uses_remaining(decision, usage_counts)
         if remaining is not None and remaining <= 0:
@@ -4994,7 +5015,7 @@ async def _select_country_decision(
                 ),
                 show_alert=True,
             )
-            await _show_country_decisions(query, context, config, db)
+            await _show_country_decisions(query, context, config, db, page=page)
             return
 
     current_move = _current_move_number(snapshot)
@@ -5019,7 +5040,7 @@ async def _select_country_decision(
                 default="Decision cleared for the current move.",
             )
         )
-        await _show_country_decisions(query, context, config, db)
+        await _show_country_decisions(query, context, config, db, page=page)
         return
     result = db.set_control_decision_choice(country_name, number, current_move)
     if result is ControlDecisionChoiceResult.ALREADY_USED:
@@ -5048,7 +5069,7 @@ async def _select_country_decision(
                 default="Decision saved for the current move.",
             )
         )
-    await _show_country_decisions(query, context, config, db)
+    await _show_country_decisions(query, context, config, db, page=page)
 
 
 def ensure_trade_draft(context, user_id: int, origin_country: Optional[str]) -> Optional[Dict]:
