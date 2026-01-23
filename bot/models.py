@@ -79,6 +79,15 @@ BASE_RESOURCES = [
 
 
 @dataclass
+class Deal:
+    id: str
+    label: str
+    resource: str
+    price_per_unit: int
+    max_per_move: int
+
+
+@dataclass
 class Country:
     name: str
     flag: str
@@ -89,6 +98,7 @@ class Country:
     disabled_resources: List[str] = field(default_factory=list)
     modifiers: Dict[str, float] = field(default_factory=dict)
     players: List[int] = field(default_factory=list)
+    deals: List[Deal] = field(default_factory=list)
 
     def all_resources(self, *, include_disabled: bool = False) -> Dict[str, int]:
         disabled = set(self.disabled_resources)

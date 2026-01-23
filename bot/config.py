@@ -45,6 +45,17 @@ class PurchasePrices(BaseModel):
     military_factories: int = 250
     shipyards: int = 250
 
+
+class DealConfig(BaseModel):
+    """Configuration for a single country deal entry."""
+
+    id: str
+    label: str
+    resource: str
+    price_per_unit: int
+    max_per_move: int
+
+
 class PurchasePriceModifiers(BaseModel):
     """Global multipliers applied to purchase prices."""
 
@@ -63,6 +74,7 @@ class CountryConfig(BaseModel):
     extra_resources: Dict[str, int] = Field(default_factory=dict)
     disabled_resources: List[str] = Field(default_factory=list)
     modifiers: Optional[CountryModifiers] = None
+    deals: List[DealConfig] = Field(default_factory=list)
 
 
 class PlayerSeed(BaseModel):
@@ -588,6 +600,7 @@ __all__ = [
     "BotConfig",
     "CountryConfig",
     "CountryModifiers",
+    "DealConfig",
     "LanguageMetadata",
     "PlayerSeed",
     "PurchasePrices",

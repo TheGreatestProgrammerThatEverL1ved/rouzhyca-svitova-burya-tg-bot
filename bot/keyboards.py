@@ -365,6 +365,14 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
             [
                 InlineKeyboardButton(
                     text=_resolve_text(
+                        translate, "admin_panel", "country_deals", "💰 Country deals"
+                    ),
+                    callback_data="admin:deals",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
                         translate,
                         "admin_panel",
                         "countries_table",

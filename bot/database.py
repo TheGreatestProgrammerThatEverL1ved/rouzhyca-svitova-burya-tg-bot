@@ -1432,6 +1432,7 @@ def country_record_from_template(
         "description": template_data.get("description", ""),
         "extra_resources": dict(template_data.get("extra_resources", {})),
         "disabled_resources": list(template_data.get("disabled_resources", [])),
+        "deals": [dict(entry) for entry in template_data.get("deals", [])],
         "modifiers": modifiers,
         "national_goal": template_data.get("national_goal", ""),
         "players": [],

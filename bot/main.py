@@ -19,6 +19,7 @@ import signal
 import traceback
 from typing import Any, Awaitable, Callable, Deque, Dict, Iterable, List, Mapping, Optional, Tuple
 from copy import deepcopy
+from uuid import uuid4
 
 from dotenv import find_dotenv, set_key
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Message, Update
@@ -820,6 +821,49 @@ def _current_move_number(snapshot: Mapping[str, Any]) -> int:
     except (TypeError, ValueError):
         move_number = 1
     return max(1, move_number)
+
+
+def _normalise_deal_entry(entry: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    deal_id = str(entry.get("id", "")).strip()
+    label = str(entry.get("label", "")).strip()
+    resource = str(entry.get("resource", "")).strip()
+    if not deal_id or not label or not resource:
+        return None
+    try:
+        price_per_unit = int(entry.get("price_per_unit", 0))
+    except (TypeError, ValueError):
+        price_per_unit = 0
+    try:
+        max_per_move = int(entry.get("max_per_move", 0))
+    except (TypeError, ValueError):
+        max_per_move = 0
+    return {
+        "id": deal_id,
+        "label": label,
+        "resource": resource,
+        "price_per_unit": price_per_unit,
+        "max_per_move": max_per_move,
+    }
+
+
+def _deal_purchase_count(
+    snapshot: Mapping[str, Any], country: str, deal_id: str, *, move: Optional[int] = None
+) -> int:
+    if move is None:
+        move = _current_move_number(snapshot)
+    data = snapshot.get("deal_purchases", {})
+    if not isinstance(data, dict):
+        return 0
+    country_data = data.get(country, {})
+    if not isinstance(country_data, dict):
+        return 0
+    move_data = country_data.get(str(move), {})
+    if not isinstance(move_data, dict):
+        return 0
+    try:
+        return int(move_data.get(deal_id, 0))
+    except (TypeError, ValueError):
+        return 0
 
 
 def _parse_resource_changes(text: str) -> Optional[Dict[str, Dict[str, int]]]:
@@ -3299,6 +3343,198 @@ def _extra_resources_menu_keyboard(
     )
 
 
+def _deal_menu_text(
+    country: str,
+    snapshot: Dict[str, Dict],
+    emoji_map: Optional[Dict[str, str]] = None,
+    translate: Optional[Translator] = None,
+) -> Tuple[str, bool]:
+    info = snapshot.get("countries", {}).get(country, {})
+    raw_deals = info.get("deals", []) if isinstance(info, dict) else []
+    deals = [
+        entry for entry in (_normalise_deal_entry(item) for item in raw_deals) if entry
+    ]
+    header = (
+        "<b>{country}</b> – deals."
+        if translate is None
+        else translate(
+            "admin_deals",
+            "menu_header",
+            default="<b>{country}</b> – deals.",
+            country=escape(country),
+        )
+    )
+    if translate is None:
+        header = header.format(country=escape(country))
+    if not deals:
+        empty_text = (
+            translate(
+                "admin_deals",
+                "empty_state",
+                default="No deals configured.",
+            )
+            if translate
+            else "No deals configured."
+        )
+        return f"{header}\n\n{empty_text}", False
+
+    lines = [header, ""]
+    for entry in deals:
+        resource_label = format_resource_label(
+            entry["resource"], emoji_map, translator=translate
+        )
+        lines.append(
+            translate(
+                "admin_deals",
+                "deal_line",
+                default="• {label}: {resource} @ {price} each (max {max_per_move}/move)",
+                label=escape(entry["label"]),
+                resource=escape(resource_label),
+                price=entry["price_per_unit"],
+                max_per_move=entry["max_per_move"],
+            )
+            if translate
+            else (
+                "• {label}: {resource} @ {price} each (max {max_per_move}/move)".format(
+                    label=entry["label"],
+                    resource=resource_label,
+                    price=entry["price_per_unit"],
+                    max_per_move=entry["max_per_move"],
+                )
+            )
+        )
+    return "\n".join(lines), True
+
+
+def _deals_menu_keyboard(
+    translate: Optional[Translator] = None,
+    *,
+    has_deals: bool = False,
+) -> InlineKeyboardMarkup:
+    add_label = (
+        translate("admin_deals", "add_button", default="➕ Add deal")
+        if translate
+        else "➕ Add deal"
+    )
+    edit_label = (
+        translate("admin_deals", "edit_button", default="✏️ Edit deal")
+        if translate
+        else "✏️ Edit deal"
+    )
+    delete_label = (
+        translate("admin_deals", "delete_button", default="🗑️ Remove deal")
+        if translate
+        else "🗑️ Remove deal"
+    )
+    back_label = (
+        translate("general", "back", default="⬅️ Back") if translate else "⬅️ Back"
+    )
+    return InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton(text=add_label, callback_data="admin:deals:add")],
+            [
+                InlineKeyboardButton(
+                    text=edit_label,
+                    callback_data="admin:deals:edit" if has_deals else "admin:noop",
+                ),
+                InlineKeyboardButton(
+                    text=delete_label,
+                    callback_data="admin:deals:delete" if has_deals else "admin:noop",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=back_label, callback_data="admin:deals:country:back"
+                )
+            ],
+        ]
+    )
+
+
+async def _render_deals_menu(
+    query,
+    context,
+    db: Database,
+    *,
+    country: str,
+    translate: Translator,
+) -> None:
+    emoji_map = _resource_emojis(context)
+    snapshot = db.snapshot()
+    header, has_deals = _deal_menu_text(country, snapshot, emoji_map, translate)
+    keyboard = _deals_menu_keyboard(translate, has_deals=has_deals)
+    if query is not None:
+        _store_message_context(_admin_state(context), query)
+        await query.edit_message_text(
+            header, parse_mode=ParseMode.HTML, reply_markup=keyboard
+        )
+        return
+    message_context = _admin_state(context).get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=header,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
+
+async def _show_deal_list(
+    query,
+    context,
+    db: Database,
+    *,
+    country: str,
+    page: int,
+    back_callback: str,
+    translate: Translator,
+    prompt_key: str,
+) -> None:
+    snapshot = db.snapshot()
+    info = snapshot.get("countries", {}).get(country, {})
+    raw_deals = info.get("deals", []) if isinstance(info, dict) else []
+    deals = [
+        entry for entry in (_normalise_deal_entry(item) for item in raw_deals) if entry
+    ]
+    emoji_map = _resource_emojis(context)
+
+    def _label_builder(entry: Dict[str, Any]) -> Tuple[str, str]:
+        resource_label = format_resource_label(
+            entry["resource"], emoji_map, translator=translate
+        )
+        label = translate(
+            "admin_deals",
+            "deal_button",
+            default="{label} ({resource})",
+            label=entry["label"],
+            resource=resource_label,
+        )
+        return label, entry["id"]
+
+    prompt = translate(
+        "admin_deals",
+        prompt_key,
+        default="Select a deal:",
+    )
+    keyboard = _build_list_keyboard(
+        context,
+        deals,
+        page,
+        prefix="admin:deals:deal",
+        back_callback=back_callback,
+        label_builder=_label_builder,
+        empty_label=translate(
+            "admin_deals",
+            "empty_state",
+            default="No deals configured.",
+        ),
+        token_prefix="d",
+        translate=translate,
+    )
+    await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+
+
 def _build_localize_type_keyboard(
     translate: Optional[Translator] = None,
     *,
@@ -4505,6 +4741,29 @@ def _build_country_view_keyboard(
                 )
             ]
         )
+    for deal in country.deals:
+        if deal.resource in disabled_resources:
+            continue
+        cost = deal.price_per_unit
+        if cost <= 0:
+            continue
+        money_emoji = _resource_emoji("money", resource_emojis)
+        cost_display = f"{cost}{money_emoji}" if money_emoji else str(cost)
+        label = translate(
+            "country_deals",
+            "button",
+            label=deal.label,
+            cost=cost_display,
+            default=f"{deal.label} (-{cost_display})",
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=label,
+                    callback_data=f"country:deal:{deal.id}",
+                )
+            ]
+        )
     back_text = translate(
         "country_view",
         "back_button",
@@ -4565,6 +4824,9 @@ async def handle_country_actions(
         return
     if action == "buy" and len(parts) > 1:
         await _handle_country_purchase(query, parts[1], context, config, db)
+        return
+    if action == "deal" and len(parts) > 1:
+        await _handle_country_deal_purchase(query, parts[1], context, config, db)
         return
     if action == "decisions":
         page = 0
@@ -4792,6 +5054,393 @@ async def _handle_country_purchase(
         )
 
     await show_country_view(query, context, config, db)
+
+
+async def _handle_country_deal_purchase(
+    query,
+    deal_id: str,
+    context,
+    config: BotConfig,
+    db: Database,
+) -> None:
+    translate = _get_translator(context, query.from_user.id)
+    user_id = query.from_user.id
+    snapshot = db.snapshot()
+    country_name = player_country(snapshot, user_id)
+    if not country_name:
+        await query.answer(
+            translate(
+                "country_purchase",
+                "not_assigned",
+                default="You are not assigned to any country.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    country_record = snapshot.get("countries", {}).get(country_name)
+    if not country_record:
+        await query.answer(
+            translate(
+                "country_purchase",
+                "country_not_found",
+                default="Country not found.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    raw_deals = country_record.get("deals", [])
+    deal = None
+    for entry in raw_deals:
+        normalised = _normalise_deal_entry(entry) if isinstance(entry, dict) else None
+        if normalised and normalised["id"] == deal_id:
+            deal = normalised
+            break
+    if not deal:
+        await query.answer(
+            translate(
+                "country_deals",
+                "deal_missing_alert",
+                default="Deal not available.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    resource = deal["resource"]
+    disabled = set(country_record.get("disabled_resources", []))
+    if resource in disabled:
+        await query.answer(
+            translate(
+                "country_deals",
+                "resource_disabled_alert",
+                default="That resource is currently disabled.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    price_per_unit = int(deal.get("price_per_unit", 0))
+    if price_per_unit <= 0:
+        await query.answer(
+            translate(
+                "country_deals",
+                "deal_unavailable_alert",
+                default="This deal is not available.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    max_per_move = int(deal.get("max_per_move", 0))
+    if price_per_unit < 200:
+        used = _deal_purchase_count(snapshot, country_name, deal_id)
+        remaining = max(0, max_per_move - used)
+        if max_per_move > 0 and remaining <= 0:
+            await query.answer(
+                translate(
+                    "country_deals",
+                    "limit_reached_alert",
+                    default="You've reached the max per move for this deal.",
+                ),
+                show_alert=True,
+            )
+            await show_country_view(query, context, config, db)
+            return
+        resource_label = format_resource_label(
+            resource, _resource_emojis(context), translator=translate
+        )
+        prompt = translate(
+            "country_deals",
+            "quantity_prompt",
+            default=(
+                "Enter amount to purchase for {label} ({resource}). Max per move: {max_per_move}."
+            ),
+            label=deal["label"],
+            resource=resource_label,
+            max_per_move=max_per_move,
+            remaining=remaining,
+        )
+        context.user_data["deal_purchase"] = {
+            "country": country_name,
+            "deal_id": deal_id,
+        }
+        _set_awaiting_input(
+            context,
+            {"flow": "country_deal_purchase", "handler": "deal_quantity"},
+        )
+        if query.message:
+            await query.message.reply_text(prompt, parse_mode=ParseMode.HTML)
+        await query.answer()
+        return
+    await _process_country_deal_purchase(
+        context,
+        db,
+        deal_id=deal_id,
+        country_name=country_name,
+        quantity=1,
+        query=query,
+        config=config,
+    )
+
+
+async def _process_country_deal_purchase(
+    context,
+    db: Database,
+    *,
+    deal_id: str,
+    country_name: str,
+    quantity: int,
+    config: BotConfig,
+    query=None,
+    message: Optional[Message] = None,
+) -> None:
+    user_id = None
+    if query is not None and getattr(query, "from_user", None):
+        user_id = query.from_user.id
+    elif message is not None and getattr(message, "from_user", None):
+        user_id = message.from_user.id
+    translate = _get_translator(context, user_id) if user_id is not None else None
+    translator = translate or (lambda *args, **kwargs: "")
+    snapshot = db.snapshot()
+    country_record = snapshot.get("countries", {}).get(country_name)
+    if not country_record:
+        if query is not None:
+            await query.answer(
+                translator(
+                    "country_purchase",
+                    "country_not_found",
+                    default="Country not found.",
+                ),
+                show_alert=True,
+            )
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_purchase",
+                    "country_not_found",
+                    default="Country not found.",
+                )
+            )
+        return
+    raw_deals = country_record.get("deals", [])
+    deal = None
+    for entry in raw_deals:
+        normalised = _normalise_deal_entry(entry) if isinstance(entry, dict) else None
+        if normalised and normalised["id"] == deal_id:
+            deal = normalised
+            break
+    if not deal:
+        if query is not None:
+            await query.answer(
+                translator(
+                    "country_deals",
+                    "deal_missing_alert",
+                    default="Deal not available.",
+                ),
+                show_alert=True,
+            )
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_deals",
+                    "deal_missing_alert",
+                    default="Deal not available.",
+                )
+            )
+        return
+    resource = deal["resource"]
+    price_per_unit = int(deal.get("price_per_unit", 0))
+    max_per_move = int(deal.get("max_per_move", 0))
+    if quantity <= 0:
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_deals",
+                    "quantity_invalid",
+                    default="Please enter a positive integer amount.",
+                )
+            )
+        return
+
+    result: Dict[str, str] = {"status": "pending"}
+    audit_snapshot: Dict[str, Dict[str, int]] = {}
+    actor = actor_from_user(
+        getattr(query, "from_user", None) or getattr(message, "from_user", None)
+    )
+    timestamp = time.time()
+    current_move = _current_move_number(snapshot)
+
+    def mutator(data: Dict[str, Dict]) -> None:
+        country_data = data.get("countries", {}).get(country_name)
+        if not country_data:
+            result["status"] = "missing"
+            return
+        disabled = set(country_data.get("disabled_resources", []))
+        if resource in disabled:
+            result["status"] = "disabled"
+            return
+        resources = country_data.setdefault("resources", {})
+        storage = resource_storage_for_country(country_data, resource)
+        current_money = int(resources.get("money", 0))
+        current_resource = int(storage.get(resource, 0))
+        cost = price_per_unit * quantity
+        audit_snapshot["before"] = {
+            "money": current_money,
+            resource: current_resource,
+        }
+        purchases = data.setdefault("deal_purchases", {})
+        country_purchases = purchases.setdefault(country_name, {})
+        move_key = str(current_move)
+        move_purchases = country_purchases.setdefault(move_key, {})
+        try:
+            current_count = int(move_purchases.get(deal_id, 0))
+        except (TypeError, ValueError):
+            current_count = 0
+        if max_per_move > 0 and current_count + quantity > max_per_move:
+            result["status"] = "limit"
+            audit_snapshot["after"] = dict(audit_snapshot["before"])
+            return
+        if current_money < cost:
+            result["status"] = "insufficient"
+            audit_snapshot["after"] = dict(audit_snapshot["before"])
+            return
+        resources["money"] = current_money - cost
+        storage[resource] = current_resource + quantity
+        move_purchases[deal_id] = current_count + quantity
+        audit_snapshot["after"] = {
+            "money": resources["money"],
+            resource: storage[resource],
+        }
+        result["status"] = "success"
+
+    db.update(mutator)
+    status = result.get("status")
+    emoji_map = _resource_emojis(context)
+    resource_label = format_resource_label(resource, emoji_map, translator=translate)
+    money_label = format_resource_label("money", emoji_map, translator=translate)
+    cost_display = f"{price_per_unit * quantity} {money_label}".strip()
+    if status == "insufficient":
+        alert_text = translator(
+            "country_deals",
+            "insufficient_funds_alert",
+            money=money_label,
+            resource=resource_label,
+            cost=cost_display,
+            amount=quantity,
+            default=f"Not enough {money_label} to buy {quantity} {resource_label}. Need {cost_display}.",
+        )
+        if query is not None:
+            await query.answer(alert_text, show_alert=True)
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_deals",
+                    "insufficient_funds_reply",
+                    money=money_label,
+                    resource=resource_label,
+                    cost=cost_display,
+                    amount=quantity,
+                    default=(
+                        f"❌ Insufficient {money_label} to buy {quantity} {resource_label}. "
+                        f"Need {cost_display}."
+                    ),
+                )
+            )
+    elif status == "limit":
+        remaining = max(0, max_per_move - _deal_purchase_count(snapshot, country_name, deal_id))
+        alert_text = translator(
+            "country_deals",
+            "limit_reached_alert",
+            default="You've reached the max per move for this deal.",
+        )
+        if query is not None:
+            await query.answer(alert_text, show_alert=True)
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_deals",
+                    "limit_exceeded_reply",
+                    label=deal["label"],
+                    remaining=remaining,
+                    default="❌ You can only buy {remaining} more this move for {label}.",
+                )
+            )
+    elif status == "missing":
+        if query is not None:
+            await query.answer(
+                translator(
+                    "country_purchase",
+                    "country_missing_alert",
+                    default="Country not available.",
+                ),
+                show_alert=True,
+            )
+    elif status == "success":
+        alert_text = translator(
+            "country_deals",
+            "purchase_success_alert",
+            resource=resource_label,
+            cost=cost_display,
+            amount=quantity,
+            default=f"Purchased {quantity} {resource_label} for {cost_display}.",
+        )
+        if query is not None:
+            await query.answer(alert_text)
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_deals",
+                    "purchase_success_reply",
+                    resource=resource_label,
+                    cost=cost_display,
+                    amount=quantity,
+                    default=f"✅ Purchased {quantity} {resource_label} for {cost_display}.",
+                )
+            )
+    elif status == "disabled":
+        if query is not None:
+            await query.answer(
+                translator(
+                    "country_deals",
+                    "resource_disabled_alert",
+                    default="That resource is currently disabled.",
+                ),
+                show_alert=True,
+            )
+    else:
+        if query is not None:
+            await query.answer(
+                translator(
+                    "country_deals",
+                    "deal_unavailable_alert",
+                    default="This deal is not available.",
+                ),
+                show_alert=True,
+            )
+
+    if audit_snapshot:
+        log_game_event(
+            "country_deal_purchase",
+            actor=actor,
+            target_country=country_name,
+            resources_before=audit_snapshot.get("before", {}),
+            resources_after=audit_snapshot.get("after", {}),
+            metadata={
+                "deal_id": deal_id,
+                "resource": resource,
+                "price_per_unit": price_per_unit,
+                "quantity": quantity,
+                "status": status,
+                "handler": "_process_country_deal_purchase",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
+        )
+
+    if query is not None:
+        await show_country_view(query, context, config, db)
 
 
 async def _show_country_decisions(
@@ -6238,6 +6887,53 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     user_id = update.effective_user.id
     translate_user = _get_translator(context, user_id)
 
+    if awaiting and awaiting.get("flow") == "country_deal_purchase":
+        text_value = _message_text_with_entities(message).strip()
+        try:
+            quantity = int(text_value)
+        except ValueError:
+            await message.reply_text(
+                translate_user(
+                    "country_deals",
+                    "quantity_invalid",
+                    default="Please enter a positive integer amount.",
+                )
+            )
+            return
+        if quantity <= 0:
+            await message.reply_text(
+                translate_user(
+                    "country_deals",
+                    "quantity_invalid",
+                    default="Please enter a positive integer amount.",
+                )
+            )
+            return
+        purchase_state = context.user_data.get("deal_purchase", {})
+        deal_id = purchase_state.get("deal_id")
+        country_name = purchase_state.get("country")
+        _clear_awaiting_input(context)
+        context.user_data.pop("deal_purchase", None)
+        if not deal_id or not country_name:
+            await message.reply_text(
+                translate_user(
+                    "country_deals",
+                    "deal_missing_alert",
+                    default="Deal not available.",
+                )
+            )
+            return
+        await _process_country_deal_purchase(
+            context,
+            db,
+            deal_id=deal_id,
+            country_name=country_name,
+            quantity=quantity,
+            config=config,
+            message=message,
+        )
+        return
+
     if awaiting and awaiting.get("flow") in {"admin", "sysadmin"}:
         flow = awaiting.get("flow")
         state_key = awaiting.get("state_key") or (
@@ -6409,6 +7105,18 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "disabled_resources":
             await _apply_disabled_resources(context, config, db, text_value, message)
+            return
+        if handler == "deal_label":
+            await _apply_deal_label(context, db, text_value, message)
+            return
+        if handler == "deal_resource":
+            await _apply_deal_resource(context, db, text_value, message)
+            return
+        if handler == "deal_price":
+            await _apply_deal_price(context, db, int(parsed_value), message)
+            return
+        if handler == "deal_max":
+            await _apply_deal_max(context, db, int(parsed_value), message)
             return
         if handler == "control_decision_name":
             await _apply_control_decision_name(context, db, text_value, message)
@@ -9044,6 +9752,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         await _admin_disabled_resources(query, parts[1:], context, config, db)
         return
 
+    if command == "deals":
+        await _admin_deals(query, parts[1:], context, config, db)
+        return
+
     if command == "tradable_resources":
         await _admin_tradable_resources(query, parts[1:], context, config, db)
         return
@@ -10731,6 +11443,311 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
             default="Enter a value",
         )
         await _display_input_prompt(context, state, header, query=query)
+        return
+
+    await query.answer()
+
+
+async def _admin_deals(query, params: List[str], context, config: BotConfig, db: Database) -> None:
+    state = _admin_state(context)
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
+
+    if not params or not params[0]:
+        state.clear()
+        state["translator"] = translate
+        state.update({"flow": "deals", "stage": "country", "country_page": 0})
+        await _show_country_list(
+            query,
+            context,
+            db,
+            page=0,
+            prefix="admin:deals:country",
+            back_callback="admin:panel:back",
+            prompt=translate(
+                "admin_deals",
+                "prompt_country",
+                default="Select a country to manage deals:",
+            ),
+        )
+        return
+
+    stage = params[0]
+    if stage == "country":
+        if len(params) > 1 and params[1] == "page" and len(params) > 2:
+            try:
+                page = int(params[2])
+            except ValueError:
+                page = 0
+            state["country_page"] = page
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:deals:country",
+                back_callback="admin:panel:back",
+                prompt=translate(
+                    "admin_deals",
+                    "prompt_country",
+                    default="Select a country to manage deals:",
+                ),
+            )
+            return
+        if len(params) > 1 and params[1] == "select" and len(params) > 2:
+            token = params[2]
+            country = _resolve_keyboard_token(context, "admin:deals:country", token)
+            if not country:
+                await query.answer(
+                    translate(
+                        "admin_deals",
+                        "country_unavailable",
+                        default="Country not available.",
+                    ),
+                    show_alert=True,
+                )
+                return
+            snapshot = db.snapshot()
+            if country not in snapshot.get("countries", {}):
+                await query.answer(
+                    translate(
+                        "admin_deals",
+                        "country_missing",
+                        default="Country not found.",
+                    ),
+                    show_alert=True,
+                )
+                return
+            state.update(
+                {
+                    "country": country,
+                    "stage": "menu",
+                    "deal_action": None,
+                    "deal_id": None,
+                    "deal_pending": {},
+                }
+            )
+            await _render_deals_menu(
+                query, context, db, country=country, translate=translate
+            )
+            return
+        if len(params) > 1 and params[1] == "back":
+            state.pop("country", None)
+            state.pop("input_header", None)
+            state["stage"] = "country"
+            _clear_awaiting_input(context)
+            page = state.get("country_page", 0)
+            await _show_country_list(
+                query,
+                context,
+                db,
+                page=page,
+                prefix="admin:deals:country",
+                back_callback="admin:panel:back",
+                prompt=translate(
+                    "admin_deals",
+                    "prompt_country",
+                    default="Select a country to manage deals:",
+                ),
+            )
+            return
+        return
+
+    if stage == "menu":
+        country = state.get("country")
+        if not country:
+            await query.answer(
+                translate(
+                    "admin_deals",
+                    "country_expired",
+                    default="Country selection is no longer valid. Please reopen the admin panel.",
+                ),
+                show_alert=True,
+            )
+            return
+        await _render_deals_menu(
+            query, context, db, country=country, translate=translate
+        )
+        return
+
+    if stage in {"add", "edit", "delete"}:
+        country = state.get("country")
+        if not country:
+            await query.answer(
+                translate(
+                    "admin_deals",
+                    "country_expired",
+                    default="Country selection is no longer valid. Please reopen the admin panel.",
+                ),
+                show_alert=True,
+            )
+            return
+        if stage == "add":
+            deal_id = uuid4().hex
+            state.update(
+                {
+                    "deal_action": "add",
+                    "deal_id": deal_id,
+                    "deal_pending": {"id": deal_id},
+                }
+            )
+            header = translate(
+                "admin_deals",
+                "label_prompt",
+                default="Enter a label for the new deal.",
+            )
+            state.update(
+                {
+                    "stage": "input",
+                    "input_header": header,
+                    "input_back_callback": "admin:deals:menu",
+                    "input_cancel_callback": "admin:panel:back",
+                }
+            )
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "deal_label",
+                    "input_type": "string",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
+            return
+        action = "edit" if stage == "edit" else "delete"
+        state.update({"deal_action": action, "stage": "deal", "deal_page": 0})
+        await _show_deal_list(
+            query,
+            context,
+            db,
+            country=country,
+            page=0,
+            back_callback="admin:deals:menu",
+            translate=translate,
+            prompt_key="select_prompt_delete" if action == "delete" else "select_prompt_edit",
+        )
+        return
+
+    if stage == "deal":
+        country = state.get("country")
+        action = state.get("deal_action")
+        if not country or action not in {"edit", "delete"}:
+            await query.answer(
+                translate(
+                    "admin_deals",
+                    "selection_expired",
+                    default="Deal selection expired.",
+                ),
+                show_alert=True,
+            )
+            return
+        if len(params) > 1 and params[1] == "page" and len(params) > 2:
+            try:
+                page = int(params[2])
+            except ValueError:
+                page = 0
+            state["deal_page"] = page
+            await _show_deal_list(
+                query,
+                context,
+                db,
+                country=country,
+                page=page,
+                back_callback="admin:deals:menu",
+                translate=translate,
+                prompt_key="select_prompt_delete" if action == "delete" else "select_prompt_edit",
+            )
+            return
+        if len(params) > 1 and params[1] == "select" and len(params) > 2:
+            token = params[2]
+            deal_id = _resolve_keyboard_token(context, "admin:deals:deal", token)
+            if not deal_id:
+                await query.answer(
+                    translate(
+                        "admin_deals",
+                        "selection_expired",
+                        default="Deal selection expired.",
+                    ),
+                    show_alert=True,
+                )
+                return
+            snapshot = db.snapshot()
+            info = snapshot.get("countries", {}).get(country, {})
+            raw_deals = info.get("deals", []) if isinstance(info, dict) else []
+            deals = [
+                entry
+                for entry in (_normalise_deal_entry(item) for item in raw_deals)
+                if entry
+            ]
+            selected = next((entry for entry in deals if entry["id"] == deal_id), None)
+            if not selected:
+                await query.answer(
+                    translate(
+                        "admin_deals",
+                        "selection_missing",
+                        default="Deal not found.",
+                    ),
+                    show_alert=True,
+                )
+                return
+            if action == "delete":
+                def mutator(data: Dict[str, Dict]) -> None:
+                    country_data = data.get("countries", {}).get(country)
+                    if not country_data:
+                        return
+                    deals_list = country_data.get("deals", [])
+                    if not isinstance(deals_list, list):
+                        deals_list = []
+                    country_data["deals"] = [
+                        entry
+                        for entry in deals_list
+                        if not isinstance(entry, dict)
+                        or str(entry.get("id", "")) != deal_id
+                    ]
+
+                db.update(mutator)
+                await query.answer(
+                    translate(
+                        "admin_deals",
+                        "deleted",
+                        default="Deal removed.",
+                    )
+                )
+                await _render_deals_menu(
+                    query, context, db, country=country, translate=translate
+                )
+                return
+            state.update(
+                {
+                    "deal_action": "edit",
+                    "deal_id": deal_id,
+                    "deal_pending": dict(selected),
+                }
+            )
+            header = translate(
+                "admin_deals",
+                "label_prompt_edit",
+                default="Update the label (current: {current}).",
+                current=escape(selected["label"]),
+            )
+            state.update(
+                {
+                    "stage": "input",
+                    "input_header": header,
+                    "input_back_callback": "admin:deals:menu",
+                    "input_cancel_callback": "admin:panel:back",
+                }
+            )
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": "admin",
+                    "handler": "deal_label",
+                    "input_type": "string",
+                },
+            )
+            await _display_input_prompt(context, state, header, query=query)
+            return
         return
 
     await query.answer()
@@ -16074,6 +17091,264 @@ async def _apply_disabled_resources(
         logger=game_logger,
     )
     await _display_input_prompt(context, state, header)
+
+
+async def _apply_deal_label(context, db: Database, text_value: str, user_message=None) -> None:
+    state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    country = state.get("country")
+    if not country:
+        _clear_admin_state(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_deals",
+                    "country_expired",
+                    default="Country selection is no longer valid. Please reopen the admin panel.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        return
+    label = text_value.strip()
+    if not label:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_deals",
+                    "label_required",
+                    default="Please provide a label for the deal.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header")
+            or translate("admin_deals", "label_prompt", default="Enter a label."),
+        )
+        return
+    pending = state.setdefault("deal_pending", {})
+    pending["label"] = label
+    header = translate(
+        "admin_deals",
+        "resource_prompt",
+        default="Enter the resource name for this deal.",
+    )
+    state.update(
+        {
+            "stage": "input",
+            "input_header": header,
+            "input_back_callback": "admin:deals:menu",
+            "input_cancel_callback": "admin:panel:back",
+        }
+    )
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "admin",
+            "handler": "deal_resource",
+            "input_type": "string",
+        },
+    )
+    await _display_input_prompt(context, state, header)
+
+
+async def _apply_deal_resource(context, db: Database, text_value: str, user_message=None) -> None:
+    state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    resource_name = _normalise_condition_key(text_value)
+    if not resource_name:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_deals",
+                    "resource_required",
+                    default="Please provide a resource name.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header")
+            or translate("admin_deals", "resource_prompt", default="Enter a resource name."),
+        )
+        return
+    pending = state.setdefault("deal_pending", {})
+    pending["resource"] = resource_name
+    header = translate(
+        "admin_deals",
+        "price_prompt",
+        default="Enter the price per unit.",
+    )
+    state.update(
+        {
+            "stage": "input",
+            "input_header": header,
+            "input_back_callback": "admin:deals:menu",
+            "input_cancel_callback": "admin:panel:back",
+        }
+    )
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "admin",
+            "handler": "deal_price",
+            "input_type": "int",
+        },
+    )
+    await _display_input_prompt(context, state, header)
+
+
+async def _apply_deal_price(context, db: Database, value: int, user_message=None) -> None:
+    state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    if value <= 0:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_deals",
+                    "price_invalid",
+                    default="Price must be a positive integer.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header")
+            or translate("admin_deals", "price_prompt", default="Enter the price per unit."),
+        )
+        return
+    pending = state.setdefault("deal_pending", {})
+    pending["price_per_unit"] = int(value)
+    header = translate(
+        "admin_deals",
+        "max_prompt",
+        default="Enter the max per move.",
+    )
+    state.update(
+        {
+            "stage": "input",
+            "input_header": header,
+            "input_back_callback": "admin:deals:menu",
+            "input_cancel_callback": "admin:panel:back",
+        }
+    )
+    _set_awaiting_input(
+        context,
+        {
+            "flow": "admin",
+            "handler": "deal_max",
+            "input_type": "int",
+        },
+    )
+    await _display_input_prompt(context, state, header)
+
+
+async def _apply_deal_max(context, db: Database, value: int, user_message=None) -> None:
+    state = _admin_state(context)
+    translate = state.get("translator")
+    if translate is None:
+        user_id = None
+        if user_message is not None and getattr(user_message, "from_user", None):
+            user_id = user_message.from_user.id
+        translate = _admin_translator(context, user_id)
+        state["translator"] = translate
+    country = state.get("country")
+    if not country:
+        _clear_admin_state(context)
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_deals",
+                    "country_expired",
+                    default="Country selection is no longer valid. Please reopen the admin panel.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        return
+    if value <= 0:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_deals",
+                    "max_invalid",
+                    default="Max per move must be a positive integer.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header")
+            or translate("admin_deals", "max_prompt", default="Enter the max per move."),
+        )
+        return
+
+    pending = state.setdefault("deal_pending", {})
+    deal_id = pending.get("id") or state.get("deal_id") or uuid4().hex
+    pending.update({"id": deal_id, "max_per_move": int(value)})
+    deal_data = {
+        "id": deal_id,
+        "label": pending.get("label", ""),
+        "resource": pending.get("resource", ""),
+        "price_per_unit": int(pending.get("price_per_unit", 0)),
+        "max_per_move": int(pending.get("max_per_move", 0)),
+    }
+    action = state.get("deal_action", "add")
+
+    def mutator(data: Dict[str, Dict]) -> None:
+        country_data = data.get("countries", {}).get(country)
+        if not country_data:
+            return
+        deals_list = country_data.get("deals", [])
+        if not isinstance(deals_list, list):
+            deals_list = []
+        updated = False
+        if action == "edit":
+            for index, entry in enumerate(deals_list):
+                if isinstance(entry, dict) and str(entry.get("id", "")) == deal_id:
+                    deals_list[index] = dict(deal_data)
+                    updated = True
+                    break
+        if not updated:
+            deals_list.append(dict(deal_data))
+        country_data["deals"] = deals_list
+
+    db.update(mutator)
+    state.update({"deal_pending": {}, "deal_id": None})
+    if user_message is not None:
+        await user_message.reply_text(
+            translate(
+                "admin_deals",
+                "saved",
+                default="Deal saved for <b>{country}</b>.",
+                country=escape(country),
+            ),
+            parse_mode=ParseMode.HTML,
+        )
+    await _render_deals_menu(
+        None, context, db, country=country, translate=translate
+    )
 
 
 async def _admin_resource_caps(
