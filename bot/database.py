@@ -159,6 +159,31 @@ class Database:
                         global_changes[variable_name] = int(delta)
                     except (TypeError, ValueError):
                         continue
+                country_changes_raw = entry.get("country_resource_changes", {})
+                if not isinstance(country_changes_raw, dict):
+                    country_changes_raw = {}
+                country_resource_changes: Dict[str, Dict[str, int]] = {}
+                for target_country, resources in country_changes_raw.items():
+                    if target_country is None:
+                        continue
+                    target_country_name = str(target_country).strip()
+                    if not target_country_name:
+                        continue
+                    if not isinstance(resources, dict):
+                        continue
+                    parsed_resources: Dict[str, int] = {}
+                    for res, delta in resources.items():
+                        if res is None:
+                            continue
+                        res_name = str(res).strip()
+                        if not res_name:
+                            continue
+                        try:
+                            parsed_resources[res_name] = int(delta)
+                        except (TypeError, ValueError):
+                            continue
+                    if parsed_resources:
+                        country_resource_changes[target_country_name] = parsed_resources
                 conditions: List[str] = []
                 raw_conditions = entry.get("conditions")
                 if isinstance(raw_conditions, str):
@@ -181,6 +206,7 @@ class Database:
                         "max_uses": max_uses,
                         "resource_changes": changes,
                         "global_changes": global_changes,
+                        "country_resource_changes": country_resource_changes,
                         "conditions": conditions,
                     }
                 )
