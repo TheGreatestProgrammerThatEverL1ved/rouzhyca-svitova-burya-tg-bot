@@ -570,7 +570,7 @@
   },
   "modifiers": {
     "division_cap_multiplier": "Ліміт дивізій",
-    "factory_cost_multiplier": "Вартість заводів",
+    "factory_cost_multiplier": "Вартість фабрик",
     "factory_production": "Виробництво фабрик",
     "military_factory_production": "Виробництво військових заводів",
     "military_factory_cost_multiplier": "Вартість військових заводів",
