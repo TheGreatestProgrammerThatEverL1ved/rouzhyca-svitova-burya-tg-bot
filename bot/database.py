@@ -17,7 +17,9 @@ from .config import (
     CountryConfig,
     CountryModifiers,
     PlayerSeed,
+    parse_passive_effects,
     parse_resource_caps,
+    passive_effects_to_dict,
     resource_cap_to_dict,
     resource_caps_to_dict,
 )
@@ -48,6 +50,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "trade_history": [],
     "rules": {},
     "resource_caps": {},
+    "passive_effects": [],
     "control_decisions": {},
     "control_decision_choices": {},
     "control_decision_history": {},
@@ -97,6 +100,10 @@ class Database:
             return {}
         parsed = parse_resource_caps(raw)
         return {name: resource_cap_to_dict(cap) for name, cap in parsed.items()}
+
+    def _normalise_passive_effects(self, raw: Optional[Any]) -> List[Dict[str, Any]]:
+        parsed = parse_passive_effects(raw)
+        return passive_effects_to_dict(parsed)
 
     def _normalise_control_decisions(
         self, raw: Optional[Dict[str, Any]]
@@ -455,6 +462,12 @@ class Database:
             data["rules"] = {}
             if rules not in (None, {}):
                 pending_write = True
+
+        raw_passive_effects = data.get("passive_effects")
+        normalised_passive_effects = self._normalise_passive_effects(raw_passive_effects)
+        if normalised_passive_effects != (raw_passive_effects if isinstance(raw_passive_effects, list) else []):
+            pending_write = True
+        data["passive_effects"] = normalised_passive_effects
 
         raw_caps = data.get("resource_caps")
         legacy_caps: Dict[str, Any] = {}

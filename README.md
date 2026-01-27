@@ -50,6 +50,31 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
    - Environment variables declared in `.env` are loaded automatically. `ADMIN_IDS` accepts either comma-separated or space-separated Telegram user IDs (for example `12345,67890` or `12345 67890`).
    - Building purchases are configured through `purchase_prices` (base costs of 500 for civilian factories, 750 for military factories, and 900 for shipyards) and `purchase_price_modifiers` (global multipliers, defaulting to `1.0`). Per-country cost tweaks live beside other modifiers using keys such as `factory_cost_multiplier`, `military_factory_cost_multiplier`, and `shipyard_cost_multiplier` (all defaulting to `1.0`).
    - Optional rules (e.g., double income at 100% happiness) can be toggled in the same file.
+   - Passive effects can be scheduled with `passive_effects`. Each entry defines `interval` (in moves), `start_move`, optional `end_move`, and optional `resource_changes`, `global_changes`, or per-unit multipliers like `per_resource` and `per_building` for per-worker style effects (for example, apply +2 steel per factory). Example:
+
+     ```json
+     "passive_effects": [
+       {
+         "id": "factory_wages",
+         "enabled": true,
+         "scope": "country",
+         "interval": 1,
+         "start_move": 1,
+         "resource_changes": { "money": -5 },
+         "per_building": { "factories": 2.0 }
+       },
+       {
+         "id": "global_unrest",
+         "enabled": true,
+         "scope": "global",
+         "interval": 2,
+         "start_move": 2,
+         "end_move": 10,
+         "global_changes": { "tension": -1 },
+         "per_resource": { "happiness": 0.1 }
+       }
+     ]
+     ```
 
 3. **Seed the database (optional)**
 
