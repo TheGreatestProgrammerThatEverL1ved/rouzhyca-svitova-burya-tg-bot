@@ -25,6 +25,35 @@
       }
     }
   },
+  "passive_effects": [
+    {
+      "id": "factory_wages",
+      "enabled": true,
+      "scope": "country",
+      "interval": 1,
+      "start_move": 1,
+      "resource_changes": {
+        "money": -5
+      },
+      "per_building": {
+        "factories": 2.0
+      }
+    },
+    {
+      "id": "global_unrest",
+      "enabled": true,
+      "scope": "global",
+      "interval": 2,
+      "start_move": 2,
+      "end_move": 10,
+      "global_changes": {
+        "tension": -1
+      },
+      "per_resource": {
+        "happiness": 0.1
+      }
+    }
+  ],
   "resource_emojis": {
     "money": "💰",
     "steel": "🔩",
