@@ -35,7 +35,13 @@ from telegram.ext import (
     filters,
 )
 
-from .config import BotConfig, _parse_admin_ids, load_config, resource_caps_to_dict
+from .config import (
+    BotConfig,
+    _parse_admin_ids,
+    load_config,
+    passive_effects_to_dict,
+    resource_caps_to_dict,
+)
 from .database import (
     DEFAULT_DB,
     Database,
@@ -18613,6 +18619,14 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
         rules_source = {name: rule.dict() for name, rule in config.rules.items()}
 
     before_snapshot = db.snapshot()
+    passive_effects: List[Dict[str, Any]] = []
+    raw_passive_effects = (
+        before_snapshot.get("passive_effects") if isinstance(before_snapshot, dict) else None
+    )
+    if isinstance(raw_passive_effects, list) and raw_passive_effects:
+        passive_effects = list(raw_passive_effects)
+    elif config.passive_effects:
+        passive_effects = passive_effects_to_dict(config.passive_effects)
     tracked_resources = {"money", "divisions", "ships"}
     before_states: Dict[str, Dict[str, int]] = {}
     for name, info in before_snapshot.get("countries", {}).items():
@@ -18623,6 +18637,10 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
 
     applied_decisions: Dict[str, Dict[str, Any]] = {}
     failed_decisions: Dict[str, Dict[str, Any]] = {}
+    applied_passive_effects: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    applied_global_passive_effects: List[Dict[str, Any]] = []
+    passive_before_states: Dict[str, Dict[str, int]] = {}
+    passive_before_globals: Dict[str, int] = {}
 
     def mutator(data: Dict[str, Dict]) -> None:
         global_vars = data.setdefault("global_variables", {})
@@ -18724,6 +18742,129 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                             "country_resource_changes", {}
                         ),
                     }
+        if passive_effects:
+            for effect in passive_effects:
+                if not isinstance(effect, dict) or not effect.get("enabled", True):
+                    continue
+                try:
+                    interval = int(effect.get("interval", 1))
+                except (TypeError, ValueError):
+                    interval = 1
+                if interval < 1:
+                    interval = 1
+                try:
+                    start_move = int(effect.get("start_move", 1))
+                except (TypeError, ValueError):
+                    start_move = 1
+                if start_move < 1:
+                    start_move = 1
+                end_move_raw = effect.get("end_move")
+                try:
+                    end_move = int(end_move_raw) if end_move_raw is not None else None
+                except (TypeError, ValueError):
+                    end_move = None
+                if move_number < start_move:
+                    continue
+                if end_move is not None and move_number > end_move:
+                    continue
+                if (move_number - start_move) % interval != 0:
+                    continue
+                scope = str(effect.get("scope", "country")).strip().lower()
+                effect_id = effect.get("id")
+                if scope == "global":
+                    applied_global_changes: Dict[str, int] = {}
+                    for variable, delta in effect.get("global_changes", {}).items():
+                        try:
+                            change = int(delta)
+                        except (TypeError, ValueError):
+                            continue
+                        if variable not in passive_before_globals:
+                            try:
+                                passive_before_globals[variable] = int(
+                                    global_vars.get(variable, 0)
+                                )
+                            except (TypeError, ValueError):
+                                passive_before_globals[variable] = 0
+                        global_vars[variable] = int(global_vars.get(variable, 0)) + change
+                        applied_global_changes[variable] = change
+                    if applied_global_changes:
+                        applied_global_passive_effects.append(
+                            {
+                                "id": effect_id,
+                                "scope": "global",
+                                "global_changes": applied_global_changes,
+                                "interval": interval,
+                                "start_move": start_move,
+                                "end_move": end_move,
+                            }
+                        )
+                    continue
+                for name, info in data["countries"].items():
+                    applied_resource_changes: Dict[str, int] = {}
+                    for resource, delta in effect.get("resource_changes", {}).items():
+                        try:
+                            change = int(delta)
+                        except (TypeError, ValueError):
+                            continue
+                        if name not in passive_before_states:
+                            passive_before_states[name] = {}
+                        if resource not in passive_before_states[name]:
+                            storage_before = resource_storage_for_country(
+                                info, resource, normalize=False
+                            )
+                            try:
+                                passive_before_states[name][resource] = int(
+                                    storage_before.get(resource, 0)
+                                )
+                            except (TypeError, ValueError):
+                                passive_before_states[name][resource] = 0
+                        storage = resource_storage_for_country(info, resource)
+                        storage[resource] = int(storage.get(resource, 0)) + change
+                        applied_resource_changes[resource] = (
+                            applied_resource_changes.get(resource, 0) + change
+                        )
+                    for resource, ratio in effect.get("per_building", {}).items():
+                        try:
+                            ratio_value = float(ratio)
+                        except (TypeError, ValueError):
+                            continue
+                        storage_before = resource_storage_for_country(
+                            info, resource, normalize=False
+                        )
+                        try:
+                            base_amount = float(storage_before.get(resource, 0))
+                        except (TypeError, ValueError):
+                            base_amount = 0.0
+                        change = int(base_amount * ratio_value)
+                        if change == 0:
+                            continue
+                        if name not in passive_before_states:
+                            passive_before_states[name] = {}
+                        if resource not in passive_before_states[name]:
+                            try:
+                                passive_before_states[name][resource] = int(
+                                    storage_before.get(resource, 0)
+                                )
+                            except (TypeError, ValueError):
+                                passive_before_states[name][resource] = 0
+                        storage = resource_storage_for_country(info, resource)
+                        storage[resource] = int(storage.get(resource, 0)) + change
+                        applied_resource_changes[resource] = (
+                            applied_resource_changes.get(resource, 0) + change
+                        )
+                    if applied_resource_changes:
+                        applied_passive_effects[name].append(
+                            {
+                                "id": effect_id,
+                                "scope": "country",
+                                "resource_changes": effect.get("resource_changes", {}),
+                                "per_building": effect.get("per_building", {}),
+                                "applied_changes": applied_resource_changes,
+                                "interval": interval,
+                                "start_move": start_move,
+                                "end_move": end_move,
+                            }
+                        )
         for country_name, selection in list(choices.items()):
             if int(selection.get("move", 0)) == move_number:
                 choices.pop(country_name, None)
@@ -18745,6 +18886,56 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
         )
 
     final_snapshot = db.snapshot()
+    if applied_passive_effects or applied_global_passive_effects:
+        for name, effects in applied_passive_effects.items():
+            before_values = passive_before_states.get(name, {})
+            if not before_values:
+                continue
+            info = final_snapshot.get("countries", {}).get(name, {})
+            after_values: Dict[str, int] = {}
+            for resource in before_values.keys():
+                storage_after = resource_storage_for_country(
+                    info, resource, normalize=False
+                )
+                try:
+                    after_values[resource] = int(storage_after.get(resource, 0))
+                except (TypeError, ValueError):
+                    after_values[resource] = 0
+            log_game_event(
+                "next_move_passive_effects",
+                actor=actor,
+                target_country=name,
+                resources_before=before_values,
+                resources_after=after_values,
+                metadata={
+                    "handler": "perform_next_move",
+                    "applied_passive_effects": effects,
+                },
+                timestamp=timestamp,
+                logger=game_logger,
+            )
+        if applied_global_passive_effects:
+            before_values = dict(passive_before_globals)
+            after_values: Dict[str, int] = {}
+            for variable in before_values.keys():
+                try:
+                    after_values[variable] = int(
+                        final_snapshot.get("global_variables", {}).get(variable, 0)
+                    )
+                except (TypeError, ValueError):
+                    after_values[variable] = 0
+            log_game_event(
+                "next_move_passive_effects",
+                actor=actor,
+                resources_before=before_values,
+                resources_after=after_values,
+                metadata={
+                    "handler": "perform_next_move",
+                    "applied_passive_effects": applied_global_passive_effects,
+                },
+                timestamp=timestamp,
+                logger=game_logger,
+            )
     for name, info in final_snapshot.get("countries", {}).items():
         resources = info.get("resources", {}) if isinstance(info, dict) else {}
         after_values = {key: int(resources.get(key, 0)) for key in tracked_resources}
