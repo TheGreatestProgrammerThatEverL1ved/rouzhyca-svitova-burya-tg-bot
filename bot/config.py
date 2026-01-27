@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
@@ -159,6 +160,7 @@ class PassiveEffectConfig(BaseModel):
     id: str
     enabled: bool = True
     scope: str = "country"
+    countries: List[str] = Field(default_factory=list)
     interval: int = 1
     start_move: int = 1
     end_move: Optional[int] = None
@@ -182,6 +184,10 @@ class PassiveEffectConfig(BaseModel):
         if scope not in {"country", "global"}:
             return "country"
         return scope
+
+    @validator("countries", pre=True, allow_reuse=True)
+    def _coerce_countries(cls, value: Any) -> List[str]:
+        return _coerce_string_list(value)
 
     @validator("interval", "start_move", "end_move", pre=True, allow_reuse=True)
     def _coerce_move_ints(cls, value: Any, field) -> Optional[int]:
@@ -233,6 +239,37 @@ def _coerce_int(
         except ValueError:
             return None if allow_none else default
     return None if allow_none else default
+
+
+def _coerce_string_list(value: Any) -> List[str]:
+    if value in (None, ""):
+        return []
+    entries: List[Any]
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return []
+        if stripped.lower() in {"all", "none", "clear", "empty"}:
+            return []
+        entries = [segment.strip() for segment in re.split(r"[,\n]+", stripped)]
+    elif isinstance(value, (list, tuple, set)):
+        entries = list(value)
+    else:
+        entries = [value]
+    normalized: List[str] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if entry is None:
+            continue
+        name = str(entry).strip()
+        if not name:
+            continue
+        key = name.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        normalized.append(name)
+    return normalized
 
 
 def _coerce_int_map(value: Any) -> Dict[str, int]:
@@ -426,6 +463,7 @@ def parse_passive_effects(value: Optional[Any]) -> List[PassiveEffectConfig]:
             payload["global_changes"] = _coerce_int_map(
                 payload.get("global_changes")
             )
+            payload["countries"] = _coerce_string_list(payload.get("countries"))
             payload["per_resource"] = _coerce_float_map(payload.get("per_resource"))
             payload["per_building"] = _coerce_float_map(payload.get("per_building"))
             try:
@@ -441,6 +479,8 @@ def passive_effect_to_dict(effect: PassiveEffectConfig) -> Dict[str, Any]:
         data.pop("resource_changes", None)
     if not data.get("global_changes"):
         data.pop("global_changes", None)
+    if not data.get("countries"):
+        data.pop("countries", None)
     if not data.get("per_resource"):
         data.pop("per_resource", None)
     if not data.get("per_building"):

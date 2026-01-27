@@ -937,6 +937,69 @@ def _parse_passive_effect_map(
     return parsed
 
 
+def _parse_passive_effect_countries(value: Any) -> Optional[List[str]]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return []
+        if stripped.lower() in {"all", "none", "clear", "empty"}:
+            return []
+        entries = [segment.strip() for segment in re.split(r"[,\n]+", stripped)]
+    elif isinstance(value, (list, tuple, set)):
+        entries = list(value)
+    else:
+        entries = [value]
+    normalized: List[str] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if entry is None:
+            continue
+        name = str(entry).strip()
+        if not name:
+            continue
+        key = name.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        normalized.append(name)
+    return normalized
+
+
+def _passive_effect_countries_text(
+    effect: Mapping[str, Any],
+    translate: Translator,
+) -> str:
+    countries = _parse_passive_effect_countries(effect.get("countries")) or []
+    if countries:
+        return ", ".join(countries)
+    return (
+        translate(
+            "admin_passive_effects",
+            "countries_all",
+            default="all",
+        )
+        or "all"
+    )
+
+
+def _passive_effect_countries_summary(
+    effect: Mapping[str, Any],
+    translate: Translator,
+) -> str:
+    countries_text = _passive_effect_countries_text(effect, translate)
+    return (
+        translate(
+            "admin_passive_effects",
+            "summary_countries",
+            default="Countries: {countries}",
+            countries=escape(countries_text),
+        )
+        or f"Countries: {escape(countries_text)}"
+    )
+
+
 def _normalise_country_resource_changes(raw: Any) -> Dict[str, Dict[str, int]]:
     country_changes: Dict[str, Dict[str, int]] = {}
     if isinstance(raw, list):
@@ -2067,10 +2130,14 @@ def _passive_effects_overview(
             status_label = _passive_effect_status_label(enabled, translate).lower()
             schedule = _passive_effect_schedule_text(entry, translate)
             changes = _passive_effect_changes_summary(entry, translate, resource_emojis)
+            summary_parts = [escape(changes)]
+            if str(entry.get("scope", "country")).strip().lower() == "country":
+                summary_parts.append(_passive_effect_countries_summary(entry, translate))
+            summary = "; ".join(summary_parts)
             lines.append(
                 (
                     f"• <b>{escape(effect_id)}</b>: {escape(status_label)}, "
-                    f"{escape(scope_label.lower())}, {escape(schedule)} ({escape(changes)})"
+                    f"{escape(scope_label.lower())}, {escape(schedule)} ({summary})"
                 )
             )
     else:
@@ -2173,6 +2240,15 @@ def _passive_effect_detail_text(
             "detail_scope",
             default="Scope: <b>{scope}</b>.",
             scope=escape(scope_label),
+        )
+    )
+    countries_text = _passive_effect_countries_text(effect, translate)
+    lines.append(
+        translate(
+            "admin_passive_effects",
+            "detail_countries",
+            default="Countries: <b>{countries}</b>.",
+            countries=escape(countries_text),
         )
     )
     lines.append(
@@ -2308,6 +2384,11 @@ def _build_passive_effect_detail_keyboard(
         "edit_scope",
         default="🌐 Toggle scope",
     )
+    countries_label = translate(
+        "admin_passive_effects",
+        "edit_countries",
+        default="🌍 Edit countries",
+    )
     interval_label = translate(
         "admin_passive_effects",
         "edit_interval",
@@ -2365,6 +2446,12 @@ def _build_passive_effect_detail_keyboard(
                 InlineKeyboardButton(
                     text=scope_label or "🌐 Toggle scope",
                     callback_data="admin:passive_effects:edit:scope",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=countries_label or "🌍 Edit countries",
+                    callback_data="admin:passive_effects:edit:countries",
                 )
             ],
             [
@@ -18924,6 +19011,8 @@ async def _apply_passive_effect_update(
         parsed_value = _parse_passive_effect_map(raw_text or "", value_type="int")
     elif field in {"per_resource", "per_building"}:
         parsed_value = _parse_passive_effect_map(raw_text or "", value_type="float")
+    elif field == "countries":
+        parsed_value = _parse_passive_effect_countries(raw_text)
 
     if parsed_value is None:
         if user_message is not None:
@@ -18993,7 +19082,7 @@ async def _apply_passive_effect_update(
                 return
 
     def updater(entry: Dict[str, Any]) -> None:
-        if field in {"resource_changes", "global_changes", "per_resource", "per_building"}:
+        if field in {"resource_changes", "global_changes", "per_resource", "per_building", "countries"}:
             if parsed_value:
                 entry[field] = parsed_value
             else:
@@ -19664,6 +19753,11 @@ async def _admin_passive_effects(
                 "input_end_move",
                 default="Enter the move number when this effect ends.",
             ),
+            "countries": translate(
+                "admin_passive_effects",
+                "input_countries",
+                default="Enter country names separated by commas or new lines.",
+            ),
             "resource_changes": translate(
                 "admin_passive_effects",
                 "input_resource_changes",
@@ -19909,7 +20003,13 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                             }
                         )
                     continue
+                target_countries = {
+                    country.casefold()
+                    for country in (_parse_passive_effect_countries(effect.get("countries")) or [])
+                }
                 for name, info in data["countries"].items():
+                    if target_countries and name.casefold() not in target_countries:
+                        continue
                     applied_resource_changes: Dict[str, int] = {}
                     for resource, delta in effect.get("resource_changes", {}).items():
                         try:
