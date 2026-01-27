@@ -165,7 +165,7 @@ def test_admin_countries_table_localizes_resource_labels(tmp_path):
     )
 
     text = query.edit_message_text.await_args.args[0]
-    assert "💰 Гроші" in text
+    assert "💰 Фінанси" in text
     assert "☢️ Уран" in text
     assert "🔩 Сталь" in text
     assert "<code>steel</code>" in text
