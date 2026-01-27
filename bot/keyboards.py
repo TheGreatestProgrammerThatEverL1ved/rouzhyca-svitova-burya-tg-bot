@@ -454,11 +454,22 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     ),
                     callback_data="admin:resource_caps",
                 ),
+            ],
+            [
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate, "admin_panel", "global_rules", "⚖️ Global rules"
                     ),
                     callback_data="admin:rules",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
+                        "passive_effects",
+                        "🌿 Passive effects",
+                    ),
+                    callback_data="admin:passive_effects",
                 ),
             ],
             [
