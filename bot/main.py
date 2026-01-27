@@ -39,6 +39,7 @@ from .config import (
     BotConfig,
     _parse_admin_ids,
     load_config,
+    parse_passive_effects,
     passive_effects_to_dict,
     resource_caps_to_dict,
 )
@@ -901,6 +902,39 @@ def _parse_resource_changes(text: str) -> Optional[Dict[str, Dict[str, int]]]:
             return None
         changes[scope][name_token] = value
     return changes
+
+
+def _parse_passive_effect_map(
+    text: str,
+    *,
+    value_type: str = "int",
+) -> Optional[Dict[str, float | int]]:
+    stripped = text.strip()
+    if not stripped:
+        return {}
+    if stripped.lower() in {"none", "clear", "empty"}:
+        return {}
+    tokens = [segment.strip() for segment in re.split(r"[,\n]+", stripped) if segment.strip()]
+    if not tokens:
+        return {}
+    parsed: Dict[str, float | int] = {}
+    for token in tokens:
+        if ":" not in token:
+            return None
+        name_part, value_part = token.split(":", 1)
+        name_token = _normalise_condition_key(name_part)
+        if not name_token:
+            return None
+        value_str = value_part.strip().replace(",", ".")
+        try:
+            if value_type == "float":
+                value = float(value_str)
+            else:
+                value = int(float(value_str))
+        except ValueError:
+            return None
+        parsed[name_token] = value
+    return parsed
 
 
 def _normalise_country_resource_changes(raw: Any) -> Dict[str, Dict[str, int]]:
@@ -1893,6 +1927,596 @@ async def _render_resource_caps_menu(
             parse_mode=ParseMode.HTML,
             reply_markup=keyboard,
         )
+
+
+def _coerce_passive_effect_int(effect: Mapping[str, Any], key: str, default: int) -> int:
+    try:
+        value = int(effect.get(key, default))
+    except (TypeError, ValueError):
+        return default
+    return value
+
+
+def _passive_effect_scope_label(scope: str, translate: Translator) -> str:
+    scope_normalized = (scope or "").strip().lower()
+    if scope_normalized == "global":
+        return translate(
+            "admin_passive_effects",
+            "scope_global",
+            default="Global",
+        ) or "Global"
+    return translate(
+        "admin_passive_effects",
+        "scope_country",
+        default="Country",
+    ) or "Country"
+
+
+def _passive_effect_status_label(enabled: bool, translate: Translator) -> str:
+    return (
+        translate(
+            "admin_passive_effects",
+            "status_enabled" if enabled else "status_disabled",
+            default="Enabled" if enabled else "Disabled",
+        )
+        or ("Enabled" if enabled else "Disabled")
+    )
+
+
+def _passive_effect_schedule_text(effect: Mapping[str, Any], translate: Translator) -> str:
+    interval = max(1, _coerce_passive_effect_int(effect, "interval", 1))
+    start_move = max(1, _coerce_passive_effect_int(effect, "start_move", 1))
+    end_move_raw = effect.get("end_move")
+    end_move: Optional[int]
+    try:
+        end_move = int(end_move_raw) if end_move_raw is not None else None
+    except (TypeError, ValueError):
+        end_move = None
+    if end_move is not None and end_move < start_move:
+        end_move = None
+    if end_move is None:
+        return (
+            translate(
+                "admin_passive_effects",
+                "schedule_open",
+                default="every {interval} move(s), from {start}",
+                interval=interval,
+                start=start_move,
+            )
+            or f"every {interval} move(s), from {start_move}"
+        )
+    return (
+        translate(
+            "admin_passive_effects",
+            "schedule_range",
+            default="every {interval} move(s), from {start} to {end}",
+            interval=interval,
+            start=start_move,
+            end=end_move,
+        )
+        or f"every {interval} move(s), from {start_move} to {end_move}"
+    )
+
+
+def _passive_effect_changes_summary(
+    effect: Mapping[str, Any],
+    translate: Translator,
+    resource_emojis: Optional[Dict[str, str]] = None,
+) -> str:
+    resource_changes = (
+        effect.get("resource_changes") if isinstance(effect.get("resource_changes"), Mapping) else {}
+    )
+    global_changes = (
+        effect.get("global_changes") if isinstance(effect.get("global_changes"), Mapping) else {}
+    )
+    per_resource = (
+        effect.get("per_resource") if isinstance(effect.get("per_resource"), Mapping) else {}
+    )
+    per_building = (
+        effect.get("per_building") if isinstance(effect.get("per_building"), Mapping) else {}
+    )
+    parts: List[str] = []
+    for resource, delta in resource_changes.items():
+        label = format_resource_label(resource, resource_emojis, translator=translate)
+        prefix = "+" if int(delta) >= 0 else ""
+        parts.append(f"{label} {prefix}{int(delta)}")
+    for name, delta in global_changes.items():
+        prefix = "+" if int(delta) >= 0 else ""
+        parts.append(f"🌐 {name} {prefix}{int(delta)}")
+    if per_resource:
+        for resource, ratio in per_resource.items():
+            label = format_resource_label(resource, resource_emojis, translator=translate)
+            parts.append(f"{label} ×{_format_ratio_value(ratio)}")
+    if per_building:
+        for resource, ratio in per_building.items():
+            label = format_resource_label(resource, resource_emojis, translator=translate)
+            parts.append(f"{label} ×{_format_ratio_value(ratio)}")
+    if not parts:
+        return translate(
+            "admin_passive_effects",
+            "summary_no_changes",
+            default="no changes",
+        ) or "no changes"
+    return ", ".join(parts)
+
+
+def _passive_effects_overview(
+    translate: Translator,
+    effects: List[Dict[str, Any]],
+    resource_emojis: Optional[Dict[str, str]] = None,
+    *,
+    highlight: Optional[Tuple[str, str]] = None,
+) -> str:
+    title = translate(
+        "admin_passive_effects",
+        "overview_title",
+        default="<b>Passive effects</b>",
+    )
+    lines = [title or "<b>Passive effects</b>"]
+    if highlight is not None:
+        effect_id, message = highlight
+        lines.append(f"<i>{escape(effect_id)}</i> {escape(message)}.")
+        lines.append("")
+    if effects:
+        for entry in sorted(effects, key=lambda item: str(item.get("id", ""))):
+            effect_id = str(entry.get("id", "")).strip()
+            if not effect_id:
+                continue
+            enabled = bool(entry.get("enabled", True))
+            scope_label = _passive_effect_scope_label(str(entry.get("scope", "country")), translate)
+            status_label = _passive_effect_status_label(enabled, translate).lower()
+            schedule = _passive_effect_schedule_text(entry, translate)
+            changes = _passive_effect_changes_summary(entry, translate, resource_emojis)
+            lines.append(
+                (
+                    f"• <b>{escape(effect_id)}</b>: {escape(status_label)}, "
+                    f"{escape(scope_label.lower())}, {escape(schedule)} ({escape(changes)})"
+                )
+            )
+    else:
+        empty = translate(
+            "admin_passive_effects",
+            "no_effects",
+            default="No passive effects configured.",
+        )
+        lines.append(empty or "No passive effects configured.")
+    lines.append("")
+    prompt = translate(
+        "admin_passive_effects",
+        "select_prompt",
+        default="Select a passive effect to toggle or edit it.",
+    )
+    lines.append(prompt or "Select a passive effect to toggle or edit it.")
+    return "\n".join(lines)
+
+
+def _build_passive_effects_keyboard(
+    context,
+    effects: List[Dict[str, Any]],
+    translate: Translator,
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    state = _admin_state(context)
+    namespace = "admin:passive_effects"
+    _reset_keyboard_tokens(state, namespace)
+    has_effects = False
+    for entry in sorted(effects, key=lambda item: str(item.get("id", ""))):
+        effect_id = str(entry.get("id", "")).strip()
+        if not effect_id:
+            continue
+        has_effects = True
+        enabled = bool(entry.get("enabled", True))
+        prefix = "✅" if enabled else "❌"
+        token = _register_keyboard_token(state, namespace, effect_id, prefix="p")
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"{prefix} {effect_id}",
+                    callback_data=f"admin:passive_effects:select:{token}",
+                )
+            ]
+        )
+    if not has_effects:
+        empty_label = translate(
+            "admin_passive_effects",
+            "no_effects",
+            default="No passive effects configured.",
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=empty_label or "No passive effects configured.",
+                    callback_data="admin:noop",
+                )
+            ]
+        )
+    back_label = translate("general", "back", default="⬅️ Back") or "⬅️ Back"
+    rows.append([InlineKeyboardButton(text=back_label, callback_data="admin:panel:back")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _passive_effect_detail_text(
+    effect: Mapping[str, Any],
+    translate: Translator,
+    resource_emojis: Optional[Dict[str, str]] = None,
+    *,
+    highlight: Optional[str] = None,
+) -> str:
+    effect_id = str(effect.get("id", "")).strip()
+    lines = [f"<b>{escape(effect_id)}</b>"]
+    if highlight:
+        lines.append(highlight)
+        lines.append("")
+    enabled = bool(effect.get("enabled", True))
+    scope_label = _passive_effect_scope_label(str(effect.get("scope", "country")), translate)
+    status_label = _passive_effect_status_label(enabled, translate)
+    interval = max(1, _coerce_passive_effect_int(effect, "interval", 1))
+    start_move = max(1, _coerce_passive_effect_int(effect, "start_move", 1))
+    end_move_raw = effect.get("end_move")
+    try:
+        end_move = int(end_move_raw) if end_move_raw is not None else None
+    except (TypeError, ValueError):
+        end_move = None
+    if end_move is not None and end_move < start_move:
+        end_move = None
+    lines.append(
+        translate(
+            "admin_passive_effects",
+            "detail_status",
+            default="Status: <b>{status}</b>.",
+            status=escape(status_label),
+        )
+    )
+    lines.append(
+        translate(
+            "admin_passive_effects",
+            "detail_scope",
+            default="Scope: <b>{scope}</b>.",
+            scope=escape(scope_label),
+        )
+    )
+    lines.append(
+        translate(
+            "admin_passive_effects",
+            "detail_interval",
+            default="Interval: every <b>{interval}</b> move(s).",
+            interval=interval,
+        )
+    )
+    lines.append(
+        translate(
+            "admin_passive_effects",
+            "detail_start",
+            default="Starts at move <b>{start}</b>.",
+            start=start_move,
+        )
+    )
+    if end_move is None:
+        lines.append(
+            translate(
+                "admin_passive_effects",
+                "detail_end_open",
+                default="Ends: <i>no end move</i>.",
+            )
+        )
+    else:
+        lines.append(
+            translate(
+                "admin_passive_effects",
+                "detail_end",
+                default="Ends at move <b>{end}</b>.",
+                end=end_move,
+            )
+        )
+    empty_label = translate(
+        "admin_passive_effects",
+        "detail_none",
+        default="• <i>none</i>",
+    ) or "• <i>none</i>"
+    resource_changes = (
+        effect.get("resource_changes") if isinstance(effect.get("resource_changes"), Mapping) else {}
+    )
+    global_changes = (
+        effect.get("global_changes") if isinstance(effect.get("global_changes"), Mapping) else {}
+    )
+    per_resource = (
+        effect.get("per_resource") if isinstance(effect.get("per_resource"), Mapping) else {}
+    )
+    per_building = (
+        effect.get("per_building") if isinstance(effect.get("per_building"), Mapping) else {}
+    )
+    lines.append("")
+    lines.append(
+        translate(
+            "admin_passive_effects",
+            "detail_resource_changes_heading",
+            default="<b>Resource changes</b>:",
+        )
+    )
+    if resource_changes:
+        for resource, delta in sorted(resource_changes.items()):
+            label = format_resource_label(resource, resource_emojis, translator=translate)
+            prefix = "+" if int(delta) >= 0 else ""
+            lines.append(
+                f"• {escape(label)}: <code>{escape(f'{prefix}{int(delta)}')}</code>"
+            )
+    else:
+        lines.append(empty_label)
+    lines.append(
+        translate(
+            "admin_passive_effects",
+            "detail_global_changes_heading",
+            default="<b>Global changes</b>:",
+        )
+    )
+    if global_changes:
+        for variable, delta in sorted(global_changes.items()):
+            prefix = "+" if int(delta) >= 0 else ""
+            lines.append(
+                f"• 🌐 {escape(str(variable))}: <code>{escape(f'{prefix}{int(delta)}')}</code>"
+            )
+    else:
+        lines.append(empty_label)
+    lines.append(
+        translate(
+            "admin_passive_effects",
+            "detail_per_resource_heading",
+            default="<b>Per resource ratios</b>:",
+        )
+    )
+    if per_resource:
+        for resource, ratio in sorted(per_resource.items()):
+            label = format_resource_label(resource, resource_emojis, translator=translate)
+            ratio_value = _format_ratio_value(ratio)
+            lines.append(
+                f"• {escape(label)} × <code>{escape(ratio_value)}</code>"
+            )
+    else:
+        lines.append(empty_label)
+    lines.append(
+        translate(
+            "admin_passive_effects",
+            "detail_per_building_heading",
+            default="<b>Per building ratios</b>:",
+        )
+    )
+    if per_building:
+        for resource, ratio in sorted(per_building.items()):
+            label = format_resource_label(resource, resource_emojis, translator=translate)
+            ratio_value = _format_ratio_value(ratio)
+            lines.append(
+                f"• {escape(label)} × <code>{escape(ratio_value)}</code>"
+            )
+    else:
+        lines.append(empty_label)
+    return "\n".join(lines)
+
+
+def _build_passive_effect_detail_keyboard(
+    translate: Translator,
+    effect_id: str,
+    effect: Mapping[str, Any],
+) -> InlineKeyboardMarkup:
+    enabled = bool(effect.get("enabled", True))
+    toggle_label = translate(
+        "admin_passive_effects",
+        "toggle_disable" if enabled else "toggle_enable",
+        default="❌ Disable effect" if enabled else "✅ Enable effect",
+    )
+    scope_label = translate(
+        "admin_passive_effects",
+        "edit_scope",
+        default="🌐 Toggle scope",
+    )
+    interval_label = translate(
+        "admin_passive_effects",
+        "edit_interval",
+        default="⏱️ Edit interval",
+    )
+    start_label = translate(
+        "admin_passive_effects",
+        "edit_start_move",
+        default="🚩 Edit start move",
+    )
+    end_label = translate(
+        "admin_passive_effects",
+        "edit_end_move",
+        default="🏁 Edit end move",
+    )
+    clear_end_label = translate(
+        "admin_passive_effects",
+        "clear_end_move",
+        default="🧹 Clear end move",
+    )
+    resource_changes_label = translate(
+        "admin_passive_effects",
+        "edit_resource_changes",
+        default="✏️ Edit resource changes",
+    )
+    global_changes_label = translate(
+        "admin_passive_effects",
+        "edit_global_changes",
+        default="✏️ Edit global changes",
+    )
+    per_resource_label = translate(
+        "admin_passive_effects",
+        "edit_per_resource",
+        default="✏️ Edit per-resource ratios",
+    )
+    per_building_label = translate(
+        "admin_passive_effects",
+        "edit_per_building",
+        default="✏️ Edit per-building ratios",
+    )
+    back_label = translate(
+        "admin_passive_effects",
+        "back_to_list",
+        default="⬅️ Effect list",
+    )
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=toggle_label or ("❌ Disable effect" if enabled else "✅ Enable effect"),
+                    callback_data=f"admin:passive_effects:toggle:{effect_id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=scope_label or "🌐 Toggle scope",
+                    callback_data="admin:passive_effects:edit:scope",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=interval_label or "⏱️ Edit interval",
+                    callback_data="admin:passive_effects:edit:interval",
+                ),
+                InlineKeyboardButton(
+                    text=start_label or "🚩 Edit start move",
+                    callback_data="admin:passive_effects:edit:start_move",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=end_label or "🏁 Edit end move",
+                    callback_data="admin:passive_effects:edit:end_move",
+                ),
+                InlineKeyboardButton(
+                    text=clear_end_label or "🧹 Clear end move",
+                    callback_data="admin:passive_effects:clear:end_move",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=resource_changes_label or "✏️ Edit resource changes",
+                    callback_data="admin:passive_effects:edit:resource_changes",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=global_changes_label or "✏️ Edit global changes",
+                    callback_data="admin:passive_effects:edit:global_changes",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=per_resource_label or "✏️ Edit per-resource ratios",
+                    callback_data="admin:passive_effects:edit:per_resource",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=per_building_label or "✏️ Edit per-building ratios",
+                    callback_data="admin:passive_effects:edit:per_building",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=back_label or "⬅️ Effect list",
+                    callback_data="admin:passive_effects:back",
+                )
+            ],
+        ]
+    )
+
+
+def _resolve_passive_effects_snapshot(
+    snapshot: Mapping[str, Any],
+    config: BotConfig,
+) -> List[Dict[str, Any]]:
+    raw_effects = snapshot.get("passive_effects")
+    if isinstance(raw_effects, list) and raw_effects:
+        return list(raw_effects)
+    if config.passive_effects:
+        return passive_effects_to_dict(config.passive_effects)
+    return []
+
+
+async def _render_passive_effects_menu(
+    context,
+    state: Dict,
+    config: BotConfig,
+    db: Database,
+    *,
+    query=None,
+    highlight: Optional[Tuple[str, str]] = None,
+) -> None:
+    snapshot = db.snapshot()
+    effects = _resolve_passive_effects_snapshot(snapshot, config)
+    translate = _admin_translator(context)
+    resource_emojis = _resource_emojis(context)
+    text = _passive_effects_overview(translate, effects, resource_emojis, highlight=highlight)
+    keyboard = _build_passive_effects_keyboard(context, effects, translate)
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
+
+async def _render_passive_effect_detail(
+    context,
+    state: Dict,
+    config: BotConfig,
+    db: Database,
+    effect_id: str,
+    *,
+    query=None,
+    highlight: Optional[str] = None,
+) -> None:
+    snapshot = db.snapshot()
+    effects = _resolve_passive_effects_snapshot(snapshot, config)
+    effect_entry = next(
+        (entry for entry in effects if str(entry.get("id", "")).strip() == effect_id),
+        None,
+    )
+    translate = _admin_translator(context)
+    if not isinstance(effect_entry, dict):
+        message = translate(
+            "admin_passive_effects",
+            "effect_missing_highlight",
+            default="is no longer available",
+        )
+        await _render_passive_effects_menu(
+            context,
+            state,
+            config,
+            db,
+            query=query,
+            highlight=(effect_id, message),
+        )
+        return
+    resource_emojis = _resource_emojis(context)
+    text = _passive_effect_detail_text(
+        effect_entry,
+        translate,
+        resource_emojis,
+        highlight=highlight,
+    )
+    keyboard = _build_passive_effect_detail_keyboard(translate, effect_id, effect_entry)
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+        return
+    message_context = state.get("message_context")
+    if message_context:
+        await context.bot.edit_message_text(
+            chat_id=message_context["chat_id"],
+            message_id=message_context["message_id"],
+            text=text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+
 
 
 async def _render_resource_cap_detail(
@@ -7175,6 +7799,16 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         if handler == "rule_modifier":
             await _apply_rule_modifier_update(context, config, db, float(parsed_value), message)
             return
+        if handler == "passive_effect_update":
+            await _apply_passive_effect_update(
+                context,
+                config,
+                db,
+                parsed_value,
+                raw_text=text_value,
+                user_message=message,
+            )
+            return
         if handler == "modifier_key":
             modifier_key = text_value.strip()
             if not modifier_key:
@@ -9887,6 +10521,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "rules":
         await _admin_rules(query, parts[1:], context, config, db)
+        return
+
+    if command == "passive_effects":
+        await _admin_passive_effects(query, parts[1:], context, config, db)
         return
 
     if command == "countries_table":
@@ -18202,6 +18840,198 @@ async def _apply_rule_modifier_update(
     state["stage"] = "detail"
     await _render_rule_detail(context, state, db, rule_name, highlight=highlight)
 
+
+def _passive_effect_field_label(field: str, translate: Translator) -> str:
+    return (
+        translate(
+            "admin_passive_effects",
+            f"field_{field}",
+            default=field.replace("_", " ").title(),
+        )
+        or field.replace("_", " ").title()
+    )
+
+
+def _update_passive_effect_entry(
+    config: BotConfig,
+    db: Database,
+    effect_id: str,
+    update_fn: Callable[[Dict[str, Any]], None],
+) -> Optional[Dict[str, Any]]:
+    result: Dict[str, Any] = {"updated": False, "entry": None}
+
+    def mutator(data: Dict[str, Any]) -> None:
+        effects = data.get("passive_effects")
+        if not isinstance(effects, list) or not effects:
+            effects = passive_effects_to_dict(config.passive_effects)
+        else:
+            effects = list(effects)
+        for idx, entry in enumerate(effects):
+            if not isinstance(entry, dict):
+                continue
+            if str(entry.get("id", "")).strip() != effect_id:
+                continue
+            updated = dict(entry)
+            update_fn(updated)
+            effects[idx] = updated
+            result["updated"] = True
+            break
+        normalised = passive_effects_to_dict(parse_passive_effects(effects))
+        data["passive_effects"] = normalised
+        if result["updated"]:
+            result["entry"] = next(
+                (
+                    entry
+                    for entry in normalised
+                    if str(entry.get("id", "")).strip() == effect_id
+                ),
+                None,
+            )
+
+    db.update(mutator)
+    if result["updated"]:
+        return result["entry"]
+    return None
+
+
+async def _apply_passive_effect_update(
+    context,
+    config: BotConfig,
+    db: Database,
+    value: Any,
+    *,
+    raw_text: Optional[str] = None,
+    user_message=None,
+) -> None:
+    state = _admin_state(context)
+    effect_id = state.get("passive_effect_id")
+    field = state.get("passive_effect_field")
+    translate = _admin_translator(context)
+    if not effect_id or not field:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_passive_effects",
+                    "selection_invalid",
+                    default="Passive effect selection expired.",
+                )
+            )
+        _clear_awaiting_input(context)
+        return
+
+    parsed_value = value
+    if field in {"resource_changes", "global_changes"}:
+        parsed_value = _parse_passive_effect_map(raw_text or "", value_type="int")
+    elif field in {"per_resource", "per_building"}:
+        parsed_value = _parse_passive_effect_map(raw_text or "", value_type="float")
+
+    if parsed_value is None:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_passive_effects",
+                    "map_invalid",
+                    default="Please provide entries in the format <code>key: value</code>.",
+                ),
+                parse_mode=ParseMode.HTML,
+            )
+        header = state.get("input_header") or translate(
+            "admin_passive_effects",
+            "input_header_default",
+            default="Enter a value",
+        )
+        await _display_input_prompt(context, state, header)
+        return
+
+    if field in {"interval", "start_move", "end_move"}:
+        try:
+            parsed_int = int(parsed_value)
+        except (TypeError, ValueError):
+            parsed_int = 0
+        if parsed_int < 1:
+            if user_message is not None:
+                await user_message.reply_text(
+                    translate(
+                        "admin_passive_effects",
+                        "error_positive_int",
+                        default="Value must be a positive integer.",
+                    )
+                )
+            header = state.get("input_header") or translate(
+                "admin_passive_effects",
+                "input_header_default",
+                default="Enter a value",
+            )
+            await _display_input_prompt(context, state, header)
+            return
+        parsed_value = parsed_int
+
+    if field == "end_move":
+        snapshot = db.snapshot()
+        effects = _resolve_passive_effects_snapshot(snapshot, config)
+        current_entry = next(
+            (entry for entry in effects if str(entry.get("id", "")).strip() == effect_id),
+            None,
+        )
+        if isinstance(current_entry, dict):
+            start_move = _coerce_passive_effect_int(current_entry, "start_move", 1)
+            if parsed_value < start_move:
+                if user_message is not None:
+                    await user_message.reply_text(
+                        translate(
+                            "admin_passive_effects",
+                            "error_end_before_start",
+                            default="End move must be greater than or equal to the start move.",
+                        )
+                    )
+                header = state.get("input_header") or translate(
+                    "admin_passive_effects",
+                    "input_header_default",
+                    default="Enter a value",
+                )
+                await _display_input_prompt(context, state, header)
+                return
+
+    def updater(entry: Dict[str, Any]) -> None:
+        if field in {"resource_changes", "global_changes", "per_resource", "per_building"}:
+            if parsed_value:
+                entry[field] = parsed_value
+            else:
+                entry.pop(field, None)
+        else:
+            entry[field] = parsed_value
+
+    updated_entry = _update_passive_effect_entry(config, db, effect_id, updater)
+    if updated_entry is None:
+        if user_message is not None:
+            await user_message.reply_text(
+                translate(
+                    "admin_passive_effects",
+                    "effect_not_found",
+                    default="Passive effect not found.",
+                )
+            )
+        _clear_awaiting_input(context)
+        await _render_passive_effects_menu(context, state, config, db)
+        return
+
+    _clear_awaiting_input(context)
+    field_label = _passive_effect_field_label(field, translate)
+    highlight = translate(
+        "admin_passive_effects",
+        "update_highlight",
+        default="<i>{field} updated.</i>",
+        field=escape(field_label),
+    )
+    await _render_passive_effect_detail(
+        context,
+        state,
+        config,
+        db,
+        effect_id,
+        highlight=highlight,
+    )
+
 async def _apply_player_assignment(
     context, config: BotConfig, db: Database, user_id: int, user_message=None
 ) -> None:
@@ -18600,6 +19430,286 @@ async def _admin_rules(query, params: List[str], context, config: BotConfig, db:
                 "flow": "admin",
                 "handler": "rule_modifier",
                 "input_type": "int" if input_type == "int" else "float",
+            },
+        )
+        await _display_input_prompt(context, state, header, query=query)
+        return
+
+    await query.answer()
+
+
+async def _admin_passive_effects(
+    query,
+    params: List[str],
+    context,
+    config: BotConfig,
+    db: Database,
+) -> None:
+    state = _admin_state(context)
+    state["flow"] = "passive_effects"
+    translate = _admin_translator(context, query.from_user.id if query else None)
+    state["translator"] = translate
+
+    if not params:
+        state["stage"] = "list"
+        state.pop("passive_effect_id", None)
+        await _render_passive_effects_menu(context, state, config, db, query=query)
+        return
+
+    command = params[0]
+
+    if command == "back":
+        state["stage"] = "list"
+        state.pop("passive_effect_id", None)
+        await _render_passive_effects_menu(context, state, config, db, query=query)
+        return
+
+    if command == "detail":
+        effect_id = state.get("passive_effect_id")
+        if not effect_id:
+            await query.answer(
+                translate(
+                    "admin_passive_effects",
+                    "selection_expired",
+                    default="Passive effect selection expired.",
+                ),
+                show_alert=True,
+            )
+            await _render_passive_effects_menu(context, state, config, db, query=query)
+            return
+        await _render_passive_effect_detail(
+            context,
+            state,
+            config,
+            db,
+            effect_id,
+            query=query,
+        )
+        return
+
+    if command == "select" and len(params) > 1:
+        token = params[1]
+        effect_id = _resolve_keyboard_token(context, "admin:passive_effects", token)
+        if not effect_id:
+            await query.answer(
+                translate(
+                    "admin_passive_effects",
+                    "effect_unavailable",
+                    default="Passive effect not available.",
+                ),
+                show_alert=True,
+            )
+            return
+        state["stage"] = "detail"
+        state["passive_effect_id"] = effect_id
+        await _render_passive_effect_detail(
+            context,
+            state,
+            config,
+            db,
+            effect_id,
+            query=query,
+        )
+        return
+
+    if command == "toggle" and len(params) > 1:
+        effect_id = params[1]
+
+        def updater(entry: Dict[str, Any]) -> None:
+            entry["enabled"] = not bool(entry.get("enabled", True))
+
+        updated_entry = _update_passive_effect_entry(config, db, effect_id, updater)
+        if updated_entry is None:
+            await query.answer(
+                translate(
+                    "admin_passive_effects",
+                    "effect_not_found",
+                    default="Passive effect not found.",
+                ),
+                show_alert=True,
+            )
+            await _render_passive_effects_menu(context, state, config, db, query=query)
+            return
+        state["stage"] = "detail"
+        state["passive_effect_id"] = effect_id
+        status_label = _passive_effect_status_label(
+            bool(updated_entry.get("enabled", True)), translate
+        ).lower()
+        highlight = translate(
+            "admin_passive_effects",
+            "status_toggle_highlight",
+            default="<i>Effect is now {status}.</i>",
+            status=escape(status_label),
+        )
+        await _render_passive_effect_detail(
+            context,
+            state,
+            config,
+            db,
+            effect_id,
+            query=query,
+            highlight=highlight,
+        )
+        return
+
+    if command == "clear" and len(params) > 1 and params[1] == "end_move":
+        effect_id = state.get("passive_effect_id")
+        if not effect_id:
+            await query.answer(
+                translate(
+                    "admin_passive_effects",
+                    "selection_expired",
+                    default="Passive effect selection expired.",
+                ),
+                show_alert=True,
+            )
+            await _render_passive_effects_menu(context, state, config, db, query=query)
+            return
+
+        def updater(entry: Dict[str, Any]) -> None:
+            entry.pop("end_move", None)
+
+        updated_entry = _update_passive_effect_entry(config, db, effect_id, updater)
+        if updated_entry is None:
+            await query.answer(
+                translate(
+                    "admin_passive_effects",
+                    "effect_not_found",
+                    default="Passive effect not found.",
+                ),
+                show_alert=True,
+            )
+            await _render_passive_effects_menu(context, state, config, db, query=query)
+            return
+        highlight = translate(
+            "admin_passive_effects",
+            "end_move_cleared",
+            default="<i>End move cleared.</i>",
+        )
+        await _render_passive_effect_detail(
+            context,
+            state,
+            config,
+            db,
+            effect_id,
+            query=query,
+            highlight=highlight,
+        )
+        return
+
+    if command == "edit" and len(params) > 1:
+        field = params[1]
+        effect_id = state.get("passive_effect_id")
+        if not effect_id:
+            await query.answer(
+                translate(
+                    "admin_passive_effects",
+                    "selection_expired",
+                    default="Passive effect selection expired.",
+                ),
+                show_alert=True,
+            )
+            await _render_passive_effects_menu(context, state, config, db, query=query)
+            return
+        if field == "scope":
+            def updater(entry: Dict[str, Any]) -> None:
+                scope = str(entry.get("scope", "country")).strip().lower()
+                entry["scope"] = "global" if scope != "global" else "country"
+
+            updated_entry = _update_passive_effect_entry(config, db, effect_id, updater)
+            if updated_entry is None:
+                await query.answer(
+                    translate(
+                        "admin_passive_effects",
+                        "effect_not_found",
+                        default="Passive effect not found.",
+                    ),
+                    show_alert=True,
+                )
+                await _render_passive_effects_menu(context, state, config, db, query=query)
+                return
+            new_scope = _passive_effect_scope_label(
+                str(updated_entry.get("scope", "country")), translate
+            ).lower()
+            highlight = translate(
+                "admin_passive_effects",
+                "scope_updated_highlight",
+                default="<i>Scope updated to {scope}.</i>",
+                scope=escape(new_scope),
+            )
+            await _render_passive_effect_detail(
+                context,
+                state,
+                config,
+                db,
+                effect_id,
+                query=query,
+                highlight=highlight,
+            )
+            return
+
+        headers = {
+            "interval": translate(
+                "admin_passive_effects",
+                "input_interval",
+                default="Enter the interval (number of moves between applications).",
+            ),
+            "start_move": translate(
+                "admin_passive_effects",
+                "input_start_move",
+                default="Enter the move number when this effect starts.",
+            ),
+            "end_move": translate(
+                "admin_passive_effects",
+                "input_end_move",
+                default="Enter the move number when this effect ends.",
+            ),
+            "resource_changes": translate(
+                "admin_passive_effects",
+                "input_resource_changes",
+                default=(
+                    "Enter resource changes as <code>resource: value</code> per line."
+                ),
+            ),
+            "global_changes": translate(
+                "admin_passive_effects",
+                "input_global_changes",
+                default=(
+                    "Enter global changes as <code>variable: value</code> per line."
+                ),
+            ),
+            "per_resource": translate(
+                "admin_passive_effects",
+                "input_per_resource",
+                default=(
+                    "Enter per-resource ratios as <code>resource: ratio</code> per line."
+                ),
+            ),
+            "per_building": translate(
+                "admin_passive_effects",
+                "input_per_building",
+                default=(
+                    "Enter per-building ratios as <code>building: ratio</code> per line."
+                ),
+            ),
+        }
+        header = headers.get(field)
+        if header is None:
+            await query.answer()
+            return
+        state["stage"] = "edit"
+        state["passive_effect_field"] = field
+        state["input_header"] = header
+        state["input_back_callback"] = "admin:passive_effects:detail"
+        state["input_cancel_callback"] = "admin:passive_effects:back"
+        state["passive_effect_id"] = effect_id
+        input_type = "int" if field in {"interval", "start_move", "end_move"} else "string"
+        _set_awaiting_input(
+            context,
+            {
+                "flow": "admin",
+                "handler": "passive_effect_update",
+                "input_type": input_type,
             },
         )
         await _display_input_prompt(context, state, header, query=query)
@@ -19016,6 +20126,56 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                     f"{decision_label}{name_suffix}: {changes}"
                 ).strip()
             )
+        if applied_passive_effects or applied_global_passive_effects:
+            summary_parts: List[str] = []
+            if applied_global_passive_effects:
+                global_ids = [
+                    str(effect.get("id", "")).strip()
+                    for effect in applied_global_passive_effects
+                    if str(effect.get("id", "")).strip()
+                ]
+                if global_ids:
+                    summary_parts.append(
+                        translator(
+                            "move_broadcast",
+                            "passive_effects_global",
+                            default="Global ({effects})",
+                            effects=", ".join(global_ids),
+                        )
+                    )
+            if applied_passive_effects:
+                country_parts: List[str] = []
+                for name, effects in applied_passive_effects.items():
+                    if not effects:
+                        continue
+                    info = countries.get(name, {}) if isinstance(countries, dict) else {}
+                    flag = info.get("flag", "🏳️") if isinstance(info, dict) else "🏳️"
+                    label = f"{flag} {name}".strip()
+                    effect_ids = [
+                        str(effect.get("id", "")).strip()
+                        for effect in effects
+                        if str(effect.get("id", "")).strip()
+                    ]
+                    if effect_ids:
+                        country_parts.append(f"{label} ({', '.join(effect_ids)})")
+                if country_parts:
+                    summary_parts.append(
+                        translator(
+                            "move_broadcast",
+                            "passive_effects_country",
+                            default="Countries: {effects}",
+                            effects="; ".join(country_parts),
+                        )
+                    )
+            if summary_parts:
+                lines.append(
+                    translator(
+                        "move_broadcast",
+                        "passive_effects_summary",
+                        default="Passive effects applied: {summary}",
+                        summary=" | ".join(summary_parts),
+                    )
+                )
         await context.bot.send_message(chat_id=player_id, text="\n".join(lines))
 
     await _broadcast_to_all_players(
