@@ -1306,6 +1306,18 @@ class Database:
             players = data.setdefault("players", {})
             info = players.setdefault(str(user_id), {"user_id": user_id})
             info["user_id"] = user_id
+            countries = data.get("countries", {}) if isinstance(data.get("countries"), dict) else {}
+            matched_country: Optional[str] = None
+            for country_name in sorted(countries):
+                country_info = countries.get(country_name)
+                if not isinstance(country_info, dict):
+                    continue
+                players_list = country_info.get("players", [])
+                if isinstance(players_list, list) and user_id in players_list:
+                    matched_country = country_name
+                    break
+            if matched_country:
+                info["country"] = matched_country
             if name:
                 info["name"] = name
             info.setdefault("language", self.default_language)
