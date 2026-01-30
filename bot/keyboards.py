@@ -641,7 +641,27 @@ def wars_admin_keyboard(translate: Optional[Translator] = None) -> InlineKeyboar
 
 def sysadmin_panel_keyboard(
     translate: Optional[Translator] = None,
+    *,
+    registration_password_required: bool = True,
 ) -> InlineKeyboardMarkup:
+    status_key = (
+        "password_required_status_on"
+        if registration_password_required
+        else "password_required_status_off"
+    )
+    status_label = _resolve_text(
+        translate,
+        "sysadmin_panel",
+        status_key,
+        "On" if registration_password_required else "Off",
+    )
+    toggle_label_template = _resolve_text(
+        translate,
+        "sysadmin_panel",
+        "password_required_label",
+        "🔓 Password required: {status}",
+    )
+    toggle_label = toggle_label_template.format(status=status_label)
     return InlineKeyboardMarkup(
         [
             [
@@ -660,6 +680,12 @@ def sysadmin_panel_keyboard(
                     ),
                     callback_data="sysadmin:i18n",
                 ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=toggle_label,
+                    callback_data="sysadmin:password_required:toggle",
+                )
             ],
             [
                 InlineKeyboardButton(

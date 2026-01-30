@@ -696,7 +696,11 @@
     "logs_before": "Before",
     "logs_country": "Country: {country}",
     "logs_metadata": "Metadata",
-    "logs_unknown_action": "Unknown action"
+    "logs_unknown_action": "Unknown action",
+    "password_required_confirmation": "Registration password requirement is now {status}.",
+    "password_required_label": "🔓 Password required: {status}",
+    "password_required_status_off": "Off",
+    "password_required_status_on": "On"
   },
   "sysadmin_roles": {
     "admin_label": "Admin role",
