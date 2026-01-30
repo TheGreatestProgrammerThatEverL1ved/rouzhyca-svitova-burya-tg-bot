@@ -227,13 +227,17 @@ def test_sysadmin_panel_keyboard_layout_and_text():
 
     keyboard = keyboards.sysadmin_panel_keyboard(translator)
 
-    assert [len(row) for row in keyboard.inline_keyboard] == [2, 3, 3, 1]
+    assert [len(row) for row in keyboard.inline_keyboard] == [2, 1, 2, 1, 2, 3, 1]
 
     first_row = keyboard.inline_keyboard[0]
     assert first_row[0].text == "sysadmin_panel:change_password"
     assert first_row[0].callback_data == "sysadmin:change_password"
 
-    logs_row = keyboard.inline_keyboard[2]
+    toggle_row = keyboard.inline_keyboard[1]
+    assert toggle_row[0].text == "sysadmin_panel:password_required_label"
+    assert toggle_row[0].callback_data == "sysadmin:password_required:toggle"
+
+    logs_row = keyboard.inline_keyboard[5]
     assert logs_row[2].text == "sysadmin_panel:app_logs"
     assert logs_row[2].callback_data == "sysadmin:app_logs"
 

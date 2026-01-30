@@ -363,11 +363,17 @@ def _welcome_hint_text(translate: Translator) -> str:
 
 
 def _resolve_registration_password(
-    context: ContextTypes.DEFAULT_TYPE, config: BotConfig, db: Database
+    context: ContextTypes.DEFAULT_TYPE,
+    config: BotConfig,
+    db: Database,
+    *,
+    require_password: bool = True,
 ) -> str:
     stored_password = db.get_registration_password().strip()
     if context.application:
         context.application.bot_data["registration_password"] = stored_password
+    if not require_password:
+        return ""
 
     if not stored_password:
         config_password = (config.registration_password or "").strip()
@@ -379,6 +385,16 @@ def _resolve_registration_password(
                 context.application.bot_data["registration_password"] = stored_password
 
     return stored_password
+
+
+def _sysadmin_panel_markup(
+    db: Database,
+    translate: Optional[Translator] = None,
+) -> InlineKeyboardMarkup:
+    return sysadmin_panel_keyboard(
+        translate,
+        registration_password_required=db.get_registration_password_required(),
+    )
 
 
 ADMIN_PAGE_SIZE = 10
@@ -4994,7 +5010,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     translate = _get_translator(context, user.id)
     admin_user = is_admin(user.id, config, db)
     sysadmin_user = is_sysadmin(user.id, config, db)
-    stored_password = _resolve_registration_password(context, config, db)
+    password_required = db.get_registration_password_required()
+    stored_password = _resolve_registration_password(
+        context,
+        config,
+        db,
+        require_password=password_required,
+    )
 
     snapshot = db.snapshot()
     player_entry = snapshot.get("players", {}).get(str(user.id))
@@ -5109,7 +5131,13 @@ async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     config: BotConfig = context.application.bot_data["config"]
     db: Database = context.application.bot_data["db"]
     translate = _get_translator(context, user.id)
-    stored_password = _resolve_registration_password(context, config, db)
+    password_required = db.get_registration_password_required()
+    stored_password = _resolve_registration_password(
+        context,
+        config,
+        db,
+        require_password=password_required,
+    )
 
     if not stored_password:
         snapshot = db.snapshot()
@@ -5289,7 +5317,7 @@ async def handle_menu_actions(
             return
         await query.edit_message_text(
             translate("menu", "sysadmin_panel", default="🖥️ SysAdmin Panel"),
-            reply_markup=sysadmin_panel_keyboard(translate),
+            reply_markup=_sysadmin_panel_markup(db, translate),
             parse_mode=ParseMode.HTML,
         )
         return
@@ -8199,7 +8227,7 @@ async def handle_document_message(update: Update, context: ContextTypes.DEFAULT_
     _clear_sysadmin_state(context)
     await message.reply_text(
         confirmation,
-        reply_markup=sysadmin_panel_keyboard(translate),
+        reply_markup=_sysadmin_panel_markup(db, translate),
     )
 
 
@@ -9014,10 +9042,10 @@ async def _admin_edit_texts(
     await query.answer()
 
 
-async def _render_sysadmin_panel(query, translate: Translator) -> None:
+async def _render_sysadmin_panel(query, translate: Translator, db: Database) -> None:
     await query.edit_message_text(
         translate("sysadmin_panel", "heading", default="SysAdmin panel"),
-        reply_markup=sysadmin_panel_keyboard(translate),
+        reply_markup=_sysadmin_panel_markup(db, translate),
         parse_mode=ParseMode.HTML,
     )
 
@@ -9109,7 +9137,7 @@ async def _sysadmin_delete_database(
     )
     await query.edit_message_text(
         confirmation,
-        reply_markup=sysadmin_panel_keyboard(translate),
+        reply_markup=_sysadmin_panel_markup(db, translate),
     )
 
 
@@ -9609,7 +9637,7 @@ async def _send_database_export(query, context, db: Database, translate: Transla
             caption=caption,
         )
         await query.edit_message_text(
-            confirmation, reply_markup=sysadmin_panel_keyboard(translate)
+            confirmation, reply_markup=_sysadmin_panel_markup(db, translate)
         )
         return
     except (FileNotFoundError, OSError, TelegramError) as exc:
@@ -9617,7 +9645,7 @@ async def _send_database_export(query, context, db: Database, translate: Transla
 
     if not persisted:
         await query.edit_message_text(
-            error_message, reply_markup=sysadmin_panel_keyboard(translate)
+            error_message, reply_markup=_sysadmin_panel_markup(db, translate)
         )
         return
 
@@ -9630,7 +9658,7 @@ async def _send_database_export(query, context, db: Database, translate: Transla
         )
         await query.edit_message_text(
             fallback_confirmation,
-            reply_markup=sysadmin_panel_keyboard(translate),
+            reply_markup=_sysadmin_panel_markup(db, translate),
         )
         return
     except TelegramError:
@@ -9639,7 +9667,7 @@ async def _send_database_export(query, context, db: Database, translate: Transla
         logger.exception("Unexpected error sending in-memory database export", exc_info=True)
 
     await query.edit_message_text(
-        error_message, reply_markup=sysadmin_panel_keyboard(translate)
+        error_message, reply_markup=_sysadmin_panel_markup(db, translate)
     )
 
 
@@ -9785,7 +9813,7 @@ async def _export_environment_variables(query, context, translate: Translator) -
                     "env_empty",
                     default="No admin configuration environment variables found.",
                 ),
-                reply_markup=sysadmin_panel_keyboard(translate),
+                reply_markup=_sysadmin_panel_markup(db, translate),
             )
         except (BadRequest, TelegramError):
             try:
@@ -9807,7 +9835,7 @@ async def _export_environment_variables(query, context, translate: Translator) -
                 )
                 + f"\n<pre>{escape(payload)}</pre>",
                 parse_mode=ParseMode.HTML,
-                reply_markup=sysadmin_panel_keyboard(translate),
+                reply_markup=_sysadmin_panel_markup(db, translate),
             )
         except (BadRequest, TelegramError):
             try:
@@ -9920,7 +9948,7 @@ async def _send_recent_logs(query, context, translate: Translator) -> None:
             translate(
                 "sysadmin_panel", "logs_missing", default="No audit log file found."
             ),
-            reply_markup=sysadmin_panel_keyboard(translate),
+            reply_markup=_sysadmin_panel_markup(db, translate),
         )
         return
     try:
@@ -9932,7 +9960,7 @@ async def _send_recent_logs(query, context, translate: Translator) -> None:
                 "logs_error",
                 default=f"Unable to read audit log: {exc}",
             ),
-            reply_markup=sysadmin_panel_keyboard(translate),
+            reply_markup=_sysadmin_panel_markup(db, translate),
         )
         return
     tail = lines[-30:] if lines else []
@@ -9944,7 +9972,7 @@ async def _send_recent_logs(query, context, translate: Translator) -> None:
             )
             + f"\n{payload}",
             parse_mode=ParseMode.HTML,
-            reply_markup=sysadmin_panel_keyboard(translate),
+            reply_markup=_sysadmin_panel_markup(db, translate),
         )
         return
     buffer = io.BytesIO(payload.encode("utf-8"))
@@ -9967,7 +9995,7 @@ async def _send_application_logs(query, context, translate: Translator) -> None:
                 "app_logs_missing",
                 default="No application logs are available yet.",
             ),
-            reply_markup=sysadmin_panel_keyboard(translate),
+            reply_markup=_sysadmin_panel_markup(db, translate),
         )
         return
 
@@ -9992,7 +10020,7 @@ async def _send_application_logs(query, context, translate: Translator) -> None:
             )
             + f"\n<pre>{escape(payload)}</pre>",
             parse_mode=ParseMode.HTML,
-            reply_markup=sysadmin_panel_keyboard(translate),
+            reply_markup=_sysadmin_panel_markup(db, translate),
         )
         return
 
@@ -10379,11 +10407,35 @@ async def handle_sysadmin_actions(
     if command in {"panel", ""}:
         _clear_sysadmin_state(context)
         _sysadmin_state(context)["translator"] = translate
-        await _render_sysadmin_panel(query, translate)
+        await _render_sysadmin_panel(query, translate, db)
         return
 
     if command == "change_password":
         await _sysadmin_change_password(query, context)
+        return
+
+    if command == "password_required":
+        if len(parts) > 1 and parts[1] == "toggle":
+            current_value = db.get_registration_password_required()
+            new_value = db.set_registration_password_required(not current_value)
+            status_key = (
+                "password_required_status_on" if new_value else "password_required_status_off"
+            )
+            status_label = translate(
+                "sysadmin_panel",
+                status_key,
+                default="On" if new_value else "Off",
+            )
+            confirmation = translate(
+                "sysadmin_panel",
+                "password_required_confirmation",
+                default="Registration password requirement is now {status}.",
+                status=status_label,
+            )
+            await query.answer(confirmation, show_alert=True)
+            await _render_sysadmin_panel(query, translate, db)
+            return
+        await _render_sysadmin_panel(query, translate, db)
         return
 
     if command == "i18n":

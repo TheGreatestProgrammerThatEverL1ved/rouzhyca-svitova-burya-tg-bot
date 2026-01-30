@@ -43,6 +43,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "tradable_resources": [],
     "settings": {
         "registration_password": "",
+        "registration_password_required": True,
         "enable_i18n": False,
         "default_language": "en",
         "pending_trade_broadcasts": [],
@@ -418,6 +419,17 @@ class Database:
         if "registration_password" not in settings:
             settings["registration_password"] = DEFAULT_DB["settings"]["registration_password"]
             pending_write = True
+        if "registration_password_required" not in settings:
+            settings["registration_password_required"] = DEFAULT_DB["settings"][
+                "registration_password_required"
+            ]
+            pending_write = True
+        password_required = settings.get("registration_password_required")
+        if not isinstance(password_required, bool):
+            settings["registration_password_required"] = DEFAULT_DB["settings"][
+                "registration_password_required"
+            ]
+            pending_write = True
         data["settings"] = settings
 
         global_vars = data.setdefault("global_variables", {})
@@ -710,6 +722,26 @@ class Database:
         def mutator(data: Dict[str, Any]) -> None:
             settings = data.setdefault("settings", {})
             settings["registration_password"] = normalized
+
+        self.update(mutator)
+        return normalized
+
+    def get_registration_password_required(self) -> bool:
+        with self._lock:
+            settings = self._data.setdefault("settings", {})
+            required = settings.get("registration_password_required")
+            if not isinstance(required, bool):
+                required = DEFAULT_DB["settings"]["registration_password_required"]
+                settings["registration_password_required"] = required
+                self._write()
+            return required
+
+    def set_registration_password_required(self, enabled: bool) -> bool:
+        normalized = bool(enabled)
+
+        def mutator(data: Dict[str, Any]) -> None:
+            settings = data.setdefault("settings", {})
+            settings["registration_password_required"] = normalized
 
         self.update(mutator)
         return normalized
