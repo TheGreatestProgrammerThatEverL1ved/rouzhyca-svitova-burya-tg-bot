@@ -525,7 +525,7 @@
     "changes_select_country_resource_prompt": "Select a resource for {country}.",
     "conditions_button": "🧩 Conditions",
     "conditions_line": "Conditions: {conditions}",
-    "conditions_none": "No Conditions",
+    "conditions_none": ".",
     "conditions_not_met": "This decision is not available right now.",
     "countries_button": "🌍 Countries",
     "country_missing": "Country selection expired.",
