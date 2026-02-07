@@ -17223,7 +17223,7 @@ async def _apply_resource_adjustment(
                 payload.setdefault("name", country)
                 country_obj = build_country(payload)
                 enforce_caps(country_obj, caps)
-                resources.update(country_obj.resources)
+                country_data.setdefault("resources", {}).update(country_obj.resources)
             try:
                 after_value = int(resources.get(resource, 0))
             except (TypeError, ValueError):
