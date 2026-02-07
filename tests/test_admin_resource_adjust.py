@@ -58,12 +58,14 @@ def _query():
     return query
 
 
-def _seed_country(db, config, name="Testland"):
+def _seed_country(db, config, name="Testland", extra_resources=None):
+    if extra_resources is None:
+        extra_resources = {}
     country_data = {
         "name": name,
         "flag": "🏳️",
         "resources": {"money": 10, "steel": 5},
-        "extra_resources": {},
+        "extra_resources": extra_resources,
         "disabled_resources": [],
         "modifiers": config.default_modifiers.dict(),
         "players": [],
@@ -344,6 +346,34 @@ def test_apply_resource_adjustment_notifies_single_country(tmp_path):
     assert event["target_country"] == country_name
     assert event["resources_after"]["money"] == 15
     assert event["metadata"]["resource"] == "money"
+
+
+def test_admin_resource_adjust_caps_keep_extras_separate(tmp_path):
+    config = _config()
+    config.resource_caps = {"money": config_module.ResourceCapConfig(max=100)}
+    db = main.Database(path=tmp_path / "db.json")
+    _seed_country(db, config, extra_resources={"gems": 2})
+
+    context = _context(config)
+    state = main._admin_state(context)
+    state.update(
+        {
+            "resource": "gems",
+            "scope": "single",
+            "mode": "give",
+            "country": "Testland",
+        }
+    )
+
+    asyncio.run(main._apply_resource_adjustment(context, config, db, 1))
+
+    snapshot = db.snapshot()
+    country = snapshot["countries"]["Testland"]
+    assert country["extra_resources"] == {"gems": 3}
+    assert "money" in country["resources"]
+    assert "steel" in country["resources"]
+    assert "money" not in country["extra_resources"]
+    assert "steel" not in country["extra_resources"]
 
 
 def test_apply_resource_adjustment_notifies_global_players(tmp_path):
