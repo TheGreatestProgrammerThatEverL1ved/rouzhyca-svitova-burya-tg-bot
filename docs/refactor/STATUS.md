@@ -1,7 +1,7 @@
 # Current Status
 
-**Phase:** Phase 1 complete; Phase 2 is next
-**Current focus:** Behavioral baseline is stabilized and ready for domain-rule extraction.
+**Phase:** Phase 2 complete; Phase 3 is next
+**Current focus:** Domain rules are extracted and the existing Telegram adapter delegates to them.
 
 ## Phase 1 completed
 - Classified and resolved all 16 baseline failures from repository history and current contracts. Repaired incomplete Telegram/translator fakes and aligned stale expectations with the established silent-trade default, international resource-emoji source, grouped decision-change parser, current admin callbacks, and current locale content.
@@ -15,5 +15,17 @@
 - `.venv/bin/python -m compileall -q bot tests` passed.
 - `git diff --check` passed.
 
+## Phase 2 completed
+- Added a pure `bot.domain` package for resource storage and mutation, production and caps, purchase/deal validation, trade validation and transfers, control-decision conditions/effects, safe resource expressions, passive-effect scheduling, war queries, and deterministic move resolution.
+- `MoveResult` returns a copied next state plus structured applied/failed decision and passive-effect outcomes used by existing audit and broadcast paths. Resolution preserves the characterized production → decisions → passive effects → caps → move advancement order.
+- Existing Telegram handlers delegate purchases, deals, trades, decisions, wars, expressions, and move resolution to the domain APIs. Compatibility wrappers keep existing imports and tests stable; persistence remains unchanged for Phase 3.
+- Added direct domain tests for purity, input immutability, extensible resource transfers, expression safety, condition types, purchase constraints, and complete move outcomes. An architecture test prevents domain imports from Telegram, persistence, localization, or storage.
+
+## Validation
+- `.venv/bin/python -m pytest -q` → **147 passed in 0.60s** with no external-service attempts.
+- `.venv/bin/python -m compileall -q bot tests` passed.
+- `git diff --check` passed.
+- Dependency search and the architecture test confirm `bot.domain` has no Telegram, database, filesystem, environment, localization, or storage imports.
+
 ## Next
-- Begin Phase 2 in `PLAN.md`: extract deterministic domain rules while preserving the now-characterized behavior. Phase 2 has not started.
+- Begin Phase 3 in `PLAN.md`: establish explicit JSON store, migration, transaction, and remote-mirror boundaries while preserving the existing JSON format.

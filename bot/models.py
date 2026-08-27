@@ -8,6 +8,8 @@ from typing import Dict, List, Optional, TYPE_CHECKING
 
 from markdown import markdown as render_markdown
 
+from .domain.resources import BASE_RESOURCES
+
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .i18n import I18nManager, Translator
 
@@ -65,19 +67,6 @@ def modifier_label(modifier: str, translator: Optional["Translator"] = None) -> 
         if translated and translated != canonical:
             emoji = translated
     return f"{emoji} {label}" if emoji else label
-BASE_RESOURCES = [
-    "money",
-    "happiness",
-    "factories",
-    "military_factories",
-    "shipyards",
-    "divisions",
-    "ships",
-    "steel",
-    "oil",
-]
-
-
 @dataclass
 class Deal:
     id: str

@@ -98,6 +98,21 @@ from .resource_filters import (
     resource_storage_for_country,
     shared_base_resources as _shared_base_resources,
 )
+from .domain.economy import deal_purchase_error, purchase_cost
+from .domain.moves import resolve_move
+from .domain.decisions import (
+    condition_failures as domain_condition_failures,
+    conditions_pass as domain_conditions_pass,
+    country_at_war as domain_country_at_war,
+    projection_has_negative as domain_projection_has_negative,
+)
+from .domain.trades import apply_trade, validate_trade
+from .domain.expressions import (
+    evaluate_condition as domain_evaluate_condition,
+    evaluate_numeric as domain_evaluate_numeric,
+    integer_result as domain_integer_result,
+    tokenize_condition as domain_tokenize_condition,
+)
 from .utils import (
     build_country,
     calculate_production,
@@ -1186,24 +1201,7 @@ def _match_country_name(snapshot: Mapping[str, Any], name: str) -> Optional[str]
 def _country_at_war(
     snapshot: Mapping[str, Any], country: str, opponent: Optional[str] = None
 ) -> bool:
-    if not country:
-        return False
-    country_match = _match_country_name(snapshot, country)
-    if not country_match:
-        return False
-    opponent_match = _match_country_name(snapshot, opponent) if opponent else None
-    for entry in snapshot.get("wars", {}).values():
-        if entry.get("ended_at") is not None:
-            continue
-        countries = [str(name) for name in entry.get("countries", [])]
-        if country_match not in countries:
-            continue
-        if opponent_match:
-            if opponent_match in countries:
-                return True
-            continue
-        return True
-    return False
+    return domain_country_at_war(snapshot, country, opponent)
 
 
 def _lookup_resource_value(
@@ -1298,13 +1296,7 @@ def _evaluate_control_decision_condition(
 def _control_decision_conditions_pass(
     decision: Mapping[str, Any], snapshot: Mapping[str, Any], country: str
 ) -> bool:
-    conditions = _normalise_condition_entries(decision.get("conditions"))
-    if not conditions:
-        return True
-    return all(
-        _evaluate_control_decision_condition(condition, snapshot, country)
-        for condition in conditions
-    )
+    return domain_conditions_pass(decision, snapshot, country)
 
 
 def _control_decision_condition_has_foreign_reference(
@@ -1331,19 +1323,7 @@ def _control_decision_condition_has_foreign_reference(
 def _control_decision_condition_failures(
     decision: Mapping[str, Any], snapshot: Mapping[str, Any], country: str
 ) -> Tuple[bool, bool]:
-    conditions = _normalise_condition_entries(decision.get("conditions"))
-    if not conditions:
-        return False, False
-    local_failed = False
-    foreign_failed = False
-    for condition in conditions:
-        if _evaluate_control_decision_condition(condition, snapshot, country):
-            continue
-        if _control_decision_condition_has_foreign_reference(condition, snapshot, country):
-            foreign_failed = True
-        else:
-            local_failed = True
-    return local_failed, foreign_failed
+    return domain_condition_failures(decision, snapshot, country)
 
 
 def _control_decision_usage_counts(history_entry: Any) -> Dict[int, int]:
@@ -1464,11 +1444,7 @@ def _control_decision_projection_has_negative(
     country: str,
     decision: Mapping[str, Any],
 ) -> bool:
-    projected = _project_control_decision_resources(snapshot, country, decision)
-    for resources in projected.values():
-        if any(value < 0 for value in resources.values()):
-            return True
-    return False
+    return domain_projection_has_negative(snapshot, country, decision)
 
 
 def _runtime_resource_caps(
@@ -5578,20 +5554,14 @@ def _build_country_view_keyboard(
 
 
 def _calculate_purchase_cost(config: BotConfig, country: Country, resource: str) -> Optional[int]:
-    base_prices = config.purchase_prices.dict()
-    if resource not in base_prices:
-        return None
-    base_cost = base_prices[resource]
-    global_modifiers = config.purchase_price_modifiers.dict()
-    modifier = float(global_modifiers.get(resource, 1.0))
     meta = PURCHASABLE_BUILDINGS.get(resource, {})
-    modifier_key = meta.get("modifier_key")
-    if modifier_key:
-        modifier *= float(country.modifiers.get(modifier_key, 1.0))
-    adjusted_cost = base_cost * modifier
-    if adjusted_cost <= 0:
-        return 0
-    return max(1, int(math.ceil(adjusted_cost)))
+    return purchase_cost(
+        config.purchase_prices.dict(),
+        config.purchase_price_modifiers.dict(),
+        country.modifiers,
+        resource,
+        meta.get("modifier_key"),
+    )
 
 
 async def handle_country_actions(
@@ -6094,11 +6064,18 @@ async def _process_country_deal_purchase(
             current_count = int(move_purchases.get(deal_id, 0))
         except (TypeError, ValueError):
             current_count = 0
-        if max_per_move > 0 and current_count + quantity > max_per_move:
+        purchase_error = deal_purchase_error(
+            quantity=quantity,
+            price_per_unit=price_per_unit,
+            max_per_move=max_per_move,
+            already_purchased=current_count,
+            money=current_money,
+        )
+        if purchase_error == "move_limit":
             result["status"] = "limit"
             audit_snapshot["after"] = dict(audit_snapshot["before"])
             return
-        if current_money < cost:
+        if purchase_error == "insufficient_money":
             result["status"] = "insufficient"
             audit_snapshot["after"] = dict(audit_snapshot["before"])
             return
@@ -7506,7 +7483,8 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
     snapshot = db.snapshot()
     from_country = snapshot["countries"].get(trade.from_country)
     to_country = snapshot["countries"].get(trade.to_country)
-    if not from_country or not to_country:
+    trade_error = validate_trade(snapshot, trade)
+    if trade_error == "missing_country":
         log_game_event(
             "trade_execution_failed",
             actor=actor,
@@ -7527,7 +7505,7 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
         db.delete_trade(trade.trade_id)
         return
 
-    if not trade.offer_from and not trade.offer_to:
+    if trade_error == "no_resources_exchanged":
         log_game_event(
             "trade_execution_noop",
             actor=actor,
@@ -7547,13 +7525,7 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
         db.delete_trade(trade.trade_id)
         return
 
-    def has_enough(country: Dict[str, Dict[str, int]], offer: Dict[str, int]) -> bool:
-        for resource, amount in offer.items():
-            if country["resources"].get(resource, 0) < amount:
-                return False
-        return True
-
-    if not has_enough(from_country, trade.offer_from) or not has_enough(to_country, trade.offer_to):
+    if trade_error == "insufficient_resources":
         log_game_event(
             "trade_execution_failed",
             actor=actor,
@@ -7586,14 +7558,7 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
         }
 
     def mutator(data: Dict[str, Dict]) -> None:
-        fc = data["countries"][trade.from_country]
-        tc = data["countries"][trade.to_country]
-        for resource, amount in trade.offer_from.items():
-            fc["resources"][resource] = fc["resources"].get(resource, 0) - amount
-            tc["resources"][resource] = tc["resources"].get(resource, 0) + amount
-        for resource, amount in trade.offer_to.items():
-            tc["resources"][resource] = tc["resources"].get(resource, 0) - amount
-            fc["resources"][resource] = fc["resources"].get(resource, 0) + amount
+        apply_trade(data, trade)
 
     war_end_info: Optional[Dict[str, Any]] = None
     with db.batch_update():
@@ -16831,6 +16796,7 @@ def _resource_expression_variables(
 
 
 def _normalize_expression_result(value: float) -> int:
+    return domain_integer_result(value)
     if not math.isfinite(value):
         raise ValueError("Expression result is not finite.")
     rounded = round(value)
@@ -16844,6 +16810,7 @@ def _evaluate_resource_expression(
     variables: Mapping[str, float],
     allowed_identifiers: set[str],
 ) -> float:
+    return domain_evaluate_numeric(expression, variables, allowed_identifiers)
     try:
         parsed = ast.parse(expression, mode="eval")
     except SyntaxError as exc:
@@ -16906,6 +16873,10 @@ def _split_adjustment_input(value: str) -> Tuple[str, Optional[str]]:
 
 
 def _tokenize_condition_expression(expression: str) -> List[Tuple[str, str]]:
+    try:
+        return domain_tokenize_condition(expression)
+    except ValueError as exc:
+        raise _ConditionParseError(str(exc)) from exc
     pattern = re.compile(
         r"\s*(?:(?P<number>\d+(?:\.\d+)?)|(?P<ident>[A-Za-z_][A-Za-z0-9_]*)|"
         r"(?P<op><=|>=|==|!=|<|>)|(?P<lparen>\()|(?P<rparen>\)))"
@@ -17022,6 +16993,7 @@ def _parse_condition_expression(
 def _evaluate_condition_expression(
     node: Tuple[str, Any], variables: Mapping[str, float]
 ) -> bool:
+    return domain_evaluate_condition(node, variables)
     kind = node[0]
     if kind == "cmp":
         _, identifier, operator, right = node
@@ -19898,7 +19870,24 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
     passive_before_states: Dict[str, Dict[str, int]] = {}
     passive_before_globals: Dict[str, int] = {}
 
+    caps = _runtime_resource_caps(context, config, db)
+    move_result = resolve_move(
+        before_snapshot,
+        rules=rules_source,
+        passive_effects=passive_effects,
+        caps=caps,
+    )
+    applied_decisions = move_result.applied_decisions
+    failed_decisions = move_result.failed_decisions
+    applied_passive_effects = defaultdict(list, move_result.passive_effects)
+    applied_global_passive_effects = move_result.global_passive_effects
+    passive_before_states = move_result.passive_before
+    passive_before_globals = move_result.globals_before
+
     def mutator(data: Dict[str, Dict]) -> None:
+        data.clear()
+        data.update(move_result.state)
+        return
         global_vars = data.setdefault("global_variables", {})
         move_number = _current_move_number(data)
         decisions = data.setdefault("control_decisions", {})
