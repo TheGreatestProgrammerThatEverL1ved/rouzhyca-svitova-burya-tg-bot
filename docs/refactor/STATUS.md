@@ -1,7 +1,7 @@
 # Current Status
 
-**Phase:** Phase 2 complete; Phase 3 is next
-**Current focus:** Domain rules are extracted and the existing Telegram adapter delegates to them.
+**Phase:** Phase 3 complete; Phase 4 is next
+**Current focus:** JSON persistence mechanics, compatibility normalization, state commits, and remote mirroring have explicit boundaries.
 
 ## Phase 1 completed
 - Classified and resolved all 16 baseline failures from repository history and current contracts. Repaired incomplete Telegram/translator fakes and aligned stale expectations with the established silent-trade default, international resource-emoji source, grouped decision-change parser, current admin callbacks, and current locale content.
@@ -30,5 +30,20 @@
 - `git diff --check` passed.
 - Dependency search and the architecture test confirm `bot.domain` has no Telegram, database, filesystem, environment, localization, or storage imports.
 
+## Phase 3 completed
+- Added an independently testable `JsonStore` for locked JSON loads, unique temporary-file writes, atomic replacement, and best-effort remote restore/mirroring through an injected protocol. R2 continues to use `data/database.json`; failed restores retain local data and failed uploads retain the committed local copy.
+- Moved JSON normalization and legacy migrations into `DatabaseNormalizer` without changing the human-editable schema. Direct tests cover idempotence and preservation of unknown country and top-level fields.
+- Kept the existing aggregate-oriented `Database` API while adding a copy-on-write `commit` boundary. Failed mutations and failed batches roll back in-memory state; batches hold the database lock and produce one local save/remote upload.
+- Move progression and successful trade execution now have explicit regression assertions proving one persistence save per logical operation.
+- Added focused storage tests for operation without Telegram/game rules, atomic-write failure, remote restore/upload failures, and transaction rollback.
+
+## Phase 3 validation
+- `.venv/bin/python -m pytest -q` → **159 passed in 0.74s** with no external-service attempts.
+- `.venv/bin/python -m compileall -q bot tests` passed.
+- `git diff --check` passed.
+- Current and legacy fixtures were reloaded twice and compared for idempotence; their custom top-level extensions remained intact.
+- Dependency search confirms the local JSON store has no Telegram, domain, configuration, or game-rule imports.
+- Reviewed the persistence surface after extraction: `JsonStore`, `RemoteMirror`, `DatabaseNormalizer`, and `Database.commit` each represent a required Phase 3 responsibility; obsolete in-class storage/normalization paths were removed.
+
 ## Next
-- Begin Phase 3 in `PLAN.md`: establish explicit JSON store, migration, transaction, and remote-mirror boundaries while preserving the existing JSON format.
+- Begin Phase 4 in `PLAN.md`: introduce cohesive application services. Do not start it as part of Phase 3.

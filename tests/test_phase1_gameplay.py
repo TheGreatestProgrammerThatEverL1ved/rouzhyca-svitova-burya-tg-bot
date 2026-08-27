@@ -87,9 +87,12 @@ async def test_trade_execution_transfers_atomically_then_broadcasts_to_history(
     config = _config()
     context = _context(config, database)
     monkeypatch.setattr(main, "notify_trade_state", AsyncMock())
+    save = Mock(wraps=database._store.save)
+    monkeypatch.setattr(database._store, "save", save)
 
     await main.execute_trade(context, config, database, trade)
 
+    assert save.call_count == 1
     snapshot = database.snapshot()
     assert snapshot["countries"]["A"]["resources"]["money"] == 70
     assert snapshot["countries"]["A"]["resources"]["oil"] == 4
@@ -228,9 +231,12 @@ async def test_move_order_applies_production_decision_passive_effect_then_cap(
     context = _context(config, database)
     monkeypatch.setattr(main, "_broadcast_to_all_players", AsyncMock())
     monkeypatch.setattr(main, "broadcast_standard_trades", AsyncMock())
+    save = Mock(wraps=database._store.save)
+    monkeypatch.setattr(database._store, "save", save)
 
     await main.perform_next_move(context, config, database)
 
+    assert save.call_count == 1
     snapshot = database.snapshot()
     assert snapshot["countries"]["A"]["resources"]["money"] == 60
     assert snapshot["global_variables"]["tension"] == 5

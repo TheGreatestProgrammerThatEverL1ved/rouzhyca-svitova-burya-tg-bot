@@ -1,7 +1,6 @@
 """JSON-based persistent storage for the Telegram strategy bot."""
 from __future__ import annotations
 
-import json
 import logging
 import threading
 import time
@@ -23,7 +22,9 @@ from .config import (
     resource_cap_to_dict,
     resource_caps_to_dict,
 )
+from .database_schema import DatabaseNormalizer
 from .storage import R2Storage
+from .persistence import JsonStore, RemoteMirror
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "database.json"
 R2_DB_KEY = "data/database.json"
@@ -75,7 +76,7 @@ class Database:
         path: Optional[Path] = None,
         *,
         default_language: str = "en",
-        cloud_storage: Optional[R2Storage] = None,
+        cloud_storage: Optional[RemoteMirror] = None,
     ) -> None:
         self.path = path or DATA_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,11 +85,21 @@ class Database:
         self._pending_write_after_load = False
         self._batch_depth = 0
         self._pending_batch_write = False
+        self._batch_original_data: Optional[Dict[str, Any]] = None
         self.default_language = (default_language or "en").strip() or "en"
+        self._normalizer = DatabaseNormalizer(
+            DEFAULT_DB,
+            default_language=self.default_language,
+        )
         self.cloud_storage = cloud_storage or R2Storage.from_env()
         if not self.cloud_storage:
             logger.info("R2 disabled or misconfigured; using local JSON storage only")
-        self._restore_from_r2()
+        self._store = JsonStore(
+            self.path,
+            remote_mirror=self.cloud_storage,
+            remote_key=R2_DB_KEY,
+        )
+        self._store.restore()
         self._data = self._load()
         if self._pending_write_after_load:
             self._write()
@@ -96,474 +107,6 @@ class Database:
 
     # ------------------------------------------------------------------
     # Internal helpers
-    def _normalise_resource_caps(self, raw: Optional[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
-        if not isinstance(raw, dict):
-            return {}
-        parsed = parse_resource_caps(raw)
-        return {name: resource_cap_to_dict(cap) for name, cap in parsed.items()}
-
-    def _normalise_passive_effects(self, raw: Optional[Any]) -> List[Dict[str, Any]]:
-        parsed = parse_passive_effects(raw)
-        return passive_effects_to_dict(parsed)
-
-    def _normalise_control_decisions(
-        self, raw: Optional[Dict[str, Any]]
-    ) -> Dict[str, List[Dict[str, Any]]]:
-        if not isinstance(raw, dict):
-            return {}
-        normalised: Dict[str, List[Dict[str, Any]]] = {}
-        for country, entries in raw.items():
-            if not isinstance(entries, list):
-                continue
-            cleaned: List[Dict[str, Any]] = []
-            for entry in entries:
-                if not isinstance(entry, dict):
-                    continue
-                try:
-                    number = int(entry.get("number"))
-                except (TypeError, ValueError):
-                    continue
-                name = str(entry.get("name", "")).strip()
-                description = str(entry.get("description", "")).strip()
-                enabled = bool(entry.get("enabled", True))
-                max_uses_raw = entry.get("max_uses")
-                if max_uses_raw is None:
-                    if "one_time" in entry:
-                        max_uses = 1 if bool(entry.get("one_time", False)) else 0
-                    else:
-                        max_uses = 1
-                else:
-                    try:
-                        max_uses = int(max_uses_raw)
-                    except (TypeError, ValueError):
-                        max_uses = 1
-                if max_uses < 0:
-                    max_uses = 0
-                changes_raw = entry.get("resource_changes", {})
-                if not isinstance(changes_raw, dict):
-                    changes_raw = {}
-                changes: Dict[str, int] = {}
-                for res, delta in changes_raw.items():
-                    if res is None:
-                        continue
-                    res_name = str(res).strip()
-                    if not res_name:
-                        continue
-                    try:
-                        changes[res_name] = int(delta)
-                    except (TypeError, ValueError):
-                        continue
-                global_raw = entry.get("global_changes", {})
-                if not isinstance(global_raw, dict):
-                    global_raw = {}
-                global_changes: Dict[str, int] = {}
-                for variable, delta in global_raw.items():
-                    if variable is None:
-                        continue
-                    variable_name = str(variable).strip()
-                    if not variable_name:
-                        continue
-                    try:
-                        global_changes[variable_name] = int(delta)
-                    except (TypeError, ValueError):
-                        continue
-                country_changes_raw = entry.get("country_resource_changes", {})
-                if not isinstance(country_changes_raw, dict):
-                    country_changes_raw = {}
-                country_resource_changes: Dict[str, Dict[str, int]] = {}
-                for target_country, resources in country_changes_raw.items():
-                    if target_country is None:
-                        continue
-                    target_country_name = str(target_country).strip()
-                    if not target_country_name:
-                        continue
-                    if not isinstance(resources, dict):
-                        continue
-                    parsed_resources: Dict[str, int] = {}
-                    for res, delta in resources.items():
-                        if res is None:
-                            continue
-                        res_name = str(res).strip()
-                        if not res_name:
-                            continue
-                        try:
-                            parsed_resources[res_name] = int(delta)
-                        except (TypeError, ValueError):
-                            continue
-                    if parsed_resources:
-                        country_resource_changes[target_country_name] = parsed_resources
-                conditions: List[str] = []
-                raw_conditions = entry.get("conditions")
-                if isinstance(raw_conditions, str):
-                    condition_text = raw_conditions.strip()
-                    if condition_text:
-                        conditions.append(condition_text)
-                elif isinstance(raw_conditions, list):
-                    for condition in raw_conditions:
-                        if condition is None:
-                            continue
-                        condition_text = str(condition).strip()
-                        if condition_text:
-                            conditions.append(condition_text)
-                cleaned.append(
-                    {
-                        "number": number,
-                        "name": name,
-                        "description": description,
-                        "enabled": enabled,
-                        "max_uses": max_uses,
-                        "resource_changes": changes,
-                        "global_changes": global_changes,
-                        "country_resource_changes": country_resource_changes,
-                        "conditions": conditions,
-                    }
-                )
-            if cleaned:
-                cleaned.sort(key=lambda item: item.get("number", 0))
-                normalised[country] = cleaned
-        return normalised
-
-    def _normalise_control_decision_history(
-        self, raw: Optional[Dict[str, Any]]
-    ) -> Dict[str, Dict[int, int]]:
-        if not isinstance(raw, dict):
-            return {}
-        normalised: Dict[str, Dict[int, int]] = {}
-        for country, entries in raw.items():
-            counts: Dict[int, int] = {}
-            if isinstance(entries, dict):
-                for key, value in entries.items():
-                    try:
-                        number = int(key)
-                        count = int(value)
-                    except (TypeError, ValueError):
-                        continue
-                    if count <= 0:
-                        continue
-                    counts[number] = count
-            elif isinstance(entries, list):
-                for value in entries:
-                    try:
-                        number = int(value)
-                    except (TypeError, ValueError):
-                        continue
-                    counts[number] = counts.get(number, 0) + 1
-            else:
-                continue
-            if counts:
-                normalised[str(country)] = dict(sorted(counts.items()))
-        return normalised
-
-    def _normalise_decision_markers(
-        self, markers: Optional[Dict[str, Dict[str, Any]]]
-    ) -> Dict[str, Dict[str, int]]:
-        if not isinstance(markers, dict):
-            return {}
-        normalised: Dict[str, Dict[str, int]] = {}
-        for country, meta in markers.items():
-            if not isinstance(meta, dict):
-                continue
-            try:
-                number = int(meta.get("number"))
-            except (TypeError, ValueError):
-                continue
-            try:
-                move = int(meta.get("move"))
-            except (TypeError, ValueError):
-                move = None
-            entry: Dict[str, int] = {"number": number}
-            if move is not None:
-                entry["move"] = move
-            normalised[str(country)] = entry
-        return normalised
-
-    def _normalise_locale_overrides(
-        self, raw: Optional[Dict[str, Any]]
-    ) -> Dict[str, Dict[str, Dict[str, str]]]:
-        normalized_overrides: Dict[str, Dict[str, Dict[str, str]]] = {}
-        if not isinstance(raw, dict):
-            return normalized_overrides
-        for language, contexts in raw.items():
-            if not isinstance(contexts, dict):
-                continue
-            language_key = str(language).strip().lower()
-            if not language_key:
-                continue
-            normalized_contexts: Dict[str, Dict[str, str]] = {}
-            for context_name, entries in contexts.items():
-                if not isinstance(entries, dict):
-                    continue
-                context_key = str(context_name).strip()
-                if not context_key:
-                    continue
-                normalized_entries: Dict[str, str] = {}
-                for entry_key, entry_value in entries.items():
-                    if entry_key is None:
-                        continue
-                    entry_key_str = str(entry_key).strip()
-                    if not entry_key_str:
-                        continue
-                    if not isinstance(entry_value, str):
-                        continue
-                    normalized_entries[entry_key_str] = entry_value
-                if normalized_entries:
-                    normalized_contexts[context_key] = normalized_entries
-            if normalized_contexts:
-                normalized_overrides[language_key] = normalized_contexts
-        return normalized_overrides
-
-    def _normalise_wars(self, raw: Optional[Any]) -> Dict[str, Dict[str, Any]]:
-        wars: Dict[str, Dict[str, Any]] = {}
-        if isinstance(raw, dict):
-            items = list(raw.items())
-        elif isinstance(raw, list):
-            items = [(None, entry) for entry in raw if isinstance(entry, dict)]
-        else:
-            return wars
-
-        for key, entry in items:
-            if not isinstance(entry, dict):
-                continue
-            countries_raw = entry.get("countries", [])
-            if not isinstance(countries_raw, list):
-                continue
-            countries: List[str] = []
-            for country in countries_raw:
-                name = str(country or "").strip()
-                if name and name not in countries:
-                    countries.append(name)
-            if len(countries) != 2:
-                continue
-            countries = sorted(countries)
-            war_key = str(key or "").strip() or "|".join(countries)
-            try:
-                started_at = float(entry.get("started_at", time.time()))
-            except (TypeError, ValueError):
-                started_at = time.time()
-                self._pending_write_after_load = True
-            ended_at_value = entry.get("ended_at")
-            ended_at: Optional[float]
-            if ended_at_value is None:
-                ended_at = None
-            else:
-                try:
-                    ended_at = float(ended_at_value)
-                except (TypeError, ValueError):
-                    ended_at = None
-                    self._pending_write_after_load = True
-            try:
-                started_by = int(entry.get("started_by"))
-            except (TypeError, ValueError):
-                started_by = None
-            try:
-                ended_by = int(entry.get("ended_by")) if ended_at is not None else None
-            except (TypeError, ValueError):
-                ended_by = None
-            start_markers = self._normalise_decision_markers(
-                entry.get("start_decisions")
-            )
-            end_markers = self._normalise_decision_markers(entry.get("end_decisions"))
-            end_reason = entry.get("end_reason")
-            if isinstance(end_reason, str):
-                end_reason = end_reason.strip()
-            else:
-                end_reason = None
-            end_metadata = entry.get("end_metadata")
-            if not isinstance(end_metadata, dict):
-                end_metadata = {}
-            wars[war_key] = {
-                "countries": countries,
-                "started_at": started_at,
-                "ended_at": ended_at,
-                "started_by": started_by,
-                "ended_by": ended_by,
-                "start_decisions": start_markers,
-                "end_decisions": end_markers,
-                "end_reason": end_reason,
-                "end_metadata": end_metadata,
-            }
-        return wars
-
-    def _normalize_payload(self, data: Dict[str, Any]) -> tuple[Dict[str, Any], bool, bool]:
-        pending_write = False
-        had_tradable_resources_key = "tradable_resources" in data
-        if not isinstance(data.get("tradable_resources"), list):
-            data["tradable_resources"] = []
-
-        settings = data.get("settings")
-        if not isinstance(settings, dict):
-            settings = {}
-            pending_write = True
-        legacy_password = ""
-        if "enable_i18n" not in settings:
-            settings["enable_i18n"] = DEFAULT_DB["settings"]["enable_i18n"]
-            pending_write = True
-        enable_i18n = settings.get("enable_i18n")
-        if not isinstance(enable_i18n, bool):
-            settings["enable_i18n"] = DEFAULT_DB["settings"]["enable_i18n"]
-            pending_write = True
-        if "default_language" not in settings:
-            settings["default_language"] = self.default_language
-            pending_write = True
-        default_language = settings.get("default_language")
-        if not isinstance(default_language, str) or not default_language.strip():
-            settings["default_language"] = self.default_language
-            pending_write = True
-        global_vars = data.get("global_variables")
-        if isinstance(global_vars, dict) and "registration_password" in global_vars:
-            legacy_value = global_vars.pop("registration_password", "")
-            legacy_password = legacy_value if isinstance(legacy_value, str) else ""
-            pending_write = True
-        if legacy_password:
-            settings.setdefault("registration_password", legacy_password)
-        if "registration_password" not in settings:
-            settings["registration_password"] = DEFAULT_DB["settings"]["registration_password"]
-            pending_write = True
-        if "registration_password_required" not in settings:
-            settings["registration_password_required"] = DEFAULT_DB["settings"][
-                "registration_password_required"
-            ]
-            pending_write = True
-        password_required = settings.get("registration_password_required")
-        if not isinstance(password_required, bool):
-            settings["registration_password_required"] = DEFAULT_DB["settings"][
-                "registration_password_required"
-            ]
-            pending_write = True
-        data["settings"] = settings
-
-        global_vars = data.setdefault("global_variables", {})
-        move_value = global_vars.get("move_number")
-        try:
-            move_number = int(move_value)
-        except (TypeError, ValueError):
-            move_number = DEFAULT_DB["global_variables"].get("move_number", 1)
-            pending_write = True
-        if move_number < 1:
-            move_number = 1
-            pending_write = True
-        global_vars["move_number"] = move_number
-
-        sysadmins = data.get("sysadmins")
-        if not isinstance(sysadmins, list):
-            data["sysadmins"] = []
-            pending_write = True
-        rules = data.get("rules")
-        normalized_rules: Dict[str, Dict[str, Any]] = {}
-        if isinstance(rules, dict):
-            for name, entry in rules.items():
-                if isinstance(entry, dict):
-                    enabled = bool(entry.get("enabled", False))
-                    modifiers = entry.get("modifiers", {})
-                    if not isinstance(modifiers, dict):
-                        modifiers = {}
-                        pending_write = True
-                    normalized_rules[name] = {
-                        "enabled": enabled,
-                        "modifiers": modifiers,
-                    }
-                elif isinstance(entry, bool):
-                    normalized_rules[name] = {"enabled": bool(entry), "modifiers": {}}
-                    pending_write = True
-            if normalized_rules != rules:
-                data["rules"] = normalized_rules
-                pending_write = True
-            else:
-                data["rules"] = dict(rules)
-        else:
-            data["rules"] = {}
-            if rules not in (None, {}):
-                pending_write = True
-
-        raw_passive_effects = data.get("passive_effects")
-        normalised_passive_effects = self._normalise_passive_effects(raw_passive_effects)
-        if normalised_passive_effects != (raw_passive_effects if isinstance(raw_passive_effects, list) else []):
-            pending_write = True
-        data["passive_effects"] = normalised_passive_effects
-
-        raw_caps = data.get("resource_caps")
-        legacy_caps: Dict[str, Any] = {}
-        for legacy_key in ("divisions_per_steel", "ships_per_oil"):
-            if legacy_key in data:
-                legacy_caps[legacy_key] = data.pop(legacy_key)
-                pending_write = True
-        if isinstance(raw_caps, dict):
-            legacy_caps.update(raw_caps)
-        elif raw_caps not in (None, {}):
-            pending_write = True
-        normalised_caps = self._normalise_resource_caps(legacy_caps)
-        if normalised_caps != legacy_caps:
-            pending_write = True
-        data["resource_caps"] = normalised_caps
-
-        control_decisions = self._normalise_control_decisions(
-            data.get("control_decisions")
-        )
-        if control_decisions != data.get("control_decisions"):
-            pending_write = True
-        data["control_decisions"] = control_decisions
-        raw_choices = data.get("control_decision_choices")
-        choices: Dict[str, Dict[str, int]] = {}
-        if isinstance(raw_choices, dict):
-            for country, entry in raw_choices.items():
-                if not isinstance(entry, dict):
-                    continue
-                try:
-                    number = int(entry.get("number"))
-                    move_number = int(entry.get("move", global_vars["move_number"]))
-                except (TypeError, ValueError):
-                    continue
-                choices[country] = {"number": number, "move": move_number}
-        if choices != raw_choices:
-            pending_write = True
-        data["control_decision_choices"] = choices
-        control_decision_history = self._normalise_control_decision_history(
-            data.get("control_decision_history")
-        )
-        if control_decision_history != data.get("control_decision_history"):
-            pending_write = True
-        data["control_decision_history"] = control_decision_history
-        wars = self._normalise_wars(data.get("wars"))
-        if wars != data.get("wars"):
-            pending_write = True
-        data["wars"] = wars
-        text_overrides = data.get("text_overrides")
-        normalized_text_overrides = self._normalise_locale_overrides(text_overrides)
-        if normalized_text_overrides != (text_overrides if isinstance(text_overrides, dict) else {}):
-            pending_write = True
-        data["text_overrides"] = normalized_text_overrides
-        locale_overrides = data.get("locale_overrides")
-        normalized_locale_overrides = self._normalise_locale_overrides(locale_overrides)
-        if not normalized_locale_overrides and normalized_text_overrides:
-            normalized_locale_overrides = deepcopy(normalized_text_overrides)
-            pending_write = True
-        if normalized_locale_overrides != (locale_overrides if isinstance(locale_overrides, dict) else {}):
-            pending_write = True
-        data["locale_overrides"] = normalized_locale_overrides
-        players = data.get("players")
-        if isinstance(players, dict):
-            for info in players.values():
-                if not isinstance(info, dict):
-                    continue
-                language = info.get("language")
-                if isinstance(language, str) and language.strip():
-                    continue
-                info["language"] = self.default_language
-                pending_write = True
-        countries = data.get("countries")
-        if isinstance(countries, dict):
-            for entry in countries.values():
-                if not isinstance(entry, dict):
-                    continue
-                goal = entry.get("national_goal")
-                if not isinstance(goal, str):
-                    entry["national_goal"] = ""
-                    pending_write = True
-                description = entry.get("description")
-                if not isinstance(description, str):
-                    entry["description"] = ""
-                    pending_write = True
-        return data, pending_write, had_tradable_resources_key
 
     def _load(self) -> Dict[str, Any]:
         if not self.path.exists():
@@ -573,59 +116,16 @@ class Database:
             settings["default_language"] = self.default_language
             settings["enable_i18n"] = DEFAULT_DB["settings"].get("enable_i18n", False)
             return payload
-        with self.path.open("r", encoding="utf-8") as fh:
-            data = json.load(fh)
-            data, pending_write, had_tradable_resources_key = self._normalize_payload(data)
-            self._had_tradable_resources_key = had_tradable_resources_key
-            self._pending_write_after_load = pending_write
-            return data
+        data = self._store.load()
+        if data is None:
+            raise RuntimeError("JSON store disappeared while loading")
+        data, pending_write, had_tradable_resources_key = self._normalizer.normalize(data)
+        self._had_tradable_resources_key = had_tradable_resources_key
+        self._pending_write_after_load = pending_write
+        return data
 
     def _write(self) -> None:
-        tmp_path = self.path.with_suffix(".tmp")
-        with tmp_path.open("w", encoding="utf-8") as fh:
-            json.dump(self._data, fh, indent=2, ensure_ascii=False)
-        tmp_path.replace(self.path)
-        self._sync_to_r2()
-
-    def _restore_from_r2(self) -> None:
-        if not self.cloud_storage:
-            return
-        try:
-            logger.info(
-                "Attempting to restore database from R2 bucket %s with key %s",
-                self.cloud_storage.config.bucket,
-                R2_DB_KEY,
-            )
-            restored = self.cloud_storage.download_to_file(R2_DB_KEY, self.path)
-            if restored:
-                logger.info("Restored database from R2 into %s", self.path)
-            else:
-                logger.info("R2 restore unavailable; continuing with local data at %s", self.path)
-        except Exception:
-            logger.exception(
-                "R2 restore skipped due to error; falling back to local data"
-            )
-
-    def _sync_to_r2(self) -> None:
-        if not self.cloud_storage:
-            return
-        try:
-            logger.info(
-                "Syncing database to R2 bucket %s with key %s",
-                self.cloud_storage.config.bucket,
-                R2_DB_KEY,
-            )
-            uploaded = self.cloud_storage.upload_file(self.path, R2_DB_KEY)
-            if uploaded:
-                logger.info("Database synced to R2 at key %s", R2_DB_KEY)
-            else:
-                logger.warning(
-                    "R2 sync skipped due to missing permissions or connectivity; local copy remains the source of truth"
-                )
-        except Exception:
-            logger.exception(
-                "Failed to sync database to R2; continuing with local copy"
-            )
+        self._store.save(self._data)
 
     # ------------------------------------------------------------------
     # Public API
@@ -639,36 +139,69 @@ class Database:
         data = deepcopy(DEFAULT_DB)
         for key, value in snapshot.items():
             data[key] = value
-        normalised, _, had_tradable_resources_key = self._normalize_payload(data)
+        normalised, _, had_tradable_resources_key = self._normalizer.normalize(data)
         with self._lock:
+            previous_data = self._data
+            previous_had_key = self._had_tradable_resources_key
             self._data = normalised
             self._had_tradable_resources_key = had_tradable_resources_key
-            self._write()
+            try:
+                self._write()
+            except BaseException:
+                self._data = previous_data
+                self._had_tradable_resources_key = previous_had_key
+                raise
             return deepcopy(self._data)
 
-    def update(self, mutator, *, defer_sync: bool = False) -> Dict[str, Any]:
-        """Apply *mutator* to the database and persist it."""
-
+    def commit(self, mutator, *, defer_sync: bool = False) -> Dict[str, Any]:
+        """Commit one complete state transition."""
         with self._lock:
-            mutator(self._data)
+            previous_data = self._data
+            next_data = deepcopy(previous_data)
+            mutator(next_data)
+            self._data = next_data
             if defer_sync or self._batch_depth > 0:
                 self._pending_batch_write = True
             else:
-                self._write()
+                try:
+                    self._write()
+                except BaseException:
+                    self._data = previous_data
+                    raise
             return deepcopy(self._data)
+
+    def update(self, mutator, *, defer_sync: bool = False) -> Dict[str, Any]:
+        """Compatibility alias for :meth:`commit`."""
+        return self.commit(mutator, defer_sync=defer_sync)
 
     @contextmanager
     def batch_update(self) -> Iterable[None]:
         with self._lock:
+            outermost = self._batch_depth == 0
+            if outermost:
+                self._batch_original_data = self._data
             self._batch_depth += 1
-        try:
-            yield
-        finally:
-            with self._lock:
+            try:
+                yield
+            except BaseException:
                 self._batch_depth = max(0, self._batch_depth - 1)
-                if self._batch_depth == 0 and self._pending_batch_write:
+                if outermost:
+                    self._data = self._batch_original_data
+                    self._batch_original_data = None
                     self._pending_batch_write = False
-                    self._write()
+                raise
+            else:
+                self._batch_depth = max(0, self._batch_depth - 1)
+                if outermost:
+                    try:
+                        if self._pending_batch_write:
+                            self._write()
+                    except BaseException:
+                        self._data = self._batch_original_data
+                        raise
+                    finally:
+                        self._batch_original_data = None
+                        self._pending_batch_write = False
 
     def get_resource_caps(self) -> Dict[str, Dict[str, Any]]:
         with self._lock:
