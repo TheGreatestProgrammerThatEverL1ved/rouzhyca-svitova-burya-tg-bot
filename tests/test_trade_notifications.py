@@ -11,6 +11,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 config_module = importlib.import_module("bot.config")
 main = importlib.import_module("bot.main")
+trade_workflow = importlib.import_module("bot.telegram.trades")
 i18n_module = importlib.import_module("bot.i18n")
 database_module = importlib.import_module("bot.database")
 models_module = importlib.import_module("bot.models")
@@ -87,7 +88,7 @@ def test_broadcast_trade_localizes_summary(tmp_path):
         },
     }
 
-    asyncio.run(main.broadcast_trade(context, trade, snapshot))
+    asyncio.run(trade_workflow.broadcast_trade(context, trade, snapshot))
 
     send_calls = context.bot.send_message.await_args_list
     assert send_calls, "broadcast should send notifications"
@@ -143,7 +144,9 @@ def test_show_current_trades_lists_localized_summary(tmp_path):
         )
     )
 
-    asyncio.run(main.show_current_trades(query, context, snapshot, "Alpha"))
+    asyncio.run(
+        trade_workflow.show_current_trades(query, context, snapshot, "Alpha")
+    )
 
     edit_call = query.edit_message_text.await_args
     text = edit_call.args[0]

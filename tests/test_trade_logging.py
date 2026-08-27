@@ -12,6 +12,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 config_module = importlib.import_module("bot.config")
 main = importlib.import_module("bot.main")
+trade_workflow = importlib.import_module("bot.telegram.trades")
 models = importlib.import_module("bot.models")
 
 
@@ -69,7 +70,7 @@ def test_execute_trade_logs_audit(tmp_path):
     )
 
     logger_mock = Mock()
-    main.game_logger = logger_mock
+    trade_workflow.game_logger = logger_mock
 
     context = SimpleNamespace(
         application=SimpleNamespace(
@@ -82,7 +83,7 @@ def test_execute_trade_logs_audit(tmp_path):
         bot=SimpleNamespace(edit_message_text=AsyncMock()),
     )
 
-    asyncio.run(main.execute_trade(context, config, db, trade))
+    asyncio.run(trade_workflow.execute_trade(context, config, db, trade))
 
     assert logger_mock.info.call_count == 2
     events = [call.kwargs["extra"]["event"] for call in logger_mock.info.call_args_list]

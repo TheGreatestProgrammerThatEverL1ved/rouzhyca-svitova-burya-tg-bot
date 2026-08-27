@@ -8,6 +8,9 @@ from bot.config import BotConfig
 from bot.database import Database
 from bot.i18n import I18nManager
 from bot.models import Trade
+from bot.telegram import country as country_workflow
+from bot.telegram import common as telegram_common
+from bot.telegram import trades as trade_workflow
 from bot.utils import trade_to_record
 
 
@@ -86,11 +89,11 @@ async def test_trade_execution_transfers_atomically_then_broadcasts_to_history(
     database.upsert_trade(trade.trade_id, trade_to_record(trade))
     config = _config()
     context = _context(config, database)
-    monkeypatch.setattr(main, "notify_trade_state", AsyncMock())
+    monkeypatch.setattr(trade_workflow, "notify_trade_state", AsyncMock())
     save = Mock(wraps=database._store.save)
     monkeypatch.setattr(database._store, "save", save)
 
-    await main.execute_trade(context, config, database, trade)
+    await trade_workflow.execute_trade(context, config, database, trade)
 
     assert save.call_count == 1
     snapshot = database.snapshot()
@@ -101,7 +104,7 @@ async def test_trade_execution_transfers_atomically_then_broadcasts_to_history(
     assert "7" not in snapshot["trades"]
     assert snapshot["settings"]["pending_trade_broadcasts"][0]["trade_id"] == "7"
 
-    await main.broadcast_standard_trades(context, database, snapshot)
+    await trade_workflow.broadcast_standard_trades(context, database, snapshot)
     archived = database.snapshot()
     assert archived["settings"]["pending_trade_broadcasts"] == []
     assert archived["trade_history"][0]["trade_id"] == "7"
@@ -120,9 +123,9 @@ async def test_trade_execution_transfers_configured_custom_resource(tmp_path, mo
     database.upsert_trade(trade.trade_id, trade_to_record(trade))
     config = _config(tradable_resources=["uranium"])
     context = _context(config, database)
-    monkeypatch.setattr(main, "notify_trade_state", AsyncMock())
+    monkeypatch.setattr(trade_workflow, "notify_trade_state", AsyncMock())
 
-    await main.execute_trade(context, config, database, trade)
+    await trade_workflow.execute_trade(context, config, database, trade)
 
     countries = database.snapshot()["countries"]
     assert countries["A"]["extra_resources"]["uranium"] == 3
@@ -139,10 +142,14 @@ async def test_trade_notification_failure_does_not_revert_committed_state(tmp_pa
     trade = Trade("9", "A", "B", {"money": 5}, {}, {}, 1.0, 2.0)
     database.upsert_trade(trade.trade_id, trade_to_record(trade))
     context = _context(_config(), database)
-    monkeypatch.setattr(main, "notify_trade_state", AsyncMock(side_effect=RuntimeError("Telegram unavailable")))
+    monkeypatch.setattr(
+        trade_workflow,
+        "notify_trade_state",
+        AsyncMock(side_effect=RuntimeError("Telegram unavailable")),
+    )
 
     with pytest.raises(RuntimeError, match="Telegram unavailable"):
-        await main.execute_trade(context, _config(), database, trade)
+        await trade_workflow.execute_trade(context, _config(), database, trade)
 
     snapshot = database.snapshot()
     assert snapshot["countries"]["A"]["resources"]["money"] == 15
@@ -167,10 +174,12 @@ async def test_building_and_deal_purchases_update_balances_and_move_limit(
         message=SimpleNamespace(reply_text=AsyncMock()),
         edit_message_text=AsyncMock(),
     )
-    monkeypatch.setattr(main, "show_country_view", AsyncMock())
+    monkeypatch.setattr(country_workflow, "show_country_view", AsyncMock())
 
-    await main._handle_country_purchase(query, "factories", context, config, database)
-    await main._process_country_deal_purchase(
+    await country_workflow._handle_country_purchase(
+        query, "factories", context, config, database
+    )
+    await country_workflow._process_country_deal_purchase(
         context,
         database,
         deal_id="steel-sale",
@@ -186,7 +195,7 @@ async def test_building_and_deal_purchases_update_balances_and_move_limit(
     assert snapshot["countries"]["A"]["resources"]["steel"] == 2
     assert snapshot["deal_purchases"]["A"]["1"]["steel-sale"] == 2
 
-    await main._process_country_deal_purchase(
+    await country_workflow._process_country_deal_purchase(
         context,
         database,
         deal_id="steel-sale",
@@ -249,7 +258,7 @@ async def test_move_order_applies_production_decision_passive_effect_then_cap(
     config = _config()
     context = _context(config, database)
     monkeypatch.setattr(main, "_broadcast_to_all_players", AsyncMock())
-    monkeypatch.setattr(main, "broadcast_standard_trades", AsyncMock())
+    monkeypatch.setattr(trade_workflow, "broadcast_standard_trades", AsyncMock())
     save = Mock(wraps=database._store.save)
     monkeypatch.setattr(database._store, "save", save)
 
@@ -273,7 +282,7 @@ def test_decision_conditions_wars_and_role_sources_are_characterized(tmp_path):
 
     decision = {"conditions": ["at war with B", "money >= 10", "B.money > A.money", "global.tension == 0"]}
     assert main._control_decision_conditions_pass(decision, snapshot, "A") is True
-    assert main._control_decision_condition_failures(
+    assert telegram_common._control_decision_condition_failures(
         {"conditions": ["B.money < A.money"]}, snapshot, "A"
     ) == (False, True)
 

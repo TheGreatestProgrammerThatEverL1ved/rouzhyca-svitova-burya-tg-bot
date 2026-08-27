@@ -1,7 +1,7 @@
 # Current Status
 
-**Phase:** Phase 4 complete; Phase 5 is next
-**Current focus:** Multi-step game use cases now have explicit application APIs and transactional boundaries independent of Telegram.
+**Phase:** Phase 5 complete; Phase 6 is next
+**Current focus:** Player-facing Telegram workflows are isolated behind feature adapters; admin and sysadmin implementation intentionally remains in `main.py` for Phase 6.
 
 ## Phase 1 completed
 - Classified and resolved all 16 baseline failures from repository history and current contracts. Repaired incomplete Telegram/translator fakes and aligned stale expectations with the established silent-trade default, international resource-emoji source, grouped decision-change parser, current admin callbacks, and current locale content.
@@ -59,5 +59,19 @@
 - `git diff --check` passed.
 - Reviewed services and handler delegation for duplicate rules, commit points, speculative abstractions, dead compatibility code, and accidental Phase 5 workflow splitting.
 
+## Phase 5 completed
+- Added focused `bot.telegram` adapters for registration/language, country views and purchases, player control decisions, trades, shared adapter concerns, authorization, and player text routing. `main.py` retains only the command entrypoints and prefix/root routing needed to compose them.
+- Moved deal quantity and trade amount input out of the generic text implementation while preserving the existing `context.user_data` keys and dictionary shapes. Typed replacement was deliberately avoided because the dictionaries are part of the characterized Telegram workflow contract and added record types would not improve the current transitions materially.
+- Country building/deal purchases and decision selection delegate to the Phase 4 services. Trade creation, signing, expiry, execution, notifications, standard-trade broadcasts, and timeout scheduling remain adapter concerns around `TradeService`; state commits still precede best-effort notification delivery.
+- Centralized only adapter helpers shared by player and admin paths (translation, role lookup, resource presentation, war formatting, pagination, decision presentation, recipient lookup, and runtime resource settings). The extracted modules do not import `bot.main`, and duplicate workflow implementations and temporary dead bodies were removed.
+- Added composed handler-order and prefix-routing tests plus adapter-level characterization for decision selection/clearing and the complete trade draft → edit → sign → execute/expire/cancel lifecycle. Existing registration, language, country purchase/deal, callback, keyboard, localization, notification, and failure-boundary tests now target the owning adapters.
+
+## Current validation
+- `.venv/bin/python -m pytest -q` → **176 passed in 0.88s**, with no external-service attempts.
+- `.venv/bin/python -m compileall -q bot tests` passed.
+- `git diff --check` passed.
+- A source-level comparison against `HEAD` found the same **36** player `menu:`, `country:`, `language:`, and `trade:` callback expressions with none added or removed. Composed handler tests preserve `/start`, `/language`, `/password`, callback, document, and text registration order.
+- Dependency searches confirm `bot.domain` and `bot.application` have no Telegram dependency and extracted adapters do not import the monolithic module. Import/compile checks found no extracted player-workflow cycle.
+
 ## Next
-- Begin Phase 5 in `PLAN.md`: split player-facing Telegram workflows. Do not start it as part of Phase 4.
+- Begin Phase 6 in `PLAN.md`: split admin and sysadmin workflows. Do not begin Phase 7 as part of that work.

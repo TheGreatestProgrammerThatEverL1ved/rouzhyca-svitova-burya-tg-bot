@@ -8,6 +8,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
 
 main = importlib.import_module("bot.main")
+keyboards = importlib.import_module("bot.keyboards")
 
 
 def _context() -> SimpleNamespace:
@@ -127,7 +128,7 @@ def test_tradable_resource_keyboard_uses_custom_emojis() -> None:
         }
     )
 
-    keyboard = main.tradable_resource_keyboard(  # type: ignore[attr-defined]
+    keyboard = keyboards.tradable_resource_keyboard(
         "from",
         resource_emojis={"oil": "💧"},
         resources=["oil", "steel"],
