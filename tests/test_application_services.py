@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+from unittest.mock import Mock
+
+from bot.application import CountryService, DecisionWarService, MoveService, TradeService
+from bot.database import Database
+from bot.models import Trade
+from bot.utils import trade_to_record
+
+
+def _country(name: str, *, money: int = 0, oil: int = 0, players=None, deals=None):
+    return {
+        "name": name,
+        "resources": {"money": money, "oil": oil, "steel": 0, "factories": 0, "military_factories": 0, "shipyards": 0, "divisions": 0, "ships": 0, "happiness": 0},
+        "extra_resources": {}, "disabled_resources": [], "modifiers": {},
+        "players": players or [], "deals": deals or [],
+    }
+
+
+def test_country_service_coordinates_building_and_limited_deal_purchases(tmp_path):
+    db = Database(path=tmp_path / "database.json")
+    deal = {"id": "oil", "resource": "oil", "price_per_unit": 10, "max_per_move": 2}
+    db.create_country("A", _country("A", money=100, deals=[deal]))
+    service = CountryService(db)
+
+    building = service.purchase_building(country="A", resource="factories", cost=30)
+    deal_result = service.purchase_deal(country="A", deal_id="oil", quantity=2, move=1)
+    rejected = service.purchase_deal(country="A", deal_id="oil", quantity=1, move=1)
+
+    assert (building.status, deal_result.status, rejected.status) == ("success", "success", "limit")
+    resources = db.snapshot()["countries"]["A"]["resources"]
+    assert {key: resources[key] for key in ("money", "factories", "oil")} == {"money": 50, "factories": 1, "oil": 2}
+
+
+def test_trade_service_has_one_commit_and_returns_audit_and_notification_data(tmp_path):
+    db = Database(path=tmp_path / "database.json")
+    db.create_country("A", _country("A", money=50))
+    db.create_country("B", _country("B", oil=5))
+    trade = Trade("1", "A", "B", {"money": 20}, {"oil": 2}, {}, 1.0, 2.0, trade_type="standard")
+    db.upsert_trade("1", trade_to_record(trade))
+    save = Mock(wraps=db._store.save)
+    db._store.save = save
+
+    result = TradeService(db).execute(trade, caps={})
+
+    assert save.call_count == 1
+    assert result.status == "success"
+    assert result.before["A"]["money"] == 50
+    assert result.after["A"]["money"] == 30
+    assert db.snapshot()["settings"]["pending_trade_broadcasts"][0]["trade_id"] == "1"
+
+
+def test_trade_service_owns_creation_signatures_and_expiry(tmp_path):
+    db = Database(path=tmp_path / "database.json")
+    db.create_country("A", _country("A", players=[1]))
+    db.create_country("B", _country("B", players=[2]))
+    service = TradeService(db, clock=lambda: 10.0)
+
+    trade = service.create(from_country="A", to_country="B", offer_from={"money": 1}, offer_to={}, trade_type="silent", timeout_seconds=30)
+    status, signed = service.toggle_signature(trade_id=trade.trade_id, user_id=1, country="A")
+    expired = service.expire(trade.trade_id)
+
+    assert trade.created_at == 10.0 and trade.expires_at == 40.0
+    assert status == "signed" and signed.signatures["A"][1] is True
+    assert expired.trade_id == trade.trade_id
+    assert trade.trade_id not in db.snapshot()["trades"]
+
+
+def test_decision_war_service_uses_domain_validation_and_injected_clock(tmp_path):
+    db = Database(path=tmp_path / "database.json")
+    db.create_country("A", _country("A", money=10))
+    db.create_country("B", _country("B"))
+    db.commit(lambda state: state["control_decisions"].update({"A": [{"number": 1, "enabled": True, "max_uses": 1, "conditions": ["money >= 10"], "resource_changes": {"money": -5}}]}))
+    service = DecisionWarService(db, clock=lambda: 123.0)
+
+    assert service.select_decision(country="A", number=1).status == "saved"
+    war = service.start_war("A", "B", actor_id=7, include_decisions=True)
+    ended = service.end_war("A", "B", actor_id=8, reason="test")
+
+    assert war["started_at"] == 123.0
+    assert war["start_decisions"]["A"]["number"] == 1
+    assert ended["ended_at"] == 123.0
+
+
+def test_move_service_resolves_and_commits_once(tmp_path):
+    db = Database(path=tmp_path / "database.json")
+    db.create_country("A", _country("A"))
+    save = Mock(wraps=db._store.save)
+    db._store.save = save
+
+    result = MoveService(db).progress(rules={}, passive_effects=[], caps={})
+
+    assert save.call_count == 1
+    assert result.move_number == 1
+    assert db.snapshot()["global_variables"]["move_number"] == 2
+
+
+def test_application_layer_has_no_telegram_imports():
+    root = Path(__file__).parents[1] / "bot" / "application"
+    forbidden = {"telegram", "bot.main"}
+    for path in root.glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imports = {
+            alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
+        } | {
+            node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+        }
+        assert not any(name == blocked or name.startswith(f"{blocked}.") for name in imports for blocked in forbidden)

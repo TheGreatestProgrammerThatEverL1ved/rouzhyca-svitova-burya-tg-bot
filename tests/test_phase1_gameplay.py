@@ -132,6 +132,25 @@ async def test_trade_execution_transfers_configured_custom_resource(tmp_path, mo
 
 
 @pytest.mark.anyio("asyncio")
+async def test_trade_notification_failure_does_not_revert_committed_state(tmp_path, monkeypatch):
+    database = Database(path=tmp_path / "database.json")
+    database.create_country("A", _country("A", money=20))
+    database.create_country("B", _country("B"))
+    trade = Trade("9", "A", "B", {"money": 5}, {}, {}, 1.0, 2.0)
+    database.upsert_trade(trade.trade_id, trade_to_record(trade))
+    context = _context(_config(), database)
+    monkeypatch.setattr(main, "notify_trade_state", AsyncMock(side_effect=RuntimeError("Telegram unavailable")))
+
+    with pytest.raises(RuntimeError, match="Telegram unavailable"):
+        await main.execute_trade(context, _config(), database, trade)
+
+    snapshot = database.snapshot()
+    assert snapshot["countries"]["A"]["resources"]["money"] == 15
+    assert snapshot["countries"]["B"]["resources"]["money"] == 5
+    assert "9" not in snapshot["trades"]
+
+
+@pytest.mark.anyio("asyncio")
 async def test_building_and_deal_purchases_update_balances_and_move_limit(
     tmp_path, monkeypatch
 ):

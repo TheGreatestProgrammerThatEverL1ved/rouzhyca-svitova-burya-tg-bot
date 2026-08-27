@@ -46,7 +46,6 @@ from .config import (
 from .database import (
     DEFAULT_DB,
     Database,
-    ControlDecisionChoiceResult,
     country_record_from_template,
     initialise_from_config,
 )
@@ -98,22 +97,20 @@ from .resource_filters import (
     resource_storage_for_country,
     shared_base_resources as _shared_base_resources,
 )
-from .domain.economy import deal_purchase_error, purchase_cost
-from .domain.moves import resolve_move
+from .domain.economy import purchase_cost
 from .domain.decisions import (
     condition_failures as domain_condition_failures,
     conditions_pass as domain_conditions_pass,
     country_at_war as domain_country_at_war,
     projection_has_negative as domain_projection_has_negative,
 )
-from .domain.trades import apply_trade, validate_trade
-from .domain.resources import resource_value as domain_resource_value
 from .domain.expressions import (
     evaluate_condition as domain_evaluate_condition,
     evaluate_numeric as domain_evaluate_numeric,
     integer_result as domain_integer_result,
     tokenize_condition as domain_tokenize_condition,
 )
+from .application import CountryService, DecisionWarService, MoveService, TradeService
 from .utils import (
     build_country,
     calculate_production,
@@ -5689,42 +5686,12 @@ async def _handle_country_purchase(
         )
         return
 
-    result: Dict[str, str] = {"status": "pending"}
-    audit_snapshot: Dict[str, Dict[str, int]] = {}
     actor = actor_from_user(query.from_user)
     timestamp = time.time()
-
-    def mutator(data: Dict[str, Dict]) -> None:
-        countries = data.setdefault("countries", {})
-        country_data = countries.get(country_name)
-        if not country_data:
-            result["status"] = "missing"
-            return
-        disabled = set(country_data.get("disabled_resources", []))
-        if resource in disabled:
-            result["status"] = "disabled"
-            return
-        resources = country_data.setdefault("resources", {})
-        current_money = int(resources.get("money", 0))
-        current_buildings = int(resources.get(resource, 0))
-        audit_snapshot["before"] = {
-            "money": current_money,
-            resource: current_buildings,
-        }
-        if current_money < cost:
-            result["status"] = "insufficient"
-            audit_snapshot["after"] = dict(audit_snapshot["before"])
-            return
-        resources["money"] = current_money - cost
-        resources[resource] = current_buildings + 1
-        audit_snapshot["after"] = {
-            "money": resources["money"],
-            resource: resources[resource],
-        }
-        result["status"] = "success"
-
-    db.update(mutator)
-    status = result.get("status")
+    purchase = CountryService(db).purchase_building(
+        country=country_name, resource=resource, cost=cost
+    )
+    status = purchase.status
     emoji_map = _resource_emojis(context)
     building_label = format_resource_label(
         resource, emoji_map, translator=translate
@@ -5803,13 +5770,13 @@ async def _handle_country_purchase(
             show_alert=True,
         )
 
-    if audit_snapshot:
+    if purchase.before:
         log_game_event(
             "country_purchase",
             actor=actor,
             target_country=country_name,
-            resources_before=audit_snapshot.get("before", {}),
-            resources_after=audit_snapshot.get("after", {}),
+            resources_before=purchase.before,
+            resources_after=purchase.after,
             metadata={
                 "resource": resource,
                 "cost": cost,
@@ -6031,66 +5998,15 @@ async def _process_country_deal_purchase(
             )
         return
 
-    result: Dict[str, str] = {"status": "pending"}
-    audit_snapshot: Dict[str, Dict[str, int]] = {}
     actor = actor_from_user(
         getattr(query, "from_user", None) or getattr(message, "from_user", None)
     )
     timestamp = time.time()
     current_move = _current_move_number(snapshot)
-
-    def mutator(data: Dict[str, Dict]) -> None:
-        country_data = data.get("countries", {}).get(country_name)
-        if not country_data:
-            result["status"] = "missing"
-            return
-        disabled = set(country_data.get("disabled_resources", []))
-        if resource in disabled:
-            result["status"] = "disabled"
-            return
-        resources = country_data.setdefault("resources", {})
-        storage = resource_storage_for_country(country_data, resource)
-        current_money = int(resources.get("money", 0))
-        current_resource = int(storage.get(resource, 0))
-        cost = price_per_unit * quantity
-        audit_snapshot["before"] = {
-            "money": current_money,
-            resource: current_resource,
-        }
-        purchases = data.setdefault("deal_purchases", {})
-        country_purchases = purchases.setdefault(country_name, {})
-        move_key = str(current_move)
-        move_purchases = country_purchases.setdefault(move_key, {})
-        try:
-            current_count = int(move_purchases.get(deal_id, 0))
-        except (TypeError, ValueError):
-            current_count = 0
-        purchase_error = deal_purchase_error(
-            quantity=quantity,
-            price_per_unit=price_per_unit,
-            max_per_move=max_per_move,
-            already_purchased=current_count,
-            money=current_money,
-        )
-        if purchase_error == "move_limit":
-            result["status"] = "limit"
-            audit_snapshot["after"] = dict(audit_snapshot["before"])
-            return
-        if purchase_error == "insufficient_money":
-            result["status"] = "insufficient"
-            audit_snapshot["after"] = dict(audit_snapshot["before"])
-            return
-        resources["money"] = current_money - cost
-        storage[resource] = current_resource + quantity
-        move_purchases[deal_id] = current_count + quantity
-        audit_snapshot["after"] = {
-            "money": resources["money"],
-            resource: storage[resource],
-        }
-        result["status"] = "success"
-
-    db.update(mutator)
-    status = result.get("status")
+    purchase = CountryService(db).purchase_deal(
+        country=country_name, deal_id=deal_id, quantity=quantity, move=current_move
+    )
+    status = purchase.status
     emoji_map = _resource_emojis(context)
     resource_label = format_resource_label(resource, emoji_map, translator=translate)
     money_label = format_resource_label("money", emoji_map, translator=translate)
@@ -6138,7 +6054,7 @@ async def _process_country_deal_purchase(
                 )
             )
     elif status == "limit":
-        remaining = max(0, max_per_move - _deal_purchase_count(snapshot, country_name, deal_id))
+        remaining = purchase.remaining or 0
         alert_text = translator(
             "country_deals",
             "limit_reached_alert",
@@ -6238,13 +6154,13 @@ async def _process_country_deal_purchase(
                 show_alert=True,
             )
 
-    if audit_snapshot:
+    if purchase.before:
         log_game_event(
             "country_deal_purchase",
             actor=actor,
             target_country=country_name,
-            resources_before=audit_snapshot.get("before", {}),
-            resources_after=audit_snapshot.get("after", {}),
+            resources_before=purchase.before,
+            resources_after=purchase.after,
             metadata={
                 "deal_id": deal_id,
                 "resource": resource,
@@ -6478,70 +6394,6 @@ async def _select_country_decision(
         )
         return
 
-    decision = next(
-        (
-            entry
-            for entry in db.list_control_decisions(country_name)
-            if int(entry.get("number", -1)) == number
-        ),
-        None,
-    )
-    if decision:
-        local_failed, _ = _control_decision_condition_failures(
-            decision, snapshot, country_name
-        )
-        if local_failed:
-            await query.answer(
-                translate(
-                    "control_decisions",
-                    "conditions_not_met",
-                    default="This decision is not available right now.",
-                ),
-                show_alert=True,
-            )
-            await _show_country_decisions(query, context, config, db, page=page)
-            return
-        resource_failed = _control_decision_projection_has_negative(
-            snapshot, country_name, decision
-        )
-        if resource_failed:
-            await query.answer(
-                translate(
-                    "control_decisions",
-                    "conditions_not_met",
-                    default="This decision is not available right now.",
-                ),
-                show_alert=True,
-            )
-            await _show_country_decisions(query, context, config, db, page=page)
-            return
-    if decision:
-        history_entry = snapshot.get("control_decision_history", {}).get(country_name, {})
-        usage_counts = _control_decision_usage_counts(history_entry)
-        if decision.get("enabled", True) is False:
-            await query.answer(
-                translate(
-                    "control_decisions",
-                    "decision_disabled",
-                    default="This decision is currently disabled.",
-                ),
-                show_alert=True,
-            )
-            await _show_country_decisions(query, context, config, db, page=page)
-            return
-        remaining = _control_decision_uses_remaining(decision, usage_counts)
-        if remaining is not None and remaining <= 0:
-            await query.answer(
-                translate(
-                    "control_decisions",
-                    "max_uses_reached",
-                    default="This decision has no remaining uses.",
-                ),
-                show_alert=True,
-            )
-            await _show_country_decisions(query, context, config, db, page=page)
-            return
-
     current_move = _current_move_number(snapshot)
     selection = snapshot.get("control_decision_choices", {}).get(country_name)
     selected_move = None
@@ -6556,7 +6408,7 @@ async def _select_country_decision(
         except (TypeError, ValueError):
             selected_number = None
     if selected_move == current_move and selected_number == number:
-        db.clear_control_decision_choice(country_name)
+        DecisionWarService(db).select_decision(country=country_name, number=None)
         await query.answer(
             translate(
                 "control_decisions",
@@ -6566,17 +6418,35 @@ async def _select_country_decision(
         )
         await _show_country_decisions(query, context, config, db, page=page)
         return
-    result = db.set_control_decision_choice(country_name, number, current_move)
-    if result is ControlDecisionChoiceResult.ALREADY_USED:
+    result = DecisionWarService(db).select_decision(country=country_name, number=number)
+    if result.status == "already_used":
         await query.answer(
             translate(
                 "control_decisions",
-                "already_activated",
-                default="This decision was already activated.",
+                "max_uses_reached",
+                default="This decision has no remaining uses.",
             ),
             show_alert=True,
         )
-    elif result is ControlDecisionChoiceResult.NOT_FOUND:
+    elif result.status == "conditions_not_met":
+        await query.answer(
+            translate(
+                "control_decisions",
+                "conditions_not_met",
+                default="This decision is not available right now.",
+            ),
+            show_alert=True,
+        )
+    elif result.status == "disabled":
+        await query.answer(
+            translate(
+                "control_decisions",
+                "decision_disabled",
+                default="This decision is currently disabled.",
+            ),
+            show_alert=True,
+        )
+    elif result.status not in {"saved"}:
         await query.answer(
             translate(
                 "control_decisions",
@@ -7070,32 +6940,17 @@ async def finalize_trade(
         )
         return
 
-    trade_id = db.next_trade_id()
     offer_from = {k: int(v) for k, v in draft.get("offer_from", {}).items() if int(v) > 0}
     offer_to = {k: int(v) for k, v in draft.get("offer_to", {}).items() if int(v) > 0}
-    players_from = db.list_players_for_country(origin_country)
-    players_to = db.list_players_for_country(target_country)
-
-    signatures = {
-        origin_country: {pid: False for pid in players_from},
-        target_country: {pid: False for pid in players_to},
-    }
-
-    now = time.time()
-    trade = Trade(
-        trade_id=trade_id,
+    trade = TradeService(db).create(
         from_country=origin_country,
         to_country=target_country,
         offer_from=offer_from,
         offer_to=offer_to,
-        signatures=signatures,
-        created_at=now,
-        expires_at=now + config.trade_timeout_seconds,
         trade_type=(draft.get("type") or "silent").lower(),
+        timeout_seconds=config.trade_timeout_seconds,
     )
-
-    record = trade_to_record(trade)
-    db.upsert_trade(trade_id, record)
+    trade_id = trade.trade_id
     context.user_data.pop("trade_draft", None)
     context.user_data.pop("awaiting_amount", None)
     context.user_data.pop("trade_message", None)
@@ -7258,15 +7113,9 @@ def schedule_trade_timeout(context, trade_id: str, timeout: int) -> None:
 async def trade_timeout_job(context: ContextTypes.DEFAULT_TYPE) -> None:
     trade_id = context.job.data["trade_id"]
     db: Database = context.application.bot_data["db"]
-    snapshot = db.snapshot()
-    trade_record = snapshot.get("trades", {}).get(trade_id)
-    if not trade_record:
+    trade = TradeService(db).expire(trade_id)
+    if not trade:
         return
-    trade = trade_from_record(trade_record)
-    if trade.is_fully_signed():
-        return
-
-    db.delete_trade(trade_id)
     await notify_trade_state(
         context,
         trade,
@@ -7421,9 +7270,15 @@ async def toggle_trade_signature(query, context, config: BotConfig, db: Database
         )
         return
 
-    current_state = trade.signatures[country].get(user_id, False)
-    trade.mark_signature(user_id, country, not current_state)
-    db.upsert_trade(trade.trade_id, trade_to_record(trade))
+    status, trade = TradeService(db).toggle_signature(
+        trade_id=trade_id, user_id=user_id, country=country
+    )
+    if status != "signed" or trade is None:
+        await query.answer(
+            translate("trade_errors", "trade_missing", default="Trade no longer exists"),
+            show_alert=True,
+        )
+        return
 
     await update_trade_notifications(context, trade)
 
@@ -7481,10 +7336,10 @@ async def update_trade_notifications(context, trade: Trade) -> None:
 async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) -> None:
     timestamp = time.time()
     actor = system_actor("trade_execution")
-    snapshot = db.snapshot()
-    from_country = snapshot["countries"].get(trade.from_country)
-    to_country = snapshot["countries"].get(trade.to_country)
-    trade_error = validate_trade(snapshot, trade)
+    execution = TradeService(db).execute(
+        trade, caps=_runtime_resource_caps(context, config, db)
+    )
+    trade_error = execution.status if execution.status != "success" else None
     if trade_error == "missing_country":
         log_game_event(
             "trade_execution_failed",
@@ -7503,7 +7358,6 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
             "missing_country",
             default="Trade failed due to missing country.",
         )
-        db.delete_trade(trade.trade_id)
         return
 
     if trade_error == "no_resources_exchanged":
@@ -7523,7 +7377,6 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
             "no_resources_exchanged",
             default="Trade executed (no resources exchanged).",
         )
-        db.delete_trade(trade.trade_id)
         return
 
     if trade_error == "insufficient_resources":
@@ -7544,87 +7397,10 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
             "insufficient_resources",
             default="Trade failed because a country lacks offered resources.",
         )
-        db.delete_trade(trade.trade_id)
         return
-
-    resources_of_interest = set(trade.offer_from.keys()) | set(trade.offer_to.keys())
-    before_states: Dict[str, Dict[str, int]] = {}
-    for country_name, info in (
-        (trade.from_country, from_country),
-        (trade.to_country, to_country),
-    ):
-        before_states[country_name] = {
-            key: domain_resource_value(info, key) for key in resources_of_interest
-        }
-
-    def mutator(data: Dict[str, Dict]) -> None:
-        apply_trade(data, trade)
-
-    war_end_info: Optional[Dict[str, Any]] = None
-    with db.batch_update():
-        db.update(mutator)
-
-        # Enforce caps
-        snapshot = db.snapshot()
-        caps = _runtime_resource_caps(context, config, db)
-        for country_name in (trade.from_country, trade.to_country):
-            country_record = snapshot["countries"].get(country_name)
-            if not country_record:
-                continue
-            country_obj = build_country(country_record)
-            if caps:
-                enforce_caps(country_obj, caps)
-            def update_capped_resources(
-                data: Dict[str, Dict],
-                country: str = country_name,
-                resources: Dict[str, int] = country_obj.resources,
-                extra_resources: Dict[str, int] = country_obj.extra_resources,
-            ) -> None:
-                record = data["countries"][country]
-                record["resources"].update(resources)
-                record["extra_resources"].update(extra_resources)
-
-            db.update(update_capped_resources)
-
-        post_caps_snapshot = db.snapshot()
-        after_states: Dict[str, Dict[str, int]] = {}
-        for country_name in (trade.from_country, trade.to_country):
-            info = post_caps_snapshot.get("countries", {}).get(country_name, {})
-            after_states[country_name] = {
-                key: domain_resource_value(info, key) for key in resources_of_interest
-            }
-
-        if trade.trade_type == "peace":
-            choices = snapshot.get("control_decision_choices", {})
-            end_markers = {
-                country: meta
-                for country, meta in choices.items()
-                if country in {trade.from_country, trade.to_country}
-            }
-            war_end_info = db.end_war(
-                trade.from_country,
-                trade.to_country,
-                end_decisions=end_markers,
-                reason="peace_deal",
-                metadata={"trade_id": trade.trade_id},
-                defer_sync=True,
-            )
-
-        if trade.trade_type == "standard":
-            trade_record = trade_to_record(trade)
-
-            def mutator(data: Dict[str, Dict]) -> None:
-                settings = data.setdefault("settings", {})
-                pending = settings.get("pending_trade_broadcasts", [])
-                if not isinstance(pending, list):
-                    pending = []
-                pending.append(trade_record)
-                settings["pending_trade_broadcasts"] = pending
-                data["trades"].pop(trade.trade_id, None)
-
-            db.update(mutator)
-        else:
-            db.delete_trade(trade.trade_id)
+    before_states = execution.before
+    after_states = execution.after
+    war_end_info = execution.war_ended
 
     for country_name, role in (
         (trade.from_country, "from_country"),
@@ -13874,19 +13650,11 @@ async def _admin_wars_start(
             )
             return
         include_decisions = params[1] == "decisions"
-        markers: Optional[Dict[str, Dict[str, Any]]] = None
-        if include_decisions:
-            choices = db.get_control_decision_choices()
-            markers = {
-                country: choice
-                for country, choice in choices.items()
-                if country in {first, second}
-            }
-        db.start_war(
+        DecisionWarService(db).start_war(
             first,
             second,
-            started_by=query.from_user.id if query and query.from_user else None,
-            start_decisions=markers,
+            actor_id=query.from_user.id if query and query.from_user else None,
+            include_decisions=include_decisions,
         )
         wars_state.clear()
         await _render_wars_overview(
@@ -14012,21 +13780,12 @@ async def _admin_wars_end(
                 show_alert=True,
             )
             return
-        markers: Optional[Dict[str, Dict[str, Any]]] = None
-        if mode == "decisions":
-            choices = db.get_control_decision_choices()
-            countries = war_entry.get("countries", [])
-            markers = {
-                country: choice
-                for country, choice in choices.items()
-                if country in countries
-            }
-        db.end_war(
+        DecisionWarService(db).end_war(
             war_entry["countries"][0],
             war_entry["countries"][1],
-            ended_by=query.from_user.id if query and query.from_user else None,
-            end_decisions=markers,
+            actor_id=query.from_user.id if query and query.from_user else None,
             reason="admin_panel",
+            include_decisions=mode == "decisions",
         )
         wars_state.clear()
         await _render_wars_overview(
@@ -19876,8 +19635,7 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
     passive_before_globals: Dict[str, int] = {}
 
     caps = _runtime_resource_caps(context, config, db)
-    move_result = resolve_move(
-        before_snapshot,
+    move_result = MoveService(db).progress(
         rules=rules_source,
         passive_effects=passive_effects,
         caps=caps,
@@ -19888,12 +19646,6 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
     applied_global_passive_effects = move_result.global_passive_effects
     passive_before_states = move_result.passive_before
     passive_before_globals = move_result.globals_before
-
-    def mutator(data: Dict[str, Dict]) -> None:
-        data.clear()
-        data.update(move_result.state)
-
-    db.update(mutator)
 
     final_snapshot = db.snapshot()
     if applied_passive_effects or applied_global_passive_effects:

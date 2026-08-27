@@ -1,7 +1,7 @@
 # Current Status
 
-**Phase:** Phase 3 complete; Phase 4 is next
-**Current focus:** JSON persistence mechanics, compatibility normalization, state commits, and remote mirroring have explicit boundaries.
+**Phase:** Phase 4 complete; Phase 5 is next
+**Current focus:** Multi-step game use cases now have explicit application APIs and transactional boundaries independent of Telegram.
 
 ## Phase 1 completed
 - Classified and resolved all 16 baseline failures from repository history and current contracts. Repaired incomplete Telegram/translator fakes and aligned stale expectations with the established silent-trade default, international resource-emoji source, grouped decision-change parser, current admin callbacks, and current locale content.
@@ -45,5 +45,19 @@
 - Dependency search confirms the local JSON store has no Telegram, domain, configuration, or game-rule imports.
 - Reviewed the persistence surface after extraction: `JsonStore`, `RemoteMirror`, `DatabaseNormalizer`, and `Database.commit` each represent a required Phase 3 responsibility; obsolete in-class storage/normalization paths were removed.
 
+## Phase 4 completed
+- Added a small `bot.application` layer with focused country, decision/war, trade, and move coordinators. Services accept plain values or domain models, call Phase 2 rules, use the Phase 3 `Database` boundary, and contain no Telegram or presentation imports.
+- Building and deal purchases return explicit status and balance results for adapter rendering and audit logging. Trade creation, signatures, expiry, execution, cap enforcement, peace-war completion, and standard-trade queuing now have application APIs.
+- Decision selection coordinates domain condition/projection checks, usage limits, and persistence. Admin war transitions use the same service with an injectable clock and explicit decision-marker policy.
+- Move progression coordinates the pure resolver and one complete-state commit. Audit formatting and all move, war, and trade delivery remain adapter concerns.
+- State commits precede Telegram notification. A regression test proves notification failure does not revert or prevent an executed trade transition.
+
+## Phase 4 validation
+- `.venv/bin/python -m pytest -q` → **166 passed** with no external-service attempts.
+- Focused application tests execute all four service areas without Telegram objects, assert single commits for trade execution and move progression, and enforce the no-Telegram application dependency.
+- `.venv/bin/python -m compileall -q bot tests` passed.
+- `git diff --check` passed.
+- Reviewed services and handler delegation for duplicate rules, commit points, speculative abstractions, dead compatibility code, and accidental Phase 5 workflow splitting.
+
 ## Next
-- Begin Phase 4 in `PLAN.md`: introduce cohesive application services. Do not start it as part of Phase 3.
+- Begin Phase 5 in `PLAN.md`: split player-facing Telegram workflows. Do not start it as part of Phase 4.
