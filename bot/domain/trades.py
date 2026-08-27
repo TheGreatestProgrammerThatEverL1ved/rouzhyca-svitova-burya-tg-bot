@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Protocol
 
+from .resources import apply_resource_change, resource_value
+
 
 class TradeState(Protocol):
     from_country: str
@@ -19,19 +21,18 @@ def validate_trade(state: Mapping[str, Any], trade: TradeState) -> str | None:
     if not trade.offer_from and not trade.offer_to:
         return "no_resources_exchanged"
     for country, offer in ((origin, trade.offer_from), (target, trade.offer_to)):
-        resources = country.get("resources", {})
         for resource, amount in offer.items():
-            if resources.get(resource, 0) < amount:
+            if resource_value(country, resource) < amount:
                 return "insufficient_resources"
     return None
 
 
 def apply_trade(state: dict[str, Any], trade: TradeState) -> None:
-    origin = state["countries"][trade.from_country]["resources"]
-    target = state["countries"][trade.to_country]["resources"]
+    origin = state["countries"][trade.from_country]
+    target = state["countries"][trade.to_country]
     for resource, amount in trade.offer_from.items():
-        origin[resource] = origin.get(resource, 0) - amount
-        target[resource] = target.get(resource, 0) + amount
+        apply_resource_change(origin, resource, -amount)
+        apply_resource_change(target, resource, amount)
     for resource, amount in trade.offer_to.items():
-        target[resource] = target.get(resource, 0) - amount
-        origin[resource] = origin.get(resource, 0) + amount
+        apply_resource_change(target, resource, -amount)
+        apply_resource_change(origin, resource, amount)

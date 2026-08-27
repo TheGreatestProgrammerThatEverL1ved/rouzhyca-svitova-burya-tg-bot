@@ -106,6 +106,29 @@ async def test_trade_execution_transfers_atomically_then_broadcasts_to_history(
 
 
 @pytest.mark.anyio("asyncio")
+async def test_trade_execution_transfers_configured_custom_resource(tmp_path, monkeypatch):
+    database = Database(path=tmp_path / "database.json")
+    origin = _country("A", players=[1])
+    origin["extra_resources"]["uranium"] = 7
+    database.create_country("A", origin)
+    database.create_country("B", _country("B", players=[2]))
+    database.set_resource_cap("uranium", {"max": 3})
+    trade = Trade("8", "A", "B", {"uranium": 4}, {}, {}, 1.0, 2.0)
+    database.upsert_trade(trade.trade_id, trade_to_record(trade))
+    config = _config(tradable_resources=["uranium"])
+    context = _context(config, database)
+    monkeypatch.setattr(main, "notify_trade_state", AsyncMock())
+
+    await main.execute_trade(context, config, database, trade)
+
+    countries = database.snapshot()["countries"]
+    assert countries["A"]["extra_resources"]["uranium"] == 3
+    assert countries["B"]["extra_resources"]["uranium"] == 3
+    assert "uranium" not in countries["A"]["resources"]
+    assert "uranium" not in countries["B"]["resources"]
+
+
+@pytest.mark.anyio("asyncio")
 async def test_building_and_deal_purchases_update_balances_and_move_limit(
     tmp_path, monkeypatch
 ):

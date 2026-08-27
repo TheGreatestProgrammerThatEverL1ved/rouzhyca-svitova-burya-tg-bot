@@ -107,6 +107,7 @@ from .domain.decisions import (
     projection_has_negative as domain_projection_has_negative,
 )
 from .domain.trades import apply_trade, validate_trade
+from .domain.resources import resource_value as domain_resource_value
 from .domain.expressions import (
     evaluate_condition as domain_evaluate_condition,
     evaluate_numeric as domain_evaluate_numeric,
@@ -7552,9 +7553,8 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
         (trade.from_country, from_country),
         (trade.to_country, to_country),
     ):
-        resources = info.get("resources", {}) if info else {}
         before_states[country_name] = {
-            key: int(resources.get(key, 0)) for key in resources_of_interest
+            key: domain_resource_value(info, key) for key in resources_of_interest
         }
 
     def mutator(data: Dict[str, Dict]) -> None:
@@ -7574,19 +7574,24 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
             country_obj = build_country(country_record)
             if caps:
                 enforce_caps(country_obj, caps)
-            db.update(
-                lambda data, country=country_name, resources=country_obj.resources: data["countries"][country]["resources"].update(
-                    resources
-                )
-            )
+            def update_capped_resources(
+                data: Dict[str, Dict],
+                country: str = country_name,
+                resources: Dict[str, int] = country_obj.resources,
+                extra_resources: Dict[str, int] = country_obj.extra_resources,
+            ) -> None:
+                record = data["countries"][country]
+                record["resources"].update(resources)
+                record["extra_resources"].update(extra_resources)
+
+            db.update(update_capped_resources)
 
         post_caps_snapshot = db.snapshot()
         after_states: Dict[str, Dict[str, int]] = {}
         for country_name in (trade.from_country, trade.to_country):
             info = post_caps_snapshot.get("countries", {}).get(country_name, {})
-            resources = info.get("resources", {}) if isinstance(info, dict) else {}
             after_states[country_name] = {
-                key: int(resources.get(key, 0)) for key in resources_of_interest
+                key: domain_resource_value(info, key) for key in resources_of_interest
             }
 
         if trade.trade_type == "peace":
@@ -19887,254 +19892,8 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
     def mutator(data: Dict[str, Dict]) -> None:
         data.clear()
         data.update(move_result.state)
-        return
-        global_vars = data.setdefault("global_variables", {})
-        move_number = _current_move_number(data)
-        decisions = data.setdefault("control_decisions", {})
-        choices = data.setdefault("control_decision_choices", {})
-        history = data.setdefault("control_decision_history", {})
-        for name, info in data["countries"].items():
-            country = build_country(info)
-            money_income, divisions_gain, ships_gain = calculate_production(
-                country, rules_source
-            )
-            info.setdefault("resources", {})
-            info["resources"]["money"] = info["resources"].get("money", 0) + money_income
-            info["resources"]["divisions"] = info["resources"].get("divisions", 0) + divisions_gain
-            info["resources"]["ships"] = info["resources"].get("ships", 0) + ships_gain
-            selection = choices.get(name)
-            applied_entry: Optional[Dict[str, Any]] = None
-            if selection and int(selection.get("move", 0)) == move_number:
-                try:
-                    selected_number = int(selection.get("number"))
-                except (TypeError, ValueError):
-                    selected_number = None
-                if selected_number is not None:
-                    applied_entry = next(
-                        (
-                            entry
-                            for entry in decisions.get(name, [])
-                            if int(entry.get("number", -1)) == selected_number
-                        ),
-                        None,
-                    )
-                if applied_entry:
-                    local_failed, foreign_failed = _control_decision_condition_failures(
-                        applied_entry, data, name
-                    )
-                    if foreign_failed:
-                        failed_decisions[name] = {
-                            "number": applied_entry.get("number"),
-                            "name": applied_entry.get("name"),
-                        }
-                    if local_failed or foreign_failed:
-                        applied_entry = None
-                if applied_entry and _control_decision_projection_has_negative(
-                    data, name, applied_entry
-                ):
-                    failed_decisions[name] = {
-                        "number": applied_entry.get("number"),
-                        "name": applied_entry.get("name"),
-                    }
-                    applied_entry = None
-                if applied_entry:
-                    for resource, delta in applied_entry.get("resource_changes", {}).items():
-                        try:
-                            change = int(delta)
-                        except (TypeError, ValueError):
-                            continue
-                        storage = resource_storage_for_country(info, resource)
-                        storage[resource] = int(storage.get(resource, 0)) + change
-                    for target_country, changes in _normalise_country_resource_changes(
-                        applied_entry.get("country_resource_changes")
-                    ).items():
-                        target_info = data["countries"].get(target_country)
-                        if not isinstance(target_info, dict):
-                            continue
-                        for resource, delta in changes.items():
-                            try:
-                                change = int(delta)
-                            except (TypeError, ValueError):
-                                continue
-                            storage = resource_storage_for_country(
-                                target_info, resource
-                            )
-                            storage[resource] = int(storage.get(resource, 0)) + change
-                    for variable, delta in applied_entry.get("global_changes", {}).items():
-                        try:
-                            change = int(delta)
-                        except (TypeError, ValueError):
-                            continue
-                        global_vars[variable] = int(global_vars.get(variable, 0)) + change
-                    used_numbers = history.setdefault(name, {})
-                    try:
-                        applied_number = int(applied_entry.get("number"))
-                    except (TypeError, ValueError):
-                        applied_number = None
-                    if applied_number is not None:
-                        if not isinstance(used_numbers, dict):
-                            used_numbers = {}
-                            history[name] = used_numbers
-                        used_numbers[applied_number] = (
-                            int(used_numbers.get(applied_number, 0)) + 1
-                        )
-                    applied_decisions[name] = {
-                        "number": applied_entry.get("number"),
-                        "name": applied_entry.get("name"),
-                        "resource_changes": applied_entry.get("resource_changes", {}),
-                        "global_changes": applied_entry.get("global_changes", {}),
-                        "country_resource_changes": applied_entry.get(
-                            "country_resource_changes", {}
-                        ),
-                    }
-        if passive_effects:
-            for effect in passive_effects:
-                if not isinstance(effect, dict) or not effect.get("enabled", True):
-                    continue
-                try:
-                    interval = int(effect.get("interval", 1))
-                except (TypeError, ValueError):
-                    interval = 1
-                if interval < 1:
-                    interval = 1
-                try:
-                    start_move = int(effect.get("start_move", 1))
-                except (TypeError, ValueError):
-                    start_move = 1
-                if start_move < 1:
-                    start_move = 1
-                end_move_raw = effect.get("end_move")
-                try:
-                    end_move = int(end_move_raw) if end_move_raw is not None else None
-                except (TypeError, ValueError):
-                    end_move = None
-                if move_number < start_move:
-                    continue
-                if end_move is not None and move_number > end_move:
-                    continue
-                if (move_number - start_move) % interval != 0:
-                    continue
-                scope = str(effect.get("scope", "country")).strip().lower()
-                effect_id = effect.get("id")
-                if scope == "global":
-                    applied_global_changes: Dict[str, int] = {}
-                    for variable, delta in effect.get("global_changes", {}).items():
-                        try:
-                            change = int(delta)
-                        except (TypeError, ValueError):
-                            continue
-                        if variable not in passive_before_globals:
-                            try:
-                                passive_before_globals[variable] = int(
-                                    global_vars.get(variable, 0)
-                                )
-                            except (TypeError, ValueError):
-                                passive_before_globals[variable] = 0
-                        global_vars[variable] = int(global_vars.get(variable, 0)) + change
-                        applied_global_changes[variable] = change
-                    if applied_global_changes:
-                        applied_global_passive_effects.append(
-                            {
-                                "id": effect_id,
-                                "scope": "global",
-                                "global_changes": applied_global_changes,
-                                "interval": interval,
-                                "start_move": start_move,
-                                "end_move": end_move,
-                            }
-                        )
-                    continue
-                target_countries = {
-                    country.casefold()
-                    for country in (_parse_passive_effect_countries(effect.get("countries")) or [])
-                }
-                for name, info in data["countries"].items():
-                    if target_countries and name.casefold() not in target_countries:
-                        continue
-                    applied_resource_changes: Dict[str, int] = {}
-                    for resource, delta in effect.get("resource_changes", {}).items():
-                        try:
-                            change = int(delta)
-                        except (TypeError, ValueError):
-                            continue
-                        if name not in passive_before_states:
-                            passive_before_states[name] = {}
-                        if resource not in passive_before_states[name]:
-                            storage_before = resource_storage_for_country(
-                                info, resource, normalize=False
-                            )
-                            try:
-                                passive_before_states[name][resource] = int(
-                                    storage_before.get(resource, 0)
-                                )
-                            except (TypeError, ValueError):
-                                passive_before_states[name][resource] = 0
-                        storage = resource_storage_for_country(info, resource)
-                        storage[resource] = int(storage.get(resource, 0)) + change
-                        applied_resource_changes[resource] = (
-                            applied_resource_changes.get(resource, 0) + change
-                        )
-                    for resource, ratio in effect.get("per_building", {}).items():
-                        try:
-                            ratio_value = float(ratio)
-                        except (TypeError, ValueError):
-                            continue
-                        storage_before = resource_storage_for_country(
-                            info, resource, normalize=False
-                        )
-                        try:
-                            base_amount = float(storage_before.get(resource, 0))
-                        except (TypeError, ValueError):
-                            base_amount = 0.0
-                        change = int(base_amount * ratio_value)
-                        if change == 0:
-                            continue
-                        if name not in passive_before_states:
-                            passive_before_states[name] = {}
-                        if resource not in passive_before_states[name]:
-                            try:
-                                passive_before_states[name][resource] = int(
-                                    storage_before.get(resource, 0)
-                                )
-                            except (TypeError, ValueError):
-                                passive_before_states[name][resource] = 0
-                        storage = resource_storage_for_country(info, resource)
-                        storage[resource] = int(storage.get(resource, 0)) + change
-                        applied_resource_changes[resource] = (
-                            applied_resource_changes.get(resource, 0) + change
-                        )
-                    if applied_resource_changes:
-                        applied_passive_effects[name].append(
-                            {
-                                "id": effect_id,
-                                "scope": "country",
-                                "resource_changes": effect.get("resource_changes", {}),
-                                "per_building": effect.get("per_building", {}),
-                                "applied_changes": applied_resource_changes,
-                                "interval": interval,
-                                "start_move": start_move,
-                                "end_move": end_move,
-                            }
-                        )
-        for country_name, selection in list(choices.items()):
-            if int(selection.get("move", 0)) == move_number:
-                choices.pop(country_name, None)
-        global_vars["move_number"] = move_number + 1
 
     db.update(mutator)
-
-    # Enforce caps after production
-    snapshot = db.snapshot()
-    caps = _runtime_resource_caps(context, config, db)
-    for name, info in snapshot.get("countries", {}).items():
-        country = build_country(info)
-        if caps:
-            enforce_caps(country, caps)
-        db.update(
-            lambda data, country_name=name, resources=country.resources: data["countries"][country_name]["resources"].update(
-                resources
-            )
-        )
 
     final_snapshot = db.snapshot()
     if applied_passive_effects or applied_global_passive_effects:

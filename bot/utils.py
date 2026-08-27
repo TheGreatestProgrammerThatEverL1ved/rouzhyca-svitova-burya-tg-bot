@@ -223,7 +223,7 @@ def _coerce_float(value: Any) -> Optional[float]:
 
 
 def enforce_caps(country: Country, resource_caps: Mapping[str, Any]) -> None:
-    _enforce_caps(country, resource_caps)
+    _enforce_caps(country.__dict__, resource_caps)
 
 
 def trade_from_record(record: Dict) -> Trade:

@@ -34,6 +34,20 @@ def test_trade_validation_and_transfer_are_independent_of_storage():
     assert state["countries"]["A"]["resources"]["oil"] == 2
 
 
+def test_trade_executes_configured_custom_resources_in_extra_storage():
+    state = {"countries": {"A": _country("A"), "B": _country("B")}}
+    state["countries"]["A"]["extra_resources"]["uranium"] = 7
+    trade = Trade("1", "A", "B", {"uranium": 4}, {}, {}, 1, 2)
+
+    assert validate_trade(state, trade) is None
+    apply_trade(state, trade)
+
+    assert state["countries"]["A"]["extra_resources"]["uranium"] == 3
+    assert state["countries"]["B"]["extra_resources"]["uranium"] == 4
+    assert "uranium" not in state["countries"]["A"]["resources"]
+    assert "uranium" not in state["countries"]["B"]["resources"]
+
+
 def test_decisions_cover_local_foreign_global_and_war_conditions():
     state = {"countries": {"A": _country("A", money=10), "B": _country("B", money=20)},
              "global_variables": {"tension": 2},
@@ -70,6 +84,25 @@ def test_move_resolver_returns_state_and_structured_outcomes_without_mutating_in
     assert result.state["global_variables"] == {"move_number": 2, "tension": 2}
     assert result.applied_decisions["A"]["number"] == 1
     assert result.passive_effects["A"][0]["id"] == "grant"
+
+
+def test_move_resolver_caps_custom_resources_in_extra_storage():
+    state = {
+        "countries": {"A": _country("A")},
+        "global_variables": {"move_number": 1},
+    }
+    state["countries"]["A"]["extra_resources"]["uranium"] = 9
+
+    result = resolve_move(
+        state,
+        rules={},
+        passive_effects=[],
+        caps={"uranium": {"max": 5, "per_resource": {}}},
+    )
+
+    country = result.state["countries"]["A"]
+    assert country["extra_resources"]["uranium"] == 5
+    assert "uranium" not in country["resources"]
 
 
 def test_domain_modules_do_not_depend_on_adapters_or_infrastructure():

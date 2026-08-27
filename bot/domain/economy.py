@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Mapping, Optional, Protocol
+from typing import Any, Mapping, MutableMapping, Optional, Protocol
+
+from .resources import resource_storage, resource_value
 
 
 class CountryState(Protocol):
@@ -80,11 +82,14 @@ def _number(value: Any, cast):
         return None
 
 
-def enforce_caps(country: CountryState, caps: Mapping[str, Any]) -> None:
+def enforce_caps(country: MutableMapping[str, Any], caps: Mapping[str, Any]) -> None:
     for resource, config in caps.items():
-        if not isinstance(config, Mapping) or resource not in country.resources:
+        if not isinstance(config, Mapping):
             continue
-        current = _number(country.resources.get(resource), lambda value: int(float(value)))
+        storage = resource_storage(country, resource, normalize=False)
+        if resource not in storage:
+            continue
+        current = _number(resource_value(country, resource), lambda value: int(float(value)))
         if current is None:
             continue
         minimum = _number(config.get("min"), lambda value: int(float(value)))
@@ -96,9 +101,9 @@ def enforce_caps(country: CountryState, caps: Mapping[str, Any]) -> None:
                 ratio = _number(ratio_raw, float)
                 if ratio is None:
                     continue
-                limit = max(0.0, float(country.resources.get(base, 0)) * ratio)
+                limit = max(0.0, float(resource_value(country, base)) * ratio)
                 key = _CAP_MULTIPLIERS.get(resource)
-                multiplier = _number(country.modifiers.get(key), float) if key else None
+                multiplier = _number(country.get("modifiers", {}).get(key), float) if key else None
                 if multiplier is not None:
                     limit *= multiplier
                 dynamic.append(int(limit))
@@ -108,4 +113,4 @@ def enforce_caps(country: CountryState, caps: Mapping[str, Any]) -> None:
             current = max(current, minimum)
         if maximum is not None:
             current = min(current, maximum)
-        country.resources[resource] = current
+        storage[resource] = current

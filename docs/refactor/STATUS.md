@@ -22,7 +22,10 @@
 - Added direct domain tests for purity, input immutability, extensible resource transfers, expression safety, condition types, purchase constraints, and complete move outcomes. An architecture test prevents domain imports from Telegram, persistence, localization, or storage.
 
 ## Validation
-- `.venv/bin/python -m pytest -q` → **147 passed in 0.60s** with no external-service attempts.
+- Phase 2 quality-gate review removed the unreachable legacy implementation below the `MoveResult.state` write and the redundant handler-level cap pass; move caps now come solely from the tested resolver result.
+- Shared resource access now preserves base resources in `resources` and custom resources in `extra_resources` for trade validation, execution, cap enforcement, and audit-state capture. Direct and handler-level tests cover execution and capping of a configured custom tradable resource.
+- Reviewed the remaining extraction additions and compatibility wrappers; no other code was removed without evidence that it was unreachable or unused.
+- `.venv/bin/python -m pytest -q` → **150 passed in 0.78s** with no external-service attempts.
 - `.venv/bin/python -m compileall -q bot tests` passed.
 - `git diff --check` passed.
 - Dependency search and the architecture test confirm `bot.domain` has no Telegram, database, filesystem, environment, localization, or storage imports.

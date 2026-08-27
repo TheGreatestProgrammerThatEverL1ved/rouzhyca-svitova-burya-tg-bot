@@ -157,9 +157,7 @@ def resolve_move(
                 country_effects[name].append({"id": effect_id, "scope": "country", "resource_changes": effect.get("resource_changes", {}), "per_building": effect.get("per_building", {}), "applied_changes": applied, "interval": interval, "start_move": start, "end_move": end})
 
     for info in countries.values():
-        country = _country(info)
-        enforce_caps(country, caps)
-        info.setdefault("resources", {}).update(country.resources)
+        enforce_caps(info, caps)
     for name, selection in list(choices.items()):
         if int(selection.get("move", 0)) == move:
             choices.pop(name, None)
