@@ -1,0 +1,19 @@
+{
+  "countries": {
+    "Legacy": {
+      "name": "Legacy",
+      "resources": {"money": 50, "unknown_fuel": 6},
+      "extra_resources": {"rare_metal": 2},
+      "players": [5]
+    }
+  },
+  "players": {"5": {"user_id": 5, "name": "Old Player", "country": "Legacy"}},
+  "trades": {},
+  "global_variables": {"registration_password": "legacy-secret", "move_number": "2", "custom_meter": 11},
+  "sequence": {"trade_id": 1},
+  "admins": [],
+  "tradable_resources": ["rare_metal"],
+  "divisions_per_steel": 3,
+  "ships_per_oil": 2,
+  "custom_top_level": {"kept": "yes"}
+}

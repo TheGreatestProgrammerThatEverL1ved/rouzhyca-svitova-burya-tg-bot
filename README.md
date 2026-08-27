@@ -48,7 +48,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
    - Edit `config.json` to adjust gameplay settings (resources, modifiers, rules). Secrets are now sourced exclusively from environment variables: set `BOT_TOKEN`, `ADMIN_IDS`, and `REGISTRATION_PASSWORD` in a local `.env` file so they stay out of version control.
    - Environment variables declared in `.env` are loaded automatically. `ADMIN_IDS` accepts either comma-separated or space-separated Telegram user IDs (for example `12345,67890` or `12345 67890`).
-   - Building purchases are configured through `purchase_prices` (base costs of 500 for civilian factories, 750 for military factories, and 900 for shipyards) and `purchase_price_modifiers` (global multipliers, defaulting to `1.0`). Per-country cost tweaks live beside other modifiers using keys such as `factory_cost_multiplier`, `military_factory_cost_multiplier`, and `shipyard_cost_multiplier` (all defaulting to `1.0`).
+   - Building purchases are configured through `purchase_prices` (base costs of 200 for civilian factories, 250 for military factories, and 250 for shipyards) and `purchase_price_modifiers` (global multipliers, defaulting to `1.0`). Per-country cost tweaks live beside other modifiers using keys such as `factory_cost_multiplier`, `military_factory_cost_multiplier`, and `shipyard_cost_multiplier` (all defaulting to `1.0`).
    - Optional rules (e.g., double income at 100% happiness) can be toggled in the same file.
    - Passive effects can be scheduled with `passive_effects`. Each entry defines `interval` (in moves), `start_move`, optional `end_move`, and optional `resource_changes`, `global_changes`, or per-unit multipliers like `per_resource` and `per_building` for per-worker style effects (for example, apply +2 steel per factory). Example:
 
@@ -165,5 +165,15 @@ The R2 helper detects missing credentials, unknown buckets, or 403 *AccessDenied
 - Add new optional rules by expanding `config.json` and checking flags inside `bot/utils.py`.
 - Extend the admin panel by creating new callback handlers in `bot/main.py` and adding buttons via `bot/keyboards.py`.
 - Consider integrating a richer UI (e.g., web dashboards) by building atop the JSON database.
+
+## Testing
+
+Run the complete test suite from the repository root:
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+The suite isolates itself from local `.env` credentials and uses fakes for remote storage and Telegram startup paths, so it does not require network access.
 
 Happy strategizing!

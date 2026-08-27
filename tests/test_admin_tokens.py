@@ -88,7 +88,7 @@ def test_resource_token_lookup_handles_emojis() -> None:
     resource_rows = resource_keyboard.inline_keyboard[:-1]
     button_texts = [row[0].text for row in resource_rows]
     assert button_texts[0] == "☢️ Уран"
-    assert button_texts[1] == "🛢️ Нафта"
+    assert button_texts[1] == "⚙️ Нафта"
     assert button_texts[2] == "⚙️ Таємничий сплав"
 
     token = resource_rows[0][0].callback_data.split(":")[-1]
@@ -141,7 +141,7 @@ def test_tradable_resource_keyboard_uses_custom_emojis() -> None:
     )
 
     assert oil_button.text == "💧 Нафта"
-    assert steel_button.text == "🔩 Сталь"
+    assert steel_button.text == "⚙️ Сталь"
 
 
 def test_admin_tradable_resource_keyboard_localizes_labels() -> None:

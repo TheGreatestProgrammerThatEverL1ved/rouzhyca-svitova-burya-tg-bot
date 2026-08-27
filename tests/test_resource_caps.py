@@ -31,6 +31,8 @@ MESSAGE_ID = 123
 class DummyMessage:
     def __init__(self, text: str = "") -> None:
         self.text = text
+        self.entities = None
+        self.caption_entities = None
         self.replies = []
 
     async def reply_text(self, text: str, **kwargs):

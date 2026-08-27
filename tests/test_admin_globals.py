@@ -30,6 +30,8 @@ MESSAGE_ID = 42
 class DummyMessage:
     def __init__(self, text: str = "", user_id: int = ADMIN_ID) -> None:
         self.text = text
+        self.entities = None
+        self.caption_entities = None
         self.replies = []
         self.from_user = SimpleNamespace(id=user_id)
 

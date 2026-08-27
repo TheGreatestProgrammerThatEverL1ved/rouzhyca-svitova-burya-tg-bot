@@ -23,7 +23,7 @@ def _build_i18n_manager(enable_i18n: bool = True, default_language: str = "en"):
 
 
 def test_format_resource_label_defaults_and_fallback() -> None:
-    assert utils_module.format_resource_label("steel") == "🔩 Steel"
+    assert utils_module.format_resource_label("steel") == "⚙️ Steel"
     assert utils_module.format_resource_label("custom_alloy") == "⚙️ Custom Alloy"
 
 
@@ -84,7 +84,7 @@ def test_format_trade_offer_structure_remains_unchanged() -> None:
         "💵 Money: 10\n\n"
         "==== 🇧 B ====\n"
         "➡️ Sends:\n"
-        "🛢️ Oil: 5"
+        "⚙️ Oil: 5"
     )
     assert text == expected
 

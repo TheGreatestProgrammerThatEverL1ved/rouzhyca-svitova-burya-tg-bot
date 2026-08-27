@@ -23,8 +23,8 @@ class StubTranslator:
     def __init__(self, mapping: dict[tuple[str, str], str] | None = None) -> None:
         self.mapping = mapping or {}
 
-    def __call__(self, context: str, key: str) -> str:
-        return self.mapping.get((context, key), f"{context}:{key}")
+    def __call__(self, context: str, key: str, **kwargs) -> str:
+        return self.mapping.get((context, key), f"{context}:{key}").format(**kwargs)
 
 
 def test_main_menu_structure_translated_labels():
@@ -188,18 +188,18 @@ def test_admin_panel_keyboard_layout_and_callbacks():
 
     keyboard = keyboards.admin_panel_keyboard(translator)
 
-    assert len(keyboard.inline_keyboard) == 12
-    assert [len(row) for row in keyboard.inline_keyboard][:5] == [2, 2, 2, 2, 2]
-    assert [len(row) for row in keyboard.inline_keyboard][5:9] == [3, 2, 1, 3]
-    assert [len(row) for row in keyboard.inline_keyboard][9:] == [3, 1, 1]
+    assert len(keyboard.inline_keyboard) == 15
+    assert [len(row) for row in keyboard.inline_keyboard] == [
+        2, 2, 2, 2, 2, 1, 3, 2, 1, 1, 2, 2, 3, 1, 1
+    ]
 
     first_row = keyboard.inline_keyboard[0]
     assert first_row[0].text == "admin_panel:create_country"
     assert first_row[0].callback_data == "admin:create_country"
 
-    rules_row = keyboard.inline_keyboard[8]
-    assert rules_row[2].text == "admin_panel:global_rules"
-    assert rules_row[2].callback_data == "admin:rules"
+    rules_row = keyboard.inline_keyboard[11]
+    assert rules_row[0].text == "admin_panel:global_rules"
+    assert rules_row[0].callback_data == "admin:rules"
 
     back_row = keyboard.inline_keyboard[-1]
     assert back_row[0].text == "general:back"
@@ -260,19 +260,23 @@ def test_control_decision_admin_keyboard_rows_and_callbacks():
         translate=translator,
     )
 
-    assert [len(row) for row in keyboard.inline_keyboard] == [2, 2, 1, 2]
+    assert [len(row) for row in keyboard.inline_keyboard] == [2, 1, 2, 1, 1, 2]
 
     first_row = keyboard.inline_keyboard[0]
     assert first_row[0].text == "control_decisions:edit_button"
     assert first_row[0].callback_data == "admin:control_decisions:edit:1"
-    assert first_row[1].text == "control_decisions:delete_button"
-    assert first_row[1].callback_data == "admin:control_decisions:delete:1"
+    assert first_row[1].text == "control_decisions:disable_button"
+    assert first_row[1].callback_data == "admin:control_decisions:toggle:1"
 
-    add_row = keyboard.inline_keyboard[2]
+    delete_row = keyboard.inline_keyboard[1]
+    assert delete_row[0].text == "control_decisions:delete_button"
+    assert delete_row[0].callback_data == "admin:control_decisions:delete:1"
+
+    add_row = keyboard.inline_keyboard[4]
     assert add_row[0].text == "control_decisions:add_button"
     assert add_row[0].callback_data == "admin:control_decisions:add"
 
-    back_row = keyboard.inline_keyboard[3]
+    back_row = keyboard.inline_keyboard[5]
     assert back_row[0].text == "control_decisions:countries_button"
     assert back_row[0].callback_data == "admin:panel:countries"
     assert back_row[1].text == "general:back"

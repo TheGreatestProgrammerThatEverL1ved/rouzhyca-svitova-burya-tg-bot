@@ -1,0 +1,276 @@
+import importlib
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from bot.config import BotConfig
+from bot.database import Database
+from bot.i18n import I18nManager
+from bot.models import Trade
+from bot.utils import trade_to_record
+
+
+main = importlib.import_module("bot.main")
+
+
+def _config(**overrides):
+    values = {"bot_token": "token", "admins": [], "sysadmins": [], "enable_i18n": True}
+    values.update(overrides)
+    return BotConfig(**values)
+
+
+def _context(config, database, *, user_data=None):
+    return SimpleNamespace(
+        application=SimpleNamespace(
+            bot_data={
+                "config": config,
+                "db": database,
+                "i18n": I18nManager(config),
+                "resource_emojis": {},
+                "rules": {},
+            }
+        ),
+        user_data=user_data or {},
+        bot=SimpleNamespace(send_message=AsyncMock(), edit_message_text=AsyncMock()),
+    )
+
+
+def _country(name, *, money=0, players=None, deals=None, resources=None):
+    values = {
+        "money": money,
+        "steel": 0,
+        "oil": 0,
+        "factories": 0,
+        "military_factories": 0,
+        "shipyards": 0,
+        "divisions": 0,
+        "ships": 0,
+        "happiness": 0,
+    }
+    values.update(resources or {})
+    return {
+        "name": name,
+        "flag": "🏳️",
+        "resources": values,
+        "extra_resources": {},
+        "disabled_resources": [],
+        "modifiers": {},
+        "players": players or [],
+        "deals": deals or [],
+    }
+
+
+@pytest.mark.anyio("asyncio")
+async def test_trade_execution_transfers_atomically_then_broadcasts_to_history(
+    tmp_path, monkeypatch
+):
+    database = Database(path=tmp_path / "database.json")
+    database.create_country("A", _country("A", money=100, players=[1]))
+    database.create_country("B", _country("B", money=20, players=[2], resources={"oil": 10}))
+    database.register_player(1, name="A Player")
+    database.register_player(2, name="B Player")
+    database.assign_player(1, "A")
+    database.assign_player(2, "B")
+    trade = Trade(
+        trade_id="7",
+        from_country="A",
+        to_country="B",
+        offer_from={"money": 30},
+        offer_to={"oil": 4},
+        signatures={"A": {1: True}, "B": {2: True}},
+        created_at=1.0,
+        expires_at=2.0,
+        trade_type="standard",
+    )
+    database.upsert_trade(trade.trade_id, trade_to_record(trade))
+    config = _config()
+    context = _context(config, database)
+    monkeypatch.setattr(main, "notify_trade_state", AsyncMock())
+
+    await main.execute_trade(context, config, database, trade)
+
+    snapshot = database.snapshot()
+    assert snapshot["countries"]["A"]["resources"]["money"] == 70
+    assert snapshot["countries"]["A"]["resources"]["oil"] == 4
+    assert snapshot["countries"]["B"]["resources"]["money"] == 50
+    assert snapshot["countries"]["B"]["resources"]["oil"] == 6
+    assert "7" not in snapshot["trades"]
+    assert snapshot["settings"]["pending_trade_broadcasts"][0]["trade_id"] == "7"
+
+    await main.broadcast_standard_trades(context, database, snapshot)
+    archived = database.snapshot()
+    assert archived["settings"]["pending_trade_broadcasts"] == []
+    assert archived["trade_history"][0]["trade_id"] == "7"
+    assert archived["trade_history"][0]["broadcasted_at"] is not None
+
+
+@pytest.mark.anyio("asyncio")
+async def test_building_and_deal_purchases_update_balances_and_move_limit(
+    tmp_path, monkeypatch
+):
+    database = Database(path=tmp_path / "database.json")
+    deal = {"id": "steel-sale", "label": "Steel sale", "resource": "steel", "price_per_unit": 100, "max_per_move": 3}
+    database.create_country("A", _country("A", money=1000, players=[1], deals=[deal]))
+    database.register_player(1, name="Player")
+    database.assign_player(1, "A")
+    config = _config()
+    context = _context(config, database)
+    query = SimpleNamespace(
+        from_user=SimpleNamespace(id=1, full_name="Player", username=None),
+        answer=AsyncMock(),
+        message=SimpleNamespace(reply_text=AsyncMock()),
+        edit_message_text=AsyncMock(),
+    )
+    monkeypatch.setattr(main, "show_country_view", AsyncMock())
+
+    await main._handle_country_purchase(query, "factories", context, config, database)
+    await main._process_country_deal_purchase(
+        context,
+        database,
+        deal_id="steel-sale",
+        country_name="A",
+        quantity=2,
+        query=query,
+        config=config,
+    )
+
+    snapshot = database.snapshot()
+    assert snapshot["countries"]["A"]["resources"]["money"] == 600
+    assert snapshot["countries"]["A"]["resources"]["factories"] == 1
+    assert snapshot["countries"]["A"]["resources"]["steel"] == 2
+    assert snapshot["deal_purchases"]["A"]["1"]["steel-sale"] == 2
+
+    await main._process_country_deal_purchase(
+        context,
+        database,
+        deal_id="steel-sale",
+        country_name="A",
+        quantity=2,
+        query=query,
+        config=config,
+    )
+    assert database.snapshot()["countries"]["A"]["resources"]["money"] == 600
+    assert query.answer.await_args.kwargs["show_alert"] is True
+
+
+@pytest.mark.anyio("asyncio")
+async def test_move_order_applies_production_decision_passive_effect_then_cap(
+    tmp_path, monkeypatch
+):
+    database = Database(path=tmp_path / "database.json")
+    database.create_country("A", _country("A", resources={"factories": 1}))
+
+    def seed(data):
+        data["resource_caps"] = {"money": {"min": None, "max": 60, "per_resource": {}}}
+        data["control_decisions"] = {
+            "A": [{
+                "number": 1,
+                "name": "Stimulus",
+                "enabled": True,
+                "max_uses": 1,
+                "resource_changes": {"money": 10},
+                "global_changes": {"tension": 2},
+                "country_resource_changes": {},
+                "conditions": ["money >= 0"],
+            }]
+        }
+        data["control_decision_choices"] = {"A": {"number": 1, "move": 1}}
+        data["passive_effects"] = [{
+            "id": "grant",
+            "enabled": True,
+            "scope": "country",
+            "interval": 1,
+            "start_move": 1,
+            "end_move": None,
+            "countries": ["A"],
+            "resource_changes": {"money": 5},
+            "global_changes": {},
+            "per_building": {},
+        }, {
+            "id": "tension",
+            "enabled": True,
+            "scope": "global",
+            "interval": 1,
+            "start_move": 1,
+            "end_move": None,
+            "countries": [],
+            "resource_changes": {},
+            "global_changes": {"tension": 3},
+            "per_building": {},
+        }]
+
+    database.update(seed)
+    config = _config()
+    context = _context(config, database)
+    monkeypatch.setattr(main, "_broadcast_to_all_players", AsyncMock())
+    monkeypatch.setattr(main, "broadcast_standard_trades", AsyncMock())
+
+    await main.perform_next_move(context, config, database)
+
+    snapshot = database.snapshot()
+    assert snapshot["countries"]["A"]["resources"]["money"] == 60
+    assert snapshot["global_variables"]["tension"] == 5
+    assert snapshot["global_variables"]["move_number"] == 2
+    assert snapshot["control_decision_choices"] == {}
+    assert snapshot["control_decision_history"]["A"][1] == 1
+
+
+def test_decision_conditions_wars_and_role_sources_are_characterized(tmp_path):
+    database = Database(path=tmp_path / "database.json")
+    database.create_country("A", _country("A", money=10))
+    database.create_country("B", _country("B", money=20))
+    database.start_war("B", "A", started_by=9, start_decisions={"A": {"number": 1, "move": 1}})
+    snapshot = database.snapshot()
+
+    decision = {"conditions": ["at war with B", "money >= 10", "B.money > A.money", "global.tension == 0"]}
+    assert main._control_decision_conditions_pass(decision, snapshot, "A") is True
+    assert main._control_decision_condition_failures(
+        {"conditions": ["B.money < A.money"]}, snapshot, "A"
+    ) == (False, True)
+
+    ended = database.end_war("A", "B", ended_by=10, reason="test")
+    assert ended["countries"] == ["A", "B"]
+    assert ended["ended_at"] is not None
+    assert main._country_at_war(database.snapshot(), "A") is False
+
+    config = _config(admins=[1], sysadmins=[2])
+    database.add_admin(3)
+    database.add_sysadmin(4)
+    assert main.is_admin(1, config, database)
+    assert main.is_admin(3, config, database)
+    assert main.is_admin(2, config, database)
+    assert not main.is_admin(5, config, database)
+    assert main.is_sysadmin(2, config, database)
+    assert main.is_sysadmin(4, config, database)
+
+
+@pytest.mark.parametrize(
+    ("environment", "method"),
+    [
+        ({"PC_MODE": "true", "USE_WEBHOOK": "true", "WEBHOOK_URL": "https://bot.example"}, "run_polling"),
+        ({"USE_WEBHOOK": "true", "WEBHOOK_URL": "https://bot.example", "PORT": "9000"}, "run_webhook"),
+    ],
+)
+def test_startup_selects_polling_or_webhook_without_contacting_telegram(
+    monkeypatch, environment, method
+):
+    config = _config()
+    application = SimpleNamespace(run_polling=Mock(), run_webhook=Mock())
+    monkeypatch.setattr(main, "load_config", lambda path=None: config)
+    monkeypatch.setattr(main, "build_application", lambda value: (None, application))
+    for name in ("PC_MODE", "USE_WEBHOOK", "WEBHOOK_URL", "PORT"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+
+    main.main()
+
+    getattr(application, method).assert_called_once()
+    other = "run_webhook" if method == "run_polling" else "run_polling"
+    getattr(application, other).assert_not_called()
+    if method == "run_webhook":
+        kwargs = application.run_webhook.call_args.kwargs
+        assert kwargs["port"] == 9000
+        assert kwargs["url_path"] == "token"
+        assert kwargs["webhook_url"] == "https://bot.example/token"

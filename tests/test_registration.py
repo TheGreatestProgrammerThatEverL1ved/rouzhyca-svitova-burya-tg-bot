@@ -27,6 +27,8 @@ class DummyMessage:
     def __init__(self, text: str = "") -> None:
         self.replies = []
         self.text = text
+        self.entities = None
+        self.caption_entities = None
 
     async def reply_text(self, text: str, **kwargs):
         self.replies.append({"text": text, "kwargs": kwargs})

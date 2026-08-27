@@ -14,19 +14,9 @@ utils_module = importlib.import_module("bot.utils")
 def test_resolved_resource_emojis_defaults_and_overrides() -> None:
     resolver = getattr(utils_module, "_resolved_resource_emojis")
 
-    assert resolver() is models_module.DEFAULT_RESOURCE_EMOJIS
-
-    custom_full = {
-        **models_module.DEFAULT_RESOURCE_EMOJIS,
-        "uranium": "☢️",
-    }
-    assert resolver(custom_full) is custom_full
-
-    partial = {"money": "💵"}
-    resolved = resolver(partial)
-    assert resolved is not models_module.DEFAULT_RESOURCE_EMOJIS
-    assert resolved["money"] == "💵"
-    assert resolved["steel"] == models_module.DEFAULT_RESOURCE_EMOJIS["steel"]
+    assert resolver() == {}
+    assert resolver({}) == {}
+    assert resolver({"money": "💵"}) == {"money": "💵"}
 
 
 def test_humanize_resource_name_snake_case_and_custom() -> None:
@@ -127,7 +117,7 @@ def test_trade_from_record_full_and_partial() -> None:
     assert trade_partial.offer_from == {}
     assert trade_partial.offer_to == {}
     assert trade_partial.signatures == {}
-    assert trade_partial.trade_type == "standard"
+    assert trade_partial.trade_type == "silent"
     assert trade_partial.notifications == []
     assert before <= trade_partial.created_at <= after
     assert before <= trade_partial.expires_at <= after

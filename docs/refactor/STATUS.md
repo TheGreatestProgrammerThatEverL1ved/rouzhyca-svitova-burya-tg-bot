@@ -1,17 +1,19 @@
 # Current Status
 
-**Phase:** Audit complete; Phase 1 is next
-**Current focus:** Stabilize and isolate the behavioral baseline before refactoring.
+**Phase:** Phase 1 complete; Phase 2 is next
+**Current focus:** Behavioral baseline is stabilized and ready for domain-rule extraction.
 
-## Recently completed
-- Audited all production modules, tests, configuration, localization, deployment files, persistence/storage paths, documentation, and relevant repository history.
-- Recorded the current architecture, core feature contract, prioritized problems, constraints, target architecture, and test baseline in `AUDIT.md`.
-- Replaced the plan template with seven evidence-based refactoring phases and repository-wide validation gates.
-- Established the 2026-08-27 baseline: `.venv/bin/python -m pytest -q` yielded 115 passed, 16 failed, 170 warnings in 264.19 seconds; tests attempted R2 access through developer environment configuration.
+## Phase 1 completed
+- Classified and resolved all 16 baseline failures from repository history and current contracts. Repaired incomplete Telegram/translator fakes and aligned stale expectations with the established silent-trade default, international resource-emoji source, grouped decision-change parser, current admin callbacks, and current locale content.
+- Made tests independent of developer `.env` and R2 credentials. Remote database restore/upload behavior is covered through an injected fake.
+- Added representative current and legacy JSON fixtures covering idempotent normalization, migrations, custom-key preservation, seed precedence, and import/export-style round trips.
+- Added focused characterization for trade execution and archival, building/deal purchases, move ordering and passive effects, decisions and conditions, wars, role authorization, and polling/webhook startup selection.
+- Documented `.venv/bin/python -m pytest -q` as the canonical test command and corrected README purchase defaults to match code and checked-in configuration.
 
-## Important unresolved issue
-- The 16 failures contain both stale tests and unresolved behavior drift. Phase 1 must classify each against current intended behavior before changing code.
-- Automated tests are not hermetic and must explicitly disable external storage by default.
+## Validation
+- `.venv/bin/python -m pytest -q` → **141 passed in 0.53s**, repeated with the same result and no warnings or external-service attempts.
+- `.venv/bin/python -m compileall -q bot tests` passed.
+- `git diff --check` passed.
 
 ## Next
-- Start Phase 1 in `PLAN.md`: isolate tests from `.env`/R2, resolve the baseline failures, and add characterization for JSON compatibility and high-risk game flows.
+- Begin Phase 2 in `PLAN.md`: extract deterministic domain rules while preserving the now-characterized behavior. Phase 2 has not started.

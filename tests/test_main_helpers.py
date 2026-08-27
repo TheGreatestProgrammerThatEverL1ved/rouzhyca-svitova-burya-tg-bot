@@ -163,9 +163,16 @@ def test_paginate_clamps_pages() -> None:
 def test_parse_resource_changes() -> None:
     parsed = main._parse_resource_changes("Oil: 1.5, steel:-2\nweird name: 3")
 
-    assert parsed == {"oil": 1, "steel": -2, "weird_name": 3}
+    assert parsed == {
+        "resources": {"oil": 1, "steel": -2, "weird_name": 3},
+        "globals": {},
+    }
+    assert main._parse_resource_changes("global.tension: 2") == {
+        "resources": {},
+        "globals": {"tension": 2},
+    }
     assert main._parse_resource_changes("oil 2") is None
-    assert main._parse_resource_changes("") == {}
+    assert main._parse_resource_changes("") == {"resources": {}, "globals": {}}
 
 
 def test_resource_cap_formatting_helpers() -> None:
