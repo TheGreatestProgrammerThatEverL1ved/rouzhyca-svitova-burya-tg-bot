@@ -11,7 +11,13 @@ from ..i18n import Translator
 from ..keyboards import build_language_keyboard, main_menu
 from ..runtime_config import runtime_config
 from .auth import is_admin, is_sysadmin
-from .common import _menu_history, _record_menu_action, get_translator
+from .common import (
+    _menu_history,
+    _record_menu_action,
+    get_translator,
+    welcome_hint_text,
+    welcome_intro_text,
+)
 
 
 def _language_prompt_and_keyboard(
@@ -70,8 +76,8 @@ async def start(
         db.register_player(user.id, name=user.full_name)
         player_entry = db.snapshot().get("players", {}).get(str(user.id))
     if not player_entry:
-        intro = translate("welcome", "intro", default="<b>Welcome to the Strategy Bot!</b>\nCoordinate with your allies, negotiate trades, and manage your nation.")
-        hint = translate("welcome", "registration_hint", default="To get started, please register using <code>/password &lt;your_password&gt;</code>.")
+        intro = welcome_intro_text(translate)
+        hint = welcome_hint_text(translate)
         target = update.message or (
             update.callback_query.message if update.callback_query else None
         )
@@ -92,7 +98,7 @@ async def start(
             info["name"] = user.full_name
         db.update(mutator)
     context.user_data["menu_history"] = ["main"]
-    intro = translate("welcome", "intro", default="<b>Welcome to the Strategy Bot!</b>\nCoordinate with your allies, negotiate trades, and manage your nation.")
+    intro = welcome_intro_text(translate)
     target = update.message or (
         update.callback_query.message if update.callback_query else None
     )

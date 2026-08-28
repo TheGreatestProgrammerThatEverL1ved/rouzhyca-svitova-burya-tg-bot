@@ -80,7 +80,6 @@ async def _show_country_list(
     )
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
-
 def _sorted_players(snapshot: Dict[str, Dict]) -> List[Dict]:
     players = list(snapshot.get("players", {}).values())
     return sorted(players, key=lambda info: info.get("name") or str(info.get("user_id", "")))
@@ -247,4 +246,3 @@ async def _show_resource_list(
         back_label=back_label,
     )
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
-

@@ -348,4 +348,3 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
 
     if should_broadcast_trades:
         await trade_workflow.broadcast_standard_trades(context, db, final_snapshot)
-

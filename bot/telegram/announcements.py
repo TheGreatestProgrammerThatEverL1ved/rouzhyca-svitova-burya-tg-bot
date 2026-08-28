@@ -401,5 +401,3 @@ async def _sysadmin_prompt_announcement_input(
         },
     )
     await _display_input_prompt(context, state, header, query=query)
-
-

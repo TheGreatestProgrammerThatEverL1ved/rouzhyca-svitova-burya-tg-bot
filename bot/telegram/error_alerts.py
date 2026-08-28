@@ -134,5 +134,3 @@ async def handle_application_error(update: object, context: ContextTypes.DEFAULT
         )
     except Exception:
         logger.exception("Failed to alert sysadmins of unhandled error", exc_info=True)
-
-

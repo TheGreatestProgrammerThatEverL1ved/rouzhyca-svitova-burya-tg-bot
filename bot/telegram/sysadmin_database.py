@@ -385,4 +385,3 @@ def _database_snapshot_document(db: Database) -> InputFile:
     buffer.seek(0)
     buffer.name = "database.json"
     return InputFile(buffer, filename="database.json")
-

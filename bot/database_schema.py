@@ -488,4 +488,3 @@ class DatabaseNormalizer:
                     entry["description"] = ""
                     pending_write = True
         return data, pending_write or self._forced_write, had_tradable_resources_key
-

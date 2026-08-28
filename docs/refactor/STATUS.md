@@ -1,38 +1,39 @@
 # Current Status
 
-**Phase:** Phase 7 complete
-**Current focus:** Final Validation is the sole remaining planned work.
+**Phase:** Final Validation complete
+**Release assessment:** Ready to merge and deploy with the normal environment/secrets setup. No live Telegram, R2, Heroku, or other external service was contacted.
 
-## Completed
-- Behavioral baseline stabilized and hermetic test suite established.
-- Domain rules extracted and characterized.
-- JSON persistence boundary established with atomic logical commits and fakeable remote mirroring.
-- Application services extracted for major state-changing use cases.
-- Player-facing Telegram workflows split into focused adapters.
-- Admin/sysadmin workflows split into focused adapters.
-- `main.py` is now a compact composition/startup and top-level routing module.
-- Phase 6 preserved the 233 callback-data expressions, permission boundaries, destructive confirmation behavior, and feature command inventory.
-- Runtime-editable settings now resolve through one `RuntimeConfig` boundary. Persisted JSON is authoritative after config/environment bootstrap; runtime consumers no longer maintain independently mutable `bot_data` copies.
-- Environment/config-owned locked roles remain distinct from persisted active role membership. I18n config fields are an explicitly refreshed projection because `I18nManager` consumes the shared config model.
-- Country and trade rendering now lives in `bot/presentation.py`; core models no longer import localization, Markdown/HTML rendering, or presentation utilities.
-- Player/admin country views and all trade notification paths use the extracted renderers with complete-output characterization tests.
-- Accidental empty `package.json` and `package-lock.json` artifacts from Phase 7A were removed.
-- R2 is the sole remote-storage adapter behind the `RemoteMirror` boundary. The obsolete CloudCube implementation, compatibility alias, tests, and environment examples were removed together.
-- R2 writes the canonical `data/database.json` and `logs/audit.log` keys with optional `R2_PREFIX`. Startup restore tries the canonical database key first, then the historical leading-slash form so existing remote state remains recoverable. Failure and key behavior are covered with fakes.
-- Dependency inputs now declare the webhook extra already present in the lock file. Heroku and local tooling use Python 3.12 through `.python-version`; the deprecated Python 3.11 `runtime.txt` pin was removed. Procfile and environment/documentation metadata agree with the supported deployment.
-- Phase 7D resolved undefined runtime annotation names and verified imports and evaluated annotations across every `bot` module. Presentation residue was reviewed without introducing forwarding modules or moving helpers whose current ownership is genuinely shared.
+## Final validation outcome
 
-## Current validation
-- `python --version` and `.venv/bin/python --version` → **Python 3.12.3**.
-- `.venv/bin/python -m pytest -q` → **193 passed**, with no external-service attempts.
-- Callback/command compatibility, configuration, presentation, JSON round-trip, and storage-fake groups passed independently.
-- Import/evaluated-annotation sanity check covered **53 modules** with no failures.
-- `.venv/bin/python -m compileall -q bot tests` passed.
-- `.venv/bin/python -m pip check` passed.
-- `git diff --check` passed.
+- The Phase 1–7 refactor and the complete player/admin/sysadmin feature inventory were revalidated against the pre-Phase-1 baseline (`b4d5bff`).
+- Final validation fixed one concrete adapter regression: `/start` once again uses the established non-empty welcome and registration-hint fallbacks when a persisted translation is empty. A regression test covers both fallbacks.
+- README/runtime/schema documentation now matches the composed architecture, ignored runtime database, seed behavior, environment ownership, Python/webhook metadata, and actual passive-effect semantics.
+- No gameplay rule, JSON shape, callback, permission, notification recipient, parse mode, deployment process, or persistence behavior was deliberately changed during Final Validation.
 
-## Known remaining work
-- Repository-wide Final Validation.
+## Exact evidence
 
-## Next
-- Execute **Final Validation** from `docs/refactor/PLAN.md` in a separate run.
+- `python --version` and `.venv/bin/python --version` → **Python 3.12.3**; `.python-version` declares **3.12** and obsolete `runtime.txt` is absent.
+- `.venv/bin/python -m pytest -q` → **194 passed in 1.60s**, hermetically and without external-service attempts.
+- Focused JSON/store/R2/audit/startup construction group → **30 passed**; focused registration/player/presentation group → **33 passed**.
+- Polling and webhook selection, application handler construction/order, and runtime webhook/rate-limiter imports passed without contacting Telegram.
+- Current and legacy fixtures round-trip with idempotent migration and unknown/custom-field preservation. R2 fakes cover canonical `data/database.json` and `logs/audit.log` keys, optional prefixing, historical leading-slash restore fallback, missing/forbidden/exception fallback, audit mirroring, and preservation of committed local files.
+- Callback inventory is unchanged from the baseline: **233 expressions**, SHA-256 `a106bf61c7795fecc259abb81b24c07ec2c084ec2b442735fc27db08b5c3c6a4` in both trees.
+- Route inventories are unchanged from the baseline: **32 admin**, **13 sysadmin**, **7 main-menu**, and **36 text-workflow** command values. The structured audit-event call inventory is also unchanged.
+- Of the baseline's 348 top-level feature functions, **275 are AST-identical** after extraction; changed high-risk paths are covered by domain/service, adapter, presentation, runtime-configuration, persistence, and authorization tests.
+- Authorization, locked-role removal, sysadmin-only document import, database-delete confirmation/backup, announcements, log access, trade/move/country notifications, localization, and error-alert paths passed their adapter tests.
+- `.venv/bin/python -m compileall -q bot tests`, `.venv/bin/python -m pip check`, requirements-lock consistency, JSON parsing, and `git diff --check` passed.
+- Imports plus evaluated annotations passed for all **54 `bot` modules**. Domain modules have zero Telegram, persistence, database, schema, localization, configuration, storage, dotenv, or environment imports; application services have zero Telegram imports.
+- `Procfile` remains exactly `web: python -m bot.main`; webhook dependencies are present in both dependency inputs and the lock file.
+- R2 is the sole composed remote adapter; repository searches found no remaining CloudCube runtime, configuration, or test references.
+
+## Concentration review
+
+- `bot/main.py` is **301 lines** with only the nine composition/startup/top-level routing functions enforced by tests.
+- `Database` is **66 aggregate-operation methods** in a 1,291-line module; JSON I/O/atomic replacement and schema normalization are separate in `persistence.py` and `database_schema.py`. Keeping one game-state aggregate facade matches the repository's single-document JSON boundary.
+- The largest Telegram modules remain `admin_countries.py` (4,786 lines), `admin_rules.py` (3,589), `admin_decisions.py` (2,059), and `admin_localization.py` (1,533). Their large functions are feature state machines preserved from the baseline, not cross-layer composition. Splitting them further during release validation would add forwarding/routing churn without demonstrated compatibility benefit.
+
+## Intentionally retained compatibility debt
+
+- R2 restore still tries the historical leading-slash object key after the canonical key so deployed legacy objects remain recoverable.
+- Passive-effect `per_resource` remains accepted, normalized, preserved, and editable because it is part of existing JSON/admin interfaces, but move resolution does not apply it, matching the pre-refactor behavior. The active semantics are documented.
+- Large feature-scoped Telegram state machines and the broad JSON aggregate facade remain internal maintainability debt; they do not block this release candidate and were not expanded into a new cleanup phase.

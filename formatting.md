@@ -2,12 +2,13 @@
 
 This repository uses a JSON database stored at `data/database.json`. The format below covers **all keys and nested structures** used by the bot.
 
-The local file remains the authoritative, human-editable representation. When R2 is configured, the same JSON document is restored from and mirrored to `data/database.json`, optionally beneath `R2_PREFIX`; remote failures fall back to the local file without changing this format.
+The local file remains the primary, human-editable representation. When R2 is configured, the same JSON document is restored from and mirrored to `data/database.json`, optionally beneath `R2_PREFIX`; remote failures fall back to the local file without changing this format.
 
 ## Conventions
 - **IDs**: player/user IDs are stored as strings in object keys (e.g., `"players": {"12345": {...}}`).
 - **Timestamps**: `created_at`, `expires_at`, `started_at`, `ended_at`, `broadcasted_at` are Unix epoch seconds (float).
 - **Resources**: base resources include `money`, `happiness`, `factories`, `military_factories`, `shipyards`, `divisions`, `ships`, `steel`, `oil`, but extra keys are allowed.
+- **Extensions**: normalization and round trips preserve unknown top-level, country, resource, global, and locale keys.
 - **Conditions** (control decisions):
   - Operators: `>=`, `<=`, `==`, `!=`, `>`, `<`
   - Keywords: `at war`, `at war with <country>`
@@ -34,6 +35,7 @@ The local file remains the authoritative, human-editable representation. When R2
   "deal_purchases": {},
   "rules": {},
   "resource_caps": {},
+  "passive_effects": [],
   "control_decisions": {},
   "control_decision_choices": {},
   "control_decision_history": {},
@@ -211,6 +213,7 @@ Tracks country deal purchases per move.
 ```json
 "settings": {
   "registration_password": "secret",
+  "registration_password_required": true,
   "enable_i18n": false,
   "default_language": "en",
   "pending_trade_broadcasts": [
@@ -220,6 +223,8 @@ Tracks country deal purchases per move.
 ```
 
 `pending_trade_broadcasts` entries are trade records (same format as `trades`).
+
+`registration_password_required` controls whether unregistered users must supply the persisted registration password. Environment configuration can bootstrap the password, while the persisted setting remains mutable at runtime.
 
 ***
 
@@ -257,6 +262,33 @@ Notes:
 * `min`/`max` are optional.
 * `per_resource` is a map of base resource → ratio (float).
 * Legacy keys like `divisions_per_steel` or `ships_per_oil` are normalized to `per_resource` on load.
+
+***
+
+## `passive_effects`
+
+```json
+"passive_effects": [
+  {
+    "id": "factory_wages",
+    "enabled": true,
+    "scope": "country",
+    "countries": ["CountryName"],
+    "interval": 1,
+    "start_move": 1,
+    "end_move": null,
+    "resource_changes": { "money": -5 },
+    "global_changes": {},
+    "per_resource": {},
+    "per_building": { "factories": 0.1 }
+  }
+]
+```
+
+* `scope` is `country` or `global`. A country effect can target every country or only the names in `countries`; a global effect applies only `global_changes`.
+* `interval`, `start_move`, and optional `end_move` determine the moves on which the effect runs.
+* Country `resource_changes` are direct deltas. Each `per_building` entry adds `int(current value × ratio)` back to the same named resource.
+* `per_resource` is accepted, normalized, preserved, and editable for compatibility with existing JSON, but the current move resolver does not apply it.
 
 ***
 

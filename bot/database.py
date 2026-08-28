@@ -69,7 +69,7 @@ class ControlDecisionChoiceResult(Enum):
 
 
 class Database:
-    """Simple JSON database with file locking and atomic writes."""
+    """Aggregate game-state operations backed by a normalized atomic JSON store."""
 
     def __init__(
         self,

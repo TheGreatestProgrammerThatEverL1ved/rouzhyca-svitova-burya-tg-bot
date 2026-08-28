@@ -779,5 +779,3 @@ async def _apply_deal_max(context, db: Database, value: int, user_message=None) 
     await _render_deals_menu(
         None, context, db, country=country, translate=translate
     )
-
-

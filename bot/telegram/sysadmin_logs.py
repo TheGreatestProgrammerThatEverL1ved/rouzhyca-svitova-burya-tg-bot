@@ -213,7 +213,6 @@ async def _send_recent_logs(
         ),
     )
 
-
 async def _send_application_logs(
     query, context, translate: Translator, db: Database
 ) -> None:
@@ -270,4 +269,3 @@ async def _send_application_logs(
             path=log_path,
         ),
     )
-

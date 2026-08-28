@@ -2056,4 +2056,3 @@ async def _prompt_control_decision_uses(
         await _display_input_prompt(context, state, header, query=query)
         return
     await _display_input_prompt(context, state, header, user_message=user_message)
-

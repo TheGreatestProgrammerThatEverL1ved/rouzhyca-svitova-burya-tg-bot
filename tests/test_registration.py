@@ -16,6 +16,7 @@ config_module = importlib.import_module("bot.config")
 database_module = importlib.import_module("bot.database")
 main = importlib.import_module("bot.main")
 i18n_module = importlib.import_module("bot.i18n")
+telegram_common = importlib.import_module("bot.telegram.common")
 
 
 Database = database_module.Database
@@ -86,6 +87,27 @@ async def test_start_instructs_unregistered_users(db, config):
     assert str(update.effective_user.id) not in snapshot.get("players", {})
     assert message.replies, "Expected a greeting reply"
     assert "/password" in message.replies[0]["text"]
+
+
+@pytest.mark.anyio("asyncio")
+async def test_start_preserves_welcome_fallbacks_for_empty_translations(
+    db, config, monkeypatch
+):
+    message = DummyMessage()
+    update = _make_update(message=message)
+    context = _make_context(config, db)
+    monkeypatch.setattr(
+        main.registration_workflow,
+        "get_translator",
+        lambda *_args, **_kwargs: lambda *_args, **_kwargs: "",
+    )
+
+    await main.start(update, context)  # type: ignore[attr-defined]
+
+    assert message.replies[0]["text"] == (
+        f"{telegram_common.WELCOME_INTRO}\n\n"
+        f"{telegram_common.WELCOME_REGISTRATION_HINT}"
+    )
 
 
 @pytest.mark.anyio("asyncio")

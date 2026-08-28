@@ -9,7 +9,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 - **Inline trade workflow** – Build trade offers with inline buttons, collect signatures from both countries, and automatically enforce resource limits. Offers expire automatically if not fully signed in five minutes.
 - **Admin control panel** – Create/remove countries, manage players, adjust resources, tweak modifiers, and trigger the global "next move" production tick.
 - **Inline admin workflows** – Paginated selectors, numeric keypads, and quick mass actions keep country management fast and entirely button-driven.
-- **Configurable rules** – A single `config.json` file controls rules, optional modifiers, default resources, and admin IDs.
+- **Configurable rules** – `config.json` controls rules, optional modifiers, resource defaults, and seed templates; environment variables bootstrap privileged roles and secrets.
 - **Durable storage** – Game state lives in `data/database.json`. Writes are atomic to guard against corruption and can be
   mirrored to an R2 bucket when credentials are provided.
 
@@ -18,16 +18,18 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 ```
 .
 ├── bot/
-│   ├── __init__.py
-│   ├── config.py           # Pydantic-powered configuration loader
-│   ├── database.py         # Atomic JSON persistence layer
-│   ├── keyboards.py        # Inline keyboard builders
-│   ├── main.py             # Telegram bot entrypoint and handlers
-│   ├── models.py           # Domain models (countries, trades, etc.)
-│   └── utils.py            # Helper functions and calculations
-├── config.json             # Main configuration (token, rules, modifiers)
-├── data/
-│   └── database.json       # Human-readable database
+│   ├── application/        # State-changing use-case services
+│   ├── domain/             # Pure game rules and move resolution
+│   ├── telegram/           # Player, admin, and sysadmin workflows
+│   ├── storage/            # Optional R2 remote mirror
+│   ├── config.py           # Pydantic configuration and environment loading
+│   ├── database.py         # JSON game-state aggregate operations
+│   ├── database_schema.py  # Compatibility normalization and migrations
+│   ├── persistence.py      # Atomic local JSON store and mirror boundary
+│   ├── presentation.py     # Country and trade rendering
+│   └── main.py             # Composition, top-level routing, and startup
+├── config.json             # Gameplay defaults and seed templates
+├── example_database.json   # Tracked example database
 ├── requirements.txt        # Python dependencies
 └── README.md               # This file
 ```
@@ -48,11 +50,11 @@ The supported runtime is Python 3.12, declared in `.python-version` for local to
 
 2. **Configure the bot**
 
-   - Edit `config.json` to adjust gameplay settings (resources, modifiers, rules). Secrets are now sourced exclusively from environment variables: set `BOT_TOKEN`, `ADMIN_IDS`, and `REGISTRATION_PASSWORD` in a local `.env` file so they stay out of version control.
-   - Environment variables declared in `.env` are loaded automatically. `ADMIN_IDS` accepts either comma-separated or space-separated Telegram user IDs (for example `12345,67890` or `12345 67890`).
+   - Edit `config.json` to adjust gameplay settings (resources, modifiers, rules, and seed templates). Secrets and bootstrap roles are sourced from environment variables: set the required `BOT_TOKEN` and, as needed, `ADMIN_IDS`, `SYSADMIN_IDS`, and `REGISTRATION_PASSWORD` in a local `.env` file so they stay out of version control.
+   - Environment variables declared in `.env` are loaded automatically. `ADMIN_IDS` and `SYSADMIN_IDS` accept either comma-separated or space-separated Telegram user IDs (for example `12345,67890` or `12345 67890`).
    - Building purchases are configured through `purchase_prices` (base costs of 200 for civilian factories, 250 for military factories, and 250 for shipyards) and `purchase_price_modifiers` (global multipliers, defaulting to `1.0`). Per-country cost tweaks live beside other modifiers using keys such as `factory_cost_multiplier`, `military_factory_cost_multiplier`, and `shipyard_cost_multiplier` (all defaulting to `1.0`).
    - Optional rules (e.g., double income at 100% happiness) can be toggled in the same file.
-   - Passive effects can be scheduled with `passive_effects`. Each entry defines `interval` (in moves), `start_move`, optional `end_move`, and optional `resource_changes`, `global_changes`, or per-unit multipliers like `per_resource` and `per_building` for per-worker style effects (for example, apply +2 steel per factory). Example:
+   - Passive effects can be scheduled with `passive_effects`. Each entry defines `interval` (in moves), `start_move`, optional `end_move`, and direct `resource_changes` or `global_changes`. For country effects, `per_building` adds `current value × ratio` back to each named resource. The legacy `per_resource` map remains accepted and editable for JSON compatibility but is not applied by move resolution. Example:
 
      ```json
      "passive_effects": [
@@ -62,8 +64,7 @@ The supported runtime is Python 3.12, declared in `.python-version` for local to
          "scope": "country",
          "interval": 1,
          "start_move": 1,
-         "resource_changes": { "money": -5 },
-         "per_building": { "factories": 2.0 }
+         "resource_changes": { "money": -5 }
        },
        {
          "id": "global_unrest",
@@ -72,21 +73,20 @@ The supported runtime is Python 3.12, declared in `.python-version` for local to
          "interval": 2,
          "start_move": 2,
          "end_move": 10,
-         "global_changes": { "tension": -1 },
-         "per_resource": { "happiness": 0.1 }
+         "global_changes": { "tension": -1 }
        }
      ]
      ```
 
-3. **Seed the database (optional)**
+3. **Prepare the database (optional)**
 
-   - `data/database.json` ships with an `Exampleland` entry. Adjust or replace it with your campaign's starting state. The structure mirrors what the bot expects, so it can be edited by hand.
+   - The bot creates the ignored runtime file `data/database.json` when needed. To start from the tracked sample, copy `example_database.json` there and edit it for your campaign. Alternatively, list selected `config.json` country templates in `seed_countries`; initialization adds only missing seeded entries and preserves persisted values.
 
 4. **Run the bot**
 
    The entrypoint automatically chooses a startup mode:
 
-   - **Polling (default for local development):** If neither `USE_WEBHOOK=true` nor `WEBHOOK_URL` is present, the bot polls Telegram for updates. `BOT_TOKEN`, `ADMIN_IDS`, and `REGISTRATION_PASSWORD` must be set in the environment.
+   - **Polling (default for local development):** If neither `USE_WEBHOOK=true` nor `WEBHOOK_URL` is present, the bot polls Telegram for updates. `BOT_TOKEN` must be set; role IDs and the registration password are optional bootstrap settings.
    - **PC mode (local override):** Set `PC_MODE=true` in your `.env` file to force polling and ignore any webhook settings. This is useful when you occasionally run the bot locally without exposing a public endpoint.
    - **Webhook (for Heroku/public hosts):** Supplying `WEBHOOK_URL` (or setting `USE_WEBHOOK=true`) switches to webhook mode. In this case `WEBHOOK_URL` is mandatory and should already be reachable from Telegram.
 
@@ -114,15 +114,16 @@ The supported runtime is Python 3.12, declared in `.python-version` for local to
    USE_WEBHOOK=true  # Optional when WEBHOOK_URL is set, required to force webhook without it.
    ```
 
-   The bot binds the webhook listener to `PORT` on `0.0.0.0` and registers `WEBHOOK_URL/<bot_token>` with Telegram. Installing dependencies via `requirements.txt` pulls in the [`rate-limiter` extra](https://docs.python-telegram-bot.org/en/stable/telegram.ext.aioratelimiter.html) needed by the default configuration. If you previously installed dependencies before this change, reinstall them so that `aiolimiter` is available. Running the command with the placeholder token from `config.json` (or without `BOT_TOKEN`) will exit early with an `InvalidToken` error until you provide a real bot token. Game progress persists to `data/database.json`; keep this file under version control or back it up if you want to preserve state between runs.
+   The bot binds the webhook listener to `PORT` on `0.0.0.0` and registers `WEBHOOK_URL/<bot_token>` with Telegram. Installing `requirements.txt` includes the `rate-limiter`, `job-queue`, and `webhooks` extras required by the composed application. Startup fails early when `BOT_TOKEN` is missing. Game progress persists to the ignored `data/database.json`; back it up or configure R2 if it must survive loss of the local filesystem.
 
 ## Deploying to Heroku
 
 1. **Set config vars**
 
 - `BOT_TOKEN` – your Telegram bot token. Secrets are no longer pulled from `config.json`, so this variable is required.
-- `REGISTRATION_PASSWORD` – secret string users must provide when registering new accounts.
-- `ADMIN_IDS` – a comma-separated or space-separated list of Telegram user IDs who can access the admin panel (for example `12345,67890`).
+- `REGISTRATION_PASSWORD` – optional bootstrap value for the registration password; the persisted requirement can be toggled by a sysadmin.
+- `ADMIN_IDS` – an optional comma-separated or space-separated list of bootstrap admins (for example `12345,67890`).
+- `SYSADMIN_IDS` – an optional list of bootstrap sysadmins with operational access.
 - `WEBHOOK_URL` – the public HTTPS endpoint exposed by your dyno (e.g., `https://<app>.herokuapp.com`). The bot appends the bot token to this base when registering the webhook. Add it as a Heroku config var alongside `BOT_TOKEN`.
 - Any other configuration (modifiers, rules) still lives in `config.json`. Check it into the repo or attach it during deployment. Local `.env` files are ignored on Heroku, so ensure the config vars are set in the dashboard or via the CLI.
 
@@ -132,8 +133,7 @@ The supported runtime is Python 3.12, declared in `.python-version` for local to
 
 3. **Database path expectations**
 
-   - Game state is stored in `data/database.json`. Heroku’s filesystem is ephemeral, so changes reset on dyno restart unless you enable R2 syncing (see below). Locally, this file is written next to the repo and will persist between runs (including when secrets are loaded from `.env`).
-- Ensure the `data/` directory exists at deploy time so the bot can create or update `database.json` without permission issues.
+   - Game state is stored in `data/database.json`. Heroku’s filesystem is ephemeral, so changes reset on dyno restart unless you enable R2 syncing (see below). Locally, this file is written next to the repo and will persist between runs (including when secrets are loaded from `.env`). The bot creates the `data/` directory when needed.
 
 ### Optional R2 backup/restore
 
@@ -167,8 +167,8 @@ The R2 helper detects missing credentials, unknown buckets, or 403 *AccessDenied
 
 ## Extending the bot
 
-- Add new optional rules by expanding `config.json` and checking flags inside `bot/utils.py`.
-- Extend the admin panel by creating new callback handlers in `bot/main.py` and adding buttons via `bot/keyboards.py`.
+- Add new optional rules in `config.json` and implement their pure behavior in `bot/domain/`, with orchestration in `bot/application/` when a state-changing use case needs it.
+- Extend admin workflows in the focused `bot/telegram/admin_*.py` module and add compatible buttons in `bot/keyboards.py`.
 - Consider integrating a richer UI (e.g., web dashboards) by building atop the JSON database.
 
 ## Testing
