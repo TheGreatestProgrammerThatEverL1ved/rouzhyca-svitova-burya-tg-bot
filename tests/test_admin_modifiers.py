@@ -13,6 +13,7 @@ if str(PROJECT_ROOT) not in sys.path:
 config_module = importlib.import_module("bot.config")
 i18n_module = importlib.import_module("bot.i18n")
 main = importlib.import_module("bot.main")
+admin_rules = importlib.import_module("bot.telegram.admin_rules")
 
 BotConfig = config_module.BotConfig
 DEFAULT_CONFIG = config_module.DEFAULT_CONFIG
@@ -37,7 +38,7 @@ def test_modifier_keyboard_uses_localized_labels(language):
         application=SimpleNamespace(bot_data={}),
     )
 
-    keyboard = main._build_modifier_keyboard(
+    keyboard = admin_rules._build_modifier_keyboard(
         context,
         [],
         {},

@@ -12,6 +12,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 config_module = importlib.import_module("bot.config")
 main = importlib.import_module("bot.main")
+trade_workflow = importlib.import_module("bot.telegram.trades")
 i18n_module = importlib.import_module("bot.i18n")
 database_module = importlib.import_module("bot.database")
 
@@ -50,7 +51,9 @@ def test_trade_draft_description_localized():
     }
     context = SimpleNamespace(application=None)
 
-    description = main._trade_draft_description(context, draft, translator)
+    description = trade_workflow._trade_draft_description(
+        context, draft, translator
+    )
 
     assert "Чернетка угоди" in description
     assert "Сталь" in description
@@ -86,7 +89,7 @@ def test_handle_trade_amount_input_refreshes_localized_keyboard(tmp_path):
         effective_user=SimpleNamespace(id=user_id),
     )
 
-    asyncio.run(main.handle_trade_amount_input(update, context))
+    asyncio.run(trade_workflow.handle_trade_amount_input(update, context))
 
     assert context.user_data.get("awaiting_amount") is None
 

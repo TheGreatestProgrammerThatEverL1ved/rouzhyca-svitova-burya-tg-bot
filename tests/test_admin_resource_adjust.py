@@ -13,6 +13,8 @@ if str(PROJECT_ROOT) not in sys.path:
 
 config_module = importlib.import_module("bot.config")
 main = importlib.import_module("bot.main")
+admin_countries = importlib.import_module("bot.telegram.admin_countries")
+admin_common = importlib.import_module("bot.telegram.admin_common")
 
 
 ADMIN_ID = 12345
@@ -79,7 +81,7 @@ def test_give_resources_flow_prompts_for_amount(tmp_path):
 
     context = _context(config)
     logger_mock = Mock()
-    main.game_logger = logger_mock
+    admin_countries.game_logger = logger_mock
 
     query = _query()
     asyncio.run(
@@ -317,9 +319,9 @@ def test_apply_resource_adjustment_notifies_single_country(tmp_path):
         edit_message_text=AsyncMock(),
     )
     logger_mock = Mock()
-    main.game_logger = logger_mock
+    admin_countries.game_logger = logger_mock
 
-    state = main._admin_state(context)
+    state = admin_common._admin_state(context)
     state.update(
         {
             "resource": "money",
@@ -330,7 +332,7 @@ def test_apply_resource_adjustment_notifies_single_country(tmp_path):
         }
     )
 
-    asyncio.run(main._apply_resource_adjustment(context, config, db, 5))
+    asyncio.run(admin_countries._apply_resource_adjustment(context, config, db, 5))
 
     send_calls = context.bot.send_message.await_args_list
     assert len(send_calls) == 1
@@ -355,7 +357,7 @@ def test_admin_resource_adjust_caps_keep_extras_separate(tmp_path):
     _seed_country(db, config, extra_resources={"gems": 2})
 
     context = _context(config)
-    state = main._admin_state(context)
+    state = admin_common._admin_state(context)
     state.update(
         {
             "resource": "gems",
@@ -365,7 +367,7 @@ def test_admin_resource_adjust_caps_keep_extras_separate(tmp_path):
         }
     )
 
-    asyncio.run(main._apply_resource_adjustment(context, config, db, 1))
+    asyncio.run(admin_countries._apply_resource_adjustment(context, config, db, 1))
 
     snapshot = db.snapshot()
     country = snapshot["countries"]["Testland"]
@@ -394,9 +396,9 @@ def test_apply_resource_adjustment_notifies_global_players(tmp_path):
         edit_message_text=AsyncMock(),
     )
     logger_mock = Mock()
-    main.game_logger = logger_mock
+    admin_countries.game_logger = logger_mock
 
-    state = main._admin_state(context)
+    state = admin_common._admin_state(context)
     state.update(
         {
             "resource": "steel",
@@ -407,7 +409,7 @@ def test_apply_resource_adjustment_notifies_global_players(tmp_path):
         }
     )
 
-    asyncio.run(main._apply_resource_adjustment(context, config, db, 2))
+    asyncio.run(admin_countries._apply_resource_adjustment(context, config, db, 2))
 
     send_calls = context.bot.send_message.await_args_list
     assert len(send_calls) == 2

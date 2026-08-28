@@ -1,0 +1,394 @@
+"""Text-update routing across player, admin, and sysadmin workflows."""
+from __future__ import annotations
+
+from telegram import Update
+from telegram.ext import ContextTypes
+
+from ..config import BotConfig
+from ..database import Database
+from . import player_router
+from .admin_common import (
+    _admin_translator, _clear_admin_state, _clear_awaiting_input,
+    _clear_sysadmin_state, _display_input_prompt, _message_text_with_entities,
+    _panel_state, _sysadmin_translator,
+)
+from .admin_countries import (
+    _apply_admin_promotion, _apply_country_description, _apply_disabled_resources,
+    _apply_extra_resources, _apply_national_goal, _apply_player_assignment,
+    _apply_resource_adjustment, _handle_custom_country_input,
+)
+from .admin_deals import _apply_deal_label, _apply_deal_max, _apply_deal_price, _apply_deal_resource
+from .admin_decisions import (
+    _apply_control_decision_change_value, _apply_control_decision_changes,
+    _apply_control_decision_conditions, _apply_control_decision_description,
+    _apply_control_decision_name, _apply_control_decision_uses,
+)
+from .admin_localization import (
+    _apply_edit_text_add_category, _apply_edit_text_add_key,
+    _apply_edit_text_add_value, _apply_edit_text_update,
+    _apply_locale_override_name, _apply_registration_password,
+)
+from .admin_rules import (
+    _apply_modifier_update, _apply_passive_effect_update, _apply_resource_cap_add,
+    _apply_resource_cap_bound, _apply_resource_cap_ratio_add,
+    _apply_resource_cap_ratio_update, _apply_rule_modifier_update,
+    _canonical_modifier_key, _modifier_value,
+)
+from .admin_settings import _apply_global_variable_value, _handle_global_variable_name_input
+from .announcements import _apply_sysadmin_announcement
+from .auth import is_admin, is_sysadmin
+from .common import _set_awaiting_input, get_translator as _get_translator
+from .sysadmin_roles import _render_role_assignment, _update_role_membership
+
+
+async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.effective_user is None or update.message is None:
+        return
+
+    config: BotConfig = context.application.bot_data["config"]
+    db: Database = context.application.bot_data["db"]
+    message = update.message
+    state = context.user_data.get("admin_state", {})
+    awaiting = context.user_data.get("awaiting_input")
+    user_id = update.effective_user.id
+    translate_user = _get_translator(context, user_id)
+
+    if await player_router.handle_text(update, context):
+        return
+
+    if awaiting and awaiting.get("flow") in {"admin", "sysadmin"}:
+        flow = awaiting.get("flow")
+        state_key = awaiting.get("state_key") or (
+            "sysadmin_state" if flow == "sysadmin" else "admin_state"
+        )
+        translator_factory = (
+            _admin_translator if flow == "admin" else _sysadmin_translator
+        )
+        panel_state = _panel_state(context, state_key)
+        panel_translate = translator_factory(context, user_id)
+        panel_state["translator"] = panel_translate
+        if flow == "admin" and not is_admin(update.effective_user.id, config, db):
+            await message.reply_text(
+                panel_translate(
+                    "errors",
+                    "not_admin",
+                    default="You are not an administrator.",
+                )
+            )
+            _clear_admin_state(context)
+            _clear_awaiting_input(context)
+            return
+        if flow == "sysadmin" and not is_sysadmin(update.effective_user.id, config, db):
+            await message.reply_text(
+                panel_translate(
+                    "errors",
+                    "not_admin",
+                    default="You are not an administrator.",
+                )
+            )
+            _clear_sysadmin_state(context)
+            _clear_awaiting_input(context)
+            return
+
+        text_value = _message_text_with_entities(message).strip()
+        input_type = awaiting.get("input_type", "string")
+        parsed_value = text_value
+        error_prompt = awaiting.get("error_message")
+
+        if input_type == "int":
+            try:
+                parsed_value = int(text_value)
+            except ValueError:
+                await message.reply_text(
+                    error_prompt
+                    or panel_translate(
+                        "validation",
+                        "invalid_integer",
+                        default="Please provide a valid integer.",
+                    )
+                )
+                await _display_input_prompt(
+                    context,
+                    panel_state,
+                    panel_state.get("input_header", "Enter a value"),
+                )
+                return
+        elif input_type == "float":
+            try:
+                parsed_value = float(text_value.replace(",", "."))
+            except ValueError:
+                await message.reply_text(
+                    error_prompt
+                    or panel_translate(
+                        "validation",
+                        "invalid_number",
+                        default="Please provide a valid number.",
+                    )
+                )
+                await _display_input_prompt(
+                    context,
+                    panel_state,
+                    panel_state.get("input_header", "Enter a value"),
+                )
+                return
+        else:
+            if not text_value:
+                await message.reply_text(
+                    error_prompt
+                    or panel_translate(
+                        "validation",
+                        "value_required",
+                        default="Value cannot be empty.",
+                    )
+                )
+                await _display_input_prompt(
+                    context,
+                    panel_state,
+                    panel_state.get("input_header", "Enter a value"),
+                )
+                return
+
+        handler = awaiting.get("handler")
+        if handler == "resource_adjust":
+            if input_type == "string":
+                await _apply_resource_adjustment(context, config, db, text_value, message)
+            else:
+                await _apply_resource_adjustment(context, config, db, int(parsed_value), message)
+            return
+        if handler == "resource_caps_add":
+            await _apply_resource_cap_add(context, config, db, text_value, message)
+            return
+        if handler == "resource_caps_set_min":
+            await _apply_resource_cap_bound(context, config, db, int(parsed_value), "min", message)
+            return
+        if handler == "resource_caps_set_max":
+            await _apply_resource_cap_bound(context, config, db, int(parsed_value), "max", message)
+            return
+        if handler == "resource_caps_ratio_add":
+            await _apply_resource_cap_ratio_add(context, config, db, text_value, message)
+            return
+        if handler == "resource_caps_ratio_update":
+            await _apply_resource_cap_ratio_update(context, config, db, float(parsed_value), message)
+            return
+        if handler == "modifier_value":
+            await _apply_modifier_update(context, config, db, float(parsed_value), message)
+            return
+        if handler == "rule_modifier":
+            await _apply_rule_modifier_update(context, config, db, float(parsed_value), message)
+            return
+        if handler == "passive_effect_update":
+            await _apply_passive_effect_update(
+                context,
+                config,
+                db,
+                parsed_value,
+                raw_text=text_value,
+                user_message=message,
+            )
+            return
+        if handler == "modifier_key":
+            modifier_key = text_value.strip()
+            if not modifier_key:
+                await message.reply_text(
+                    panel_translate(
+                        "validation",
+                        "modifier_key_required",
+                        default="Please provide a modifier key.",
+                    )
+                )
+                await _display_input_prompt(
+                    context,
+                    panel_state,
+                    panel_state.get("input_header", "Enter a value"),
+                )
+                return
+            modifier_key = _canonical_modifier_key(modifier_key)
+            panel_state["modifier"] = modifier_key
+            panel_state["stage"] = "value"
+            country = panel_state.get("country")
+            snapshot = db.snapshot()
+            current_value = _modifier_value(
+                snapshot.get("countries", {})
+                .get(country or "", {})
+                .get("modifiers", {}),
+                modifier_key,
+                config.default_modifiers.dict(),
+            )
+            header = (
+                f"Set the value for <b>{modifier_key}</b> in <b>{country}</b> (current: {current_value})."
+                if country
+                else f"Set the value for <b>{modifier_key}</b>."
+            )
+            panel_state["input_header"] = header
+            panel_state["input_back_callback"] = "admin:modifiers:modifier:back"
+            panel_state["input_cancel_callback"] = "admin:panel:back"
+            _set_awaiting_input(
+                context,
+                {
+                    "flow": flow,
+                    "handler": "modifier_value",
+                    "input_type": "float",
+                },
+            )
+            await _display_input_prompt(context, panel_state, header)
+            return
+        if handler == "extra_resources":
+            await _apply_extra_resources(context, config, db, text_value, message)
+            return
+        if handler == "disabled_resources":
+            await _apply_disabled_resources(context, config, db, text_value, message)
+            return
+        if handler == "deal_label":
+            await _apply_deal_label(context, db, text_value, message)
+            return
+        if handler == "deal_resource":
+            await _apply_deal_resource(context, db, text_value, message)
+            return
+        if handler == "deal_price":
+            await _apply_deal_price(context, db, int(parsed_value), message)
+            return
+        if handler == "deal_max":
+            await _apply_deal_max(context, db, int(parsed_value), message)
+            return
+        if handler == "control_decision_name":
+            await _apply_control_decision_name(context, db, text_value, message)
+            return
+        if handler == "control_decision_description":
+            await _apply_control_decision_description(context, db, text_value, message)
+            return
+        if handler == "control_decision_changes":
+            await _apply_control_decision_changes(context, db, text_value, message)
+            return
+        if handler == "control_decision_change_value":
+            await _apply_control_decision_change_value(context, db, int(parsed_value), message)
+            return
+        if handler == "control_decision_conditions":
+            await _apply_control_decision_conditions(context, db, text_value, message)
+            return
+        if handler == "control_decision_uses":
+            await _apply_control_decision_uses(context, db, int(parsed_value), message)
+            return
+        if handler == "assign_role_manual":
+            role = panel_state.get("role")
+            if not role:
+                await message.reply_text(
+                    panel_translate(
+                        "errors", "not_admin", default="Selection expired."
+                    )
+                )
+                _clear_sysadmin_state(context)
+                _clear_awaiting_input(context)
+                return
+            try:
+                target_id = int(parsed_value)
+            except Exception:
+                await message.reply_text(
+                    panel_translate(
+                        "validation",
+                        "invalid_integer",
+                        default="Please provide a valid integer.",
+                    )
+                )
+                await _display_input_prompt(
+                    context,
+                    panel_state,
+                    panel_state.get("input_header", "Enter a value"),
+                )
+                return
+            _, result = await _update_role_membership(
+                context, config, db, role, target_id, actor_user=message.from_user
+            )
+            await message.reply_text(result)
+            _clear_awaiting_input(context)
+            await _render_role_assignment(
+                context,
+                panel_translate,
+                panel_state,
+                config,
+                db,
+                role,
+            )
+            return
+        if handler == "global_variable_name":
+            await _handle_global_variable_name_input(context, db, text_value, message)
+            return
+        if handler == "global_variable_value":
+            await _apply_global_variable_value(context, db, text_value, message)
+            return
+        if handler == "locale_override_name":
+            await _apply_locale_override_name(context, db, text_value, message)
+            return
+        if handler == "add_player_manual":
+            await _apply_player_assignment(context, config, db, int(parsed_value), message)
+            return
+        if handler == "add_admin_manual":
+            await _apply_admin_promotion(
+                context,
+                config,
+                db,
+                int(parsed_value),
+                message=message,
+                toggle=True,
+            )
+            return
+        if handler == "registration_password":
+            await _apply_registration_password(
+                context,
+                config,
+                db,
+                text_value,
+                message=message,
+                state_key=state_key,
+                translator_factory=translator_factory,
+            )
+            return
+        if handler == "announcement":
+            await _apply_sysadmin_announcement(
+                context,
+                db,
+                text_value,
+                panel_translate,
+                state_key=state_key,
+                message=message,
+            )
+            return
+        if handler == "edit_texts_value":
+            await _apply_edit_text_update(context, db, text_value, message)
+            return
+        if handler == "edit_texts_add_category":
+            await _apply_edit_text_add_category(context, db, text_value, message)
+            return
+        if handler == "edit_texts_add_key":
+            await _apply_edit_text_add_key(context, db, text_value, message)
+            return
+        if handler == "edit_texts_add_value":
+            await _apply_edit_text_add_value(context, db, text_value, message)
+            return
+        if handler == "national_goal":
+            await _apply_national_goal(context, db, text_value, message)
+            return
+        if handler == "country_description":
+            await _apply_country_description(context, db, text_value, message)
+            return
+        _clear_awaiting_input(context)
+        return
+
+    if (
+        state.get("flow") == "create_country"
+        and state.get("custom_stage") in {"name", "flag"}
+        and is_admin(update.effective_user.id, config, db)
+    ):
+        translate = state.get("translator") or _get_translator(
+            context, update.effective_user.id if update and update.effective_user else None
+        )
+        state["translator"] = translate
+        await _handle_custom_country_input(update, context, state, translate, config, db)
+        return
+
+    await update.message.reply_text(
+        translate_user(
+            "guidance",
+            "use_menu_buttons",
+            default="Use the menu buttons to interact with the bot.",
+        )
+    )

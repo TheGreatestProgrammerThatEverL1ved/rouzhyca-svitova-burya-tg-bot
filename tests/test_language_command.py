@@ -105,7 +105,10 @@ async def test_language_selection_updates_preference(tmp_path):
 
     await main.start(followup_update, context)  # type: ignore[attr-defined]
 
-    assert any("Ласкаво" in reply["text"] for reply in followup_message.replies)
+    expected_intro = context.application.bot_data["i18n"].get_translator("uk")(
+        "welcome", "intro"
+    )
+    assert any(expected_intro in reply["text"] for reply in followup_message.replies)
 
 
 @pytest.mark.anyio("asyncio")

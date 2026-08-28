@@ -1,0 +1,341 @@
+"""Player control-decision selection and navigation workflow."""
+from __future__ import annotations
+
+from html import escape
+from typing import Any, Dict, List
+
+from telegram.constants import ParseMode
+
+from ..application import DecisionWarService
+from ..config import BotConfig
+from ..database import Database
+from ..keyboards import control_decision_player_keyboard
+from ..utils import player_country
+from .common import (
+    _control_decision_condition_failures,
+    _control_decision_is_available,
+    _control_decision_max_uses,
+    _control_decision_player_status_icon,
+    _control_decision_projection_has_negative,
+    _control_decision_usage_counts,
+    _control_decision_uses_remaining,
+    _current_move_number,
+    _format_control_decision_condition,
+    _format_decision_changes,
+    _normalise_condition_entries,
+    _normalise_country_resource_changes,
+    _paginate,
+    _render_stored_text,
+    get_translator as _get_translator,
+    resource_emojis as _resource_emojis,
+)
+
+async def show_country_decisions(
+    query, context, config: BotConfig, db: Database, page: int = 0, *,
+    country_view,
+) -> None:
+    translate = _get_translator(context, query.from_user.id)
+    snapshot = db.snapshot()
+    country_name = player_country(snapshot, query.from_user.id)
+    if not country_name:
+        await query.answer(
+            translate(
+                "errors",
+                "no_country_assignment",
+                default="You are not assigned to any country yet.",
+            ),
+            show_alert=True,
+        )
+        await country_view(query, context, config, db)
+        return
+
+    decisions = db.list_control_decisions(country_name)
+    visible_decisions, total_pages, current_page = _paginate(
+        decisions, page, per_page=5
+    )
+    emoji_map = _resource_emojis(context)
+    current_move = _current_move_number(snapshot)
+    history_entry = snapshot.get("control_decision_history", {}).get(country_name, {})
+    usage_counts = _control_decision_usage_counts(history_entry)
+    selection = snapshot.get("control_decision_choices", {}).get(country_name)
+    selected_number = None
+    if selection and int(selection.get("move", 0)) == current_move:
+        try:
+            selected_number = int(selection.get("number"))
+        except (TypeError, ValueError):
+            selected_number = None
+
+    lines: List[str] = []
+    decisions_with_status: List[Dict[str, Any]] = []
+    if not decisions:
+        lines.append(
+            translate(
+                "control_decisions",
+                "none_available",
+                default="No control decisions configured for your country.",
+            )
+        )
+    else:
+        for entry in visible_decisions:
+            number = entry.get("number")
+            local_failed, foreign_failed = _control_decision_condition_failures(
+                entry, snapshot, country_name
+            )
+            resource_failed = _control_decision_projection_has_negative(
+                snapshot, country_name, entry
+            )
+            available = _control_decision_is_available(entry, usage_counts)
+            selectable = not local_failed and not resource_failed and available
+            if entry.get("enabled", True) is False:
+                status = "disabled"
+            else:
+                status = (
+                    "unavailable"
+                    if not selectable
+                    else ("selected" if selected_number == number else "available")
+                )
+            status_icon = _control_decision_player_status_icon(translate, status)
+            entry_with_status = dict(entry)
+            entry_with_status["_player_status"] = status
+            decisions_with_status.append(entry_with_status)
+            name = escape(str(entry.get("name", number)))
+            description = _render_stored_text(entry.get("description", ""))
+            remaining = _control_decision_uses_remaining(entry, usage_counts)
+            if remaining is None:
+                uses_text = translate(
+                    "control_decisions",
+                    "uses_unlimited",
+                    default="Unlimited",
+                )
+                uses_label = translate(
+                    "control_decisions",
+                    "uses_line_unlimited",
+                    default="Uses: {uses}",
+                    uses=uses_text,
+                )
+            else:
+                try:
+                    number_value = int(number)
+                except (TypeError, ValueError):
+                    number_value = None
+                used_count = usage_counts.get(number_value, 0) if number_value is not None else 0
+                max_uses = _control_decision_max_uses(entry)
+                uses_label = translate(
+                    "control_decisions",
+                    "uses_line",
+                    default="Uses: {used}/{max}",
+                    used=used_count,
+                    max=max_uses,
+                )
+            entry_with_status["_player_uses_label"] = uses_label
+            reason_line = ""
+            if status in {"unavailable", "disabled"}:
+                reason_key = None
+                reason_default = "Unavailable"
+                if entry.get("enabled", True) is False:
+                    reason_key = "unavailable_reason_disabled"
+                    reason_default = "Disabled by admins"
+                elif remaining is not None and remaining <= 0:
+                    reason_key = "unavailable_reason_used"
+                    reason_default = "Already used"
+                elif resource_failed:
+                    reason_key = "unavailable_reason_resources"
+                    reason_default = "Not enough resources"
+                elif local_failed:
+                    reason_key = "unavailable_reason_conditions"
+                    reason_default = "Conditions aren't met"
+                if reason_key:
+                    reason_text = translate(
+                        "control_decisions",
+                        reason_key,
+                        default=reason_default,
+                    )
+                    reason_line = f"\n{escape(reason_text)}"
+            conditions = _normalise_condition_entries(entry.get("conditions"))
+            if conditions:
+                condition_labels = [
+                    _format_control_decision_condition(condition, translate)
+                    for condition in conditions
+                ]
+                conditions_text = escape(", ".join(condition_labels))
+                conditions_line = translate(
+                    "control_decisions",
+                    "conditions_line",
+                    default="Conditions: {conditions}",
+                    conditions=conditions_text,
+                )
+            else:
+                conditions_line = translate(
+                    "control_decisions",
+                    "conditions_none",
+                    default="None",
+                )
+            changes_text = escape(
+                _format_decision_changes(
+                    entry.get("resource_changes", {}),
+                    entry.get("global_changes", {}),
+                    _normalise_country_resource_changes(
+                        entry.get("country_resource_changes")
+                    ),
+                    emoji_map,
+                    translate,
+                )
+            )
+            lines.append(
+                f"{status_icon} <b>#{number}</b> {name}\n{description}{reason_line}\n{conditions_line}\n<code>{changes_text}</code>"
+            )
+
+    header = translate(
+        "control_decisions",
+        "player_header",
+        default="Control decisions for <b>{country}</b> (move {move}).",
+        country=escape(country_name),
+        move=current_move,
+    )
+    legend = translate(
+        "control_decisions",
+        "control_decisions",
+        default=(
+            "⚪️ - decision available\n"
+            "🔴 - decision unavailable (already used/conditions not met)\n"
+            "🟡 - contact admins\n"
+            "🟢 - control decision selected (will be executed at the end of the move)"
+        ),
+    )
+    text = header + "\n\n" + "\n\n".join(lines) + "\n\n" + legend
+    keyboard = control_decision_player_keyboard(
+        decisions_with_status,
+        selected_number,
+        translate=translate,
+        page=current_page,
+        total_pages=total_pages,
+    )
+    await query.edit_message_text(
+        text,
+        parse_mode=ParseMode.HTML,
+        reply_markup=keyboard,
+    )
+
+
+async def select_country_decision(
+    query,
+    number_token: str,
+    context,
+    config: BotConfig,
+    db: Database,
+    page: int = 0,
+    *,
+    country_view,
+) -> None:
+    translate = _get_translator(context, query.from_user.id)
+    snapshot = db.snapshot()
+    country_name = player_country(snapshot, query.from_user.id)
+    if not country_name:
+        await query.answer(
+            translate(
+                "errors",
+                "no_country_assignment",
+                default="You are not assigned to any country yet.",
+            ),
+            show_alert=True,
+        )
+        await country_view(query, context, config, db)
+        return
+
+    try:
+        number = int(number_token)
+    except (TypeError, ValueError):
+        await query.answer(
+            translate(
+                "control_decisions",
+                "invalid_selection",
+                default="Invalid decision selection.",
+            ),
+            show_alert=True,
+        )
+        return
+
+    current_move = _current_move_number(snapshot)
+    selection = snapshot.get("control_decision_choices", {}).get(country_name)
+    selected_move = None
+    selected_number = None
+    if selection:
+        try:
+            selected_move = int(selection.get("move", 0))
+        except (TypeError, ValueError):
+            selected_move = None
+        try:
+            selected_number = int(selection.get("number"))
+        except (TypeError, ValueError):
+            selected_number = None
+    if selected_move == current_move and selected_number == number:
+        DecisionWarService(db).select_decision(country=country_name, number=None)
+        await query.answer(
+            translate(
+                "control_decisions",
+                "selection_cleared",
+                default="Decision cleared for the current move.",
+            )
+        )
+        await show_country_decisions(
+            query,
+            context,
+            config,
+            db,
+            page=page,
+            country_view=country_view,
+        )
+        return
+    result = DecisionWarService(db).select_decision(country=country_name, number=number)
+    if result.status == "already_used":
+        await query.answer(
+            translate(
+                "control_decisions",
+                "max_uses_reached",
+                default="This decision has no remaining uses.",
+            ),
+            show_alert=True,
+        )
+    elif result.status == "conditions_not_met":
+        await query.answer(
+            translate(
+                "control_decisions",
+                "conditions_not_met",
+                default="This decision is not available right now.",
+            ),
+            show_alert=True,
+        )
+    elif result.status == "disabled":
+        await query.answer(
+            translate(
+                "control_decisions",
+                "decision_disabled",
+                default="This decision is currently disabled.",
+            ),
+            show_alert=True,
+        )
+    elif result.status not in {"saved"}:
+        await query.answer(
+            translate(
+                "control_decisions",
+                "selection_failed",
+                default="Unable to select this decision.",
+            ),
+            show_alert=True,
+        )
+    else:
+        await query.answer(
+            translate(
+                "control_decisions",
+                "selection_saved",
+                default="Decision saved for the current move.",
+            )
+        )
+    await show_country_decisions(
+        query,
+        context,
+        config,
+        db,
+        page=page,
+        country_view=country_view,
+    )

@@ -9,6 +9,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
+from .persistence import RemoteMirror
 from .storage.r2 import R2Storage
 
 
@@ -46,7 +47,7 @@ def configure_game_logger(
     max_bytes: int = 1_000_000,
     backup_count: int = 5,
     logger: Optional[logging.Logger] = None,
-    r2_storage: Optional[R2Storage] = None,
+    remote_mirror: Optional[RemoteMirror] = None,
     r2_log_key: str = R2_AUDIT_LOG_KEY,
     upload_interval_seconds: int = 30,
 ) -> logging.Logger:
@@ -59,15 +60,10 @@ def configure_game_logger(
     logger = logger or get_game_logger()
     log_path = Path(log_path or DEFAULT_AUDIT_LOG_PATH)
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    storage = r2_storage or R2Storage.from_env()
+    storage = remote_mirror or R2Storage.from_env()
 
     if storage:
-        prefix_display = f"/{storage.base_prefix.strip('/')}/" if storage.base_prefix else "/"
-        logging.getLogger(__name__).info(
-            "R2 audit log mirroring enabled for bucket %s with prefix %s",
-            storage.config.bucket,
-            prefix_display,
-        )
+        logging.getLogger(__name__).info("Remote audit log mirroring enabled")
     else:
         logging.getLogger(__name__).info(
             "R2 audit log mirroring disabled or misconfigured; writing to local files only"
@@ -114,7 +110,7 @@ class R2LogHandler(RotatingFileHandler):
         self,
         filename: Path,
         *,
-        storage: R2Storage,
+        storage: RemoteMirror,
         remote_key: str,
         upload_interval_seconds: int,
         maxBytes: int,

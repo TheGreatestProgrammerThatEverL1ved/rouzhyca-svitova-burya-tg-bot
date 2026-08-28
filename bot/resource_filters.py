@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, MutableMapping
 
+from .domain.resources import resource_storage
+
 try:  # pragma: no cover - import fallback for direct execution
     from .models import BASE_RESOURCES
 except ImportError:  # pragma: no cover - fallback for standalone usage
@@ -53,16 +55,7 @@ def resource_storage_for_country(
     *,
     normalize: bool = True,
 ) -> MutableMapping[str, int]:
-    resources = country_data.setdefault("resources", {})
-    extra_resources = country_data.setdefault("extra_resources", {})
-    is_extra = resource not in BASE_RESOURCES or resource in extra_resources
-    if is_extra:
-        if normalize:
-            resources.pop(resource, None)
-        return extra_resources
-    if normalize:
-        extra_resources.pop(resource, None)
-    return resources
+    return resource_storage(country_data, resource, normalize=normalize)
 
 
 __all__ = [

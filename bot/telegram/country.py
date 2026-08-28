@@ -1,0 +1,888 @@
+"""Country views, purchases, and player control-decision Telegram workflows."""
+from __future__ import annotations
+
+import time
+from typing import Dict, List, Optional
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from telegram.constants import ParseMode
+
+from ..application import CountryService
+from ..config import BotConfig
+from ..database import Database
+from ..domain.economy import purchase_cost
+from ..i18n import Translator
+from ..keyboards import main_menu
+from ..logging_utils import actor_from_user, get_game_logger, log_game_event
+from ..models import Country
+from ..presentation import describe_country
+from ..utils import (
+    build_country,
+    format_resource_label,
+    player_country,
+)
+from .auth import is_admin, is_sysadmin
+from . import decisions as decision_workflow
+from .common import (
+    PURCHASABLE_BUILDINGS,
+    _building_label_parts,
+    _current_move_number,
+    _deal_purchase_count,
+    _normalise_deal_entry,
+    _resource_emoji,
+    _set_awaiting_input,
+    format_war_lines as _format_war_lines,
+    get_translator as _get_translator,
+    message_text_with_entities,
+    resource_emojis as _resource_emojis,
+)
+
+
+game_logger = get_game_logger()
+
+
+async def show_country_view(query, context, config: BotConfig, db: Database) -> None:
+    snapshot = db.snapshot()
+    user_id = query.from_user.id
+    translate = _get_translator(context, user_id)
+    admin_user = is_admin(user_id, config, db)
+    sysadmin_user = is_sysadmin(user_id, config, db)
+    country_name = player_country(snapshot, user_id)
+    if not country_name:
+        await query.edit_message_text(
+            translate(
+                "errors",
+                "no_country_assignment",
+                default="You are not assigned to any country yet.",
+            ),
+            reply_markup=main_menu(
+                admin_user, translate, is_sysadmin=sysadmin_user
+            ),
+        )
+        return
+
+    country_record = snapshot["countries"][country_name]
+    country = build_country(country_record)
+    emoji_map = _resource_emojis(context)
+    decisions = snapshot.get("control_decisions", {}).get(country_name, [])
+    text = describe_country(
+        country,
+        snapshot.get("global_variables", {}),
+        resource_emojis=emoji_map,
+        translator=translate,
+    )
+    war_lines = _format_war_lines(
+        snapshot.get("wars", {}).values(),
+        country_name,
+        translate,
+        country_flags={
+            name: info.get("flag", "🏳️")
+            for name, info in snapshot.get("countries", {}).items()
+            if isinstance(info, dict)
+        },
+    )
+    if war_lines:
+        war_heading = translate(
+            "country_view", "wars_heading", default="⚔️ War status"
+        )
+        text = f"{text}\n\n{war_heading}\n" + "\n".join(war_lines)
+    keyboard = _build_country_view_keyboard(
+        config,
+        country,
+        translate,
+        resource_emojis=emoji_map,
+        has_control_decisions=bool(decisions),
+    )
+    await query.edit_message_text(
+        text,
+        parse_mode=ParseMode.HTML,
+        reply_markup=keyboard,
+    )
+
+
+def _build_country_view_keyboard(
+    config: BotConfig,
+    country: Country,
+    translate: Translator,
+    *,
+    resource_emojis: Optional[Dict[str, str]] = None,
+    has_control_decisions: bool = False,
+) -> InlineKeyboardMarkup:
+    rows: List[List[InlineKeyboardButton]] = []
+    disabled_resources = set(country.disabled_resources)
+    if has_control_decisions:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=translate(
+                        "country_view",
+                        "control_decisions",
+                        default="🧭 Control decisions",
+                    ),
+                    callback_data="country:decisions",
+                )
+            ]
+        )
+    for resource in PURCHASABLE_BUILDINGS:
+        if resource in disabled_resources:
+            continue
+        cost = _calculate_purchase_cost(config, country, resource)
+        if cost is None:
+            continue
+        building_emoji, building_name = _building_label_parts(
+            resource, resource_emojis, translator=translate
+        )
+        money_emoji = _resource_emoji("money", resource_emojis)
+        cost_display = f"{cost}{money_emoji}" if money_emoji else str(cost)
+        prefix = f"{building_emoji} " if building_emoji else ""
+        label = translate(
+            "country_view",
+            "buy_button",
+            prefix=prefix,
+            building=building_name,
+            cost=cost_display,
+            default=f"{prefix}Buy {building_name} (-{cost_display})",
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=label,
+                    callback_data=f"country:buy:{resource}",
+                )
+            ]
+        )
+    for deal in country.deals:
+        if deal.resource in disabled_resources:
+            continue
+        cost = deal.price_per_unit
+        if cost <= 0:
+            continue
+        money_emoji = _resource_emoji("money", resource_emojis)
+        cost_display = f"{cost}{money_emoji}" if money_emoji else str(cost)
+        label = translate(
+            "country_deals",
+            "button",
+            label=deal.label,
+            cost=cost_display,
+            default=f"{deal.label} (-{cost_display})",
+        )
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=label,
+                    callback_data=f"country:deal:{deal.id}",
+                )
+            ]
+        )
+    back_text = translate(
+        "country_view",
+        "back_button",
+        default="⬅️ Back",
+    )
+    main_menu_text = translate(
+        "country_view",
+        "main_menu_button",
+        default="🏠 Main Menu",
+    )
+    rows.append([InlineKeyboardButton(text=back_text, callback_data="country:back")])
+    rows.append(
+        [InlineKeyboardButton(text=main_menu_text, callback_data="menu:main")]
+    )
+    return InlineKeyboardMarkup(rows)
+
+
+def _calculate_purchase_cost(config: BotConfig, country: Country, resource: str) -> Optional[int]:
+    meta = PURCHASABLE_BUILDINGS.get(resource, {})
+    return purchase_cost(
+        config.purchase_prices.dict(),
+        config.purchase_price_modifiers.dict(),
+        country.modifiers,
+        resource,
+        meta.get("modifier_key"),
+    )
+
+
+async def handle_country_actions(
+    query,
+    parts: List[str],
+    context,
+    config: BotConfig,
+    db: Database,
+    *,
+    menu_handler,
+) -> None:
+    if not parts:
+        return
+    action = parts[0]
+    if action == "back":
+        history = context.user_data.get("menu_history", [])
+        while history and history[-1] == "my_country":
+            history.pop()
+        target = history[-1] if history else "main"
+        await menu_handler(
+            query,
+            target,
+            context,
+            config,
+            db,
+            record_history=False,
+        )
+        return
+    if action == "buy" and len(parts) > 1:
+        await _handle_country_purchase(query, parts[1], context, config, db)
+        return
+    if action == "deal" and len(parts) > 1:
+        await _handle_country_deal_purchase(query, parts[1], context, config, db)
+        return
+    if action == "decisions":
+        page = 0
+        if len(parts) > 2 and parts[1] == "page":
+            try:
+                page = int(parts[2])
+            except (TypeError, ValueError):
+                page = 0
+        await decision_workflow.show_country_decisions(
+            query,
+            context,
+            config,
+            db,
+            page=page,
+            country_view=show_country_view,
+        )
+        return
+    if action == "decision_select" and len(parts) > 1:
+        page = 0
+        if len(parts) > 3 and parts[2] == "page":
+            try:
+                page = int(parts[3])
+            except (TypeError, ValueError):
+                page = 0
+        await decision_workflow.select_country_decision(
+            query,
+            parts[1],
+            context,
+            config,
+            db,
+            page=page,
+            country_view=show_country_view,
+        )
+        return
+    if action == "decisions_back":
+        await show_country_view(query, context, config, db)
+        return
+    await query.answer()
+
+
+async def _handle_country_purchase(
+    query,
+    resource: str,
+    context,
+    config: BotConfig,
+    db: Database,
+) -> None:
+    translate = _get_translator(context, query.from_user.id)
+    if resource not in PURCHASABLE_BUILDINGS:
+        await query.answer(
+            translate(
+                "country_purchase",
+                "unknown_option",
+                default="Unknown purchase option",
+            ),
+            show_alert=True,
+        )
+        return
+    user_id = query.from_user.id
+    snapshot = db.snapshot()
+    country_name = player_country(snapshot, user_id)
+    if not country_name:
+        await query.answer(
+            translate(
+                "country_purchase",
+                "not_assigned",
+                default="You are not assigned to any country.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    country_record = snapshot.get("countries", {}).get(country_name)
+    if not country_record:
+        await query.answer(
+            translate(
+                "country_purchase",
+                "country_not_found",
+                default="Country not found.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    country = build_country(country_record)
+    if resource in set(country.disabled_resources):
+        await query.answer(
+            translate(
+                "country_purchase",
+                "purchase_unavailable",
+                default="Purchasing not available.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    cost = _calculate_purchase_cost(config, country, resource)
+    if cost is None:
+        await query.answer(
+            translate(
+                "country_purchase",
+                "purchase_unavailable",
+                default="Purchasing not available.",
+            ),
+            show_alert=True,
+        )
+        return
+
+    actor = actor_from_user(query.from_user)
+    timestamp = time.time()
+    purchase = CountryService(db).purchase_building(
+        country=country_name, resource=resource, cost=cost
+    )
+    status = purchase.status
+    emoji_map = _resource_emojis(context)
+    building_label = format_resource_label(
+        resource, emoji_map, translator=translate
+    )
+    money_label = format_resource_label("money", emoji_map, translator=translate)
+    cost_display = f"{cost} {money_label}".strip()
+    if status == "insufficient":
+        alert_text = translate(
+            "country_purchase",
+            "insufficient_funds_alert",
+            building=building_label,
+            money=money_label,
+            cost=cost_display,
+            default=(
+                f"Not enough {money_label} to buy {building_label}. "
+                f"Need {cost_display}."
+            ),
+        )
+        await query.answer(alert_text, show_alert=True)
+        if query.message:
+            reply_text = translate(
+                "country_purchase",
+                "insufficient_funds_reply",
+                building=building_label,
+                money=money_label,
+                cost=cost_display,
+                default=(
+                    f"❌ Insufficient {money_label} to purchase {building_label}. "
+                    f"Need {cost_display}."
+                ),
+            )
+            await query.message.reply_text(reply_text)
+    elif status == "missing":
+        await query.answer(
+            translate(
+                "country_purchase",
+                "country_missing_alert",
+                default="Country not available.",
+            ),
+            show_alert=True,
+        )
+    elif status == "success":
+        alert_text = translate(
+            "country_purchase",
+            "purchase_success_alert",
+            building=building_label,
+            cost=cost_display,
+            default=f"Purchased {building_label} for {cost_display}.",
+        )
+        await query.answer(alert_text)
+        if query.message:
+            reply_text = translate(
+                "country_purchase",
+                "purchase_success_reply",
+                building=building_label,
+                cost=cost_display,
+                default=f"✅ Purchased {building_label} for {cost_display}.",
+            )
+            await query.message.reply_text(reply_text)
+    elif status == "disabled":
+        await query.answer(
+            translate(
+                "country_purchase",
+                "purchase_unavailable",
+                default="Purchasing not available.",
+            ),
+            show_alert=True,
+        )
+    else:
+        await query.answer(
+            translate(
+                "country_purchase",
+                "unable_to_process",
+                default="Unable to process purchase.",
+            ),
+            show_alert=True,
+        )
+
+    if purchase.before:
+        log_game_event(
+            "country_purchase",
+            actor=actor,
+            target_country=country_name,
+            resources_before=purchase.before,
+            resources_after=purchase.after,
+            metadata={
+                "resource": resource,
+                "cost": cost,
+                "status": status,
+                "handler": "_handle_country_purchase",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
+        )
+
+    await show_country_view(query, context, config, db)
+
+
+async def _handle_country_deal_purchase(
+    query,
+    deal_id: str,
+    context,
+    config: BotConfig,
+    db: Database,
+) -> None:
+    translate = _get_translator(context, query.from_user.id)
+    user_id = query.from_user.id
+    snapshot = db.snapshot()
+    country_name = player_country(snapshot, user_id)
+    if not country_name:
+        await query.answer(
+            translate(
+                "country_purchase",
+                "not_assigned",
+                default="You are not assigned to any country.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    country_record = snapshot.get("countries", {}).get(country_name)
+    if not country_record:
+        await query.answer(
+            translate(
+                "country_purchase",
+                "country_not_found",
+                default="Country not found.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    raw_deals = country_record.get("deals", [])
+    deal = None
+    for entry in raw_deals:
+        normalised = _normalise_deal_entry(entry) if isinstance(entry, dict) else None
+        if normalised and normalised["id"] == deal_id:
+            deal = normalised
+            break
+    if not deal:
+        await query.answer(
+            translate(
+                "country_deals",
+                "deal_missing_alert",
+                default="Deal not available.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    resource = deal["resource"]
+    disabled = set(country_record.get("disabled_resources", []))
+    if resource in disabled:
+        await query.answer(
+            translate(
+                "country_deals",
+                "resource_disabled_alert",
+                default="That resource is currently disabled.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    price_per_unit = int(deal.get("price_per_unit", 0))
+    if price_per_unit <= 0:
+        await query.answer(
+            translate(
+                "country_deals",
+                "deal_unavailable_alert",
+                default="This deal is not available.",
+            ),
+            show_alert=True,
+        )
+        await show_country_view(query, context, config, db)
+        return
+    max_per_move = int(deal.get("max_per_move", 0))
+    if price_per_unit < 200:
+        used = _deal_purchase_count(snapshot, country_name, deal_id)
+        remaining = max(0, max_per_move - used)
+        if max_per_move > 0 and remaining <= 0:
+            await query.answer(
+                translate(
+                    "country_deals",
+                    "limit_reached_alert",
+                    default="You've reached the max per move for this deal.",
+                ),
+                show_alert=True,
+            )
+            await show_country_view(query, context, config, db)
+            return
+        resource_label = format_resource_label(
+            resource, _resource_emojis(context), translator=translate
+        )
+        prompt = translate(
+            "country_deals",
+            "quantity_prompt",
+            default=(
+                "Enter amount to purchase for {label} ({resource}). Max per move: {max_per_move}."
+            ),
+            label=deal["label"],
+            resource=resource_label,
+            max_per_move=max_per_move,
+            remaining=remaining,
+        )
+        context.user_data["deal_purchase"] = {
+            "country": country_name,
+            "deal_id": deal_id,
+        }
+        _set_awaiting_input(
+            context,
+            {"flow": "country_deal_purchase", "handler": "deal_quantity"},
+        )
+        if query.message:
+            await query.message.reply_text(prompt, parse_mode=ParseMode.HTML)
+        await query.answer()
+        return
+    await _process_country_deal_purchase(
+        context,
+        db,
+        deal_id=deal_id,
+        country_name=country_name,
+        quantity=1,
+        query=query,
+        config=config,
+    )
+
+
+async def _process_country_deal_purchase(
+    context,
+    db: Database,
+    *,
+    deal_id: str,
+    country_name: str,
+    quantity: int,
+    config: BotConfig,
+    query=None,
+    message: Optional[Message] = None,
+) -> None:
+    user_id = None
+    if query is not None and getattr(query, "from_user", None):
+        user_id = query.from_user.id
+    elif message is not None and getattr(message, "from_user", None):
+        user_id = message.from_user.id
+    translate = _get_translator(context, user_id) if user_id is not None else None
+    translator = translate or (lambda *args, **kwargs: "")
+    snapshot = db.snapshot()
+    country_record = snapshot.get("countries", {}).get(country_name)
+    if not country_record:
+        if query is not None:
+            await query.answer(
+                translator(
+                    "country_purchase",
+                    "country_not_found",
+                    default="Country not found.",
+                ),
+                show_alert=True,
+            )
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_purchase",
+                    "country_not_found",
+                    default="Country not found.",
+                )
+            )
+        return
+    raw_deals = country_record.get("deals", [])
+    deal = None
+    for entry in raw_deals:
+        normalised = _normalise_deal_entry(entry) if isinstance(entry, dict) else None
+        if normalised and normalised["id"] == deal_id:
+            deal = normalised
+            break
+    if not deal:
+        if query is not None:
+            await query.answer(
+                translator(
+                    "country_deals",
+                    "deal_missing_alert",
+                    default="Deal not available.",
+                ),
+                show_alert=True,
+            )
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_deals",
+                    "deal_missing_alert",
+                    default="Deal not available.",
+                )
+            )
+        return
+    resource = deal["resource"]
+    price_per_unit = int(deal.get("price_per_unit", 0))
+    max_per_move = int(deal.get("max_per_move", 0))
+    if quantity <= 0:
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_deals",
+                    "quantity_invalid",
+                    default="Please enter a positive integer amount.",
+                )
+            )
+        return
+
+    actor = actor_from_user(
+        getattr(query, "from_user", None) or getattr(message, "from_user", None)
+    )
+    timestamp = time.time()
+    current_move = _current_move_number(snapshot)
+    purchase = CountryService(db).purchase_deal(
+        country=country_name, deal_id=deal_id, quantity=quantity, move=current_move
+    )
+    status = purchase.status
+    emoji_map = _resource_emojis(context)
+    resource_label = format_resource_label(resource, emoji_map, translator=translate)
+    money_label = format_resource_label("money", emoji_map, translator=translate)
+    cost_display = f"{price_per_unit * quantity} {money_label}".strip()
+    if status == "insufficient":
+        alert_text = translator(
+            "country_deals",
+            "insufficient_funds_alert",
+            money=money_label,
+            resource=resource_label,
+            cost=cost_display,
+            amount=quantity,
+            default=f"Not enough {money_label} to buy {quantity} {resource_label}. Need {cost_display}.",
+        )
+        if query is not None:
+            await query.answer(alert_text, show_alert=True)
+            if query.message is not None and translate is not None:
+                await query.message.reply_text(
+                    translate(
+                        "country_deals",
+                        "insufficient_funds_reply",
+                        money=money_label,
+                        resource=resource_label,
+                        cost=cost_display,
+                        amount=quantity,
+                        default=(
+                            f"❌ Insufficient {money_label} to buy {quantity} {resource_label}. "
+                            f"Need {cost_display}."
+                        ),
+                    )
+                )
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_deals",
+                    "insufficient_funds_reply",
+                    money=money_label,
+                    resource=resource_label,
+                    cost=cost_display,
+                    amount=quantity,
+                    default=(
+                        f"❌ Insufficient {money_label} to buy {quantity} {resource_label}. "
+                        f"Need {cost_display}."
+                    ),
+                )
+            )
+    elif status == "limit":
+        remaining = purchase.remaining or 0
+        alert_text = translator(
+            "country_deals",
+            "limit_reached_alert",
+            default="You've reached the max per move for this deal.",
+        )
+        if query is not None:
+            await query.answer(alert_text, show_alert=True)
+            if query.message is not None and translate is not None:
+                await query.message.reply_text(
+                    translate(
+                        "country_deals",
+                        "limit_exceeded_reply",
+                        label=deal["label"],
+                        remaining=remaining,
+                        default="❌ You can only buy {remaining} more this move for {label}.",
+                    )
+                )
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_deals",
+                    "limit_exceeded_reply",
+                    label=deal["label"],
+                    remaining=remaining,
+                    default="❌ You can only buy {remaining} more this move for {label}.",
+                )
+            )
+    elif status == "missing":
+        if query is not None:
+            await query.answer(
+                translator(
+                    "country_purchase",
+                    "country_missing_alert",
+                    default="Country not available.",
+                ),
+                show_alert=True,
+            )
+    elif status == "success":
+        alert_text = translator(
+            "country_deals",
+            "purchase_success_alert",
+            resource=resource_label,
+            cost=cost_display,
+            amount=quantity,
+            default=f"Purchased {quantity} {resource_label} for {cost_display}.",
+        )
+        if query is not None:
+            await query.answer(alert_text)
+            if query.message is not None and translate is not None:
+                await query.message.reply_text(
+                    translate(
+                        "country_deals",
+                        "purchase_success_reply",
+                        resource=resource_label,
+                        cost=cost_display,
+                        amount=quantity,
+                        default=f"✅ Purchased {quantity} {resource_label} for {cost_display}.",
+                    )
+                )
+        if message is not None and translate is not None:
+            await message.reply_text(
+                translate(
+                    "country_deals",
+                    "purchase_success_reply",
+                    resource=resource_label,
+                    cost=cost_display,
+                    amount=quantity,
+                    default=f"✅ Purchased {quantity} {resource_label} for {cost_display}.",
+                )
+            )
+    elif status == "disabled":
+        if query is not None:
+            await query.answer(
+                translator(
+                    "country_deals",
+                    "resource_disabled_alert",
+                    default="That resource is currently disabled.",
+                ),
+                show_alert=True,
+            )
+            if query.message is not None and translate is not None:
+                await query.message.reply_text(
+                    translate(
+                        "country_deals",
+                        "resource_disabled_alert",
+                        default="That resource is currently disabled.",
+                    )
+                )
+    else:
+        if query is not None:
+            await query.answer(
+                translator(
+                    "country_deals",
+                    "deal_unavailable_alert",
+                    default="This deal is not available.",
+                ),
+                show_alert=True,
+            )
+
+    if purchase.before:
+        log_game_event(
+            "country_deal_purchase",
+            actor=actor,
+            target_country=country_name,
+            resources_before=purchase.before,
+            resources_after=purchase.after,
+            metadata={
+                "deal_id": deal_id,
+                "resource": resource,
+                "price_per_unit": price_per_unit,
+                "quantity": quantity,
+                "status": status,
+                "handler": "_process_country_deal_purchase",
+            },
+            timestamp=timestamp,
+            logger=game_logger,
+        )
+
+    if query is not None:
+        await show_country_view(query, context, config, db)
+
+
+async def handle_deal_quantity_input(update, context) -> bool:
+    awaiting = context.user_data.get("awaiting_input")
+    if not awaiting or awaiting.get("flow") != "country_deal_purchase":
+        return False
+    message = update.message
+    if update.effective_user is None or message is None:
+        return True
+    config = context.application.bot_data["config"]
+    db = context.application.bot_data["db"]
+    translate = _get_translator(context, update.effective_user.id)
+    try:
+        quantity = int(message_text_with_entities(message).strip())
+    except ValueError:
+        await message.reply_text(
+            translate(
+                "country_deals",
+                "quantity_invalid",
+                default="Please enter a positive integer amount.",
+            )
+        )
+        return True
+    if quantity <= 0:
+        await message.reply_text(
+            translate(
+                "country_deals",
+                "quantity_invalid",
+                default="Please enter a positive integer amount.",
+            )
+        )
+        return True
+    purchase_state = context.user_data.get("deal_purchase", {})
+    deal_id = purchase_state.get("deal_id")
+    country_name = purchase_state.get("country")
+    context.user_data.pop("awaiting_input", None)
+    context.user_data.pop("deal_purchase", None)
+    if not deal_id or not country_name:
+        await message.reply_text(
+            translate(
+                "country_deals",
+                "deal_missing_alert",
+                default="Deal not available.",
+            )
+        )
+        return True
+    await _process_country_deal_purchase(
+        context,
+        db,
+        deal_id=deal_id,
+        country_name=country_name,
+        quantity=quantity,
+        config=config,
+        message=message,
+    )
+    return True

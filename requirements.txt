@@ -64,3 +64,4 @@ typing-extensions==4.15.0
     #   pydantic
 tzlocal==5.3.1
     # via apscheduler
+pytest==9.0.2
