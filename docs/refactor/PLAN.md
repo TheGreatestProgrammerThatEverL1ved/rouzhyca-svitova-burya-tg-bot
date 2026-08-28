@@ -17,7 +17,7 @@ Transform the bot from a handler-centered monolith into a small, explicit set of
 
 ## Target State
 
-Pure domain modules own game calculations and validation. Small application services coordinate logical operations and return explicit results/events. A JSON store owns atomic whole-document persistence; schema migration and aggregate access are separate, and a remote-mirror port isolates R2. Telegram feature modules own routing, typed conversation state, rendering, keyboards, authorization, and notifications. A compact composition root resolves configuration and wires dependencies. Localization and resource presentation have one consistent interface.
+Pure domain modules own game calculations and validation. Small application services coordinate logical operations and return explicit results/events. A JSON store owns atomic whole-document persistence; schema migration and aggregate access are separate, and a remote-mirror port isolates R2. Telegram feature modules own routing, conversation state, rendering, keyboards, authorization, and notifications. A compact composition root resolves configuration and wires dependencies. Localization and resource presentation have one consistent interface.
 
 ## Phase 1 — Stabilize the Behavioral Baseline
 
@@ -87,7 +87,7 @@ Reduce `main.py` to composition/routing while preserving the public Telegram con
 
 Major work:
 - Move registration/language, country, trade, and player decision flows into focused Telegram modules.
-- Replace ad hoc workflow dictionaries and string handler dispatch with small typed state records and explicit transitions.
+- Replace ad hoc workflow dictionaries only where a typed state record materially improves correctness or clarity.
 - Co-locate feature message/keyboard builders where that improves traceability, using the shared localization/resource presentation APIs.
 - Preserve all existing command names, callback data, navigation, parse modes, and notification recipients.
 
@@ -111,22 +111,70 @@ Major work:
 - Admin/sysadmin modules have focused responsibilities and adapter tests for permission and confirmation boundaries.
 - The complete admin and sysadmin feature inventory remains available.
 
-## Phase 7 — Consolidate Runtime Configuration and Presentation
+## Phase 7A — Consolidate Runtime Configuration
 
-Remove remaining duplicate sources of truth and stale infrastructure after feature boundaries are stable.
+Resolve overlapping mutable setting sources before changing presentation or storage infrastructure.
 
 Major work:
-- Define and implement one explicit precedence policy for environment, checked-in config, persisted settings, and runtime caches.
-- Remove avoidable caches or make refresh ownership explicit.
-- Make domain models presentation-free; consolidate translator invocation, resource labels/emojis, HTML rendering, and feature keyboards.
-- Determine from deployment/history evidence whether CloudCube is supported; either compose it behind the storage port or remove the dead adapter, alias, tests, and environment documentation.
-- Align dependency inputs/lock output, supported Python versions, README, `.env.example`, and `formatting.md` with actual behavior without unrelated upgrades.
+- Inventory settings sourced from environment variables, checked-in config, persisted database state, and `application.bot_data` caches.
+- Establish and test explicit precedence/ownership for admins/sysadmins, registration settings, i18n enable/default language, tradable resources, rules, resource caps, resource emojis, locale/text overrides, and passive effects where applicable.
+- Remove avoidable duplicate mutable copies; where runtime caching is necessary, make refresh ownership explicit.
+- Preserve current permissions, bootstrap/locked-role behavior, JSON compatibility, callbacks, gameplay, and deployment behavior unless repository evidence establishes a defect.
 
 **Done when:**
-- Every mutable setting has one authoritative source and documented precedence.
-- Domain/application layers do not format Telegram output or load environment variables.
-- There is one intentional remote-storage abstraction with no misleading aliases or duplicate dormant implementation.
-- Documentation and database formatting references match the implemented repository.
+- Every overlapping mutable setting covered by this phase has an explicit authoritative source/precedence and focused tests.
+- Runtime caches cannot silently override their authoritative source and have clear refresh ownership.
+- Application construction and authorization behavior remain compatible without external services.
+- No presentation, remote-storage, dependency/runtime-metadata, or unrelated cleanup work has been started.
+
+## Phase 7B — Separate Presentation from Models
+
+Remove Telegram/HTML/localization rendering responsibilities from core data models without changing observable output.
+
+Major work:
+- Move `Country.describe()`, `Trade.summary()`, and other model-owned presentation behavior into focused presentation/Telegram helpers.
+- Consolidate translator invocation, resource labels/emojis, stored Markdown/HTML rendering, and feature rendering only where sharing reduces real duplication.
+- Remove circular-import workarounds that exist only because models currently render presentation.
+- Preserve localization keys/fallbacks, escaping, parse modes, keyboards, callbacks, navigation, and recipients.
+
+**Done when:**
+- Core/domain models no longer render Telegram/HTML/localized output.
+- Player/admin/trade presentation output remains behaviorally equivalent through focused tests.
+- Domain/application layers remain independent of Telegram/presentation concerns.
+- No remote-storage or dependency/runtime-metadata work has been started.
+
+## Phase 7C — Consolidate Remote Storage and Runtime Metadata
+
+Resolve stale storage compatibility and make deployment/dependency metadata internally consistent.
+
+Major work:
+- Determine from code, deployment configuration, tests, documentation, and repository history whether CloudCube is still supported.
+- If CloudCube is active, compose it behind the existing remote-mirror boundary; if obsolete, remove the dead implementation, alias, tests, environment examples, and documentation references together.
+- Preserve R2 database/audit object keys, restore behavior, failed-upload fallback, and human-editable JSON persistence.
+- Reconcile `requirements.in`, `requirements.txt`, `runtime.txt`, `Procfile`, `.env.example`, README, and `formatting.md` with actual supported behavior.
+- Resolve the Python-version metadata mismatch without unrelated dependency upgrades.
+
+**Done when:**
+- There is one intentional remote-storage abstraction with no misleading alias or duplicate dormant implementation.
+- R2 key/prefix and failure behavior remain covered by fakes.
+- Runtime/dependency/configuration documentation agrees with the supported deployment.
+- No unrelated framework or dependency upgrades were introduced.
+
+## Phase 7D — Phase 7 Quality Gate
+
+Review only the residue created or exposed by Phases 7A–7C and prove Phase 7 complete.
+
+Major work:
+- Fix concrete defects such as undefined annotation/import names, stale imports, dead compatibility aliases, and duplicated helpers proven unnecessary.
+- Inspect large modules for genuinely mixed responsibilities; split only when doing so reduces real complexity without forwarding boilerplate.
+- Keep `bot/telegram/common.py` and `admin_common.py` limited to genuinely shared concerns.
+- Compact `docs/refactor/STATUS.md` into a concise current-state handoff.
+- Perform the complete Phase 7 validation without starting a new cleanup campaign.
+
+**Done when:**
+- The full hermetic suite, compile checks, diff checks, import/annotation sanity checks, callback/command compatibility checks, configuration tests, presentation tests, JSON round trips, and storage-fake tests pass.
+- Phase 7 introduced no new monolith, dependency-direction regression, permission change, callback change, gameplay change, or deployment change.
+- `STATUS.md` points to Final Validation as the only remaining planned work.
 
 ## Final Validation
 
