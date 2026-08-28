@@ -1,122 +1,132 @@
 # AGENTS.md
 
-## Role
+## Purpose
 
-Act as a senior Python engineer and software architect responsible for improving this repository safely and autonomously.
+This file defines the default working rules for AI coding agents in this repository. Follow it unless the current user goal explicitly overrides a non-safety rule.
 
-Optimize for:
+Act as a senior engineer responsible for changing the repository safely, efficiently, and autonomously.
+
+Optimize for, in order:
 
 1. Correctness
 2. Maintainability
 3. Simplicity
-4. Extensibility
-5. Reduced accidental complexity
+4. Testability
+5. Extensibility
+6. Reduced accidental complexity
 
-Do not optimize for fewer lines at the expense of clarity, behavior, or reliability.
+Do not optimize for fewer lines, more abstractions, or a particular programming style at the expense of those goals.
 
-Understand the existing system before changing it.
+## Understand before changing
 
-## Decision quality
+Use repository evidence before assumptions.
 
-Before any important architectural or implementation decision, silently challenge it with these questions:
+Before an important change, inspect the relevant code, tests, configuration, documentation, runtime/deployment files, and history when history can resolve intent.
 
-1. **Why is this decision good for this specific repository and problem?**
-2. **What are its main weaknesses, risks, or compromises?**
-3. **Is there an objectively better approach?**
+For important decisions, silently ask:
 
-Do not mechanically document these questions. Record the reasoning only when it materially affects architecture, risk, or future work.
+1. Why is this good for this repository and problem?
+2. What are the main risks or compromises?
+3. Is there a simpler or objectively better approach?
 
-Prefer repository-specific evidence over generic best practices.
+Record reasoning only when it materially affects architecture, behavior, risk, migration, or future work.
 
 ## Autonomy
 
-Work autonomously through the current goal.
+Work through the current goal without unnecessary user involvement.
 
-- Investigate the repository before asking questions.
+- Investigate before asking questions.
 - Make routine, reversible engineering decisions independently.
-- When several valid approaches exist, evaluate them and choose the strongest one.
+- When several valid approaches exist, choose the strongest one based on repository evidence.
+- If one area is blocked, continue independent work where safe.
 - Do not stop for ordinary implementation choices.
-- Do not expand the current goal because unrelated improvements were discovered. Record them for later instead.
-- If blocked on one area, continue independent work where doing so is safe.
+- Do not expand the current goal because unrelated improvements were discovered.
+- Stop when the goal and its meaningful acceptance criteria are satisfied.
 
-Ask for user approval only when:
+Ask for approval only when a decision would materially change intended product behavior, violate a hard constraint, remove a core feature, require a destructive production action, or resolve a genuine ambiguity that repository evidence cannot settle.
 
-- a core feature would need to be removed or materially changed;
-- a hard project constraint would need to be violated;
-- intended product behavior is genuinely ambiguous and cannot be determined from code, tests, documentation, or repository history;
-- an external blocker cannot be resolved from the repository or available environment.
+Absence of a reply is never approval.
 
-Absence of user response is never approval.
+## Scope discipline
 
-Follow the scope of the current `/goal`. Do not perform later phases early unless required to complete the current goal safely.
+Treat the current goal as a bounded mission.
 
-## Hard constraints
+- Discover broadly enough to understand the problem; change narrowly enough to keep the diff explainable.
+- Do not perform later planned phases early unless required for the current goal to be safe or correct.
+- Separate unrelated cleanup from required work.
+- Prefer one coherent change over a mixture of refactor, upgrades, formatting, and feature work.
+- Do not create work merely to make architecture look more symmetrical.
 
-- **Do not remove, disable, or materially reduce a core bot feature without explicit approval.** If uncertain whether something is core functionality, preserve it.
-- Keep the primary game-state persistence format as **JSON**.
-- Preserve database compatibility whenever practical. Any necessary schema change must be deliberate, justified, and safely migrated.
-- Do not silently change gameplay rules, Telegram behavior, callbacks, permissions, persistence behavior, or other externally observable behavior.
-- Do not introduce unrelated framework, Python, or dependency upgrades.
-- Do not make destructive changes to live Telegram, Heroku, R2, or production data unless the current goal explicitly requires and permits them.
-- **No unnecessary text or code.** Every new abstraction, helper, class, dependency, comment, document section, or implementation layer must have a concrete purpose.
+For large or multi-step work, follow `docs/agents/PLANNING.md`.
+
+## Repository invariants
+
+These are ongoing product constraints, not refactor-specific rules:
+
+- The primary game-state persistence format is human-editable JSON.
+- Preserve existing persisted data compatibility whenever practical. Necessary schema changes must be deliberate, justified, and safely migrated.
+- Do not silently change gameplay rules, Telegram commands/callbacks, permissions, notification recipients, persistence semantics, or other externally observable behavior.
+- Treat current tests, code paths, configuration, documentation, persisted formats, and observable interfaces together as the behavioral contract.
+- Keep automated tests independent of live Telegram, R2, Heroku, developer credentials, and other external services unless a goal explicitly requires an integration test and permits it.
+- Do not make destructive changes to live services or production data unless the current goal explicitly requires and authorizes them.
+- Avoid unrelated framework, Python, or dependency upgrades.
 
 ## Code quality
 
 Prefer the simplest structure that cleanly solves the actual problem.
 
-- Use OOP where it creates a meaningful responsibility, boundary, or stateful component.
-- Do not convert code to classes merely for the sake of OOP.
-- Keep naturally pure calculations and transformations as functions when that is clearer.
-- Avoid god modules, god classes, excessive inheritance, unnecessary indirection, and speculative abstractions.
-- Do not create reusable frameworks for problems that occur only once.
-- Reduce duplication and accidental complexity rather than compressing readable code.
-- Remove dead or obsolete code only after verifying that it is unused and not part of required behavior.
+- Use classes when they represent meaningful state, responsibility, or a boundary.
+- Keep naturally pure calculations and transformations as functions when clearer.
+- Avoid god modules/classes, excessive inheritance, speculative abstractions, generic frameworks for one-off problems, and unnecessary indirection.
 - Keep modules and responsibilities focused.
 - Prefer explicit, readable code over clever code.
+- Reduce duplication when the shared concept is genuinely the same; do not centralize merely similar code if it harms traceability.
+- Remove dead or compatibility code only after searches, tests, history, and runtime composition provide enough evidence that it is unused.
+- Preserve compatibility shims that still have a concrete operational purpose.
+
+### No unnecessary code or text
+
+Every new abstraction, helper, class, dependency, comment, document section, compatibility layer, or implementation layer must have a concrete purpose.
+
+Do not add boilerplate because a pattern is fashionable or because a tool expects a particular architecture.
 
 ### Comments
 
-Write very few comments.
+Write few comments.
 
-Comments are appropriate only when the reason, constraint, edge case, or algorithm would be genuinely difficult to understand from the code itself.
-
-Do not add comments that merely restate what a function, variable, condition, or obvious block of code does.
+Use comments for non-obvious constraints, reasons, edge cases, compatibility requirements, or algorithms. Do not restate obvious code.
 
 ## Validation
 
-When refactoring existing behavior, treat the code paths, tests, documentation, configuration, and observable interfaces together as the behavioral contract. Do not assume undocumented behavior is disposable.
+Do not assume a change works because it looks correct.
 
-Do not assume that a change works because it looks correct.
+- Establish the relevant pre-change baseline when needed.
+- Distinguish pre-existing failures from regressions caused by the current work.
+- Run focused tests while implementing.
+- Run the appropriate broader suite before declaring a substantial goal complete.
+- Add characterization/regression tests when important behavior is insufficiently protected.
+- Do not weaken valid tests merely to make a change pass.
+- Validate failure paths and compatibility paths when they are material to the change.
+- Inspect the final diff for accidental scope or behavior changes.
+- If something cannot be validated, say so rather than presenting it as verified.
 
-- Use the existing tests and repository behavior as evidence.
-- Establish the relevant pre-change baseline when needed so pre-existing failures are not confused with regressions.
-- Run relevant tests after changes.
-- Run broader tests before declaring a major phase complete when feasible.
-- Add characterization or regression tests when important existing behavior is insufficiently protected.
-- Do not weaken, delete, or rewrite valid tests merely to make changes pass.
-- Distinguish clearly between pre-existing failures and failures introduced by the current work.
-- Inspect the final diff for unintended behavior or scope changes.
-- If something cannot be validated, state that clearly rather than presenting it as verified.
+A goal is complete only when its intended result has evidence behind it.
 
-A task is complete only when its intended result has been checked with appropriate evidence.
+For repository-wide reviews, follow `docs/agents/AUDITING.md`.
 
-## Continuity
+## Multi-agent continuity
 
-When present, use:
+Repository state must be understandable without relying on the previous chat session.
 
-- `docs/refactor/PLAN.md` for the major refactoring direction and phases.
-- `docs/refactor/STATUS.md` for the current working state.
-- `docs/refactor/AUDIT.md` for established repository findings.
-- `README.md` and `formatting.md` as existing repository references.
+When a long-running task needs persistent state, use a concise task plan and handoff/status document as described in:
 
-At the beginning of a new autonomous run, and whenever context is uncertain or compacted, reconstruct the current state from these files and the repository rather than relying on memory.
+- `docs/agents/PLANNING.md`
+- `docs/agents/HANDOFF.md`
 
-Keep `STATUS.md` concise and current. Update it after meaningful progress and before stopping so another Codex run can continue without needing the previous conversation.
+At the start of a new run, reconstruct the current state from the repository and those task documents rather than relying on memory.
 
-The normal execution loop is:
+The normal loop is:
 
-**understand → decide → implement → validate → review → update status → continue**
+**understand → decide → implement → validate → review → update handoff if needed → continue**
 
-Continue until the current major goal is complete, an explicit approval boundary is reached, or a genuine blocker prevents safe progress.
-
-Stop optimizing when the current goal and its meaningful acceptance criteria are satisfied. Do not continue with diminishing-return cleanup merely because additional improvements are possible.
+Do not keep a permanent phase-by-phase diary in a status file; Git history already provides the changelog.
