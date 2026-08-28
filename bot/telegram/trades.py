@@ -24,6 +24,7 @@ from ..keyboards import (
 )
 from ..logging_utils import get_game_logger, log_game_event, system_actor
 from ..models import Trade
+from ..presentation import format_trade_summary
 from ..utils import (
     format_resource_label,
     format_trade_offer,
@@ -205,7 +206,8 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             players_lookup,
         )
 
-        summary_text = trade.summary(
+        summary_text = format_trade_summary(
+            trade,
             country_flags=country_flags,
             player_names=players_lookup,
             resource_emojis=emoji_map,
@@ -490,7 +492,8 @@ async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
         for player_id in players.keys():
             try:
                 translator = _get_translator(context, player_id)
-                summary_text = trade.summary(
+                summary_text = format_trade_summary(
+                    trade,
                     country_flags=country_flags,
                     player_names=players_lookup,
                     resource_emojis=emoji_map,
@@ -544,7 +547,8 @@ async def broadcast_standard_trades(context, db: Database, snapshot: Dict) -> No
             continue
         async def send_trade(player_id: int) -> None:
             translator = _get_translator(context, player_id)
-            summary_text = trade.summary(
+            summary_text = format_trade_summary(
+                trade,
                 country_flags=country_flags,
                 player_names=players_lookup,
                 resource_emojis=emoji_map,
@@ -569,7 +573,8 @@ async def broadcast_standard_trades(context, db: Database, snapshot: Dict) -> No
             continue
         async def send_trade(player_id: int) -> None:
             translator = _get_translator(context, player_id)
-            summary_text = trade.summary(
+            summary_text = format_trade_summary(
+                trade,
                 country_flags=country_flags,
                 player_names=players_lookup,
                 resource_emojis=emoji_map,
@@ -648,7 +653,8 @@ async def notify_trade_state(
                 **kwargs,
             )
             message = localized or default
-            summary_text = trade.summary(
+            summary_text = format_trade_summary(
+                trade,
                 country_flags=country_flags,
                 player_names=players_lookup,
                 resource_emojis=emoji_map,
@@ -686,7 +692,8 @@ async def show_current_trades(query, context, snapshot: Dict, origin_country: Op
             relevant.append(
                 (
                     trade,
-                    trade.summary(
+                    format_trade_summary(
+                        trade,
                         country_flags=country_flags,
                         player_names=player_names,
                         resource_emojis=emoji_map,
@@ -820,7 +827,8 @@ async def update_trade_notifications(context, trade: Trade) -> None:
             await context.bot.edit_message_text(
                 chat_id=notification["chat_id"],
                 message_id=notification["message_id"],
-                text=trade.summary(
+                text=format_trade_summary(
+                    trade,
                     country_flags=country_flags,
                     player_names=players_lookup,
                     resource_emojis=emoji_map,

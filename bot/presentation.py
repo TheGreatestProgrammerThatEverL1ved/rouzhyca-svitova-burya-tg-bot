@@ -1,0 +1,205 @@
+"""Localized HTML and text presentation for bot models."""
+from __future__ import annotations
+
+from html import escape
+import re
+from typing import Dict, List, Optional
+
+from markdown import markdown as render_markdown
+
+from .i18n import I18nManager, Translator
+from .models import Country, Trade
+from .utils import _format_trade_block, _resolved_resource_emojis, format_resource_label
+
+
+MODIFIER_LABELS = {
+    "factory_production": {"label": "Factory production"},
+    "military_factory_production": {"label": "Military factory production"},
+    "shipyard_production": {"label": "Shipyard production"},
+    "division_cap_multiplier": {"label": "Division cap multiplier"},
+    "ship_cap_multiplier": {"label": "Ship cap multiplier"},
+    "factory_cost_multiplier": {"label": "Factory cost multiplier"},
+    "military_factory_cost_multiplier": {
+        "label": "Military factory cost multiplier",
+    },
+    "shipyard_cost_multiplier": {"label": "Shipyard cost multiplier"},
+}
+MODIFIER_ALIASES = {"income_multiplier": "factory_production"}
+
+
+def render_markdown_html(text: str) -> str:
+    if not text:
+        return ""
+    html = render_markdown(text, extensions=["extra"], output_format="xhtml")
+    html = html.replace("<strong>", "<b>").replace("</strong>", "</b>")
+    html = html.replace("<em>", "<i>").replace("</em>", "</i>")
+    html = html.replace("<pre><code>", "<pre>").replace("</code></pre>", "</pre>")
+    html = re.sub(r"<h[1-6]>(.*?)</h[1-6]>", r"<b>\1</b>", html, flags=re.DOTALL)
+    html = re.sub(r"</?(ul|ol)>", "", html)
+    html = html.replace("<li>", "• ").replace("</li>", "\n")
+    html = html.replace("</p>\n<p>", "\n\n").replace("</p><p>", "\n\n")
+    html = html.replace("<p>", "").replace("</p>", "")
+    html = html.replace("<br />", "\n").replace("<br/>", "\n").replace("<br>", "\n")
+    html = re.sub(r"\n{3,}", "\n\n", html)
+    return html.strip()
+
+
+def modifier_label(modifier: str, translator: Optional[Translator] = None) -> str:
+    canonical = MODIFIER_ALIASES.get(modifier, modifier)
+    meta = MODIFIER_LABELS.get(canonical, {})
+    default = meta.get("label") or canonical.replace("_", " ").title()
+    label = (
+        translator("modifiers", canonical, default=default)
+        if translator is not None
+        else default
+    )
+    emoji = None
+    if translator:
+        translated = translator("modifier_emojis", canonical)
+        if translated and translated != canonical:
+            emoji = translated
+    return f"{emoji} {label}" if emoji else label
+
+
+def describe_country(
+    country: Country,
+    global_vars: Dict[str, int],
+    *,
+    resource_emojis: Optional[Dict[str, str]] = None,
+    translator: Optional[Translator] = None,
+    i18n: Optional[I18nManager] = None,
+    language: Optional[str] = None,
+) -> str:
+    if translator is None and i18n is not None:
+        translator = i18n.get_translator(language)
+
+    def label(context: str, key: str, default: str) -> str:
+        if translator:
+            value = translator(context, key)
+            if value != key:
+                return value
+        return default
+
+    def global_label(key: str) -> str:
+        default = key.replace("_", " ").title()
+        if translator:
+            value = translator("global_variables", key)
+            if value != key:
+                return value
+        return default
+
+    none_label = label("general", "none", "None")
+    goal_text = escape(country.national_goal) if country.national_goal else none_label
+    description_value = country.description.strip()
+    description_text = render_markdown_html(description_value) if description_value else none_label
+    resource_lines = [
+        f"{escape(format_resource_label(key, resource_emojis, translator=translator))}: {value}"
+        for key, value in country.all_resources().items()
+    ]
+    disabled_entries = [
+        f"{escape(format_resource_label(name, resource_emojis, translator=translator))} (<code>{escape(name)}</code>)"
+        for name in sorted(country.disabled_resources)
+    ]
+    disabled_text = ", ".join(disabled_entries) if disabled_entries else none_label
+    modifiers = (
+        "\n".join(
+            f"<b>{modifier_label(key, translator)}</b>: x{value}"
+            for key, value in country.modifiers.items()
+        )
+        or none_label
+    )
+    globals_text = "\n".join(
+        f"{escape(global_label(key))}: {value}" for key, value in global_vars.items()
+    )
+    return (
+        f"{country.flag} <b>{country.name}</b>\n\n"
+        f"<b>{label('country', 'national_goal_heading', 'National Goal')}</b>: {goal_text}\n\n"
+        f"<b>{label('country', 'description_heading', 'Description')}</b>:\n{description_text}\n\n"
+        f"<b>{label('country', 'resources_heading', 'Resources')}</b>:\n"
+        + "\n".join(resource_lines)
+        + "\n\n"
+        f"<b>{label('country', 'disabled_resources_heading', 'Disabled Resources')}</b>: {disabled_text}\n\n"
+        f"<b>{label('country', 'modifiers_heading', 'Modifiers')}</b>:\n{modifiers}\n\n"
+        f"<b>{label('country', 'global_variables_heading', 'Global Variables')}</b>:\n{globals_text}"
+    )
+
+
+def format_trade_summary(
+    trade: Trade,
+    *,
+    country_flags: Optional[Dict[str, str]] = None,
+    player_names: Optional[Dict[int, str]] = None,
+    resource_emojis: Optional[Dict[str, str]] = None,
+    translator: Optional[Translator] = None,
+    i18n: Optional[I18nManager] = None,
+    language: Optional[str] = None,
+) -> str:
+    country_flags = country_flags or {}
+    player_names = player_names or {}
+    emoji_map = _resolved_resource_emojis(resource_emojis)
+    if translator is None and i18n is not None:
+        translator = i18n.get_translator(language)
+
+    def translate(context: str, key: str, default: str, **kwargs: object) -> str:
+        if translator:
+            value = translator(context, key, **kwargs)
+            if value != key:
+                return value
+        if kwargs:
+            try:
+                return default.format(**kwargs)
+            except (KeyError, IndexError):
+                return default
+        return default
+
+    trade_title = translate("trade_summary", "title", "Trade #{trade_id}", trade_id=trade.trade_id)
+    if trade.trade_type == "peace":
+        type_label = translate("trade_summary", "type_peace", "🕊️ Peace deal")
+    elif trade.trade_type == "silent":
+        type_label = translate("trade_summary", "type_silent", "🤫 Silent trade")
+    else:
+        type_label = translate("trade_summary", "type_standard", "🤝 Standard trade")
+    type_line = translate("trade_summary", "type_line", "Type: {trade_type}", trade_type=type_label)
+    countries_line = translate(
+        "trade_summary",
+        "countries_line",
+        "{from_flag} {from_country} ⇄ {to_flag} {to_country}",
+        from_flag=country_flags.get(trade.from_country, "🏳️"),
+        from_country=trade.from_country,
+        to_flag=country_flags.get(trade.to_country, "🏳️"),
+        to_country=trade.to_country,
+    )
+    header = f"{trade_title}\n{countries_line}\n{type_line}"
+    offer_sections = [
+        _format_trade_block(
+            trade.from_country,
+            trade.offer_from,
+            country_flags=country_flags,
+            resource_emojis=emoji_map,
+            translator=translator,
+        ),
+        _format_trade_block(
+            trade.to_country,
+            trade.offer_to,
+            country_flags=country_flags,
+            resource_emojis=emoji_map,
+            translator=translator,
+        ),
+    ]
+    no_players_label = translate("trade_summary", "no_players", "No players")
+    signature_lines: List[str] = []
+    for country, players in trade.signatures.items():
+        entries = [
+            f"{'✅' if signed else '❌'} {player_names.get(player_id, str(player_id))}"
+            for player_id, signed in players.items()
+        ]
+        if not entries:
+            entries.append(no_players_label)
+        signature_lines.append(f"{country_flags.get(country, '🏳️')} {country}: " + ", ".join(entries))
+
+    body = "\n\n".join(offer_sections)
+    signature_text = "\n".join(signature_lines)
+    if signature_text:
+        signatures_heading = translate("trade_summary", "signatures_label", "Signatures:")
+        return f"{header}\n\n{body}\n\n{signatures_heading}\n{signature_text}"
+    return f"{header}\n\n{body}"

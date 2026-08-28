@@ -15,6 +15,7 @@ from ..i18n import Translator
 from ..keyboards import main_menu
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import Country
+from ..presentation import describe_country
 from ..utils import (
     build_country,
     format_resource_label,
@@ -64,7 +65,8 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
     country = build_country(country_record)
     emoji_map = _resource_emojis(context)
     decisions = snapshot.get("control_decisions", {}).get(country_name, [])
-    text = country.describe(
+    text = describe_country(
+        country,
         snapshot.get("global_variables", {}),
         resource_emojis=emoji_map,
         translator=translate,

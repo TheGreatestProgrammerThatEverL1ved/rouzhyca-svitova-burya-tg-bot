@@ -26,6 +26,7 @@ from ..i18n import Translator
 from ..keyboards import admin_panel_keyboard
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import BASE_RESOURCES
+from ..presentation import describe_country
 from ..resource_filters import (
     all_resource_names as _all_resource_names,
     resource_list_for_country,
@@ -2519,7 +2520,8 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                 return
             country = build_country(record)
             admin_translate = _admin_translator(context, query.from_user.id)
-            description = country.describe(
+            description = describe_country(
+                country,
                 snapshot.get("global_variables", {}),
                 resource_emojis=_resource_emojis(context),
                 translator=admin_translate,
@@ -4782,4 +4784,3 @@ async def _apply_admin_promotion(
         )
     elif message is not None:
         await message.reply_text(text, parse_mode=ParseMode.HTML)
-

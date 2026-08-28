@@ -7,6 +7,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
 
 models_module = importlib.import_module("bot.models")
+presentation_module = importlib.import_module("bot.presentation")
 utils_module = importlib.import_module("bot.utils")
 i18n_module = importlib.import_module("bot.i18n")
 config_module = importlib.import_module("bot.config")
@@ -63,7 +64,9 @@ def test_trade_summary_uses_emojis() -> None:
         expires_at=0.0,
     )
 
-    summary = trade.summary(resource_emojis={"uranium": "☢️"})
+    summary = presentation_module.format_trade_summary(
+        trade, resource_emojis={"uranium": "☢️"}
+    )
     assert "☢️ Uranium: 2" in summary
     assert "⚙️ Mystery Gas: 4" in summary
 
@@ -135,7 +138,9 @@ def test_country_describe_uses_translator() -> None:
         disabled_resources=[],
         modifiers={},
     )
-    description = country.describe({}, translator=translator)
+    description = presentation_module.describe_country(
+        country, {}, translator=translator
+    )
 
     assert "<b>Ресурси</b>" in description
     assert "<b>Вимкнені ресурси</b>: Немає" in description
@@ -155,7 +160,8 @@ def test_trade_summary_uses_translated_headings() -> None:
         expires_at=0.0,
     )
 
-    summary = trade.summary(
+    summary = presentation_module.format_trade_summary(
+        trade,
         translator=translator,
         country_flags={"Україна": "🇺🇦", "Польща": "🇵🇱"},
     )
@@ -164,3 +170,68 @@ def test_trade_summary_uses_translated_headings() -> None:
     assert "Підписи:" in summary
     assert "Немає гравців" in summary
     assert "🚫 Нічого не пропонує" in summary
+
+
+def test_country_description_preserves_complete_html_output() -> None:
+    country = models_module.Country(
+        name="A & B",
+        flag="🏴",
+        resources={"money": 10, "oil": 2},
+        national_goal="Win <soon>",
+        description="**Bold** and _italic_",
+        extra_resources={"rare_metal": 3},
+        disabled_resources=["oil"],
+        modifiers={"income_multiplier": 1.5},
+    )
+
+    description = presentation_module.describe_country(
+        country,
+        {"world_tension": 7},
+        resource_emojis={"money": "💵", "rare_metal": "🔩", "oil": "🛢️"},
+    )
+
+    assert description == (
+        "🏴 <b>A & B</b>\n\n"
+        "<b>National Goal</b>: Win &lt;soon&gt;\n\n"
+        "<b>Description</b>:\n<b>Bold</b> and <i>italic</i>\n\n"
+        "<b>Resources</b>:\n💵 Money: 10\n🔩 Rare Metal: 3\n\n"
+        "<b>Disabled Resources</b>: 🛢️ Oil (<code>oil</code>)\n\n"
+        "<b>Modifiers</b>:\n<b>Factory production</b>: x1.5\n\n"
+        "<b>Global Variables</b>:\nWorld Tension: 7"
+    )
+
+
+def test_trade_summary_preserves_complete_text_output() -> None:
+    trade = models_module.Trade(
+        trade_id="42",
+        from_country="A",
+        to_country="B",
+        offer_from={"money": 10},
+        offer_to={},
+        signatures={"A": {1: True}, "B": {2: False}},
+        created_at=0.0,
+        expires_at=0.0,
+        trade_type="peace",
+    )
+
+    summary = presentation_module.format_trade_summary(
+        trade,
+        country_flags={"A": "🇦", "B": "🇧"},
+        player_names={1: "Alice", 2: "Bob"},
+        resource_emojis={"money": "💵"},
+    )
+
+    assert summary == (
+        "Trade #42\n"
+        "🇦 A ⇄ 🇧 B\n"
+        "Type: 🕊️ Peace deal\n\n"
+        "==== 🇦 A ====\n"
+        "➡️ Sends:\n"
+        "💵 Money: 10\n\n"
+        "==== 🇧 B ====\n"
+        "➡️ Sends:\n"
+        "🚫 Nothing offered\n\n"
+        "Signatures:\n"
+        "🇦 A: ✅ Alice\n"
+        "🇧 B: ❌ Bob"
+    )

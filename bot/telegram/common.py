@@ -15,7 +15,8 @@ from ..domain.decisions import (
     projection_has_negative as domain_projection_has_negative,
 )
 from ..i18n import I18nManager, Translator
-from ..models import DEFAULT_TRADABLE_RESOURCES, render_markdown_html
+from ..models import DEFAULT_TRADABLE_RESOURCES
+from ..presentation import render_markdown_html
 from ..runtime_config import runtime_config
 from ..utils import _humanize_resource_name, format_resource_label
 
