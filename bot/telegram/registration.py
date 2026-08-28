@@ -9,6 +9,7 @@ from ..config import BotConfig
 from ..database import Database
 from ..i18n import Translator
 from ..keyboards import build_language_keyboard, main_menu
+from ..runtime_config import runtime_config
 from .auth import is_admin, is_sysadmin
 from .common import _menu_history, _record_menu_action, get_translator
 
@@ -31,10 +32,10 @@ def _language_prompt_and_keyboard(
 def _resolve_registration_password(
     context, config: BotConfig, db: Database
 ) -> str:
-    stored_password = db.get_registration_password().strip()
-    if context.application:
-        context.application.bot_data["registration_password"] = stored_password
-    if not db.get_registration_password_required():
+    runtime = runtime_config(context)
+    stored_password = runtime.registration_password if runtime else db.get_registration_password().strip()
+    required = runtime.registration_password_required if runtime else db.get_registration_password_required()
+    if not required:
         return ""
     if stored_password:
         return stored_password
@@ -43,8 +44,6 @@ def _resolve_registration_password(
     ).strip()
     if fallback:
         stored_password = db.set_registration_password(fallback)
-        if context.application:
-            context.application.bot_data["registration_password"] = stored_password
     return stored_password
 
 

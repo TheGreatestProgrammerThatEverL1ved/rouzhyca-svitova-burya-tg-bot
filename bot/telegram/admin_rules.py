@@ -1726,7 +1726,9 @@ def _build_rule_detail_keyboard(
 
 
 def _refresh_rules_cache(context, db: Database) -> None:
-    if context.application:
+    from ..runtime_config import runtime_config
+
+    if runtime_config(context) is None and context.application:
         snapshot = db.snapshot()
         context.application.bot_data["rules"] = dict(snapshot.get("rules", {}))
 
@@ -3585,5 +3587,3 @@ async def _admin_passive_effects(
         return
 
     await query.answer()
-
-

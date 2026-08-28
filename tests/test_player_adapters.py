@@ -10,6 +10,7 @@ from telegram.ext import CallbackQueryHandler, CommandHandler, MessageHandler
 from bot.config import BotConfig
 from bot.database import Database
 from bot.i18n import I18nManager
+from bot.runtime_config import RuntimeConfig
 from bot.telegram import country, decisions, trades
 
 
@@ -48,6 +49,16 @@ def test_composed_handler_order_and_commands_are_unchanged(tmp_path, monkeypatch
     monkeypatch.setattr(main, "Database", lambda **_kwargs: database)
 
     _, application = main.build_application(_config())
+
+    assert isinstance(application.bot_data["runtime_config"], RuntimeConfig)
+    assert not {
+        "rules",
+        "resource_caps",
+        "tradable_resources",
+        "registration_password",
+        "resource_emojis",
+        "locale_overrides",
+    }.intersection(application.bot_data)
 
     handlers = application.handlers[0]
     assert [type(handler) for handler in handlers] == [

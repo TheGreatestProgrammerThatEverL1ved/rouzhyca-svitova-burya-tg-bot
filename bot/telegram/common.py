@@ -16,6 +16,7 @@ from ..domain.decisions import (
 )
 from ..i18n import I18nManager, Translator
 from ..models import DEFAULT_TRADABLE_RESOURCES, render_markdown_html
+from ..runtime_config import runtime_config
 from ..utils import _humanize_resource_name, format_resource_label
 
 
@@ -93,9 +94,11 @@ def get_translator(context, user_id: Optional[int] = None) -> Translator:
                 preferred = None
     resolved_language = manager.resolve_language(preferred)
     overrides: Dict[str, Dict[str, Dict[str, str]]] = {}
-    cached_overrides = application.bot_data.get("locale_overrides")
-    if isinstance(cached_overrides, dict):
-        overrides = cached_overrides
+    runtime = runtime_config(context)
+    if runtime is not None:
+        overrides = runtime.locale_overrides
+    elif isinstance(application.bot_data.get("locale_overrides"), dict):
+        overrides = application.bot_data["locale_overrides"]
     elif isinstance(application.bot_data.get("text_overrides"), dict):
         overrides = application.bot_data.get("text_overrides", {})
     if not overrides and isinstance(db_candidate, Database):
@@ -130,6 +133,9 @@ def welcome_hint_text(translate: Translator) -> str:
 
 
 def resource_emojis(context) -> Dict[str, str]:
+    runtime = runtime_config(context)
+    if runtime is not None:
+        return runtime.resource_emojis
     if context.application:
         mapping = context.application.bot_data.get("resource_emojis")
         if isinstance(mapping, dict) and mapping:
@@ -615,6 +621,9 @@ def _collect_player_names(snapshot: Dict) -> Dict[int, str]:
 def _runtime_resource_caps(
     context, config: BotConfig, db: Optional[Database] = None
 ) -> Dict[str, Dict[str, Any]]:
+    runtime = runtime_config(context)
+    if runtime is not None:
+        return runtime.resource_caps
     if context and context.application:
         cached = context.application.bot_data.get("resource_caps")
         if isinstance(cached, dict):
@@ -631,6 +640,9 @@ def _runtime_resource_caps(
 
 
 def _tradable_resources(context) -> List[str]:
+    runtime = runtime_config(context)
+    if runtime is not None:
+        return runtime.tradable_resources
     if context.application:
         resources = context.application.bot_data.get("tradable_resources")
         if isinstance(resources, (list, tuple)):

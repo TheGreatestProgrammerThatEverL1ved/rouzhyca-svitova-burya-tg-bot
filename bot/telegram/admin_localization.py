@@ -260,6 +260,7 @@ from ..i18n import (
     resolve_editable_locale_context,
 )
 from ..keyboards import admin_edit_texts_keyboard, admin_panel_keyboard
+from ..runtime_config import runtime_config
 from .admin_common import (
     _admin_state,
     _admin_translator,
@@ -308,6 +309,10 @@ def _edit_texts_translations(context, language: str) -> Dict[str, Dict[str, str]
 
 
 def _edit_texts_overrides(context, db: Database, language: str) -> Dict[str, Dict[str, str]]:
+    runtime = runtime_config(context)
+    if runtime is not None:
+        overrides = runtime.locale_overrides.get(language, {})
+        return overrides if isinstance(overrides, dict) else {}
     if context and context.application:
         cached = context.application.bot_data.get("locale_overrides")
         if isinstance(cached, dict) and language in cached:
@@ -1501,7 +1506,7 @@ async def _apply_registration_password(
         return
 
     normalized_password = db.set_registration_password(new_password)
-    if context.application:
+    if context.application and "runtime_config" not in context.application.bot_data:
         context.application.bot_data["registration_password"] = normalized_password
         cfg = context.application.bot_data.get("config")
         if isinstance(cfg, BotConfig):

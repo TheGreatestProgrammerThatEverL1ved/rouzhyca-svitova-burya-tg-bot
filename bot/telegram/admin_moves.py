@@ -14,6 +14,7 @@ from ..database import Database
 from ..keyboards import main_menu
 from ..logging_utils import get_game_logger, log_game_event, system_actor
 from ..resource_filters import resource_storage_for_country
+from ..runtime_config import runtime_config
 from . import trades as trade_workflow
 from .admin_entities import _resource_emojis
 from .auth import is_admin, is_sysadmin
@@ -68,7 +69,10 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
     timestamp = time.time()
     actor = system_actor("next_move")
     rules_source: Dict[str, Any] = {}
-    if context.application:
+    runtime = runtime_config(context)
+    if runtime is not None:
+        rules_source = runtime.rules
+    elif context.application:
         rules_value = context.application.bot_data.get("rules")
         if isinstance(rules_value, dict):
             rules_source = dict(rules_value)
@@ -77,10 +81,10 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
 
     before_snapshot = db.snapshot()
     passive_effects: List[Dict[str, Any]] = []
-    raw_passive_effects = (
-        before_snapshot.get("passive_effects") if isinstance(before_snapshot, dict) else None
-    )
-    if isinstance(raw_passive_effects, list) and raw_passive_effects:
+    raw_passive_effects = before_snapshot.get("passive_effects") if isinstance(before_snapshot, dict) else None
+    if runtime is not None:
+        passive_effects = runtime.passive_effects
+    elif isinstance(raw_passive_effects, list) and raw_passive_effects:
         passive_effects = list(raw_passive_effects)
     elif config.passive_effects:
         passive_effects = passive_effects_to_dict(config.passive_effects)
@@ -331,7 +335,11 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
         )
 
     should_broadcast_trades = True
-    if context.application:
+    if runtime is not None:
+        entry = runtime.rules.get("broadcast_standard_trades")
+        if isinstance(entry, dict) and entry.get("enabled") is False:
+            should_broadcast_trades = False
+    elif context.application:
         rules_cache = context.application.bot_data.get("rules")
         if isinstance(rules_cache, dict):
             entry = rules_cache.get("broadcast_standard_trades")
@@ -340,5 +348,4 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
 
     if should_broadcast_trades:
         await trade_workflow.broadcast_standard_trades(context, db, final_snapshot)
-
 

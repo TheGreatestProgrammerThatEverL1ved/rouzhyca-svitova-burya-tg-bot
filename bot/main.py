@@ -19,11 +19,12 @@ from telegram.ext import (
     filters,
 )
 
-from .config import BotConfig, load_config, resource_caps_to_dict
+from .config import BotConfig, load_config
 from .database import Database, initialise_from_config
 from .i18n import I18nManager
 from .keyboards import admin_panel_keyboard, main_menu, trades_menu
 from .logging_utils import configure_game_logger
+from .runtime_config import RuntimeConfig
 from .telegram import country as country_workflow
 from .telegram import registration as registration_workflow
 from .telegram import trades as trade_workflow
@@ -40,10 +41,6 @@ from .telegram.common import (
     welcome_intro_text as _welcome_intro_text,
 )
 from .telegram.error_alerts import handle_application_error
-from .telegram.runtime_cache import (
-    _initialise_tradable_resources,
-    _sync_i18n_settings,
-)
 from .telegram.sysadmin_database import handle_document_message, _sysadmin_panel_markup
 from .telegram.sysadmin_logs import _ensure_app_log_handler
 from .telegram.sysadmin_router import handle_sysadmin_actions
@@ -59,11 +56,10 @@ def build_application(
     configure_game_logger()
     i18n_manager = I18nManager(config)
     database = Database(default_language=config.default_language)
-    _sync_i18n_settings(config, database)
+    runtime = RuntimeConfig(config, database, i18n_manager)
+    runtime.initialise()
     initialise_from_config(config, database)
     _bootstrap_roles_from_env(config, database)
-    tradable_resources = _initialise_tradable_resources(database, config)
-    snapshot = database.snapshot()
     application = (
         ApplicationBuilder()
         .token(config.bot_token)
@@ -74,19 +70,7 @@ def build_application(
     application.bot_data["config"] = config
     application.bot_data["db"] = database
     application.bot_data["i18n"] = i18n_manager
-    application.bot_data["tradable_resources"] = list(tradable_resources)
-    application.bot_data["rules"] = dict(snapshot.get("rules", {}))
-    application.bot_data["registration_password"] = database.get_registration_password()
-    default_language = i18n_manager.resolve_language(config.default_language)
-    translations = i18n_manager.available_translations().get(default_language, {})
-    emoji_map = dict(translations.get("resource_emojis", {}))
-    if config.resource_emojis:
-        emoji_map.update(config.resource_emojis)
-    application.bot_data["resource_emojis"] = emoji_map
-    caps_snapshot = database.get_resource_caps()
-    if not caps_snapshot and config.resource_caps:
-        caps_snapshot = resource_caps_to_dict(config.resource_caps)
-    application.bot_data["resource_caps"] = caps_snapshot
+    application.bot_data["runtime_config"] = runtime
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("language", language))
     application.add_handler(CommandHandler("password", password))

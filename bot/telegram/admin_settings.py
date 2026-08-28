@@ -398,7 +398,7 @@ async def _admin_tradable_resources(
             if res not in ordered:
                 ordered.append(res)
         current = db.set_tradable_resources(ordered)
-        if context.application:
+        if context.application and "runtime_config" not in context.application.bot_data:
             context.application.bot_data["tradable_resources"] = list(current)
         highlight = (resource, toggled_on)
         snapshot = db.snapshot()
@@ -879,5 +879,3 @@ async def _apply_global_variable_value(
             parse_mode=ParseMode.HTML,
             reply_markup=localize_keyboard,
         )
-
-
