@@ -11,6 +11,7 @@ from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import (
     AIORateLimiter,
+    Application,
     ApplicationBuilder,
     CallbackQueryHandler,
     CommandHandler,
@@ -51,7 +52,7 @@ logger = logging.getLogger(__name__)
 
 def build_application(
     config: BotConfig,
-) -> Tuple[Database, "Application"]:  # type: ignore[name-defined]
+) -> Tuple[Database, Application]:
     _ensure_app_log_handler()
     configure_game_logger()
     i18n_manager = I18nManager(config)

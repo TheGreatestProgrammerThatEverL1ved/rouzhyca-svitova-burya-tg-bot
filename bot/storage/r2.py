@@ -222,33 +222,43 @@ class R2Storage:
         destination.parent.mkdir(parents=True, exist_ok=True)
         bucket = self.config.bucket
         full_key = self._normalise_key(key)
-        self._log_request("GET Object", key=full_key)
-        logger.debug(
-            "Downloading file from R2",
-            extra={"bucket": bucket, "key": full_key, "destination": str(destination)},
-        )
-        try:
-            tmp_path = destination.with_suffix(destination.suffix + ".tmp")
-            self._client.download_file(bucket, full_key, str(tmp_path))
-            tmp_path.replace(destination)
-            logger.debug("Downloaded s3://%s/%s to %s", bucket, full_key, destination)
-            return True
-        except ClientError as exc:
-            self._log_response_error("GET Object", exc, key=full_key)
-            if self._is_not_found(exc):
-                logger.info("R2 object %s not found; skipping restore", full_key)
-                return False
-            if self._is_forbidden(exc):
-                logger.warning(
-                    "R2 access denied for bucket %s; continuing with local data", bucket
+        candidate_keys = (full_key, f"/{full_key}")
+        for candidate_key in candidate_keys:
+            self._log_request("GET Object", key=candidate_key)
+            logger.debug(
+                "Downloading file from R2",
+                extra={
+                    "bucket": bucket,
+                    "key": candidate_key,
+                    "destination": str(destination),
+                },
+            )
+            try:
+                tmp_path = destination.with_suffix(destination.suffix + ".tmp")
+                self._client.download_file(bucket, candidate_key, str(tmp_path))
+                tmp_path.replace(destination)
+                logger.debug(
+                    "Downloaded s3://%s/%s to %s", bucket, candidate_key, destination
                 )
+                return True
+            except ClientError as exc:
+                self._log_response_error("GET Object", exc, key=candidate_key)
+                if self._is_not_found(exc):
+                    continue
+                if self._is_forbidden(exc):
+                    logger.warning(
+                        "R2 access denied for bucket %s; continuing with local data",
+                        bucket,
+                    )
+                    return False
+                logger.exception("Failed to download %s from R2", key)
                 return False
-            logger.exception("Failed to download %s from R2", key)
-            return False
-        except BotoCoreError as exc:
-            self._log_response_error("GET Object", exc, key=full_key)
-            logger.exception("Failed to download %s from R2", key)
-            return False
+            except BotoCoreError as exc:
+                self._log_response_error("GET Object", exc, key=candidate_key)
+                logger.exception("Failed to download %s from R2", key)
+                return False
+        logger.info("R2 object %s not found; skipping restore", full_key)
+        return False
 
     def download_file(self, key: str, destination: Path) -> bool:
         """Alias for :meth:`download_to_file` for API parity."""

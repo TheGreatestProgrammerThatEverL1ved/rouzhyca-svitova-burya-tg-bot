@@ -2,16 +2,12 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING, Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 from .models import BASE_RESOURCES, Country, Deal, Trade
-from .i18n import Translator
+from .i18n import I18nManager, Translator
 from .domain.economy import calculate_production as _calculate_production
 from .domain.economy import enforce_caps as _enforce_caps
-
-if TYPE_CHECKING:  # pragma: no cover - typing only
-    from .i18n import I18nManager
-
 
 def _resolved_resource_emojis(
     resource_emojis: Optional[Dict[str, str]] = None,
@@ -31,7 +27,7 @@ def format_resource_label(
     resource_emojis: Optional[Dict[str, str]] = None,
     *,
     translator: Optional[Translator] = None,
-    i18n: Optional["I18nManager"] = None,
+    i18n: Optional[I18nManager] = None,
     language: Optional[str] = None,
 ) -> str:
     emoji_map = _resolved_resource_emojis(resource_emojis)

@@ -56,6 +56,53 @@ def test_r2_missing_object_preserves_local_restore_target(monkeypatch, tmp_path)
 
     assert storage.download_to_file("data/database.json", destination) is False
     assert destination.read_text(encoding="utf-8") == '{"local": true}'
+    assert [call.args[1] for call in client.download_file.call_args_list] == [
+        "data/database.json",
+        "/data/database.json",
+    ]
+
+
+def test_r2_restore_falls_back_to_legacy_leading_slash_key(monkeypatch, tmp_path):
+    client = mock.Mock()
+    client.head_bucket.return_value = {}
+
+    def download(_bucket, key, target):
+        if key == "data/database.json":
+            raise _client_error("NoSuchKey", "GetObject")
+        Path(target).write_text('{"legacy": true}', encoding="utf-8")
+
+    client.download_file.side_effect = download
+    storage, _ = _storage(monkeypatch, client=client)
+    destination = tmp_path / "database.json"
+
+    assert storage.download_to_file("data/database.json", destination) is True
+    assert destination.read_text(encoding="utf-8") == '{"legacy": true}'
+    assert [call.args[1] for call in client.download_file.call_args_list] == [
+        "data/database.json",
+        "/data/database.json",
+    ]
+
+
+def test_r2_prefixed_restore_falls_back_to_legacy_leading_slash_key(
+    monkeypatch, tmp_path
+):
+    client = mock.Mock()
+    client.head_bucket.return_value = {}
+
+    def download(_bucket, key, target):
+        if key == "campaign/data/database.json":
+            raise _client_error("NoSuchKey", "GetObject")
+        Path(target).write_text('{"legacy": true}', encoding="utf-8")
+
+    client.download_file.side_effect = download
+    storage, _ = _storage(monkeypatch, prefix="campaign", client=client)
+    destination = tmp_path / "database.json"
+
+    assert storage.download_to_file("data/database.json", destination) is True
+    assert [call.args[1] for call in client.download_file.call_args_list] == [
+        "campaign/data/database.json",
+        "/campaign/data/database.json",
+    ]
 
 
 def test_r2_forbidden_upload_falls_back_to_local_file(monkeypatch, tmp_path):

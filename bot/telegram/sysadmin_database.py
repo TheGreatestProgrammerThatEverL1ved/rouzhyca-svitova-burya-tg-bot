@@ -6,7 +6,7 @@ import io
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
 from telegram.constants import ParseMode
@@ -385,5 +385,4 @@ def _database_snapshot_document(db: Database) -> InputFile:
     buffer.seek(0)
     buffer.name = "database.json"
     return InputFile(buffer, filename="database.json")
-
 
