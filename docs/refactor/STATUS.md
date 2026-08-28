@@ -1,7 +1,7 @@
 # Current Status
 
-**Phase:** Phase 5 complete; Phase 6 is next
-**Current focus:** Player-facing Telegram workflows are isolated behind feature adapters; admin and sysadmin implementation intentionally remains in `main.py` for Phase 6.
+**Phase:** Phase 6 complete; Phase 7 is next
+**Current focus:** Admin and sysadmin workflows are isolated behind focused Telegram adapters; configuration and presentation consolidation remains intentionally deferred to Phase 7.
 
 ## Phase 1 completed
 - Classified and resolved all 16 baseline failures from repository history and current contracts. Repaired incomplete Telegram/translator fakes and aligned stale expectations with the established silent-trade default, international resource-emoji source, grouped decision-change parser, current admin callbacks, and current locale content.
@@ -74,4 +74,17 @@
 - Dependency searches confirm `bot.domain` and `bot.application` have no Telegram dependency and extracted adapters do not import the monolithic module. Import/compile checks found no extracted player-workflow cycle.
 
 ## Next
-- Begin Phase 6 in `PLAN.md`: split admin and sysadmin workflows. Do not begin Phase 7 as part of that work.
+- Begin Phase 7 in a separate run: consolidate runtime configuration and presentation without changing the Phase 6 workflow boundaries.
+
+## Phase 6 completed
+- Re-established the Phase 5 baseline at **176 passed** before extraction.
+- Moved role-source resolution, role bootstrap semantics, and locked/active role calculations into the shared Telegram authorization boundary.
+- Added direct characterization for non-admin/admin privilege boundaries, configured-role locking, and the database-delete confirmation route.
+- Split sysadmin announcements, database import/export/reset, role/environment operations, log retrieval, error alerts, and callback routing into focused Telegram modules.
+- Split shared privileged state/token/input helpers, runtime cache refresh, localization/settings workflows, country/player/resource management, deals, decisions/wars, move progression, and rules/modifiers/caps/passive-effects into focused modules.
+- Removed the temporary compatibility imports after retargeting tests to owning adapters. `main.py` is now a 316-line composition/startup and top-level routing module with no player, admin, or sysadmin feature implementation.
+- Preserved all 233 callback-data expressions exactly and retained callback-prefix precedence plus handler registration order. Architecture tests enforce callback inventory, feature-command inventory, dependency direction, and the absence of imports from extracted adapters back into `bot.main`.
+- Added operational coverage for database import/export, announcements, missing audit/application logs, role locking, authorization boundaries, and destructive database confirmation. Extraction also exposed and fixed missing-database references in empty environment export and missing-log views.
+- `.venv/bin/python -m pytest -q` → **189 passed in 1.56s**, with no external-service attempts.
+- `.venv/bin/python -m compileall -q bot tests` passed.
+- `git diff --check` passed.

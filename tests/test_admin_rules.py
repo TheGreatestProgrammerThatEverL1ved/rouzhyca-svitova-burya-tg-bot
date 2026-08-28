@@ -13,6 +13,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 config_module = importlib.import_module("bot.config")
 main = importlib.import_module("bot.main")
+from bot.utils import calculate_production
 models_module = importlib.import_module("bot.models")
 
 Database = main.Database
@@ -136,7 +137,7 @@ def test_admin_rules_toggle_updates_production(tmp_path):
     assert cached_rule and cached_rule.get("enabled") is False
 
     country = _country()
-    money, divisions, ships = main.calculate_production(country, context.application.bot_data["rules"])
+    money, divisions, ships = calculate_production(country, context.application.bot_data["rules"])
     assert money == 100
     assert divisions == 0
     assert ships == 0
@@ -194,7 +195,7 @@ def test_admin_rule_modifier_edit_changes_multiplier(tmp_path):
     assert cached_rule.get("modifiers", {}).get("multiplier") == pytest.approx(3.0, rel=1e-6)
 
     country = _country()
-    money, _, _ = main.calculate_production(country, context.application.bot_data["rules"])
+    money, _, _ = calculate_production(country, context.application.bot_data["rules"])
     assert money == 300
     assert context.user_data.get("awaiting_input") is None
     assert message.replies and "set to" in message.replies[-1]["text"].lower()

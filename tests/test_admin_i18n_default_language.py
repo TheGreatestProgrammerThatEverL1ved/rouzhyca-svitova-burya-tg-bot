@@ -13,6 +13,7 @@ config_module = importlib.import_module("bot.config")
 database_module = importlib.import_module("bot.database")
 i18n_module = importlib.import_module("bot.i18n")
 main = importlib.import_module("bot.main")
+admin_localization = importlib.import_module("bot.telegram.admin_localization")
 
 BotConfig = config_module.BotConfig
 Database = database_module.Database
@@ -71,7 +72,7 @@ def _query():
 
 
 def _language_label(code: str, config: BotConfig) -> str:
-    return main._format_language_label(code, config)  # type: ignore[attr-defined]
+    return admin_localization._format_language_label(code, config)
 
 
 def test_setting_default_language_renders_menu(tmp_path):

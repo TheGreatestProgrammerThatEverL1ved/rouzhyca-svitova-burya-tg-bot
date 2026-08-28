@@ -13,6 +13,12 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.append(str(PROJECT_ROOT))
 
 main = importlib.import_module("bot.main")
+sysadmin_logs = importlib.import_module("bot.telegram.sysadmin_logs")
+error_alerts = importlib.import_module("bot.telegram.error_alerts")
+admin_common = importlib.import_module("bot.telegram.admin_common")
+admin_decisions = importlib.import_module("bot.telegram.admin_decisions")
+admin_rules = importlib.import_module("bot.telegram.admin_rules")
+telegram_common = importlib.import_module("bot.telegram.common")
 
 
 def _translate(context: str, key: str, **kwargs) -> str:
@@ -25,14 +31,14 @@ def _translate(context: str, key: str, **kwargs) -> str:
 
 def test_ensure_app_log_handler_adds_once(monkeypatch: pytest.MonkeyPatch) -> None:
     mock_logger = Mock(spec=logging.Logger)
-    monkeypatch.setattr(main.logging, "getLogger", lambda *args, **kwargs: mock_logger)
-    monkeypatch.setattr(main, "_APP_LOG_HANDLER", None)
+    monkeypatch.setattr(sysadmin_logs.logging, "getLogger", lambda *args, **kwargs: mock_logger)
+    monkeypatch.setattr(sysadmin_logs, "_APP_LOG_HANDLER", None)
 
-    main._ensure_app_log_handler()
-    main._ensure_app_log_handler()
+    sysadmin_logs._ensure_app_log_handler()
+    sysadmin_logs._ensure_app_log_handler()
 
     assert mock_logger.addHandler.call_count == 1
-    assert main._APP_LOG_HANDLER is not None
+    assert sysadmin_logs._APP_LOG_HANDLER is not None
 
 
 def test_application_log_candidates_unique(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -40,7 +46,7 @@ def test_application_log_candidates_unique(monkeypatch: pytest.MonkeyPatch, tmp_
     monkeypatch.setenv("APP_LOG_PATH", str(candidate))
     monkeypatch.setenv("APP_LOG_FILE", str(candidate))
 
-    paths = main._application_log_candidates()
+    paths = sysadmin_logs._application_log_candidates()
 
     assert paths[0] == candidate
     assert paths.count(candidate) == 1
@@ -52,7 +58,7 @@ def test_read_application_logs_from_file(monkeypatch: pytest.MonkeyPatch, tmp_pa
     log_path.write_text("line1\nline2\n", encoding="utf-8")
     monkeypatch.setenv("APP_LOG_PATH", str(log_path))
 
-    path, lines = main._read_application_logs()
+    path, lines = sysadmin_logs._read_application_logs()
 
     assert path == log_path
     assert lines == ["line1", "line2"]
@@ -63,9 +69,9 @@ def test_read_application_logs_falls_back_to_buffer(
 ) -> None:
     missing_path = tmp_path / "missing.log"
     monkeypatch.setenv("APP_LOG_PATH", str(missing_path))
-    monkeypatch.setattr(main, "APP_LOG_BUFFER", deque(["cached log"]))
+    monkeypatch.setattr(sysadmin_logs, "APP_LOG_BUFFER", deque(["cached log"]))
 
-    path, lines = main._read_application_logs()
+    path, lines = sysadmin_logs._read_application_logs()
 
     assert path is None
     assert lines == ["cached log"]
@@ -74,13 +80,13 @@ def test_read_application_logs_falls_back_to_buffer(
 def test_exception_helpers() -> None:
     error = ValueError("boom")
 
-    assert main._exception_signature(error) == "ValueError:boom"
-    assert main._exception_signature(None) == "unknown"
+    assert error_alerts._exception_signature(error) == "ValueError:boom"
+    assert error_alerts._exception_signature(None) == "unknown"
 
-    formatted = main._format_exception_details(error)
+    formatted = error_alerts._format_exception_details(error)
     assert "ValueError" in formatted
     assert "boom" in formatted
-    assert main._format_exception_details(None) == "No exception information available."
+    assert error_alerts._format_exception_details(None) == "No exception information available."
 
 
 def test_error_alert_suppressed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -88,15 +94,15 @@ def test_error_alert_suppressed(monkeypatch: pytest.MonkeyPatch) -> None:
         [
             100.0,
             101.0,
-            100.0 + main.ERROR_ALERT_SUPPRESSION_SECONDS + 1,
+            100.0 + error_alerts.ERROR_ALERT_SUPPRESSION_SECONDS + 1,
         ]
     )
-    monkeypatch.setattr(main.time, "monotonic", lambda: next(times))
-    main._LAST_ERROR_ALERTS.clear()
+    monkeypatch.setattr(error_alerts.time, "monotonic", lambda: next(times))
+    error_alerts._LAST_ERROR_ALERTS.clear()
 
-    assert main._error_alert_suppressed("boom") is False
-    assert main._error_alert_suppressed("boom") is True
-    assert main._error_alert_suppressed("boom") is False
+    assert error_alerts._error_alert_suppressed("boom") is False
+    assert error_alerts._error_alert_suppressed("boom") is True
+    assert error_alerts._error_alert_suppressed("boom") is False
 
 
 def test_summarize_update_for_alert() -> None:
@@ -116,7 +122,7 @@ def test_summarize_update_for_alert() -> None:
         effective_message=message,
     )
 
-    summary = main._summarize_update_for_alert(update)
+    summary = error_alerts._summarize_update_for_alert(update)
 
     assert "callback_data: yes" in summary
     assert "from_user: 42 (@alice)" in summary
@@ -128,59 +134,59 @@ def test_summarize_update_for_alert() -> None:
 
 def test_keyboard_token_helpers() -> None:
     state = {}
-    token_one = main._register_keyboard_token(state, "admin:test", "alpha", prefix="x")
-    token_two = main._register_keyboard_token(state, "admin:test", "beta", prefix="x")
+    token_one = admin_common._register_keyboard_token(state, "admin:test", "alpha", prefix="x")
+    token_two = admin_common._register_keyboard_token(state, "admin:test", "beta", prefix="x")
 
     assert token_one == "x1"
     assert token_two == "x2"
 
     context = SimpleNamespace(user_data={"admin_state": state})
-    assert main._resolve_keyboard_token(context, "admin:test", token_two) == "beta"
+    assert admin_common._resolve_keyboard_token(context, "admin:test", token_two) == "beta"
 
-    main._reset_keyboard_tokens(state, "admin:test")
-    assert main._resolve_keyboard_token(context, "admin:test", token_two) is None
+    admin_common._reset_keyboard_tokens(state, "admin:test")
+    assert admin_common._resolve_keyboard_token(context, "admin:test", token_two) is None
 
 
 def test_paginate_clamps_pages() -> None:
     items = list(range(7))
 
-    page_items, total_pages, current_page = main._paginate(items, page=-1, per_page=3)
+    page_items, total_pages, current_page = telegram_common._paginate(items, page=-1, per_page=3)
     assert page_items == [0, 1, 2]
     assert total_pages == 3
     assert current_page == 0
 
-    page_items, total_pages, current_page = main._paginate(items, page=5, per_page=3)
+    page_items, total_pages, current_page = telegram_common._paginate(items, page=5, per_page=3)
     assert page_items == [6]
     assert total_pages == 3
     assert current_page == 2
 
-    page_items, total_pages, current_page = main._paginate([], page=0, per_page=3)
+    page_items, total_pages, current_page = telegram_common._paginate([], page=0, per_page=3)
     assert page_items == []
     assert total_pages == 1
     assert current_page == 0
 
 
 def test_parse_resource_changes() -> None:
-    parsed = main._parse_resource_changes("Oil: 1.5, steel:-2\nweird name: 3")
+    parsed = admin_decisions._parse_resource_changes("Oil: 1.5, steel:-2\nweird name: 3")
 
     assert parsed == {
         "resources": {"oil": 1, "steel": -2, "weird_name": 3},
         "globals": {},
     }
-    assert main._parse_resource_changes("global.tension: 2") == {
+    assert admin_decisions._parse_resource_changes("global.tension: 2") == {
         "resources": {},
         "globals": {"tension": 2},
     }
-    assert main._parse_resource_changes("oil 2") is None
-    assert main._parse_resource_changes("") == {"resources": {}, "globals": {}}
+    assert admin_decisions._parse_resource_changes("oil 2") is None
+    assert admin_decisions._parse_resource_changes("") == {"resources": {}, "globals": {}}
 
 
 def test_resource_cap_formatting_helpers() -> None:
-    assert main._format_ratio_value(1.5) == "1.5"
-    assert main._format_ratio_value(2) == "2"
-    assert main._format_ratio_value("nope") == "?"
+    assert admin_rules._format_ratio_value(1.5) == "1.5"
+    assert admin_rules._format_ratio_value(2) == "2"
+    assert admin_rules._format_ratio_value("nope") == "?"
 
-    line = main._resource_cap_summary_line(
+    line = admin_rules._resource_cap_summary_line(
         "oil",
         {"min": 0, "max": 100, "per_resource": {"steel": 1.5}},
         {"oil": "🛢️", "steel": "🔩"},

@@ -21,6 +21,13 @@ from ..utils import _humanize_resource_name, format_resource_label
 
 ADMIN_PAGE_SIZE = 10
 logger = logging.getLogger(__name__)
+WELCOME_INTRO = (
+    "<b>Welcome to the Strategy Bot!</b>\n"
+    "Coordinate with your allies, negotiate trades, and manage your nation."
+)
+WELCOME_REGISTRATION_HINT = (
+    "To get started, please register using <code>/password &lt;your_password&gt;</code>."
+)
 _HTML_TAG_RE = re.compile(r"</?[a-z][^>]*>", re.IGNORECASE)
 _CONTROL_DECISION_EXPRESSION = re.compile(
     r"^(.+?)\s*(>=|<=|==|!=|>|<)\s*(.+)$"
@@ -108,6 +115,18 @@ def get_translator(context, user_id: Optional[int] = None) -> Translator:
         )
 
     return translate
+
+
+def welcome_intro_text(translate: Translator) -> str:
+    text = translate("welcome", "intro", default=WELCOME_INTRO)
+    return text or WELCOME_INTRO
+
+
+def welcome_hint_text(translate: Translator) -> str:
+    text = translate(
+        "welcome", "registration_hint", default=WELCOME_REGISTRATION_HINT
+    )
+    return text or WELCOME_REGISTRATION_HINT
 
 
 def resource_emojis(context) -> Dict[str, str]:

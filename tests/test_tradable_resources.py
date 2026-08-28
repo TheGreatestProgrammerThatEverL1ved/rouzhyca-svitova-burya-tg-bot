@@ -12,6 +12,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 config_module = importlib.import_module("bot.config")
 main = importlib.import_module("bot.main")
+admin_countries = importlib.import_module("bot.telegram.admin_countries")
 trade_workflow = importlib.import_module("bot.telegram.trades")
 
 ADMIN_ID = 999
@@ -160,7 +161,7 @@ def test_admin_countries_table_localizes_resource_labels(tmp_path):
     query = _query()
 
     asyncio.run(
-        main._admin_countries_table(  # type: ignore[attr-defined]
+        admin_countries._admin_countries_table(
             query, config, db, context
         )
     )

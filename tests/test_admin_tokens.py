@@ -9,6 +9,10 @@ if str(PROJECT_ROOT) not in sys.path:
 
 main = importlib.import_module("bot.main")
 keyboards = importlib.import_module("bot.keyboards")
+admin_common = importlib.import_module("bot.telegram.admin_common")
+admin_countries = importlib.import_module("bot.telegram.admin_countries")
+admin_entities = importlib.import_module("bot.telegram.admin_entities")
+admin_settings = importlib.import_module("bot.telegram.admin_settings")
 
 
 def _context() -> SimpleNamespace:
@@ -35,19 +39,19 @@ def test_country_token_lookup_handles_emojis() -> None:
     context = _context()
     countries = [{"name": "🚀 Orbital", "flag": "🚀"}]
 
-    keyboard = main._build_list_keyboard(  # type: ignore[attr-defined]
+    keyboard = admin_common._build_list_keyboard(
         context,
         countries,
         page=0,
         prefix="admin:test_country",
         back_callback="admin:panel:back",
-        label_builder=main._country_label_builder,
+        label_builder=admin_entities._country_label_builder,
         empty_label="No countries",
         token_prefix="c",
     )
 
     token = keyboard.inline_keyboard[0][0].callback_data.split(":")[-1]
-    resolved = main._resolve_keyboard_token(
+    resolved = admin_common._resolve_keyboard_token(
         context, "admin:test_country", token
     )
 
@@ -58,13 +62,13 @@ def test_resource_token_lookup_handles_emojis() -> None:
     context = _context()
     context.application.bot_data["resource_emojis"] = {"uranium": "☢️"}
 
-    main._build_list_keyboard(  # type: ignore[attr-defined]
+    admin_common._build_list_keyboard(
         context,
         [{"name": "🚀 Orbital", "flag": "🚀"}],
         page=0,
         prefix="admin:resource_adjust:country",
         back_callback="admin:panel:back",
-        label_builder=main._country_label_builder,
+        label_builder=admin_entities._country_label_builder,
         empty_label="No countries",
         token_prefix="c",
     )
@@ -78,7 +82,7 @@ def test_resource_token_lookup_handles_emojis() -> None:
         }
     )
 
-    resource_keyboard = main._build_resource_keyboard(  # type: ignore[attr-defined]
+    resource_keyboard = admin_entities._build_resource_keyboard(
         context,
         ["uranium", "oil", "mystery_alloy"],
         prefix="admin:resource_adjust:resource",
@@ -93,7 +97,7 @@ def test_resource_token_lookup_handles_emojis() -> None:
     assert button_texts[2] == "⚙️ Таємничий сплав"
 
     token = resource_rows[0][0].callback_data.split(":")[-1]
-    resolved = main._resolve_keyboard_token(
+    resolved = admin_common._resolve_keyboard_token(
         context, "admin:resource_adjust:resource", token
     )
 
@@ -107,7 +111,7 @@ def test_resource_keyboard_localizes_empty_state_and_back_button() -> None:
         ("general", "back"): "⬅️ Назад",
     })
 
-    keyboard = main._build_resource_keyboard(  # type: ignore[attr-defined]
+    keyboard = admin_entities._build_resource_keyboard(
         context,
         [],
         prefix="admin:resource_adjust:resource",
@@ -154,7 +158,7 @@ def test_admin_tradable_resource_keyboard_localizes_labels() -> None:
         }
     )
 
-    keyboard = main._build_tradable_resource_keyboard(  # type: ignore[attr-defined]
+    keyboard = admin_settings._build_tradable_resource_keyboard(
         context,
         ["oil"],
         [],
@@ -171,12 +175,12 @@ def test_admin_tradable_resource_keyboard_localizes_labels() -> None:
 def test_format_helpers_localize_empty_state() -> None:
     translate = _translate_factory({("general", "none"): "Немає"})
 
-    empty_names = main._format_resource_names(  # type: ignore[attr-defined]
+    empty_names = admin_countries._format_resource_names(
         [],
         {},
         translate=translate,
     )
-    empty_mapping = main._format_extra_mapping(  # type: ignore[attr-defined]
+    empty_mapping = admin_countries._format_extra_mapping(
         {},
         {},
         translate=translate,

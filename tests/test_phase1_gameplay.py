@@ -11,6 +11,7 @@ from bot.models import Trade
 from bot.telegram import country as country_workflow
 from bot.telegram import common as telegram_common
 from bot.telegram import trades as trade_workflow
+from bot.telegram import admin_decisions, admin_moves
 from bot.utils import trade_to_record
 
 
@@ -257,12 +258,12 @@ async def test_move_order_applies_production_decision_passive_effect_then_cap(
     database.update(seed)
     config = _config()
     context = _context(config, database)
-    monkeypatch.setattr(main, "_broadcast_to_all_players", AsyncMock())
+    monkeypatch.setattr(admin_moves, "_broadcast_to_all_players", AsyncMock())
     monkeypatch.setattr(trade_workflow, "broadcast_standard_trades", AsyncMock())
     save = Mock(wraps=database._store.save)
     monkeypatch.setattr(database._store, "save", save)
 
-    await main.perform_next_move(context, config, database)
+    await admin_moves.perform_next_move(context, config, database)
 
     assert save.call_count == 1
     snapshot = database.snapshot()
@@ -281,7 +282,7 @@ def test_decision_conditions_wars_and_role_sources_are_characterized(tmp_path):
     snapshot = database.snapshot()
 
     decision = {"conditions": ["at war with B", "money >= 10", "B.money > A.money", "global.tension == 0"]}
-    assert main._control_decision_conditions_pass(decision, snapshot, "A") is True
+    assert admin_decisions._control_decision_conditions_pass(decision, snapshot, "A") is True
     assert telegram_common._control_decision_condition_failures(
         {"conditions": ["B.money < A.money"]}, snapshot, "A"
     ) == (False, True)
@@ -289,7 +290,7 @@ def test_decision_conditions_wars_and_role_sources_are_characterized(tmp_path):
     ended = database.end_war("A", "B", ended_by=10, reason="test")
     assert ended["countries"] == ["A", "B"]
     assert ended["ended_at"] is not None
-    assert main._country_at_war(database.snapshot(), "A") is False
+    assert admin_decisions._country_at_war(database.snapshot(), "A") is False
 
     config = _config(admins=[1], sysadmins=[2])
     database.add_admin(3)
