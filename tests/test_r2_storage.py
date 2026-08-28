@@ -1,0 +1,70 @@
+from pathlib import Path
+from unittest import mock
+
+from botocore.exceptions import ClientError
+
+from bot.storage.r2 import R2Storage
+
+
+def _client_error(code: str, operation: str) -> ClientError:
+    return ClientError({"Error": {"Code": code, "Message": code}}, operation)
+
+
+def _storage(monkeypatch, *, prefix="", client=None):
+    client = client or mock.Mock()
+    client.head_bucket.return_value = {}
+    session = mock.Mock()
+    session.client.return_value = client
+    monkeypatch.setattr("boto3.session.Session", mock.Mock(return_value=session))
+    storage = R2Storage(
+        account_id="account",
+        bucket="bucket",
+        access_key_id="access",
+        secret_access_key="secret",
+        prefix=prefix,
+    )
+    return storage, client
+
+
+def test_r2_uses_deployed_keys_without_implicit_prefix(monkeypatch, tmp_path):
+    storage, client = _storage(monkeypatch)
+    source = tmp_path / "database.json"
+    source.write_text("{}", encoding="utf-8")
+
+    assert storage.object_key("data/database.json") == "data/database.json"
+    assert storage.object_key("logs/audit.log") == "logs/audit.log"
+    assert storage.upload_file(source, "data/database.json") is True
+    client.upload_file.assert_called_once_with(
+        str(source), "bucket", "data/database.json"
+    )
+
+
+def test_r2_prefix_is_applied_once(monkeypatch):
+    storage, _ = _storage(monkeypatch, prefix="campaign")
+
+    assert storage.object_key("data/database.json") == "campaign/data/database.json"
+    assert storage.object_key("campaign/data/database.json") == "campaign/data/database.json"
+
+
+def test_r2_missing_object_preserves_local_restore_target(monkeypatch, tmp_path):
+    client = mock.Mock()
+    client.head_bucket.return_value = {}
+    client.download_file.side_effect = _client_error("NoSuchKey", "GetObject")
+    storage, _ = _storage(monkeypatch, client=client)
+    destination = tmp_path / "database.json"
+    destination.write_text('{"local": true}', encoding="utf-8")
+
+    assert storage.download_to_file("data/database.json", destination) is False
+    assert destination.read_text(encoding="utf-8") == '{"local": true}'
+
+
+def test_r2_forbidden_upload_falls_back_to_local_file(monkeypatch, tmp_path):
+    client = mock.Mock()
+    client.head_bucket.return_value = {}
+    client.upload_file.side_effect = _client_error("AccessDenied", "PutObject")
+    storage, _ = _storage(monkeypatch, client=client)
+    source = tmp_path / "database.json"
+    source.write_text('{"committed": true}', encoding="utf-8")
+
+    assert storage.upload_file(source, "data/database.json") is False
+    assert source.read_text(encoding="utf-8") == '{"committed": true}'

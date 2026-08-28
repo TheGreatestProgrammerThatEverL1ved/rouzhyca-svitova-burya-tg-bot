@@ -2,6 +2,8 @@
 
 This repository uses a JSON database stored at `data/database.json`. The format below covers **all keys and nested structures** used by the bot.
 
+The local file remains the authoritative, human-editable representation. When R2 is configured, the same JSON document is restored from and mirrored to `data/database.json`, optionally beneath `R2_PREFIX`; remote failures fall back to the local file without changing this format.
+
 ## Conventions
 - **IDs**: player/user IDs are stored as strings in object keys (e.g., `"players": {"12345": {...}}`).
 - **Timestamps**: `created_at`, `expires_at`, `started_at`, `ended_at`, `broadcasted_at` are Unix epoch seconds (float).

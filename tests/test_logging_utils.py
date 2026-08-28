@@ -80,6 +80,25 @@ def test_configure_game_logger_attaches_rotating_handler(tmp_path, monkeypatch):
     assert all(handler.level == logging.INFO for handler in logger.handlers)
 
 
+def test_configure_game_logger_mirrors_to_audit_key(tmp_path):
+    storage = mock.Mock()
+    logger = logging.getLogger("test.remote-audit")
+    logger.handlers.clear()
+    log_path = tmp_path / "audit.log"
+
+    logging_utils.configure_game_logger(
+        log_path=log_path,
+        logger=logger,
+        remote_mirror=storage,
+        upload_interval_seconds=1,
+    )
+    logger.info("event")
+
+    storage.upload_file.assert_called_once_with(
+        log_path, logging_utils.R2_AUDIT_LOG_KEY
+    )
+
+
 def test_actor_helpers_return_consistent_structures():
     user = SimpleNamespace(
         id=1,

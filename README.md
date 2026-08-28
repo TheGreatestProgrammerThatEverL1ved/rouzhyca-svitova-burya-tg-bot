@@ -34,6 +34,8 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
 ## Getting started
 
+The supported runtime is Python 3.12, declared in `.python-version` for local tooling and Heroku.
+
 1. **Create the virtual environment**
 
    ```bash
@@ -143,11 +145,14 @@ R2 credentials let the bot mirror its critical files to S3-compatible storage wi
 - `R2_BUCKET` – bucket name.
 - `R2_ENDPOINT_URL` – optional override for the S3 endpoint URL.
 - `R2_REGION` – optional region override (defaults to `auto` when unset).
+- `R2_PREFIX` – optional object-key prefix for isolating this deployment within a bucket.
 
 When the required variables are present, the bot will:
 
-- Restore `data/database.json` from R2 at startup if the object exists, then continue writing locally while uploading every change back to the R2 key at `svitova_burya/data/database.json`.
-- Continue writing gameplay audit logs to `data/audit.log` with rotation, while also mirroring the current log file to `svitova_burya/logs/audit.log` in the R2 bucket at regular intervals.
+- Restore `data/database.json` from R2 at startup if the object exists, then continue writing locally while uploading every change back to the R2 key `data/database.json`.
+- Continue writing gameplay audit logs to `data/audit.log` with rotation, while also mirroring the current log file to the R2 key `logs/audit.log` at regular intervals.
+
+If `R2_PREFIX` is set, it is prepended to both keys. Remote restore and upload are best-effort: unavailable objects, credentials, or connectivity never prevent the bot from using its local human-editable JSON file.
 
 The R2 helper detects missing credentials, unknown buckets, or 403 *AccessDenied* responses and logs why remote sync was skipped before continuing with local files. This means:
 

@@ -1,4 +1,4 @@
-python-telegram-bot[rate-limiter,job-queue]==20.7
+python-telegram-bot[rate-limiter,job-queue,webhooks]==20.7
 python-dotenv==1.0.1
 pydantic==1.10.13
 boto3==1.35.86

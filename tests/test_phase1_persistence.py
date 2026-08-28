@@ -94,7 +94,7 @@ def test_database_uses_injected_storage_for_restore_and_sync(tmp_path):
     storage = FakeStorage(remote_payload)
     path = tmp_path / "database.json"
 
-    database = Database(path=path, cloud_storage=storage)
+    database = Database(path=path, remote_mirror=storage)
     database.update_global({"tension": 2})
 
     assert storage.downloads == [(R2_DB_KEY, path)]

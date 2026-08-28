@@ -75,7 +75,7 @@ class R2Storage:
             config=client_config,
         )
         self._ensure_bucket_exists()
-        prefix_display = f"/{self.base_prefix.strip('/')}/" if self.base_prefix else "/"
+        prefix_display = self.base_prefix.strip("/") if self.base_prefix else "<root>"
         logger.info(
             "Initialised R2 storage for bucket %s with prefix %s",
             self.config.bucket,
@@ -104,7 +104,7 @@ class R2Storage:
                 bucket=bucket,
                 endpoint_url=endpoint_url,
                 region=region,
-                prefix=prefix
+                prefix=prefix,
             )
             logger.info(
                 "Initialised R2 client from environment for bucket %s", storage.config.bucket
@@ -147,17 +147,16 @@ class R2Storage:
 
     def _normalise_key(self, key: str) -> str:
         cleaned = key.lstrip("/")
-        # Build prefix from base_prefix only (from env variable R2_PREFIX)
         prefix = self.base_prefix.strip("/") if self.base_prefix else ""
         if not prefix:
-            return f"/{cleaned}" if cleaned else "/"
-        full_prefix = f"/{prefix}/"
+            return cleaned
+        full_prefix = f"{prefix}/"
         if not cleaned:
-            return f"/{prefix}"
+            return prefix
         if cleaned == prefix:
-            return f"/{prefix}"
+            return prefix
         if cleaned.startswith(f"{prefix}/"):
-            return f"/{cleaned}"
+            return cleaned
         return f"{full_prefix}{cleaned}"
 
     def object_key(self, filename: str) -> str:

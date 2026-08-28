@@ -76,7 +76,7 @@ class Database:
         path: Optional[Path] = None,
         *,
         default_language: str = "en",
-        cloud_storage: Optional[RemoteMirror] = None,
+        remote_mirror: Optional[RemoteMirror] = None,
     ) -> None:
         self.path = path or DATA_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -91,12 +91,12 @@ class Database:
             DEFAULT_DB,
             default_language=self.default_language,
         )
-        self.cloud_storage = cloud_storage or R2Storage.from_env()
-        if not self.cloud_storage:
+        self.remote_mirror = remote_mirror or R2Storage.from_env()
+        if not self.remote_mirror:
             logger.info("R2 disabled or misconfigured; using local JSON storage only")
         self._store = JsonStore(
             self.path,
-            remote_mirror=self.cloud_storage,
+            remote_mirror=self.remote_mirror,
             remote_key=R2_DB_KEY,
         )
         self._store.restore()
