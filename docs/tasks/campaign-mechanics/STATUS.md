@@ -15,31 +15,18 @@ Detailed plan: `docs/tasks/campaign-mechanics/PLAN.md`.
 
 ## Current phase
 
-**Phase 1 — Remove legacy campaign mechanics**
+**Phase 1 implementation complete; candidate ready for independent review.**
 
-Phase 1 is intentionally allowed to remove the old Global Rules and old Passive Effects behavior. All unrelated core behavior remains protected.
+Phase 2 is next and has not started.
 
-## Key evidence behind the plan
+## Important Phase 1 findings
 
-- `config.json` currently includes prior-session examples such as `double_money_on_full_happiness`, `factory_wages`, and `global_unrest`.
-- Global Rules are configuration-shaped hard-coding: behavior is implemented through exact named Python branches such as `double_money_on_full_happiness` in production and `broadcast_standard_trades` in move broadcasting.
-- The legacy Passive Effects system has its own config/parser/runtime fallback, fixed schema, move application, result/broadcast plumbing, and a large admin editor.
-- `bot/telegram/admin_rules.py` mixes four responsibilities: modifiers, resource caps, Global Rules, and Passive Effects.
-- Resource caps are genuinely generic and should remain.
-- Control Decisions already provide reusable pure condition/state-change behavior and should remain.
-- Current modifier UI can accept arbitrary keys even though the domain consumes only a supported fixed set; this is planned for Phase 4 rather than Phase 1.
-
-## Phase 1 acceptance summary
-
-Before Phase 1 is accepted, verify that:
-
-- Global Rules no longer have active config/bootstrap/runtime/domain/UI behavior;
-- old Passive Effects no longer have active config/bootstrap/runtime/domain/UI behavior;
-- legacy `rules` / `passive_effects` JSON does not crash startup or reactivate removed mechanics;
-- prior-session checked-in examples/defaults are gone;
-- resource caps, Control Decisions, globals, standard production/construction/trades, roles, localization, persistence, and R2 remain working;
-- full hermetic suite passes with no external calls;
-- no replacement Campaign Effects implementation has leaked into Phase 1.
+- Legacy `rules` and `passive_effects` keys are no longer owned, normalized, seeded, or consumed. Unknown top-level JSON remains preserved by the existing persistence boundary, so old data stays inert without a migration framework.
+- Old config files containing those keys still load because removed fields are ignored by `BotConfig`; the checked-in config/defaults no longer create them.
+- Standard trades are now always broadcast as ordinary product behavior. A persisted `broadcast_standard_trades` entry cannot disable the broadcast.
+- Resource-cap `per_resource` ratios remain supported. Only the unrelated legacy Passive Effects `per_resource` / `per_building` semantics were removed.
+- The remaining modifier and resource-cap admin workflows moved from `admin_rules.py` to the cohesive `admin_economy.py`; no replacement Campaign Effects implementation was added.
+- The existing modifier UI still accepts arbitrary keys. Restricting it to consumed capabilities remains Phase 4 work.
 
 ## Execution policy
 
@@ -54,8 +41,15 @@ After each phase:
 
 ## Accepted phases
 
-None yet.
+- **Phase 1 — Remove legacy campaign mechanics**
+  - Accepted candidate commit: `219f24add969c0e13bc7362d2851e3bee981bf47`
+  - Pre-change baseline: `.venv/bin/python -m pytest -q` — `194 passed in 1.68s`.
+  - Focused validation: `.venv/bin/python -m pytest -q tests/test_config_admin_parsing.py tests/test_database.py tests/test_domain_rules.py tests/test_application_services.py tests/test_phase1_gameplay.py tests/test_runtime_config.py tests/test_resource_caps.py tests/test_keyboards.py tests/test_phase6_architecture.py tests/test_i18n.py` — `70 passed in 0.92s`.
+  - Full hermetic validation: `.venv/bin/python -m pytest -q` — `192 passed in 1.43s`.
+  - Compile validation: `.venv/bin/python -m compileall -q bot tests` — exit `0`.
+  - JSON validation: `config.json`, `example_database.json`, both bundled locale files, and `tests/fixtures/database_current.json` parsed successfully.
+  - Diff validation: `git diff --cached --check` — exit `0`; active-source legacy identifier search returned no matches outside compatibility tests and task documentation.
 
-## Next phase after acceptance
+## Next phase
 
 Phase 2 — consolidate reusable pure condition/effect primitives from Control Decisions and related duplicated logic.
