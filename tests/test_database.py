@@ -198,27 +198,30 @@ def test_initialise_database_seeds_registration_password(tmp_path: Path) -> None
     assert snapshot.get("settings", {}).get("registration_password") == "Secret"
 
 
-def test_initialise_database_seeds_rules(tmp_path: Path) -> None:
+def test_database_preserves_legacy_campaign_fields_as_inert_data(tmp_path: Path) -> None:
     db_path = tmp_path / "database.json"
-    db = Database(path=db_path)
-
-    config = BotConfig(
-        bot_token="token",
-        admins=[],
-        rules={
-            "double_money_on_full_happiness": {
-                "enabled": False,
-                "modifiers": {"multiplier": 3.0},
-            }
-        },
+    legacy_rules = {
+        "double_money_on_full_happiness": {
+            "enabled": True,
+            "modifiers": {"multiplier": 3.0},
+        }
+    }
+    legacy_effects = [
+        {
+            "id": "legacy",
+            "enabled": True,
+            "per_resource": {"happiness": 0.1},
+            "per_building": {"factories": 2.0},
+        }
+    ]
+    db_path.write_text(
+        json.dumps({"rules": legacy_rules, "passive_effects": legacy_effects})
     )
 
-    initialise_from_config(config, db)
+    snapshot = Database(path=db_path).snapshot()
 
-    snapshot = db.snapshot()
-    rule_entry = snapshot.get("rules", {}).get("double_money_on_full_happiness")
-    assert rule_entry and rule_entry.get("enabled") is False
-    assert rule_entry.get("modifiers", {}).get("multiplier") == 3.0
+    assert snapshot["rules"] == legacy_rules
+    assert snapshot["passive_effects"] == legacy_effects
 
 
 def test_database_migrates_legacy_registration_password(tmp_path: Path) -> None:

@@ -33,9 +33,7 @@ The local file remains the primary, human-editable representation. When R2 is co
   "settings": {},
   "trade_history": [],
   "deal_purchases": {},
-  "rules": {},
   "resource_caps": {},
-  "passive_effects": [],
   "control_decisions": {},
   "control_decision_choices": {},
   "control_decision_history": {},
@@ -228,19 +226,6 @@ Tracks country deal purchases per move.
 
 ***
 
-## `rules`
-
-```json
-"rules": {
-  "double_money_on_full_happiness": {
-    "enabled": true,
-    "modifiers": { "multiplier": 2 }
-  }
-}
-```
-
-***
-
 ## `resource_caps`
 
 ```json
@@ -262,33 +247,6 @@ Notes:
 * `min`/`max` are optional.
 * `per_resource` is a map of base resource → ratio (float).
 * Legacy keys like `divisions_per_steel` or `ships_per_oil` are normalized to `per_resource` on load.
-
-***
-
-## `passive_effects`
-
-```json
-"passive_effects": [
-  {
-    "id": "factory_wages",
-    "enabled": true,
-    "scope": "country",
-    "countries": ["CountryName"],
-    "interval": 1,
-    "start_move": 1,
-    "end_move": null,
-    "resource_changes": { "money": -5 },
-    "global_changes": {},
-    "per_resource": {},
-    "per_building": { "factories": 0.1 }
-  }
-]
-```
-
-* `scope` is `country` or `global`. A country effect can target every country or only the names in `countries`; a global effect applies only `global_changes`.
-* `interval`, `start_move`, and optional `end_move` determine the moves on which the effect runs.
-* Country `resource_changes` are direct deltas. Each `per_building` entry adds `int(current value × ratio)` back to the same named resource.
-* `per_resource` is accepted, normalized, preserved, and editable for compatibility with existing JSON, but the current move resolver does not apply it.
 
 ***
 

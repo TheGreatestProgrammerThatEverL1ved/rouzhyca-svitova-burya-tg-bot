@@ -24,7 +24,7 @@ from .admin_common import (
     _store_message_context,
 )
 from .admin_entities import _resource_emojis
-from .admin_rules import _format_global_variable_value
+from .admin_economy import _format_global_variable_value
 from .common import _set_awaiting_input
 
 

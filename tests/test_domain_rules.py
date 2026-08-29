@@ -68,22 +68,28 @@ def test_resource_expression_is_safe_and_requires_integer_result():
         raise AssertionError("function calls must be rejected")
 
 
-def test_move_resolver_returns_state_and_structured_outcomes_without_mutating_input():
+def test_move_resolver_ignores_legacy_campaign_fields_without_mutating_input():
     state = {
         "countries": {"A": _country("A", factories=1)},
         "global_variables": {"move_number": 1},
         "control_decisions": {"A": [{"number": 1, "name": "Stimulus", "resource_changes": {"money": 10}, "global_changes": {"tension": 2}, "conditions": ["money >= 0"]}]},
         "control_decision_choices": {"A": {"number": 1, "move": 1}},
         "control_decision_history": {},
+        "rules": {
+            "double_money_on_full_happiness": {"enabled": True},
+        },
+        "passive_effects": [
+            {"id": "grant", "resource_changes": {"money": 5}, "enabled": True}
+        ],
     }
     original = deepcopy(state)
-    effects = [{"id": "grant", "scope": "country", "resource_changes": {"money": 5}, "enabled": True, "interval": 1, "start_move": 1}]
-    result = resolve_move(state, rules={}, passive_effects=effects, caps={"money": {"max": 60, "per_resource": {}}})
+    result = resolve_move(state, caps={"money": {"max": 60, "per_resource": {}}})
     assert state == original
     assert result.state["countries"]["A"]["resources"]["money"] == 60
     assert result.state["global_variables"] == {"move_number": 2, "tension": 2}
     assert result.applied_decisions["A"]["number"] == 1
-    assert result.passive_effects["A"][0]["id"] == "grant"
+    assert result.state["rules"] == original["rules"]
+    assert result.state["passive_effects"] == original["passive_effects"]
 
 
 def test_move_resolver_caps_custom_resources_in_extra_storage():
@@ -95,8 +101,6 @@ def test_move_resolver_caps_custom_resources_in_extra_storage():
 
     result = resolve_move(
         state,
-        rules={},
-        passive_effects=[],
         caps={"uranium": {"max": 5, "per_resource": {}}},
     )
 

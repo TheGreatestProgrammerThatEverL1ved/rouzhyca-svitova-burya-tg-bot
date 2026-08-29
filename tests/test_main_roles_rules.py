@@ -13,7 +13,6 @@ if str(PROJECT_ROOT) not in sys.path:
 config_module = importlib.import_module("bot.config")
 main = importlib.import_module("bot.main")
 admin_decisions = importlib.import_module("bot.telegram.admin_decisions")
-admin_rules = importlib.import_module("bot.telegram.admin_rules")
 admin_settings = importlib.import_module("bot.telegram.admin_settings")
 auth = importlib.import_module("bot.telegram.auth")
 
@@ -27,35 +26,6 @@ def _translate(namespace: str, key: str, default: str = "", **kwargs) -> str:
 
 def _context():
     return SimpleNamespace(user_data={})
-
-
-def test_rule_metadata_labels_and_keyboard_tokens():
-    assert admin_rules._rule_metadata("double_money_on_full_happiness")["label"] == (
-        "Double money on full happiness"
-    )
-    assert admin_rules._rule_metadata("unknown_rule") == {}
-    assert admin_rules._rule_label("double_money_on_full_happiness") == (
-        "Double money on full happiness"
-    )
-    assert admin_rules._rule_label("trade_block") == "Trade Block"
-    assert (
-        admin_rules._rule_modifier_label("double_money_on_full_happiness", "multiplier")
-        == "Money multiplier"
-    )
-    assert admin_rules._rule_modifier_label("unknown_rule", "min_value") == "Min Value"
-
-    context = _context()
-    rules = {
-        "double_money_on_full_happiness": {"enabled": True, "modifiers": {}},
-        "trade_block": {"enabled": False, "modifiers": {}},
-    }
-    keyboard = admin_rules._build_rules_keyboard(context, rules, _translate)
-    texts = [button.text for row in keyboard.inline_keyboard for button in row]
-    assert any("✅ Double money on full happiness" == text for text in texts)
-    assert any("❌ Trade Block" == text for text in texts)
-
-    tokens = context.user_data["admin_state"]["keyboard_tokens"]["admin:rules"]["values"]
-    assert set(tokens.values()) == {"double_money_on_full_happiness", "trade_block"}
 
 
 def test_global_value_parsing_and_overview_formatting():

@@ -90,7 +90,7 @@ def test_move_service_resolves_and_commits_once(tmp_path):
     save = Mock(wraps=db._store.save)
     db._store.save = save
 
-    result = MoveService(db).progress(rules={}, passive_effects=[], caps={})
+    result = MoveService(db).progress(caps={})
 
     assert save.call_count == 1
     assert result.move_number == 1

@@ -28,10 +28,9 @@ from .admin_localization import (
     _apply_edit_text_add_value, _apply_edit_text_update,
     _apply_locale_override_name, _apply_registration_password,
 )
-from .admin_rules import (
-    _apply_modifier_update, _apply_passive_effect_update, _apply_resource_cap_add,
-    _apply_resource_cap_bound, _apply_resource_cap_ratio_add,
-    _apply_resource_cap_ratio_update, _apply_rule_modifier_update,
+from .admin_economy import (
+    _apply_modifier_update, _apply_resource_cap_add, _apply_resource_cap_bound,
+    _apply_resource_cap_ratio_add, _apply_resource_cap_ratio_update,
     _canonical_modifier_key, _modifier_value,
 )
 from .admin_settings import _apply_global_variable_value, _handle_global_variable_name_input
@@ -172,19 +171,6 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "modifier_value":
             await _apply_modifier_update(context, config, db, float(parsed_value), message)
-            return
-        if handler == "rule_modifier":
-            await _apply_rule_modifier_update(context, config, db, float(parsed_value), message)
-            return
-        if handler == "passive_effect_update":
-            await _apply_passive_effect_update(
-                context,
-                config,
-                db,
-                parsed_value,
-                raw_text=text_value,
-                user_message=message,
-            )
             return
         if handler == "modifier_key":
             modifier_key = text_value.strip()

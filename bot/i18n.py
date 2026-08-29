@@ -156,7 +156,6 @@ EDIT_TEXTS_CATEGORIES: Dict[str, Dict[str, Any]] = {
             "admin_remove_player",
             "admin_resource_adjust",
             "admin_resource_caps",
-            "admin_rules",
             "admin_tradable_resources",
             "edit_texts",
             "global_variables",

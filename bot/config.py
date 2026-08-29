@@ -4,9 +4,8 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional
+from typing import Any, Dict, List, Mapping, Optional
 
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field, ValidationError, root_validator, validator
@@ -86,13 +85,6 @@ class PlayerSeed(BaseModel):
     country: Optional[str] = None
 
 
-class RuleConfig(BaseModel):
-    """Configuration for a single global rule."""
-
-    enabled: bool = True
-    modifiers: Dict[str, Any] = Field(default_factory=dict)
-
-
 class ResourceCapConfig(BaseModel):
     """Resource cap definition supporting static and dynamic limits."""
 
@@ -152,166 +144,6 @@ class ResourceCapConfig(BaseModel):
         if min_value is not None and max_value is not None and min_value > max_value:
             raise ValueError("min cannot exceed max")
         return values
-
-
-class PassiveEffectConfig(BaseModel):
-    """Configuration for a passive effect applied on intervals."""
-
-    id: str
-    enabled: bool = True
-    scope: str = "country"
-    countries: List[str] = Field(default_factory=list)
-    interval: int = 1
-    start_move: int = 1
-    end_move: Optional[int] = None
-    resource_changes: Dict[str, int] = Field(default_factory=dict)
-    global_changes: Dict[str, int] = Field(default_factory=dict)
-    per_resource: Dict[str, float] = Field(default_factory=dict)
-    per_building: Dict[str, float] = Field(default_factory=dict)
-
-    @validator("id", pre=True, allow_reuse=True)
-    def _coerce_id(cls, value: Any) -> str:
-        if value is None:
-            raise ValueError("id is required")
-        key = str(value).strip()
-        if not key:
-            raise ValueError("id is required")
-        return key
-
-    @validator("scope", pre=True, allow_reuse=True)
-    def _coerce_scope(cls, value: Any) -> str:
-        scope = str(value or "").strip().lower() or "country"
-        if scope not in {"country", "global"}:
-            return "country"
-        return scope
-
-    @validator("countries", pre=True, allow_reuse=True)
-    def _coerce_countries(cls, value: Any) -> List[str]:
-        return _coerce_string_list(value)
-
-    @validator("interval", "start_move", "end_move", pre=True, allow_reuse=True)
-    def _coerce_move_ints(cls, value: Any, field) -> Optional[int]:
-        allow_none = field.name == "end_move"
-        return _coerce_int(value, default=field.default, allow_none=allow_none)
-
-    @validator(
-        "resource_changes",
-        "global_changes",
-        pre=True,
-        allow_reuse=True,
-    )
-    def _coerce_change_map(cls, value: Any) -> Dict[str, int]:
-        return _coerce_int_map(value)
-
-    @validator("per_resource", "per_building", pre=True, allow_reuse=True)
-    def _coerce_ratio_map(cls, value: Any) -> Dict[str, float]:
-        return _coerce_float_map(value)
-
-    @root_validator(allow_reuse=True)
-    def _validate_move_bounds(cls, values: Dict[str, Any]) -> Dict[str, Any]:
-        interval = values.get("interval") or 1
-        if interval < 1:
-            values["interval"] = 1
-        start_move = values.get("start_move") or 1
-        if start_move < 1:
-            values["start_move"] = 1
-        end_move = values.get("end_move")
-        if end_move is not None and end_move < values["start_move"]:
-            values["end_move"] = None
-        return values
-
-
-def _coerce_int(
-    value: Any, *, default: Optional[int], allow_none: bool = False
-) -> Optional[int]:
-    if value in (None, ""):
-        return None if allow_none else default
-    if isinstance(value, bool):
-        return int(value)
-    if isinstance(value, (int, float)):
-        return int(value)
-    if isinstance(value, str):
-        stripped = value.strip()
-        if not stripped:
-            return None if allow_none else default
-        try:
-            return int(float(stripped))
-        except ValueError:
-            return None if allow_none else default
-    return None if allow_none else default
-
-
-def _coerce_string_list(value: Any) -> List[str]:
-    if value in (None, ""):
-        return []
-    entries: List[Any]
-    if isinstance(value, str):
-        stripped = value.strip()
-        if not stripped:
-            return []
-        if stripped.lower() in {"all", "none", "clear", "empty"}:
-            return []
-        entries = [segment.strip() for segment in re.split(r"[,\n]+", stripped)]
-    elif isinstance(value, (list, tuple, set)):
-        entries = list(value)
-    else:
-        entries = [value]
-    normalized: List[str] = []
-    seen: set[str] = set()
-    for entry in entries:
-        if entry is None:
-            continue
-        name = str(entry).strip()
-        if not name:
-            continue
-        key = name.casefold()
-        if key in seen:
-            continue
-        seen.add(key)
-        normalized.append(name)
-    return normalized
-
-
-def _coerce_int_map(value: Any) -> Dict[str, int]:
-    if value in (None, ""):
-        return {}
-    if not isinstance(value, Mapping):
-        return {}
-    normalized: Dict[str, int] = {}
-    for resource, delta in value.items():
-        if resource is None:
-            continue
-        key = str(resource).strip()
-        if not key:
-            continue
-        if delta in (None, ""):
-            continue
-        try:
-            normalized[key] = int(float(delta))
-        except (TypeError, ValueError):
-            continue
-    return normalized
-
-
-def _coerce_float_map(value: Any) -> Dict[str, float]:
-    if value in (None, ""):
-        return {}
-    if not isinstance(value, Mapping):
-        return {}
-    normalized: Dict[str, float] = {}
-    for resource, delta in value.items():
-        if resource is None:
-            continue
-        key = str(resource).strip()
-        if not key:
-            continue
-        if delta in (None, ""):
-            continue
-        try:
-            normalized[key] = float(delta)
-        except (TypeError, ValueError):
-            continue
-    return normalized
 
 
 def _merge_cap_ratios(
@@ -414,94 +246,6 @@ def resource_caps_to_dict(
     return payload
 
 
-def parse_passive_effects(value: Optional[Any]) -> List[PassiveEffectConfig]:
-    """Normalise *value* into ``PassiveEffectConfig`` entries."""
-
-    if not value:
-        return []
-
-    entries: List[Any]
-    if isinstance(value, Mapping):
-        entries = []
-        for key, entry in value.items():
-            if isinstance(entry, PassiveEffectConfig):
-                if not entry.id and key:
-                    entry = entry.copy(update={"id": str(key).strip()})
-                entries.append(entry)
-                continue
-            if isinstance(entry, Mapping):
-                payload = dict(entry)
-                payload.setdefault("id", key)
-                entries.append(payload)
-        value = entries
-    if isinstance(value, list):
-        entries = value
-    else:
-        return []
-
-    normalized: List[PassiveEffectConfig] = []
-    for entry in entries:
-        if isinstance(entry, PassiveEffectConfig):
-            normalized.append(entry)
-            continue
-        if isinstance(entry, Mapping):
-            payload = dict(entry)
-            if not payload.get("id"):
-                continue
-            payload["interval"] = _coerce_int(
-                payload.get("interval"), default=1, allow_none=False
-            )
-            payload["start_move"] = _coerce_int(
-                payload.get("start_move"), default=1, allow_none=False
-            )
-            payload["end_move"] = _coerce_int(
-                payload.get("end_move"), default=None, allow_none=True
-            )
-            payload["resource_changes"] = _coerce_int_map(
-                payload.get("resource_changes")
-            )
-            payload["global_changes"] = _coerce_int_map(
-                payload.get("global_changes")
-            )
-            payload["countries"] = _coerce_string_list(payload.get("countries"))
-            payload["per_resource"] = _coerce_float_map(payload.get("per_resource"))
-            payload["per_building"] = _coerce_float_map(payload.get("per_building"))
-            try:
-                normalized.append(PassiveEffectConfig(**payload))
-            except (TypeError, ValueError, ValidationError):
-                continue
-    return normalized
-
-
-def passive_effect_to_dict(effect: PassiveEffectConfig) -> Dict[str, Any]:
-    data = effect.dict(exclude_none=True)
-    if not data.get("resource_changes"):
-        data.pop("resource_changes", None)
-    if not data.get("global_changes"):
-        data.pop("global_changes", None)
-    if not data.get("countries"):
-        data.pop("countries", None)
-    if not data.get("per_resource"):
-        data.pop("per_resource", None)
-    if not data.get("per_building"):
-        data.pop("per_building", None)
-    return data
-
-
-def passive_effects_to_dict(
-    effects: Iterable[PassiveEffectConfig],
-) -> List[Dict[str, Any]]:
-    payload: List[Dict[str, Any]] = []
-    for entry in effects:
-        if not isinstance(entry, PassiveEffectConfig):
-            try:
-                entry = PassiveEffectConfig(**dict(entry))
-            except (TypeError, ValidationError):
-                continue
-        payload.append(passive_effect_to_dict(entry))
-    return payload
-
-
 class LanguageMetadata(BaseModel):
     """User-facing description of a supported language."""
 
@@ -517,7 +261,6 @@ class BotConfig(BaseModel):
     sysadmins: List[int] = Field(default_factory=list)
     registration_password: Optional[str] = None
     trade_timeout_seconds: int = 300
-    rules: Dict[str, RuleConfig] = Field(default_factory=dict)
     resource_caps: Dict[str, ResourceCapConfig] = Field(default_factory=dict)
     default_country: Dict[str, int] = Field(default_factory=dict)
     default_modifiers: CountryModifiers = Field(default_factory=CountryModifiers)
@@ -525,7 +268,6 @@ class BotConfig(BaseModel):
     purchase_price_modifiers: PurchasePriceModifiers = Field(
         default_factory=PurchasePriceModifiers
     )
-    passive_effects: List[PassiveEffectConfig] = Field(default_factory=list)
     resource_emojis: Dict[str, str] = Field(default_factory=dict)
     tradable_resources: List[str] = Field(
         default_factory=lambda: list(DEFAULT_TRADABLE_RESOURCES)
@@ -538,32 +280,6 @@ class BotConfig(BaseModel):
     default_language: str = "en"
     languages: Dict[str, LanguageMetadata] = Field(default_factory=dict)
 
-    @validator("rules", pre=True, allow_reuse=True)
-    def _coerce_rules(
-        cls, value: Optional[Dict[str, Any]]
-    ) -> Dict[str, Dict[str, Any]]:
-        if not value:
-            return {}
-        normalized: Dict[str, Dict[str, Any]] = {}
-        if not isinstance(value, dict):
-            raise ValueError("rules must be a mapping of rule names to configuration")
-        for name, entry in value.items():
-            if isinstance(entry, RuleConfig):
-                normalized[name] = entry.dict()
-                continue
-            if isinstance(entry, dict):
-                enabled = bool(entry.get("enabled", True))
-                modifiers = entry.get("modifiers", {})
-                if not isinstance(modifiers, dict):
-                    modifiers = {}
-                normalized[name] = {"enabled": enabled, "modifiers": modifiers}
-                continue
-            if isinstance(entry, bool):
-                normalized[name] = {"enabled": bool(entry), "modifiers": {}}
-                continue
-            raise ValueError(f"Invalid rule configuration for '{name}'")
-        return normalized
-
     @validator("resource_caps", pre=True, allow_reuse=True)
     def _coerce_resource_caps(
         cls, value: Optional[Mapping[str, Any]]
@@ -573,12 +289,6 @@ class BotConfig(BaseModel):
         if isinstance(value, dict):
             return parse_resource_caps(value)
         raise ValueError("resource_caps must be a mapping")
-
-    @validator("passive_effects", pre=True, allow_reuse=True)
-    def _coerce_passive_effects(cls, value: Optional[Any]) -> List[PassiveEffectConfig]:
-        if not value:
-            return []
-        return parse_passive_effects(value)
 
     @validator("languages", pre=True, allow_reuse=True)
     def _coerce_languages(
@@ -655,42 +365,11 @@ _DEFAULT_MODIFIERS = {
 
 DEFAULT_CONFIG = {
     "trade_timeout_seconds": 300,
-    "rules": {
-        "double_money_on_full_happiness": {
-            "enabled": True,
-            "modifiers": {"multiplier": 2.0, "happiness_threshold": 100},
-        },
-        "broadcast_standard_trades": {
-            "enabled": True,
-            "modifiers": {},
-        },
-    },
     "resource_caps": {
         "happiness": {"min": 0, "max": 100},
         "divisions": {"per_resource": {"steel": 1.0}},
         "ships": {"per_resource": {"oil": 1.0}},
     },
-    "passive_effects": [
-        {
-            "id": "factory_wages",
-            "enabled": True,
-            "scope": "country",
-            "interval": 1,
-            "start_move": 1,
-            "resource_changes": {"money": -5},
-            "per_building": {"factories": 2.0},
-        },
-        {
-            "id": "global_unrest",
-            "enabled": True,
-            "scope": "global",
-            "interval": 2,
-            "start_move": 2,
-            "end_move": 10,
-            "global_changes": {"tension": -1},
-            "per_resource": {"happiness": 0.1},
-        },
-    ],
     "resource_emojis": {
         "money": "💰",
         "steel": "🔩",
@@ -883,11 +562,7 @@ __all__ = [
     "PurchasePrices",
     "PurchasePriceModifiers",
     "ResourceCapConfig",
-    "PassiveEffectConfig",
     "DEFAULT_TRADABLE_RESOURCES",
-    "parse_passive_effects",
-    "passive_effect_to_dict",
-    "passive_effects_to_dict",
     "parse_resource_caps",
     "resource_cap_to_dict",
     "resource_caps_to_dict",

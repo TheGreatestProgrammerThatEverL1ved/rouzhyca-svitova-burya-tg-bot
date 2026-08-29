@@ -17,7 +17,7 @@ sysadmin_logs = importlib.import_module("bot.telegram.sysadmin_logs")
 error_alerts = importlib.import_module("bot.telegram.error_alerts")
 admin_common = importlib.import_module("bot.telegram.admin_common")
 admin_decisions = importlib.import_module("bot.telegram.admin_decisions")
-admin_rules = importlib.import_module("bot.telegram.admin_rules")
+admin_economy = importlib.import_module("bot.telegram.admin_economy")
 telegram_common = importlib.import_module("bot.telegram.common")
 
 
@@ -182,11 +182,11 @@ def test_parse_resource_changes() -> None:
 
 
 def test_resource_cap_formatting_helpers() -> None:
-    assert admin_rules._format_ratio_value(1.5) == "1.5"
-    assert admin_rules._format_ratio_value(2) == "2"
-    assert admin_rules._format_ratio_value("nope") == "?"
+    assert admin_economy._format_ratio_value(1.5) == "1.5"
+    assert admin_economy._format_ratio_value(2) == "2"
+    assert admin_economy._format_ratio_value("nope") == "?"
 
-    line = admin_rules._resource_cap_summary_line(
+    line = admin_economy._resource_cap_summary_line(
         "oil",
         {"min": 0, "max": 100, "per_resource": {"steel": 1.5}},
         {"oil": "🛢️", "steel": "🔩"},

@@ -32,7 +32,6 @@ def _context(config, database, *, user_data=None):
                 "db": database,
                 "i18n": I18nManager(config),
                 "resource_emojis": {},
-                "rules": {},
             }
         ),
         user_data=user_data or {},
@@ -210,14 +209,16 @@ async def test_building_and_deal_purchases_update_balances_and_move_limit(
 
 
 @pytest.mark.anyio("asyncio")
-async def test_move_order_applies_production_decision_passive_effect_then_cap(
+async def test_move_ignores_legacy_campaign_fields_and_keeps_core_order(
     tmp_path, monkeypatch
 ):
     database = Database(path=tmp_path / "database.json")
-    database.create_country("A", _country("A", resources={"factories": 1}))
+    database.create_country(
+        "A", _country("A", resources={"factories": 1, "happiness": 100})
+    )
 
     def seed(data):
-        data["resource_caps"] = {"money": {"min": None, "max": 60, "per_resource": {}}}
+        data["resource_caps"] = {"money": {"min": None, "max": 70, "per_resource": {}}}
         data["control_decisions"] = {
             "A": [{
                 "number": 1,
@@ -231,6 +232,10 @@ async def test_move_order_applies_production_decision_passive_effect_then_cap(
             }]
         }
         data["control_decision_choices"] = {"A": {"number": 1, "move": 1}}
+        data["rules"] = {
+            "double_money_on_full_happiness": {"enabled": True},
+            "broadcast_standard_trades": {"enabled": False},
+        }
         data["passive_effects"] = [{
             "id": "grant",
             "enabled": True,
@@ -241,7 +246,8 @@ async def test_move_order_applies_production_decision_passive_effect_then_cap(
             "countries": ["A"],
             "resource_changes": {"money": 5},
             "global_changes": {},
-            "per_building": {},
+            "per_resource": {"happiness": 0.1},
+            "per_building": {"factories": 2.0},
         }, {
             "id": "tension",
             "enabled": True,
@@ -259,7 +265,8 @@ async def test_move_order_applies_production_decision_passive_effect_then_cap(
     config = _config()
     context = _context(config, database)
     monkeypatch.setattr(admin_moves, "_broadcast_to_all_players", AsyncMock())
-    monkeypatch.setattr(trade_workflow, "broadcast_standard_trades", AsyncMock())
+    broadcast_trades = AsyncMock()
+    monkeypatch.setattr(trade_workflow, "broadcast_standard_trades", broadcast_trades)
     save = Mock(wraps=database._store.save)
     monkeypatch.setattr(database._store, "save", save)
 
@@ -268,10 +275,13 @@ async def test_move_order_applies_production_decision_passive_effect_then_cap(
     assert save.call_count == 1
     snapshot = database.snapshot()
     assert snapshot["countries"]["A"]["resources"]["money"] == 60
-    assert snapshot["global_variables"]["tension"] == 5
+    assert snapshot["global_variables"]["tension"] == 2
     assert snapshot["global_variables"]["move_number"] == 2
     assert snapshot["control_decision_choices"] == {}
     assert snapshot["control_decision_history"]["A"][1] == 1
+    assert snapshot["rules"]["broadcast_standard_trades"]["enabled"] is False
+    assert snapshot["passive_effects"][0]["per_building"] == {"factories": 2.0}
+    broadcast_trades.assert_awaited_once()
 
 
 def test_decision_conditions_wars_and_role_sources_are_characterized(tmp_path):

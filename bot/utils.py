@@ -190,8 +190,8 @@ def format_trade_offer(
     )
 
 
-def calculate_production(country: Country, rules: Dict[str, Any]) -> Tuple[int, int, int]:
-    return _calculate_production(country, rules)
+def calculate_production(country: Country) -> Tuple[int, int, int]:
+    return _calculate_production(country)
 
 
 _CAP_MULTIPLIER_KEYS = {

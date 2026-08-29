@@ -15,10 +15,7 @@ from .config import (
     BotConfig,
     CountryConfig,
     CountryModifiers,
-    PlayerSeed,
-    parse_passive_effects,
     parse_resource_caps,
-    passive_effects_to_dict,
     resource_cap_to_dict,
     resource_caps_to_dict,
 )
@@ -50,9 +47,7 @@ DEFAULT_DB: Dict[str, Any] = {
         "pending_trade_broadcasts": [],
     },
     "trade_history": [],
-    "rules": {},
     "resource_caps": {},
-    "passive_effects": [],
     "control_decisions": {},
     "control_decision_choices": {},
     "control_decision_history": {},
@@ -1112,52 +1107,6 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
 
 def initialise_from_config(config: BotConfig, database: Database) -> None:
     """Populate *database* with seed data defined in *config*."""
-
-    if config.rules:
-        snapshot = database.snapshot()
-        existing_rules = snapshot.get("rules")
-        needs_update = not isinstance(existing_rules, dict)
-        if isinstance(existing_rules, dict):
-            for name, rule_cfg in config.rules.items():
-                entry = existing_rules.get(name)
-                if not isinstance(entry, dict):
-                    needs_update = True
-                    break
-                if "enabled" not in entry:
-                    needs_update = True
-                    break
-                modifiers = entry.get("modifiers")
-                if not isinstance(modifiers, dict):
-                    needs_update = True
-                    break
-                for key in rule_cfg.modifiers.keys():
-                    if key not in modifiers:
-                        needs_update = True
-                        break
-                if needs_update:
-                    break
-        if needs_update:
-            def rule_mutator(data: Dict[str, Any]) -> None:
-                rules = data.setdefault("rules", {})
-                for name, rule_cfg in config.rules.items():
-                    default_entry = {
-                        "enabled": rule_cfg.enabled,
-                        "modifiers": dict(rule_cfg.modifiers),
-                    }
-                    entry = rules.get(name)
-                    if not isinstance(entry, dict):
-                        rules[name] = default_entry
-                        continue
-                    if "enabled" not in entry:
-                        entry["enabled"] = rule_cfg.enabled
-                    modifiers = entry.get("modifiers")
-                    if not isinstance(modifiers, dict):
-                        entry["modifiers"] = dict(rule_cfg.modifiers)
-                        continue
-                    for key, value in rule_cfg.modifiers.items():
-                        modifiers.setdefault(key, value)
-
-            database.update(rule_mutator)
 
     if config.resource_caps:
         config_caps = resource_caps_to_dict(config.resource_caps)

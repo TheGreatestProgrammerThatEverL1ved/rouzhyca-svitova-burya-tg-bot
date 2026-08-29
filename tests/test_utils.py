@@ -58,13 +58,7 @@ def test_build_country_and_calculate_production() -> None:
     assert country.extra_resources == {"uranium": 3}
     assert country.disabled_resources == ["oil"]
 
-    rules = {
-        "double_money_on_full_happiness": {
-            "enabled": True,
-            "modifiers": {"multiplier": 2.5, "happiness_threshold": 90},
-        }
-    }
-    assert utils_module.calculate_production(country, rules) == (300, 30, 8)
+    assert utils_module.calculate_production(country) == (120, 30, 8)
 
 
 def test_coerce_int_and_float_valid_invalid() -> None:

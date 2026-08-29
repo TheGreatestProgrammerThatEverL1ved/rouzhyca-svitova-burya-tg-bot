@@ -10,12 +10,8 @@ class MoveService:
     def __init__(self, database: Database) -> None:
         self._database = database
 
-    def progress(
-        self, *, rules: Mapping[str, Any], passive_effects: list[dict[str, Any]], caps: Mapping[str, Any]
-    ) -> MoveResult:
-        result = resolve_move(
-            self._database.snapshot(), rules=rules, passive_effects=passive_effects, caps=caps
-        )
+    def progress(self, *, caps: Mapping[str, Any]) -> MoveResult:
+        result = resolve_move(self._database.snapshot(), caps=caps)
 
         def commit(state: dict[str, Any]) -> None:
             state.clear()

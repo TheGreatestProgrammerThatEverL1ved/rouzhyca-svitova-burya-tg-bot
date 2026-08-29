@@ -221,14 +221,6 @@
       }
     }
   },
-  "rules": {
-    "double_money_on_full_happiness": {
-      "enabled": true,
-      "modifiers": {
-        "multiplier": 2
-      }
-    }
-  },
   "resource_caps": {
     "divisions": {
       "min": 0,

@@ -9,7 +9,7 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 - **Inline trade workflow** – Build trade offers with inline buttons, collect signatures from both countries, and automatically enforce resource limits. Offers expire automatically if not fully signed in five minutes.
 - **Admin control panel** – Create/remove countries, manage players, adjust resources, tweak modifiers, and trigger the global "next move" production tick.
 - **Inline admin workflows** – Paginated selectors, numeric keypads, and quick mass actions keep country management fast and entirely button-driven.
-- **Configurable rules** – `config.json` controls rules, optional modifiers, resource defaults, and seed templates; environment variables bootstrap privileged roles and secrets.
+- **Configurable economy** – `config.json` controls resource caps, modifiers, resource defaults, and seed templates; environment variables bootstrap privileged roles and secrets.
 - **Durable storage** – Game state lives in `data/database.json`. Writes are atomic to guard against corruption and can be
   mirrored to an R2 bucket when credentials are provided.
 
@@ -50,34 +50,9 @@ The supported runtime is Python 3.12, declared in `.python-version` for local to
 
 2. **Configure the bot**
 
-   - Edit `config.json` to adjust gameplay settings (resources, modifiers, rules, and seed templates). Secrets and bootstrap roles are sourced from environment variables: set the required `BOT_TOKEN` and, as needed, `ADMIN_IDS`, `SYSADMIN_IDS`, and `REGISTRATION_PASSWORD` in a local `.env` file so they stay out of version control.
+   - Edit `config.json` to adjust gameplay settings (resources, caps, modifiers, and seed templates). Secrets and bootstrap roles are sourced from environment variables: set the required `BOT_TOKEN` and, as needed, `ADMIN_IDS`, `SYSADMIN_IDS`, and `REGISTRATION_PASSWORD` in a local `.env` file so they stay out of version control.
    - Environment variables declared in `.env` are loaded automatically. `ADMIN_IDS` and `SYSADMIN_IDS` accept either comma-separated or space-separated Telegram user IDs (for example `12345,67890` or `12345 67890`).
    - Building purchases are configured through `purchase_prices` (base costs of 200 for civilian factories, 250 for military factories, and 250 for shipyards) and `purchase_price_modifiers` (global multipliers, defaulting to `1.0`). Per-country cost tweaks live beside other modifiers using keys such as `factory_cost_multiplier`, `military_factory_cost_multiplier`, and `shipyard_cost_multiplier` (all defaulting to `1.0`).
-   - Optional rules (e.g., double income at 100% happiness) can be toggled in the same file.
-   - Passive effects can be scheduled with `passive_effects`. Each entry defines `interval` (in moves), `start_move`, optional `end_move`, and direct `resource_changes` or `global_changes`. For country effects, `per_building` adds `current value × ratio` back to each named resource. The legacy `per_resource` map remains accepted and editable for JSON compatibility but is not applied by move resolution. Example:
-
-     ```json
-     "passive_effects": [
-       {
-         "id": "factory_wages",
-         "enabled": true,
-         "scope": "country",
-         "interval": 1,
-         "start_move": 1,
-         "resource_changes": { "money": -5 }
-       },
-       {
-         "id": "global_unrest",
-         "enabled": true,
-         "scope": "global",
-         "interval": 2,
-         "start_move": 2,
-         "end_move": 10,
-         "global_changes": { "tension": -1 }
-       }
-     ]
-     ```
-
 3. **Prepare the database (optional)**
 
    - The bot creates the ignored runtime file `data/database.json` when needed. To start from the tracked sample, copy `example_database.json` there and edit it for your campaign. Alternatively, list selected `config.json` country templates in `seed_countries`; initialization adds only missing seeded entries and preserves persisted values.
@@ -167,7 +142,7 @@ The R2 helper detects missing credentials, unknown buckets, or 403 *AccessDenied
 
 ## Extending the bot
 
-- Add new optional rules in `config.json` and implement their pure behavior in `bot/domain/`, with orchestration in `bot/application/` when a state-changing use case needs it.
+- Implement stable gameplay behavior in `bot/domain/`, with orchestration in `bot/application/` when a state-changing use case needs it.
 - Extend admin workflows in the focused `bot/telegram/admin_*.py` module and add compatible buttons in `bot/keyboards.py`.
 - Consider integrating a richer UI (e.g., web dashboards) by building atop the JSON database.
 

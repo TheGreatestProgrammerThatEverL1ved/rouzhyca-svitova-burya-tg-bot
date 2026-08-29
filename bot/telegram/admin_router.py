@@ -17,9 +17,7 @@ from .admin_deals import _admin_deals
 from .admin_decisions import _admin_control_decisions, _admin_wars
 from .admin_localization import _admin_change_password, _admin_edit_texts, _admin_i18n
 from .admin_moves import _admin_next_move
-from .admin_rules import (
-    _admin_modifiers, _admin_passive_effects, _admin_resource_caps, _admin_rules,
-)
+from .admin_economy import _admin_modifiers, _admin_resource_caps
 from .admin_settings import _admin_global_variables, _admin_tradable_resources
 from .announcements import (
     _sysadmin_announcement, _sysadmin_prompt_announcement_input,
@@ -187,14 +185,6 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "resource_caps":
         await _admin_resource_caps(query, parts[1:], context, config, db)
-        return
-
-    if command == "rules":
-        await _admin_rules(query, parts[1:], context, config, db)
-        return
-
-    if command == "passive_effects":
-        await _admin_passive_effects(query, parts[1:], context, config, db)
         return
 
     if command == "countries_table":

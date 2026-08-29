@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from bot.config import BotConfig, PassiveEffectConfig, ResourceCapConfig, RuleConfig
+from bot.config import BotConfig, ResourceCapConfig
 from bot.database import Database
 from bot.i18n import I18nManager
 from bot.runtime_config import RuntimeConfig
@@ -16,10 +16,8 @@ def _config() -> BotConfig:
         enable_i18n=True,
         default_language="uk",
         tradable_resources=["money", "oil"],
-        rules={"configured": RuleConfig(enabled=True)},
         resource_caps={"money": ResourceCapConfig(max=500)},
         resource_emojis={"custom": "🧪"},
-        passive_effects=[PassiveEffectConfig(id="configured", resource_changes={"money": 1})],
     )
 
 
@@ -37,20 +35,10 @@ def test_persisted_mutable_settings_override_config(tmp_path):
     db.set_registration_password("persisted")
     db.set_tradable_resources(["steel"])
     db.set_resource_cap("money", {"max": 75})
-    db.update(
-        lambda data: data.update(
-            {
-                "rules": {"persisted": {"enabled": False, "modifiers": {}}},
-                "passive_effects": [{"id": "persisted", "enabled": True}],
-            }
-        )
-    )
 
     assert runtime.registration_password == "persisted"
     assert runtime.tradable_resources == ["steel"]
     assert runtime.resource_caps == {"money": {"max": 75}}
-    assert set(runtime.rules) == {"persisted"}
-    assert runtime.passive_effects == [{"id": "persisted", "enabled": True}]
     assert config.registration_password == "bootstrap"
 
 

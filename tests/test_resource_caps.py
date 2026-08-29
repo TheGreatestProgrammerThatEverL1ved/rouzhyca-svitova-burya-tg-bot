@@ -43,7 +43,6 @@ def _config_with_caps():
     return BotConfig(
         bot_token="token",
         admins=[ADMIN_ID],
-        rules={},
         resource_caps={
             "happiness": ResourceCapConfig(min=0, max=100),
         },
@@ -86,7 +85,6 @@ def test_config_resource_caps_parsing():
     cfg = BotConfig(
         bot_token="token",
         admins=[],
-        rules={},
         resource_caps={
             "divisions_per_steel": 1.5,
             "ships": {"per_resource": {"oil": "2"}},

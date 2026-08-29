@@ -64,8 +64,8 @@ def test_callback_data_expression_inventory_is_unchanged():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    assert len(expressions) == 233
-    assert fingerprint == "a106bf61c7795fecc259abb81b24c07ec2c084ec2b442735fc27db08b5c3c6a4"
+    assert len(expressions) == 209
+    assert fingerprint == "63894efcce23096c6cc9b6a3ed34446f648461f99081d390c530f7a66219ca99"
 
 
 def test_domain_and_application_remain_telegram_independent():
@@ -123,8 +123,8 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
         "country_description", "create_country", "deals", "disabled_resources",
         "edit_texts", "extra_resources", "give_all", "give_resources", "globals",
         "i18n", "modifiers", "national_goal", "next_move", "noop", "panel",
-        "passive_effects", "remove_country", "remove_player", "resource_adjust",
-        "resource_caps", "rules", "take_all", "take_resources",
+        "remove_country", "remove_player", "resource_adjust", "resource_caps",
+        "take_all", "take_resources",
         "tradable_resources", "wars",
     }
 
