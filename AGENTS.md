@@ -71,6 +71,31 @@ These are ongoing product constraints, not refactor-specific rules:
 - Do not make destructive changes to live services or production data unless the current goal explicitly requires and authorizes them.
 - Avoid unrelated framework, Python, or dependency upgrades.
 
+## Game rules and bot scope
+
+For gameplay-related work, read the appropriate rules document before changing behavior:
+
+- Ukrainian: `docs/game-rules/GAME_RULES_UK.md`
+- English: `docs/game-rules/GAME_RULES_EN.md`
+
+The rules describe the whole offline game. The bot intentionally does **not** implement the whole game.
+
+- The bot's primary responsibility is resource flow and related state/accounting: production, spending, caps, construction, trades, formalized effects/decisions, global numeric state, and admin operations around them.
+- Human Commanders/moderators remain responsible for diplomacy, tactical choices, battle resolution, fronts/map movement, casus-belli judgment, Major Crisis moderation, and other rules that require human judgment unless a goal explicitly expands bot scope.
+- The bot may record resource/state outcomes after a human moderator has decided them; recording an outcome is not the same as adjudicating it.
+- Do not infer a new bot feature merely because a mechanic exists in the full game rules.
+- The Chief Commander's ability to override written rules is a human moderation rule, not a requirement to build a generic exception engine.
+
+### Dynamic campaign mechanics
+
+Do not hard-code mechanics for a specific country, game session, or one-off scenario.
+
+Country-specific effects, passive effects, global rules, special conditions, and similar campaign mechanics should be modeled generically and, where practical, created/edited through authorized bot admin workflows.
+
+JSON may remain the underlying persistence representation, but **manual JSON editing should not be the required control plane for these mechanics**. Prefer bot-managed dynamic definitions over country-specific source code or session-specific branches.
+
+Existing campaign-specific implementations may be legacy compatibility rather than desired architecture. Do not copy or extend them automatically; evaluate them against the current goal and these rules.
+
 ## Code quality
 
 Prefer the simplest structure that cleanly solves the actual problem.
