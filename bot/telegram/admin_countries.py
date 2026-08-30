@@ -16,7 +16,10 @@ from telegram.ext import ContextTypes
 
 from ..config import BotConfig
 from ..database import Database, country_record_from_template
-from ..domain.campaign_modifiers import resolve_effective_modifiers
+from ..domain.campaign_modifiers import (
+    resolve_all_effective_modifiers,
+    resolve_effective_modifiers,
+)
 from ..domain.expressions import (
     evaluate_condition as domain_evaluate_condition,
     evaluate_numeric as domain_evaluate_numeric,
@@ -4018,6 +4021,9 @@ async def _apply_resource_adjustment(
 
             def mutator(data: Dict[str, Dict]) -> None:
                 nonlocal applied, total_countries
+                adjusted_countries: List[str] = []
+                before_values: Dict[str, int] = {}
+                intended_deltas: Dict[str, int] = {}
                 for country_name, country_data in data.get("countries", {}).items():
                     if not expression_used:
                         total_countries += 1
@@ -4045,23 +4051,38 @@ async def _apply_resource_adjustment(
                     except (TypeError, ValueError):
                         before_value = 0
                     resources[resource] = before_value + country_delta
-                    if caps_active:
+                    before_values[country_name] = before_value
+                    intended_deltas[country_name] = country_delta
+                    adjusted_countries.append(country_name)
+                    applied += 1
+
+                if caps_active:
+                    effective_by_country = resolve_all_effective_modifiers(data)
+                    for country_name in adjusted_countries:
+                        country_data = data["countries"][country_name]
                         payload = dict(country_data)
                         payload.setdefault("name", country_name)
                         country_obj = build_country(payload)
                         enforce_caps(
                             country_obj,
                             caps,
-                            resolve_effective_modifiers(data, country_name),
+                            effective_by_country.get(country_name, {}),
                         )
-                        resources.update(country_obj.resources)
+                        country_data.setdefault("resources", {}).update(
+                            country_obj.resources
+                        )
+
+                for country_name in adjusted_countries:
+                    resources = data["countries"][country_name].setdefault(
+                        "resources", {}
+                    )
+                    before_value = before_values[country_name]
                     try:
                         after_value = int(resources.get(resource, 0))
                     except (TypeError, ValueError):
-                        after_value = before_value + country_delta
+                        after_value = before_value + intended_deltas[country_name]
                     if before_value != after_value:
                         changes[country_name] = (before_value, after_value)
-                    applied += 1
 
             db.update(mutator)
 
