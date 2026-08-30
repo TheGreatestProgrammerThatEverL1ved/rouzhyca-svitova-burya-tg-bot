@@ -15,9 +15,9 @@ Detailed plan: `docs/tasks/campaign-mechanics/PLAN.md`.
 
 ## Current phase
 
-**Phase 3 implementation and war-condition correction complete; ready for independent acceptance.**
+**Phase 4A — Supported Modifier Catalog Hardening complete; ready for independent acceptance.**
 
-Phase 4 is next and has not started.
+**Phase 4 is only partially complete.** Phase 4B — conditional campaign modifiers remains next and has not started.
 
 ## Important Phase 1 findings
 
@@ -44,6 +44,13 @@ Phase 4 is next and has not started.
 - The Phase 2 pure condition/change primitives moved from `bot/domain/decisions.py` to the neutral `bot/domain/state_changes.py` because Scheduled Effects are now a genuine second domain consumer. Control Decision behavior and failure policy remain unchanged.
 - The authorized Admin Panel now provides paginated list/detail, guided create/edit, selectable country targets, preview-before-save, enable/disable, and confirmed deletion with callback-token expiry handling. English and Ukrainian UI strings are included. No modifier or Phase 4 behavior was added.
 - Named war conditions now distinguish an omitted opponent from an unknown or deleted named opponent. Generic `at war` still matches any active war; `at war with <country>` requires that case-insensitively matched current country in the same active war. Ended wars remain false. The shared primitive fixes both Control Decisions and Scheduled Campaign Effects without syntax, ordering, persistence, admin, or modifier changes.
+
+## Important Phase 4A findings
+
+- `CountryModifiers` is the source for the supported catalog: factory, military-factory, and shipyard production; division and ship caps; and the three matching construction-cost multipliers. Focused behavior tests verify all eight live calculation points, and presentation metadata is constrained to the same catalog.
+- The modifier chooser now exposes only canonical supported capabilities. The manual key button, manual workflow stage, text-router handler, and their obsolete locale strings are removed; persisted unknown keys and the legacy `income_multiplier` alias do not become separate choices.
+- The final admin write boundary canonicalizes the legacy alias and rejects unsupported stale/tampered state before persistence, clearing the stale workflow. Existing unknown keys remain untouched as inert data, and editing factory production writes `factory_production` while runtime production still falls back to persisted `income_multiplier` data.
+- No conditional modifiers, Campaign Effect integration, schedules, targeting, priority system, formula system, migration, or Phase 5 admin restructuring were added. Phase 4B remains separate.
 
 ## Execution policy
 
@@ -88,7 +95,16 @@ After each phase:
   - Correction full hermetic validation: `.venv/bin/python -m pytest -q` — `227 passed in 1.52s`.
   - Correction compile/import validation: `.venv/bin/python -m compileall -q bot tests` and imports for `bot.domain.state_changes`, Campaign Effects, moves, and decision/move application services — exit `0`.
   - Correction diff validation: `git diff --check` and `git diff --cached --check` — exit `0`.
+- **Phase 4A — Supported Modifier Catalog Hardening**
+  - Accepted candidate commit: `9e16ff3e0927dbfca72428bb3ce247a8ca306545`.
+  - Pre-change baseline: `.venv/bin/python -m pytest -q` — `227 passed in 1.70s`.
+  - Focused validation: `.venv/bin/python -m pytest -q tests/test_admin_modifiers.py tests/test_utils.py tests/test_resource_caps.py tests/test_domain_rules.py tests/test_config_admin_parsing.py tests/test_database.py tests/test_phase1_gameplay.py tests/test_admin_authorization_boundaries.py tests/test_player_adapters.py tests/test_i18n.py` — `83 passed in 0.88s`.
+  - Full hermetic validation: `.venv/bin/python -m pytest -q` — `238 passed in 1.73s`.
+  - Compile validation: `.venv/bin/python -m compileall -q bot tests` — exit `0`.
+  - Import validation for config, economy domain, presentation, modifier admin, country purchase, and text-router boundaries — exit `0`.
+  - JSON validation: `config.json`, `example_database.json`, all bundled locale files, and both database fixtures parsed successfully (`7` files).
+  - Diff validation: `git diff --cached --check` — exit `0`; targeted manual-modifier path search returned no matches, and final write-site inspection found no path around the supported-catalog validation.
 
 ## Next phase
 
-Phase 4 — restrict the modifier UI to supported capabilities and add only the justified generic conditional-modifier behavior. Phase 4 has not started.
+Phase 4B — conditional campaign modifiers. **Phase 4 is only partially complete.** Do not extend the Phase 4A catalog-hardening change into conditional behavior before independent acceptance.
