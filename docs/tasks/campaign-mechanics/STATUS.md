@@ -15,9 +15,9 @@ Detailed plan: `docs/tasks/campaign-mechanics/PLAN.md`.
 
 ## Current phase
 
-**Phase 4 — Supported and conditional campaign modifiers complete, corrected and ready for independent acceptance.**
+**Phase 5 — Integration and admin cleanup complete and ready for independent acceptance.**
 
-Phase 5 — Integration and admin cleanup is next and has not started.
+Final Validation is the only remaining task and has not started.
 
 ## Important Phase 1 findings
 
@@ -61,6 +61,13 @@ Phase 5 — Integration and admin cleanup is next and has not started.
 - Database CRUD covers list/read, create/update, toggle and delete through the existing JSON/R2 boundary without config seeding. The focused authorized Telegram module provides paginated list/detail, guided one/selected/all target selection, catalog-button modifier selection, multiplier and optional conditions, preview-before-save, edit, toggle and confirmed delete in English and Ukrainian; stale callbacks/input and tampered unsupported keys are safe.
 - A global/all-country admin resource adjustment now applies every eligible delta first, resolves one post-adjustment effective-modifier mapping, and only then enforces caps for the adjusted countries within the same Database transition. Cross-country cap conditions therefore see all intended deltas and are independent of persisted country iteration order; single-country adjustment semantics are unchanged.
 - Scheduled Campaign Effects remain a separate delta-at-move mechanism. Their ordering and Control Decision behavior are unchanged; no schedules, formulas, priority, additive operations, generic actions, scripts, named handlers, country branches or Phase 5 panel restructuring were introduced.
+
+## Important Phase 5 findings
+
+- Product documentation now identifies `config.json` as stable defaults/bootstrap/seed configuration, static country modifiers as supported base configuration/state, and the authorized Telegram workflows as the normal control plane for Scheduled Campaign Effects and Conditional Campaign Modifiers. JSON remains the human-readable persistence/export representation without being the required campaign setup interface.
+- `formatting.md` documents both current campaign collections directly from their domain models, including scopes, targeting cardinality, conditions, schedules, changes, the eight-key modifier catalog, and the distinction from static country modifiers. `example_database.json` now includes `registration_password_required` and safe empty `scheduled_campaign_effects` / `campaign_modifiers` collections.
+- Country presentation now lists only canonical supported static modifiers, falls back from `factory_production` to the persisted `income_multiplier` compatibility alias, gives the canonical value precedence when both exist, and leaves unsupported legacy keys persisted but hidden as inert data.
+- The Admin Panel now labels static entries as **Base country modifiers** in English and Ukrainian while keeping Scheduled Effects and Conditional Modifiers adjacent. Searches and history inspection found no live obsolete Global Rules/legacy Passive Effects callbacks, locales, helpers, imports, config ownership or fallbacks to remove; compatibility tests remain intentional, `broadcast_standard_trades` is ordinary product behavior, and resource-cap `per_resource` remains supported.
 
 ## Execution policy
 
@@ -129,7 +136,16 @@ After each phase:
   - Correction full hermetic validation: `.venv/bin/python -m pytest -q` — `282 passed in 1.95s`.
   - Correction compile/import validation: `.venv/bin/python -m compileall -q bot tests` and imports for Campaign Modifiers, economy, admin country/economy, moves and trades — exit `0`.
   - Correction diff validation: `git diff --cached --check` and `git diff --check` — exit `0`; the implementation/test diff is limited to the global resource-adjustment cap timing and its insertion-order regression.
+- **Phase 5 — Integration and admin cleanup**
+  - Accepted candidate commit: `33b52accca621babecf29ec009f21dc5594015fc`.
+  - Pre-change baseline: `.venv/bin/python -m pytest -q` — `282 passed in 1.89s` at accepted Phase 4 head `b24926c93888d0babc09d83c1c7e9f1237544c66`.
+  - Focused validation: `.venv/bin/python -m pytest -q tests/test_resource_formatting.py tests/test_i18n.py tests/test_keyboards.py tests/test_database.py tests/test_admin_modifiers.py tests/test_admin_campaign_effects.py tests/test_admin_campaign_modifiers.py` — `67 passed in 0.56s`.
+  - Full hermetic validation: `.venv/bin/python -m pytest -q` — `284 passed in 1.93s`.
+  - Compile validation: `.venv/bin/python -m compileall -q bot tests` — exit `0`.
+  - Import validation: presentation, keyboards, i18n, database, both campaign domain models, admin router/economy, and both campaign admin modules imported successfully — exit `0`.
+  - Schema/example validation: all Scheduled Campaign Effect and Campaign Modifier examples added to `formatting.md` parsed and validated through their actual domain models; `config.json`, `example_database.json`, all three bundled locale files, and both database fixtures parsed successfully (`7` files).
+  - Diff/residue validation: `git diff --check` and `git diff --cached --check` — exit `0`; product-source/config/locale/documentation searches found no obsolete configurable Global Rules or legacy Passive Effects identifiers, and retained `per_resource` references were confirmed as resource-cap behavior.
 
 ## Next phase
 
-Phase 5 — Integration and admin cleanup. **Phase 4 is complete.** Do not begin Phase 5 before independent acceptance of Phase 4B.
+Final Validation only. **Phase 5 is complete.** Do not begin Final Validation before independent acceptance of the Phase 5 candidate.
