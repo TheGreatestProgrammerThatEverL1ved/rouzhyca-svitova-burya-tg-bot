@@ -15,9 +15,33 @@ Detailed plan: `docs/tasks/campaign-mechanics/PLAN.md`.
 
 ## Current phase
 
-**Phase 5 — Integration and admin cleanup complete and ready for independent acceptance.**
+**Final Validation complete. The campaign-mechanics implementation is complete and ready for independent final acceptance.**
 
-Final Validation is the only remaining task and has not started.
+Accepted Phase 5 baseline: `2849039efd9260136b26b936ccf93f9134778cc5`.
+
+Final Validation corrective commit: `b9bfa66e487479d631346e2faba412626bab6509`.
+
+## Final Validation findings
+
+- Final Validation found one concrete persistence-model defect: Scheduled Campaign Effect schedule and delta fields accepted non-integer values through `int(...)`, silently changing values such as `1.9` to `1`. The corrective commit now rejects booleans, strings, and fractional numbers at the domain boundary and adds focused regression cases for start/end/every fields plus country/global deltas.
+- No other correctness, compatibility, documentation, scope, or architecture defect was found. The cumulative diff from `aabc225b6948f1a10edbc7ea62df50913de74361` remains limited to the accepted campaign-mechanics program and its tests/docs; dependency, Python, and deployment metadata are unchanged.
+- Legacy Global Rules and Passive Effects have no active config, domain, runtime, callback, locale, or admin ownership. Old `rules` / `passive_effects` JSON survives normalization as inert unknown top-level data, while checked-in/default config cannot seed either feature. `broadcast_standard_trades` remains only the ordinary unconditional trade-broadcast operation. All remaining `per_resource` product references belong to resource-cap configuration/enforcement; `per_building` is absent from product sources.
+- Scheduled Campaign Effects retain strict validated persistence, country one/selected/all targeting and global scope, inclusive start/end/every-N scheduling, shared safe conditions, resource/global deltas, toggle/delete, missing-target and negative-resource isolation, one-time global application, JSON/fake-R2 round trips, authorized Telegram CRUD, and stale callback/input handling. Move progression still commits production, Control Decisions, Scheduled Effects, caps, choice cleanup, and move increment in one database transition.
+- Conditional Campaign Modifiers expose exactly the eight canonical calculation capabilities. `income_multiplier` remains a static compatibility alias only; canonical static values win, matching definitions multiply transiently in stable-ID order, and unsupported static keys stay inert. Production and cap eligibility use the required single snapshots, and building display/charge plus move, trade, admin-cap, and admin-resource-adjust cap paths resolve current effective modifiers without persisting them into static country state.
+- Existing Control Decision, production, construction, cap, trade/deal, global-variable, resource, war-bookkeeping, role, registration, localization, notification, and callback contracts remain covered and green. Domain/application code remains Telegram-independent, JSON/R2 ownership is unchanged, the Admin Panel exposes Base country modifiers / Scheduled effects / Conditional modifiers, and no country/session-specific branch, named campaign handler, `eval`/`exec`, plugin/event framework, scripting/formula language, or priority system was introduced.
+
+## Final Validation evidence
+
+- Clean accepted-head baseline: `git status --short --branch` at `2849039efd9260136b26b936ccf93f9134778cc5` showed no worktree changes; `.venv/bin/python -m pytest -q` — `284 passed in 1.69s`.
+- Corrective focused validation: `.venv/bin/python -m pytest -q tests/test_campaign_effects.py tests/test_admin_campaign_effects.py tests/test_database.py tests/test_application_services.py tests/test_phase1_gameplay.py` — `57 passed in 0.54s`.
+- Post-correction full hermetic validation: `.venv/bin/python -m pytest -q` — `284 passed in 1.75s`.
+- Campaign/persistence/cap validation: `.venv/bin/python -m pytest -q tests/test_campaign_effects.py tests/test_admin_campaign_effects.py tests/test_campaign_modifiers.py tests/test_admin_campaign_modifiers.py tests/test_admin_modifiers.py tests/test_admin_resource_adjust.py tests/test_resource_caps.py tests/test_database.py tests/test_persistence_boundary.py` — `115 passed in 0.65s`.
+- Architecture, callback, authorization, and localization validation: `.venv/bin/python -m pytest -q tests/test_phase6_architecture.py tests/test_keyboards.py tests/test_player_adapters.py tests/test_admin_authorization_boundaries.py tests/test_i18n.py` — `40 passed in 1.10s`; the dedicated architecture inventory also passed separately (`5 passed in 0.69s`).
+- `.venv/bin/python -m compileall -q bot tests` — exit `0`; recursive import of all `57` production modules — exit `0`; all `7` checked-in JSON/config/locale/fixture/example files parsed successfully; `.venv/bin/python -m pip check` reported no broken requirements.
+- Campaign documentation/model check parsed the current `formatting.md` Scheduled Effect and Campaign Modifier examples through their domain models (`2` effects, `1` modifier) and confirmed the same eight-key catalog across config, domain, and presentation.
+- Fake-mirror restore/reload/upload validation restored complete Scheduled Effect and Campaign Modifier definitions through `Database`, preserved legacy `rules` / `passive_effects` inertly, and uploaded a toggle through `data/database.json`. A post-trade cap probe in both country insertion orders produced the same post-trade conditional cap result (`B.divisions == 10`).
+- `git diff --check` and `git diff --check aabc225b6948f1a10edbc7ea62df50913de74361..HEAD` — exit `0`; `git diff --exit-code aabc225b6948f1a10edbc7ea62df50913de74361..HEAD -- requirements.in requirements.txt Procfile .python-version` — exit `0`.
+- Product-source residue searches returned no Global Rules/Passive Effects implementation or admin identifiers and no `per_resource` / `per_building` references in either campaign mechanism. Prohibited generic-mechanism and country-specific comparison-branch searches returned no matches. Callback AST inventory found no direct Admin Panel callback command without a router owner; the retained `broadcast_standard_trades` search returned only its function and unconditional move call.
 
 ## Important Phase 1 findings
 
@@ -148,4 +172,4 @@ After each phase:
 
 ## Next phase
 
-Final Validation only. **Phase 5 is complete.** Do not begin Final Validation before independent acceptance of the Phase 5 candidate.
+Independent final acceptance only. Keep `docs/tasks/campaign-mechanics/` for that review; do not delete it yet.
