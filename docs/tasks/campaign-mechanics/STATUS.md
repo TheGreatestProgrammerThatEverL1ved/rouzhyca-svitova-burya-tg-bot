@@ -15,9 +15,9 @@ Detailed plan: `docs/tasks/campaign-mechanics/PLAN.md`.
 
 ## Current phase
 
-**Phase 1 implementation complete; candidate ready for independent review.**
+**Phase 2 implementation complete; candidate ready for independent review.**
 
-Phase 2 is next and has not started.
+Phase 3 is next and has not started.
 
 ## Important Phase 1 findings
 
@@ -27,6 +27,14 @@ Phase 2 is next and has not started.
 - Resource-cap `per_resource` ratios remain supported. Only the unrelated legacy Passive Effects `per_resource` / `per_building` semantics were removed.
 - The remaining modifier and resource-cap admin workflows moved from `admin_rules.py` to the cohesive `admin_economy.py`; no replacement Campaign Effects implementation was added.
 - The existing modifier UI still accepts arbitrary keys. Restricting it to consumed capabilities remains Phase 4 work.
+
+## Important Phase 2 findings
+
+- `bot/domain/decisions.py` remains the smallest cohesive owner for the reusable pure primitives. It now exposes shared condition normalization/comparison parsing and generic state-change application without adding a second effects module.
+- The parallel condition evaluator, operand/country lookup, foreign-reference classifier, and resource projector in `admin_decisions.py` were unused authority left behind by the earlier refactor and have been removed.
+- Telegram retains input parsing, localized formatting, workflow state, and presentation policy. Condition formatting/normalization and player availability checks now use the domain primitives directly.
+- Control Decision local-versus-foreign failure policy, production/decision/cap ordering, negative-resource rejection, history/choice updates, and one-commit move persistence remain unchanged and are covered by focused tests.
+- No Scheduled Campaign Effects, persistence/UI, or modifier redesign work was introduced.
 
 ## Execution policy
 
@@ -49,7 +57,15 @@ After each phase:
   - Compile validation: `.venv/bin/python -m compileall -q bot tests` — exit `0`.
   - JSON validation: `config.json`, `example_database.json`, both bundled locale files, and `tests/fixtures/database_current.json` parsed successfully.
   - Diff validation: `git diff --cached --check` — exit `0`; active-source legacy identifier search returned no matches outside compatibility tests and task documentation.
+- **Phase 2 — Consolidate reusable condition/effect primitives**
+  - Accepted candidate commit: `964f775119933f76f54897a0231b3df23786360b`.
+  - Pre-change baseline: `.venv/bin/python -m pytest -q` — `192 passed in 1.51s`.
+  - Focused validation: `.venv/bin/python -m pytest -q tests/test_domain_rules.py tests/test_application_services.py tests/test_phase1_gameplay.py tests/test_main_helpers.py tests/test_player_adapters.py` — `49 passed in 0.72s`.
+  - Full hermetic validation: `.venv/bin/python -m pytest -q` — `198 passed in 1.48s`.
+  - Compile validation: `.venv/bin/python -m compileall -q bot tests` — exit `0`.
+  - Import validation: `.venv/bin/python -c 'import bot.domain.decisions; import bot.domain.moves; import bot.application.decisions; import bot.telegram.admin_decisions; import bot.telegram.common; import bot.telegram.decisions'` — exit `0`.
+  - Diff validation: `git diff --cached --check` — exit `0`.
 
 ## Next phase
 
-Phase 2 — consolidate reusable pure condition/effect primitives from Control Decisions and related duplicated logic.
+Phase 3 — add dynamic Scheduled Campaign Effects with admin-managed CRUD and normal JSON/R2 persistence.
