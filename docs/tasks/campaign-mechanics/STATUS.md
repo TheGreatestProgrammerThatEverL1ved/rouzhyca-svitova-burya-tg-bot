@@ -15,7 +15,7 @@ Detailed plan: `docs/tasks/campaign-mechanics/PLAN.md`.
 
 ## Current phase
 
-**Phase 4 — Supported and conditional campaign modifiers complete; ready for independent acceptance.**
+**Phase 4 — Supported and conditional campaign modifiers complete, corrected and ready for independent acceptance.**
 
 Phase 5 — Integration and admin cleanup is next and has not started.
 
@@ -59,6 +59,7 @@ Phase 5 — Integration and admin cleanup is next and has not started.
 - Move production resolves all eligibility from one pre-production snapshot. Cap eligibility resolves from one post-production/post-Control-Decision/post-Scheduled-Effect snapshot immediately before enforcement, so neither country iteration nor cap enforcement changes another country's eligibility. Move progression still persists through one Database commit.
 - Building-price display uses the current snapshot, while the purchase application service recomputes effective modifiers and cost inside the actual Database transition. All three production, construction-cost and both cap capabilities are covered at their real calculation boundaries. Immediate resource-cap edits, trade enforcement and existing admin resource adjustment cap paths also use effective modifier semantics.
 - Database CRUD covers list/read, create/update, toggle and delete through the existing JSON/R2 boundary without config seeding. The focused authorized Telegram module provides paginated list/detail, guided one/selected/all target selection, catalog-button modifier selection, multiplier and optional conditions, preview-before-save, edit, toggle and confirmed delete in English and Ukrainian; stale callbacks/input and tampered unsupported keys are safe.
+- A global/all-country admin resource adjustment now applies every eligible delta first, resolves one post-adjustment effective-modifier mapping, and only then enforces caps for the adjusted countries within the same Database transition. Cross-country cap conditions therefore see all intended deltas and are independent of persisted country iteration order; single-country adjustment semantics are unchanged.
 - Scheduled Campaign Effects remain a separate delta-at-move mechanism. Their ordering and Control Decision behavior are unchanged; no schedules, formulas, priority, additive operations, generic actions, scripts, named handlers, country branches or Phase 5 panel restructuring were introduced.
 
 ## Execution policy
@@ -115,6 +116,7 @@ After each phase:
   - Diff validation: `git diff --cached --check` — exit `0`; targeted manual-modifier path search returned no matches, and final write-site inspection found no path around the supported-catalog validation.
 - **Phase 4B — Conditional Campaign Modifiers**
   - Accepted candidate commit: `e9f7b026494afefdf15929a67404fd06ce81ded0`.
+  - Global resource-adjustment cap-snapshot correction: `0ae0f70e0ab9ea5761c4ebd3d736560fdfb019d3`.
   - Pre-change baseline: `.venv/bin/python -m pytest -q` — `238 passed in 1.77s` at accepted Phase 4A head `96545778b2fc8a8c4160565fd1d6dc88c1786d32`.
   - Focused validation: `.venv/bin/python -m pytest -q tests/test_campaign_modifiers.py tests/test_admin_campaign_modifiers.py tests/test_admin_modifiers.py tests/test_campaign_effects.py tests/test_admin_campaign_effects.py tests/test_database.py tests/test_domain_rules.py tests/test_application_services.py tests/test_phase1_gameplay.py tests/test_persistence_boundary.py tests/test_resource_caps.py tests/test_admin_authorization_boundaries.py tests/test_keyboards.py tests/test_i18n.py tests/test_trade_creation.py tests/test_trade_logging.py tests/test_trade_notifications.py tests/test_admin_resource_adjust.py tests/test_player_adapters.py` — `184 passed in 1.27s`.
   - Full hermetic validation: `.venv/bin/python -m pytest -q` — `281 passed in 1.83s`.
@@ -122,6 +124,11 @@ After each phase:
   - Import validation for every touched domain, config, persistence, application, presentation, Telegram and composition boundary — exit `0`.
   - JSON validation: `config.json`, `example_database.json`, all bundled locale files, and both database fixtures parsed successfully (`7` files).
   - Diff validation: `git diff --cached --check` and `git diff --check` — exit `0`; targeted searches found no arbitrary modifier-key input path, duplicate condition evaluator, schedule/priority/formula/script engine, named campaign rule or country-specific branch. Final write-site inspection found no path that persists effective values into static country modifiers.
+  - Correction pre-change baseline: `.venv/bin/python -m pytest -q` — `281 passed in 1.91s` at accepted Phase 4B head `2f416d747898eed769c247959b9011e6c5638d78`.
+  - Correction focused validation: `.venv/bin/python -m pytest -q tests/test_campaign_modifiers.py tests/test_admin_resource_adjust.py tests/test_resource_caps.py tests/test_admin_modifiers.py tests/test_application_services.py tests/test_campaign_effects.py tests/test_phase1_gameplay.py tests/test_trade_creation.py tests/test_trade_logging.py tests/test_trade_notifications.py` — `106 passed in 0.72s`.
+  - Correction full hermetic validation: `.venv/bin/python -m pytest -q` — `282 passed in 1.95s`.
+  - Correction compile/import validation: `.venv/bin/python -m compileall -q bot tests` and imports for Campaign Modifiers, economy, admin country/economy, moves and trades — exit `0`.
+  - Correction diff validation: `git diff --cached --check` and `git diff --check` — exit `0`; the implementation/test diff is limited to the global resource-adjustment cap timing and its insertion-order regression.
 
 ## Next phase
 
