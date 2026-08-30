@@ -72,11 +72,16 @@ def test_model_rejects_invalid_or_ambiguous_definitions():
     invalid = [
         _effect(name=""),
         _effect(start_move=0),
+        _effect(start_move=1.5),
+        _effect(start_move="1"),
         _effect(every_moves=0),
+        _effect(every_moves=1.5),
         _effect(start_move=3, end_move=2),
+        _effect(end_move="3"),
         _effect(target_mode="one", target_countries=[]),
         _effect(target_mode="all", target_countries=["A"]),
         _effect(global_changes={"tension": 1}),
+        _effect(resource_changes={"money": 2.5}),
         _effect(conditions=["not executable"]),
         _effect(
             scope="global",
@@ -100,6 +105,13 @@ def test_model_rejects_invalid_or_ambiguous_definitions():
             conditions=["global.. >= 0"],
             resource_changes={},
             global_changes={"tension": 1},
+        ),
+        _effect(
+            scope="global",
+            target_mode=None,
+            target_countries=[],
+            resource_changes={},
+            global_changes={"tension": "1"},
         ),
     ]
 

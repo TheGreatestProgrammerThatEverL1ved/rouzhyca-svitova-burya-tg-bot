@@ -21,12 +21,9 @@ COUNTRY_TARGET_MODES = {"one", "selected", "all"}
 
 
 def _integer(value: Any, field_name: str) -> int:
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"{field_name} must be an integer")
-    try:
-        return int(value)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{field_name} must be an integer") from exc
+    return value
 
 
 def _changes(value: Any, field_name: str) -> dict[str, int]:
