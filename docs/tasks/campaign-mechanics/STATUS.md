@@ -15,9 +15,9 @@ Detailed plan: `docs/tasks/campaign-mechanics/PLAN.md`.
 
 ## Current phase
 
-**Phase 2 implementation complete; candidate ready for independent review.**
+**Phase 3 implementation complete; candidate ready for independent review.**
 
-Phase 3 is next and has not started.
+Phase 4 is next and has not started.
 
 ## Important Phase 1 findings
 
@@ -35,6 +35,14 @@ Phase 3 is next and has not started.
 - Telegram retains input parsing, localized formatting, workflow state, and presentation policy. Condition formatting/normalization and player availability checks now use the domain primitives directly.
 - Control Decision local-versus-foreign failure policy, production/decision/cap ordering, negative-resource rejection, history/choice updates, and one-commit move persistence remain unchanged and are covered by focused tests.
 - No Scheduled Campaign Effects, persistence/UI, or modifier redesign work was introduced.
+
+## Important Phase 3 findings
+
+- Scheduled Campaign Effects use a strict persisted model with UUID identity, editable name and enabled state, separate country/global scopes, explicit one/selected/all-country targets, validated start/end/every-N schedules, shared safe conditions, and explicit resource or global deltas. Country and global actions cannot be mixed in one definition, and `move_number` cannot be changed by an effect.
+- Effects run after all production and Control Decisions and before caps, matching the former opening-effect location without restoring legacy Passive Effects. Later definitions see earlier effects; within one country effect, every target is evaluated against the same pre-effect snapshot. Negative-resource targets, missing countries, and nonnumeric global targets are skipped independently and reported in the structured move result; a global effect applies exactly once.
+- `MoveService.progress()` still performs one database commit. Definitions are normalized through Database → JSON → R2; malformed definitions and duplicate IDs are dropped on load, stale country targets remain valid but safe, and legacy `rules`/`passive_effects` remain inert with no config seeding or migration.
+- The Phase 2 pure condition/change primitives moved from `bot/domain/decisions.py` to the neutral `bot/domain/state_changes.py` because Scheduled Effects are now a genuine second domain consumer. Control Decision behavior and failure policy remain unchanged.
+- The authorized Admin Panel now provides paginated list/detail, guided create/edit, selectable country targets, preview-before-save, enable/disable, and confirmed deletion with callback-token expiry handling. English and Ukrainian UI strings are included. No modifier or Phase 4 behavior was added.
 
 ## Execution policy
 
@@ -65,7 +73,16 @@ After each phase:
   - Compile validation: `.venv/bin/python -m compileall -q bot tests` — exit `0`.
   - Import validation: `.venv/bin/python -c 'import bot.domain.decisions; import bot.domain.moves; import bot.application.decisions; import bot.telegram.admin_decisions; import bot.telegram.common; import bot.telegram.decisions'` — exit `0`.
   - Diff validation: `git diff --cached --check` — exit `0`.
+- **Phase 3 — Add dynamic Scheduled Campaign Effects**
+  - Accepted candidate commit: `e802f0f502a131f62237979d966ea83db6648da7`.
+  - Pre-change baseline: `.venv/bin/python -m pytest -q` — `198 passed in 1.49s`.
+  - Focused validation: `.venv/bin/python -m pytest -q tests/test_campaign_effects.py tests/test_admin_campaign_effects.py tests/test_database.py tests/test_domain_rules.py tests/test_application_services.py tests/test_phase1_gameplay.py tests/test_persistence_boundary.py tests/test_admin_authorization_boundaries.py tests/test_main_helpers.py tests/test_keyboards.py tests/test_i18n.py tests/test_phase6_architecture.py` — `116 passed in 1.11s`.
+  - Full hermetic validation: `.venv/bin/python -m pytest -q` — `223 passed in 1.62s`.
+  - Compile validation: `.venv/bin/python -m compileall -q bot tests` — exit `0`.
+  - Import validation for every touched runtime boundary — exit `0`.
+  - JSON validation: `config.json`, `example_database.json`, all bundled locale files, and both database fixtures parsed successfully.
+  - Diff validation: `git diff --cached --check` and `git diff --check` — exit `0`; targeted forbidden-identifier search found no legacy Passive Effects vocabulary, magic rule names, or conditional modifiers in the new Phase 3 domain/admin sources.
 
 ## Next phase
 
-Phase 3 — add dynamic Scheduled Campaign Effects with admin-managed CRUD and normal JSON/R2 persistence.
+Phase 4 — restrict the modifier UI to supported capabilities and add only the justified generic conditional-modifier behavior. Phase 4 has not started.
