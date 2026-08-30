@@ -84,9 +84,80 @@ def test_decision_war_service_uses_domain_validation_and_injected_clock(tmp_path
     assert ended["ended_at"] == 123.0
 
 
+def test_decision_selection_defers_foreign_failure_until_move_resolution(tmp_path):
+    db = Database(path=tmp_path / "database.json")
+    db.create_country("A", _country("A", money=10))
+    db.create_country("B", _country("B", money=5, oil=2))
+    db.commit(
+        lambda state: state["control_decisions"].update(
+            {
+                "A": [
+                    {
+                        "number": 1,
+                        "enabled": True,
+                        "max_uses": 1,
+                        "conditions": ["B.money >= 10"],
+                        "resource_changes": {"money": 1},
+                        "country_resource_changes": {"B": {"oil": -1}},
+                    }
+                ]
+            }
+        )
+    )
+
+    assert DecisionWarService(db).select_decision(country="A", number=1).status == "saved"
+
+    result = MoveService(db).progress(caps={})
+    snapshot = db.snapshot()
+    assert result.failed_decisions["A"]["number"] == 1
+    assert snapshot["countries"]["A"]["resources"]["money"] == 10
+    assert snapshot["countries"]["B"]["resources"]["oil"] == 2
+    assert snapshot["control_decision_choices"] == {}
+    assert snapshot["control_decision_history"].get("A") is None
+
+
+def test_decision_selection_rejects_negative_cross_country_projection(tmp_path):
+    db = Database(path=tmp_path / "database.json")
+    db.create_country("A", _country("A", money=10))
+    db.create_country("B", _country("B", oil=1))
+    db.commit(
+        lambda state: state["control_decisions"].update(
+            {
+                "A": [
+                    {
+                        "number": 1,
+                        "resource_changes": {"money": -5},
+                        "country_resource_changes": {"B": {"oil": -2}},
+                    }
+                ]
+            }
+        )
+    )
+
+    result = DecisionWarService(db).select_decision(country="A", number=1)
+
+    assert result.status == "conditions_not_met"
+    assert db.snapshot()["control_decision_choices"] == {}
+
+
 def test_move_service_resolves_and_commits_once(tmp_path):
     db = Database(path=tmp_path / "database.json")
-    db.create_country("A", _country("A"))
+    db.create_country("A", _country("A", money=1))
+    db.create_country("B", _country("B", oil=1))
+
+    def select_decision(state):
+        state["control_decisions"]["A"] = [
+            {
+                "number": 1,
+                "conditions": ["B.oil == 1"],
+                "resource_changes": {"money": 3},
+                "country_resource_changes": {"B": {"oil": 2}},
+                "global_changes": {"tension": 2},
+            }
+        ]
+        state["control_decision_choices"]["A"] = {"number": 1, "move": 1}
+
+    db.commit(select_decision)
     save = Mock(wraps=db._store.save)
     db._store.save = save
 
@@ -94,7 +165,12 @@ def test_move_service_resolves_and_commits_once(tmp_path):
 
     assert save.call_count == 1
     assert result.move_number == 1
-    assert db.snapshot()["global_variables"]["move_number"] == 2
+    snapshot = db.snapshot()
+    assert snapshot["countries"]["A"]["resources"]["money"] == 4
+    assert snapshot["countries"]["B"]["resources"]["oil"] == 3
+    assert snapshot["global_variables"] == {"move_number": 2, "tension": 2}
+    assert snapshot["control_decision_history"]["A"][1] == 1
+    assert snapshot["control_decision_choices"] == {}
 
 
 def test_application_layer_has_no_telegram_imports():

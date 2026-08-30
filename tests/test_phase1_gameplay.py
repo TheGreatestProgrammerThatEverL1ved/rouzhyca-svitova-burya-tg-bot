@@ -6,12 +6,12 @@ import pytest
 
 from bot.config import BotConfig
 from bot.database import Database
+from bot.domain.decisions import condition_failures, conditions_pass, country_at_war
 from bot.i18n import I18nManager
 from bot.models import Trade
 from bot.telegram import country as country_workflow
-from bot.telegram import common as telegram_common
 from bot.telegram import trades as trade_workflow
-from bot.telegram import admin_decisions, admin_moves
+from bot.telegram import admin_moves
 from bot.utils import trade_to_record
 
 
@@ -292,15 +292,15 @@ def test_decision_conditions_wars_and_role_sources_are_characterized(tmp_path):
     snapshot = database.snapshot()
 
     decision = {"conditions": ["at war with B", "money >= 10", "B.money > A.money", "global.tension == 0"]}
-    assert admin_decisions._control_decision_conditions_pass(decision, snapshot, "A") is True
-    assert telegram_common._control_decision_condition_failures(
+    assert conditions_pass(decision, snapshot, "A") is True
+    assert condition_failures(
         {"conditions": ["B.money < A.money"]}, snapshot, "A"
     ) == (False, True)
 
     ended = database.end_war("A", "B", ended_by=10, reason="test")
     assert ended["countries"] == ["A", "B"]
     assert ended["ended_at"] is not None
-    assert admin_decisions._country_at_war(database.snapshot(), "A") is False
+    assert country_at_war(database.snapshot(), "A") is False
 
     config = _config(admins=[1], sysadmins=[2])
     database.add_admin(3)

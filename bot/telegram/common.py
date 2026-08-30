@@ -11,8 +11,9 @@ from typing import Any, Awaitable, Callable, Dict, Iterable, List, Mapping, Opti
 from ..config import BotConfig, resource_caps_to_dict
 from ..database import Database
 from ..domain.decisions import (
-    condition_failures as domain_condition_failures,
-    projection_has_negative as domain_projection_has_negative,
+    condition_key as _normalise_condition_key,
+    conditions as _normalise_condition_entries,
+    parse_condition_comparison,
 )
 from ..i18n import I18nManager, Translator
 from ..models import DEFAULT_TRADABLE_RESOURCES
@@ -31,12 +32,6 @@ WELCOME_REGISTRATION_HINT = (
     "To get started, please register using <code>/password &lt;your_password&gt;</code>."
 )
 _HTML_TAG_RE = re.compile(r"</?[a-z][^>]*>", re.IGNORECASE)
-_CONTROL_DECISION_EXPRESSION = re.compile(
-    r"^(.+?)\s*(>=|<=|==|!=|>|<)\s*(.+)$"
-)
-_CONTROL_DECISION_WAR = re.compile(
-    r"^at\s+war(?:\s+with\s+(.+))?$", re.IGNORECASE
-)
 PURCHASABLE_BUILDINGS = {
     "factories": {
         "fallback_label": "Factory",
@@ -366,30 +361,6 @@ def _format_decision_changes(
     return ", ".join(parts)
 
 
-def _normalise_condition_entries(raw: Any) -> List[str]:
-    if isinstance(raw, str):
-        raw_entries = [raw]
-    elif isinstance(raw, list):
-        raw_entries = raw
-    else:
-        return []
-    conditions: List[str] = []
-    for entry in raw_entries:
-        if entry is None:
-            continue
-        text = str(entry).strip()
-        if text:
-            conditions.append(text)
-    return conditions
-
-
-def _normalise_condition_key(token: str) -> str:
-    cleaned = re.sub(r"[^a-z0-9_\s-]", "", token.lower())
-    cleaned = cleaned.replace("-", " ")
-    cleaned = re.sub(r"\s+", "_", cleaned).strip("_")
-    return cleaned
-
-
 def _localize_condition_resource_name(
     resource_name: str, translator: Optional[Translator]
 ) -> str:
@@ -428,22 +399,13 @@ def _format_condition_operand(token: str, translator: Optional[Translator]) -> s
 def _format_control_decision_condition(
     condition: str, translator: Optional[Translator]
 ) -> str:
-    stripped = condition.strip()
-    if _CONTROL_DECISION_WAR.match(stripped):
+    comparison = parse_condition_comparison(condition)
+    if not comparison:
         return condition
-    expression = _CONTROL_DECISION_EXPRESSION.match(stripped)
-    if not expression:
-        return condition
-    left_token, operator_token, right_token = expression.groups()
+    left_token, operator_token, right_token = comparison
     left_text = _format_condition_operand(left_token, translator)
     right_text = _format_condition_operand(right_token, translator)
     return f"{left_text} {operator_token} {right_text}"
-
-
-def _control_decision_condition_failures(
-    decision: Mapping[str, Any], snapshot: Mapping[str, Any], country: str
-) -> Tuple[bool, bool]:
-    return domain_condition_failures(decision, snapshot, country)
 
 
 def _control_decision_usage_counts(history_entry: Any) -> Dict[int, int]:
@@ -510,14 +472,6 @@ def _control_decision_player_status_icon(translate: Translator, status: str) -> 
     }
     key = f"status_{status}"
     return translate("control_decisions", key, default=defaults.get(status, "⚪️"))
-
-
-def _control_decision_projection_has_negative(
-    snapshot: Mapping[str, Any],
-    country: str,
-    decision: Mapping[str, Any],
-) -> bool:
-    return domain_projection_has_negative(snapshot, country, decision)
 
 
 def _building_label_parts(

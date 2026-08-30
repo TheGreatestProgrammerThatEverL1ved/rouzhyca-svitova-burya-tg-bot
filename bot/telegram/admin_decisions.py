@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from html import escape
-import operator
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
@@ -12,7 +11,6 @@ from telegram.constants import ParseMode
 from ..application import DecisionWarService
 from ..config import BotConfig
 from ..database import Database
-from ..domain.decisions import conditions_pass as domain_conditions_pass, country_at_war as domain_country_at_war
 from ..i18n import Translator
 from ..keyboards import (
     control_decision_admin_keyboard,
@@ -20,7 +18,6 @@ from ..keyboards import (
     control_decision_changes_editor_keyboard,
     wars_admin_keyboard,
 )
-from ..resource_filters import resource_storage_for_country
 from ..utils import format_resource_label
 from .admin_common import (
     _admin_state,
@@ -69,9 +66,7 @@ def _parse_resource_changes(text: str) -> Optional[Dict[str, Dict[str, int]]]:
         if match:
             scope = "globals"
             name_raw = match.group(1)
-        name_token = re.sub(r"[^a-z0-9_\s-]", "", name_raw.lower())
-        name_token = name_token.replace("-", " ")
-        name_token = re.sub(r"\s+", "_", name_token).strip("_")
+        name_token = _normalise_condition_key(name_raw)
         if not name_token:
             return None
         value_str = value_part.strip().replace(",", ".")
@@ -81,204 +76,6 @@ def _parse_resource_changes(text: str) -> Optional[Dict[str, Dict[str, int]]]:
             return None
         changes[scope][name_token] = value
     return changes
-
-
-_CONTROL_DECISION_OPERATORS = {
-    ">": operator.gt,
-    ">=": operator.ge,
-    "<": operator.lt,
-    "<=": operator.le,
-    "==": operator.eq,
-    "!=": operator.ne,
-}
-
-
-_CONTROL_DECISION_EXPRESSION = re.compile(r"^(.+?)\s*(>=|<=|==|!=|>|<)\s*(.+)$")
-
-
-_CONTROL_DECISION_WAR = re.compile(r"^at\s+war(?:\s+with\s+(.+))?$", re.IGNORECASE)
-
-
-def _match_country_name(snapshot: Mapping[str, Any], name: str) -> Optional[str]:
-    if not name:
-        return None
-    countries = snapshot.get("countries", {})
-    if name in countries:
-        return name
-    lower_name = name.lower()
-    for country in countries.keys():
-        if str(country).lower() == lower_name:
-            return country
-    return None
-
-
-def _country_at_war(
-    snapshot: Mapping[str, Any], country: str, opponent: Optional[str] = None
-) -> bool:
-    return domain_country_at_war(snapshot, country, opponent)
-
-
-def _lookup_resource_value(
-    country_data: Mapping[str, Any], resource_name: str
-) -> Optional[float]:
-    resources = country_data.get("resources", {})
-    extra_resources = country_data.get("extra_resources", {})
-    if resource_name in resources:
-        return float(resources.get(resource_name, 0))
-    if resource_name in extra_resources:
-        return float(extra_resources.get(resource_name, 0))
-    lowered = resource_name.lower()
-    for key, value in resources.items():
-        if str(key).lower() == lowered:
-            return float(value)
-    for key, value in extra_resources.items():
-        if str(key).lower() == lowered:
-            return float(value)
-    normalized = _normalise_condition_key(resource_name)
-    for key, value in resources.items():
-        if _normalise_condition_key(str(key)) == normalized:
-            return float(value)
-    for key, value in extra_resources.items():
-        if _normalise_condition_key(str(key)) == normalized:
-            return float(value)
-    return None
-
-
-def _lookup_global_value(snapshot: Mapping[str, Any], name: str) -> Optional[float]:
-    globals_map = snapshot.get("global_variables", {})
-    if name in globals_map:
-        return float(globals_map.get(name, 0))
-    lowered = name.lower()
-    for key, value in globals_map.items():
-        if str(key).lower() == lowered:
-            return float(value)
-    normalized = _normalise_condition_key(name)
-    for key, value in globals_map.items():
-        if _normalise_condition_key(str(key)) == normalized:
-            return float(value)
-    return None
-
-
-def _resolve_condition_operand(
-    token: str, snapshot: Mapping[str, Any], country: str
-) -> Optional[float]:
-    raw = token.strip()
-    if not raw:
-        return None
-    try:
-        return float(raw)
-    except ValueError:
-        pass
-    global_match = re.match(r"^global[\s.-]+(.+)$", raw, re.IGNORECASE)
-    if global_match:
-        name = _normalise_condition_key(global_match.group(1))
-        return _lookup_global_value(snapshot, name)
-    if "." in raw:
-        country_part, resource_part = raw.split(".", 1)
-        target_country = _match_country_name(snapshot, country_part.strip())
-        if not target_country:
-            return None
-        country_data = snapshot.get("countries", {}).get(target_country, {})
-        resource_name = _normalise_condition_key(resource_part)
-        return _lookup_resource_value(country_data, resource_name)
-    country_data = snapshot.get("countries", {}).get(country, {})
-    resource_name = _normalise_condition_key(raw)
-    return _lookup_resource_value(country_data, resource_name)
-
-
-def _evaluate_control_decision_condition(
-    condition: str, snapshot: Mapping[str, Any], country: str
-) -> bool:
-    match = _CONTROL_DECISION_WAR.match(condition.strip())
-    if match:
-        opponent = match.group(1).strip() if match.group(1) else None
-        return _country_at_war(snapshot, country, opponent=opponent)
-    expression = _CONTROL_DECISION_EXPRESSION.match(condition.strip())
-    if not expression:
-        return False
-    left_token, operator_token, right_token = expression.groups()
-    left_value = _resolve_condition_operand(left_token, snapshot, country)
-    right_value = _resolve_condition_operand(right_token, snapshot, country)
-    if left_value is None or right_value is None:
-        return False
-    comparator = _CONTROL_DECISION_OPERATORS.get(operator_token)
-    if comparator is None:
-        return False
-    return comparator(left_value, right_value)
-
-
-def _control_decision_conditions_pass(
-    decision: Mapping[str, Any], snapshot: Mapping[str, Any], country: str
-) -> bool:
-    return domain_conditions_pass(decision, snapshot, country)
-
-
-def _control_decision_condition_has_foreign_reference(
-    condition: str, snapshot: Mapping[str, Any], country: str
-) -> bool:
-    if _CONTROL_DECISION_WAR.match(condition.strip()):
-        return False
-    expression = _CONTROL_DECISION_EXPRESSION.match(condition.strip())
-    if not expression:
-        return False
-    left_token, _, right_token = expression.groups()
-    for token in (left_token, right_token):
-        if "." not in token:
-            continue
-        country_part = token.split(".", 1)[0].strip()
-        if country_part.lower() == "global":
-            continue
-        target_country = _match_country_name(snapshot, country_part)
-        if target_country and target_country != country:
-            return True
-    return False
-
-
-def _project_control_decision_resources(
-    snapshot: Mapping[str, Any],
-    country: str,
-    decision: Mapping[str, Any],
-) -> Dict[str, Dict[str, int]]:
-    affected_countries = {country}
-    country_resource_changes = _normalise_country_resource_changes(
-        decision.get("country_resource_changes")
-    )
-    affected_countries.update(country_resource_changes.keys())
-    projected: Dict[str, Dict[str, int]] = {}
-    for target_country in affected_countries:
-        country_info = snapshot.get("countries", {}).get(target_country)
-        if not isinstance(country_info, Mapping):
-            continue
-        resources = dict(country_info.get("resources", {}) or {})
-        extra_resources = dict(country_info.get("extra_resources", {}) or {})
-        working_copy: Dict[str, Dict[str, int]] = {
-            "resources": {key: int(value) for key, value in resources.items()},
-            "extra_resources": {
-                key: int(value) for key, value in extra_resources.items()
-            },
-        }
-        if target_country == country:
-            for resource, delta in decision.get("resource_changes", {}).items():
-                try:
-                    change = int(delta)
-                except (TypeError, ValueError):
-                    continue
-                storage = resource_storage_for_country(working_copy, resource)
-                storage[resource] = int(storage.get(resource, 0)) + change
-        for resource, delta in country_resource_changes.get(target_country, {}).items():
-            try:
-                change = int(delta)
-            except (TypeError, ValueError):
-                continue
-            storage = resource_storage_for_country(working_copy, resource)
-            storage[resource] = int(storage.get(resource, 0)) + change
-        totals: Dict[str, int] = {}
-        totals.update({key: int(value) for key, value in working_copy["resources"].items()})
-        totals.update(
-            {key: int(value) for key, value in working_copy["extra_resources"].items()}
-        )
-        projected[target_country] = totals
-    return projected
 
 
 def _war_admin_state(context) -> Dict[str, Any]:

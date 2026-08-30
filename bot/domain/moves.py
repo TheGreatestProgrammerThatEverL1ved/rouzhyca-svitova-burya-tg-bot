@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
-from .decisions import apply_decision, condition_failures, projection_has_negative
+from .decisions import apply_changes, condition_failures, projection_has_negative
 from .economy import calculate_production, enforce_caps
 from .resources import BASE_RESOURCES, apply_resource_change
 
@@ -70,7 +70,7 @@ def resolve_move(
             if foreign_failed or projection_has_negative(state, name, entry):
                 result.failed_decisions[name] = {"number": entry.get("number"), "name": entry.get("name")}
             continue
-        apply_decision(state, name, entry)
+        apply_changes(state, name, entry)
         usage = history.setdefault(name, {})
         if not isinstance(usage, dict):
             usage = {}

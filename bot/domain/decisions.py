@@ -6,7 +6,14 @@ from typing import Any, Mapping, Optional
 
 from .resources import apply_resource_change, resource_value
 
-_OPERATORS = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le, "==": operator.eq, "!=": operator.ne}
+_OPERATORS = {
+    ">": operator.gt,
+    ">=": operator.ge,
+    "<": operator.lt,
+    "<=": operator.le,
+    "==": operator.eq,
+    "!=": operator.ne,
+}
 _EXPRESSION = re.compile(r"^(.+?)\s*(>=|<=|==|!=|>|<)\s*(.+)$")
 _WAR = re.compile(r"^at\s+war(?:\s+with\s+(.+))?$", re.IGNORECASE)
 
@@ -17,8 +24,23 @@ def condition_key(token: str) -> str:
 
 
 def conditions(value: Any) -> list[str]:
-    entries = [value] if isinstance(value, str) else value if isinstance(value, list) else []
-    return [str(entry).strip() for entry in entries if entry is not None and str(entry).strip()]
+    entries = (
+        [value]
+        if isinstance(value, str)
+        else value
+        if isinstance(value, list)
+        else []
+    )
+    return [
+        str(entry).strip()
+        for entry in entries
+        if entry is not None and str(entry).strip()
+    ]
+
+
+def parse_condition_comparison(condition: str) -> Optional[tuple[str, str, str]]:
+    expression = _EXPRESSION.match(condition.strip())
+    return expression.groups() if expression else None
 
 
 def match_country(state: Mapping[str, Any], name: str) -> Optional[str]:
@@ -29,7 +51,9 @@ def match_country(state: Mapping[str, Any], name: str) -> Optional[str]:
     return None
 
 
-def country_at_war(state: Mapping[str, Any], country: str, opponent: Optional[str] = None) -> bool:
+def country_at_war(
+    state: Mapping[str, Any], country: str, opponent: Optional[str] = None
+) -> bool:
     country = match_country(state, country) or ""
     opponent = match_country(state, opponent) if opponent else None
     if not country:
@@ -79,25 +103,36 @@ def operand(token: str, state: Mapping[str, Any], country: str) -> Optional[floa
 def condition_passes(condition: str, state: Mapping[str, Any], country: str) -> bool:
     war = _WAR.match(condition.strip())
     if war:
-        return country_at_war(state, country, war.group(1).strip() if war.group(1) else None)
-    expression = _EXPRESSION.match(condition.strip())
-    if not expression:
+        opponent = war.group(1).strip() if war.group(1) else None
+        return country_at_war(state, country, opponent)
+    comparison = parse_condition_comparison(condition)
+    if not comparison:
         return False
-    left, operation, right = expression.groups()
-    left_value, right_value = operand(left, state, country), operand(right, state, country)
-    return left_value is not None and right_value is not None and _OPERATORS[operation](left_value, right_value)
+    left, operation, right = comparison
+    left_value = operand(left, state, country)
+    right_value = operand(right, state, country)
+    return (
+        left_value is not None
+        and right_value is not None
+        and _OPERATORS[operation](left_value, right_value)
+    )
 
 
-def condition_failures(decision: Mapping[str, Any], state: Mapping[str, Any], country: str) -> tuple[bool, bool]:
+def condition_failures(
+    definition: Mapping[str, Any], state: Mapping[str, Any], country: str
+) -> tuple[bool, bool]:
     local_failed = foreign_failed = False
-    for entry in conditions(decision.get("conditions")):
+    for entry in conditions(definition.get("conditions")):
         if condition_passes(entry, state, country):
             continue
-        expression = _EXPRESSION.match(entry)
+        comparison = parse_condition_comparison(entry)
         foreign = False
-        if expression:
-            for token in (expression.group(1), expression.group(3)):
-                if "." in token and token.split(".", 1)[0].strip().casefold() != "global":
+        if comparison:
+            for token in (comparison[0], comparison[2]):
+                if (
+                    "." in token
+                    and token.split(".", 1)[0].strip().casefold() != "global"
+                ):
                     target = match_country(state, token.split(".", 1)[0].strip())
                     foreign = foreign or bool(target and target != country)
         foreign_failed = foreign_failed or foreign
@@ -105,8 +140,10 @@ def condition_failures(decision: Mapping[str, Any], state: Mapping[str, Any], co
     return local_failed, foreign_failed
 
 
-def conditions_pass(decision: Mapping[str, Any], state: Mapping[str, Any], country: str) -> bool:
-    return not any(condition_failures(decision, state, country))
+def conditions_pass(
+    definition: Mapping[str, Any], state: Mapping[str, Any], country: str
+) -> bool:
+    return not any(condition_failures(definition, state, country))
 
 
 def country_changes(raw: Any) -> dict[str, dict[str, int]]:
@@ -127,27 +164,38 @@ def country_changes(raw: Any) -> dict[str, dict[str, int]]:
     return result
 
 
-def projection_has_negative(state: Mapping[str, Any], country: str, decision: Mapping[str, Any]) -> bool:
-    changes = {country: dict(decision.get("resource_changes", {}))}
-    for target, values in country_changes(decision.get("country_resource_changes")).items():
+def projection_has_negative(
+    state: Mapping[str, Any], country: str, definition: Mapping[str, Any]
+) -> bool:
+    changes = {country: dict(definition.get("resource_changes", {}))}
+    for target, values in country_changes(
+        definition.get("country_resource_changes")
+    ).items():
         combined = changes.setdefault(target, {})
         for resource, delta in values.items():
             combined[resource] = int(combined.get(resource, 0)) + delta
     for target, values in changes.items():
         info = state.get("countries", {}).get(target, {})
-        if any(resource_value(info, resource) + int(delta) < 0 for resource, delta in values.items()):
+        if any(
+            resource_value(info, resource) + int(delta) < 0
+            for resource, delta in values.items()
+        ):
             return True
     return False
 
 
-def apply_decision(state: dict[str, Any], country: str, decision: Mapping[str, Any]) -> None:
-    for resource, delta in decision.get("resource_changes", {}).items():
+def apply_changes(
+    state: dict[str, Any], country: str, definition: Mapping[str, Any]
+) -> None:
+    for resource, delta in definition.get("resource_changes", {}).items():
         apply_resource_change(state["countries"][country], resource, int(delta))
-    for target, values in country_changes(decision.get("country_resource_changes")).items():
+    for target, values in country_changes(
+        definition.get("country_resource_changes")
+    ).items():
         if target not in state["countries"]:
             continue
         for resource, delta in values.items():
             apply_resource_change(state["countries"][target], resource, delta)
     globals_map = state.setdefault("global_variables", {})
-    for name, delta in decision.get("global_changes", {}).items():
+    for name, delta in definition.get("global_changes", {}).items():
         globals_map[name] = int(globals_map.get(name, 0)) + int(delta)
