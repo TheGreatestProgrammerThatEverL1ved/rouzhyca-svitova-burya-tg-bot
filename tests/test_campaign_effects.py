@@ -257,6 +257,18 @@ def test_country_conditions_cover_local_extra_global_foreign_and_war_operands():
     assert failed.skipped[0]["reason"] == "conditions"
 
 
+def test_country_effect_does_not_apply_for_an_unknown_named_war_opponent():
+    state = _state("A", "B")
+    state["wars"] = {"A|B": {"countries": ["A", "B"], "ended_at": None}}
+    definition = _effect(conditions=["at war with Typo"])
+
+    result = apply_scheduled_effects(state, 1, [definition])
+
+    assert state["countries"]["A"]["resources"]["money"] == 0
+    assert result.applied == []
+    assert result.skipped[0]["reason"] == "conditions"
+
+
 def test_each_target_condition_uses_the_same_pre_effect_snapshot():
     state = _state("A", "B")
     state["countries"]["A"]["resources"]["money"] = 5

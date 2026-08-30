@@ -55,9 +55,12 @@ def country_at_war(
     state: Mapping[str, Any], country: str, opponent: Optional[str] = None
 ) -> bool:
     country = match_country(state, country) or ""
-    opponent = match_country(state, opponent) if opponent else None
     if not country:
         return False
+    if opponent is not None:
+        opponent = match_country(state, opponent)
+        if opponent is None:
+            return False
     for war in state.get("wars", {}).values():
         if war.get("ended_at") is not None:
             continue

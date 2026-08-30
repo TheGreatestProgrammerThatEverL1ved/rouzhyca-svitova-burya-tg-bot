@@ -135,6 +135,41 @@ def test_condition_evaluation_preserves_local_foreign_and_war_classification():
     ) == (True, False)
 
 
+def test_named_war_conditions_require_a_current_matching_opponent():
+    state = {
+        "countries": {
+            "A": _country("A"),
+            "B": _country("B"),
+            "C": _country("C"),
+            "D": _country("D"),
+        },
+        "wars": {
+            "active": {"countries": ["A", "B"], "ended_at": None},
+            "ended": {"countries": ["A", "C"], "ended_at": 1},
+        },
+    }
+
+    assert country_at_war(state, "A")
+    assert country_at_war(state, "A", "B")
+    assert country_at_war(state, "a", "b")
+    assert not country_at_war(state, "A", "D")
+    assert not country_at_war(state, "A", "Typo")
+    assert not country_at_war(state, "A", "C")
+
+
+def test_named_war_condition_rejects_an_opponent_removed_from_country_state():
+    state = {
+        "countries": {"A": _country("A")},
+        "wars": {
+            "stale": {"countries": ["A", "Deleted"], "ended_at": None}
+        },
+    }
+
+    assert country_at_war(state, "A")
+    assert not country_at_war(state, "A", "Deleted")
+    assert not condition_passes("at war with Deleted", state, "A")
+
+
 def test_changes_apply_local_extra_cross_country_and_global_deltas():
     state = {
         "countries": {

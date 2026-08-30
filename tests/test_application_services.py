@@ -84,6 +84,36 @@ def test_decision_war_service_uses_domain_validation_and_injected_clock(tmp_path
     assert ended["ended_at"] == 123.0
 
 
+def test_control_decision_named_war_condition_remains_compatible(tmp_path):
+    db = Database(path=tmp_path / "database.json")
+    db.create_country("A", _country("A"))
+    db.create_country("B", _country("B"))
+    service = DecisionWarService(db)
+    service.start_war("A", "B")
+    db.commit(
+        lambda state: state["control_decisions"].update(
+            {
+                "A": [
+                    {
+                        "number": 1,
+                        "enabled": True,
+                        "max_uses": 1,
+                        "conditions": ["at war with b"],
+                        "resource_changes": {"money": 1},
+                    }
+                ]
+            }
+        )
+    )
+
+    assert service.select_decision(country="A", number=1).status == "saved"
+
+    result = MoveService(db).progress(caps={})
+
+    assert result.applied_decisions["A"]["number"] == 1
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 1
+
+
 def test_decision_selection_defers_foreign_failure_until_move_resolution(tmp_path):
     db = Database(path=tmp_path / "database.json")
     db.create_country("A", _country("A", money=10))
