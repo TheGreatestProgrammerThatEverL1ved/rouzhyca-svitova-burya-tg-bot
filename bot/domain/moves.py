@@ -4,7 +4,8 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
-from .decisions import apply_changes, condition_failures, projection_has_negative
+from .campaign_effects import apply_scheduled_effects
+from .state_changes import apply_changes, condition_failures, projection_has_negative
 from .economy import calculate_production, enforce_caps
 from .resources import BASE_RESOURCES, apply_resource_change
 
@@ -15,6 +16,8 @@ class MoveResult:
     move_number: int
     applied_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
     failed_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    applied_scheduled_effects: list[dict[str, Any]] = field(default_factory=list)
+    skipped_scheduled_effects: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -81,6 +84,11 @@ def resolve_move(
             for key in ("number", "name", "resource_changes", "global_changes", "country_resource_changes")
         }
 
+    scheduled_result = apply_scheduled_effects(
+        state, move, state.get("scheduled_campaign_effects", [])
+    )
+    result.applied_scheduled_effects = scheduled_result.applied
+    result.skipped_scheduled_effects = scheduled_result.skipped
     for info in countries.values():
         enforce_caps(info, caps)
     for name, selection in list(choices.items()):

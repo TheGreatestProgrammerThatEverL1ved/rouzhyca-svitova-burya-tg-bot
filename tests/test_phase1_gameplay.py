@@ -6,7 +6,7 @@ import pytest
 
 from bot.config import BotConfig
 from bot.database import Database
-from bot.domain.decisions import condition_failures, conditions_pass, country_at_war
+from bot.domain.state_changes import condition_failures, conditions_pass, country_at_war
 from bot.i18n import I18nManager
 from bot.models import Trade
 from bot.telegram import country as country_workflow

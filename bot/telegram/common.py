@@ -10,7 +10,7 @@ from typing import Any, Awaitable, Callable, Dict, Iterable, List, Mapping, Opti
 
 from ..config import BotConfig, resource_caps_to_dict
 from ..database import Database
-from ..domain.decisions import (
+from ..domain.state_changes import (
     condition_key as _normalise_condition_key,
     conditions as _normalise_condition_entries,
     parse_condition_comparison,

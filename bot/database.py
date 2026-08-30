@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import uuid
 from contextlib import contextmanager
 from copy import deepcopy
 from enum import Enum
@@ -20,6 +21,7 @@ from .config import (
     resource_caps_to_dict,
 )
 from .database_schema import DatabaseNormalizer
+from .domain.campaign_effects import normalize_scheduled_effect
 from .storage import R2Storage
 from .persistence import JsonStore, RemoteMirror
 
@@ -51,6 +53,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "control_decisions": {},
     "control_decision_choices": {},
     "control_decision_history": {},
+    "scheduled_campaign_effects": [],
     "wars": {},
     "text_overrides": {},
     "locale_overrides": {},
@@ -427,6 +430,73 @@ class Database:
         self.update(mutator)
         self.default_language = normalized
         return normalized
+
+    # Scheduled campaign effects --------------------------------------
+    def list_scheduled_effects(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            effects = self._data.setdefault("scheduled_campaign_effects", [])
+            return deepcopy(effects)
+
+    def get_scheduled_effect(self, effect_id: str) -> Optional[Dict[str, Any]]:
+        requested = str(effect_id or "").strip()
+        if not requested:
+            return None
+        with self._lock:
+            effect = next(
+                (
+                    entry
+                    for entry in self._data.setdefault(
+                        "scheduled_campaign_effects", []
+                    )
+                    if entry.get("id") == requested
+                ),
+                None,
+            )
+            return deepcopy(effect) if effect is not None else None
+
+    def create_scheduled_effect(self, effect: Dict[str, Any]) -> Dict[str, Any]:
+        payload = dict(effect)
+        payload["id"] = uuid.uuid4().hex
+        return self.upsert_scheduled_effect(payload)
+
+    def upsert_scheduled_effect(self, effect: Dict[str, Any]) -> Dict[str, Any]:
+        payload = normalize_scheduled_effect(effect)
+
+        def mutator(data: Dict[str, Any]) -> None:
+            effects = data.setdefault("scheduled_campaign_effects", [])
+            for index, current in enumerate(effects):
+                if current.get("id") == payload["id"]:
+                    effects[index] = payload
+                    break
+            else:
+                effects.append(payload)
+
+        self.update(mutator)
+        return deepcopy(payload)
+
+    def set_scheduled_effect_enabled(
+        self, effect_id: str, enabled: bool
+    ) -> Optional[Dict[str, Any]]:
+        current = self.get_scheduled_effect(effect_id)
+        if current is None:
+            return None
+        current["enabled"] = bool(enabled)
+        return self.upsert_scheduled_effect(current)
+
+    def delete_scheduled_effect(self, effect_id: str) -> bool:
+        requested = str(effect_id or "").strip()
+        deleted = {"value": False}
+
+        def mutator(data: Dict[str, Any]) -> None:
+            effects = data.setdefault("scheduled_campaign_effects", [])
+            remaining = [
+                entry for entry in effects if entry.get("id") != requested
+            ]
+            deleted["value"] = len(remaining) != len(effects)
+            effects[:] = remaining
+
+        self.update(mutator)
+        return deleted["value"]
 
     # Control decisions -------------------------------------------------
     def list_control_decisions(self, country: str) -> List[Dict[str, Any]]:

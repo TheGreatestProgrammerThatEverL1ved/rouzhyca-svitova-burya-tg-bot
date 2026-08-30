@@ -12,6 +12,14 @@ from .admin_common import (
     _clear_sysadmin_state, _display_input_prompt, _message_text_with_entities,
     _panel_state, _sysadmin_translator,
 )
+from .admin_campaign_effects import (
+    _apply_campaign_effect_changes,
+    _apply_campaign_effect_conditions,
+    _apply_campaign_effect_end,
+    _apply_campaign_effect_every,
+    _apply_campaign_effect_name,
+    _apply_campaign_effect_start,
+)
 from .admin_countries import (
     _apply_admin_promotion, _apply_country_description, _apply_disabled_resources,
     _apply_extra_resources, _apply_national_goal, _apply_player_assignment,
@@ -253,6 +261,24 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "control_decision_uses":
             await _apply_control_decision_uses(context, db, int(parsed_value), message)
+            return
+        if handler == "campaign_effect_name":
+            await _apply_campaign_effect_name(context, db, text_value, message)
+            return
+        if handler == "campaign_effect_start":
+            await _apply_campaign_effect_start(context, db, int(parsed_value), message)
+            return
+        if handler == "campaign_effect_end":
+            await _apply_campaign_effect_end(context, db, text_value, message)
+            return
+        if handler == "campaign_effect_every":
+            await _apply_campaign_effect_every(context, db, int(parsed_value), message)
+            return
+        if handler == "campaign_effect_conditions":
+            await _apply_campaign_effect_conditions(context, db, text_value, message)
+            return
+        if handler == "campaign_effect_changes":
+            await _apply_campaign_effect_changes(context, db, text_value, message)
             return
         if handler == "assign_role_manual":
             role = panel_state.get("role")

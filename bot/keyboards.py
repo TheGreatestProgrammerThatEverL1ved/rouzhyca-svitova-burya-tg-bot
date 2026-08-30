@@ -432,6 +432,17 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     text=_resolve_text(
                         translate,
                         "admin_panel",
+                        "campaign_effects",
+                        "⏱️ Scheduled effects",
+                    ),
+                    callback_data="admin:campaign_effects",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
                         "edit_texts",
                         "📝 Edit texts",
                     ),

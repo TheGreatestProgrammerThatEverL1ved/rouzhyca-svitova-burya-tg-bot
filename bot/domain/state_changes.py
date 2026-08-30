@@ -118,6 +118,91 @@ def condition_passes(condition: str, state: Mapping[str, Any], country: str) -> 
     )
 
 
+def _global_operand(token: str, state: Mapping[str, Any]) -> Optional[float]:
+    raw = token.strip()
+    try:
+        return float(raw)
+    except ValueError:
+        pass
+    global_match = re.match(r"^global[\s.-]+(.+)$", raw, re.IGNORECASE)
+    if not global_match:
+        return None
+    return _named_value(state.get("global_variables", {}), global_match.group(1))
+
+
+def condition_is_supported(condition: str, *, global_only: bool = False) -> bool:
+    raw = condition.strip()
+    if not raw:
+        return False
+    if not global_only and _WAR.match(raw):
+        return True
+    comparison = parse_condition_comparison(raw)
+    if not comparison:
+        return False
+    operands = (comparison[0], comparison[2])
+    if global_only:
+        for token in operands:
+            raw_operand = token.strip()
+            try:
+                float(raw_operand)
+                continue
+            except ValueError:
+                pass
+            global_match = re.match(
+                r"^global[\s.-]+(.+)$", raw_operand, re.IGNORECASE
+            )
+            if not global_match or not condition_key(global_match.group(1)):
+                return False
+        return True
+    for token in operands:
+        raw_operand = token.strip()
+        if not raw_operand:
+            return False
+        try:
+            float(raw_operand)
+            continue
+        except ValueError:
+            pass
+        global_match = re.match(r"^global[\s.-]+(.+)$", raw_operand, re.IGNORECASE)
+        if global_match:
+            if not condition_key(global_match.group(1)):
+                return False
+            continue
+        if "." in raw_operand:
+            target, resource = raw_operand.split(".", 1)
+            if not target.strip() or not resource.strip():
+                return False
+            continue
+        if not condition_key(raw_operand):
+            return False
+    return True
+
+
+def global_condition_passes(condition: str, state: Mapping[str, Any]) -> bool:
+    if not condition_is_supported(condition, global_only=True):
+        return False
+    comparison = parse_condition_comparison(condition)
+    if not comparison:
+        return False
+    left, operation, right = comparison
+    left_value = _global_operand(left, state)
+    right_value = _global_operand(right, state)
+    return (
+        left_value is not None
+        and right_value is not None
+        and _OPERATORS[operation](left_value, right_value)
+    )
+
+
+def global_conditions_pass(
+    definition: Mapping[str, Any], state: Mapping[str, Any]
+) -> bool:
+    return all(
+        global_condition_passes(entry, state)
+        for entry in conditions(definition.get("conditions"))
+    )
+
+
 def condition_failures(
     definition: Mapping[str, Any], state: Mapping[str, Any], country: str
 ) -> tuple[bool, bool]:
@@ -196,6 +281,12 @@ def apply_changes(
             continue
         for resource, delta in values.items():
             apply_resource_change(state["countries"][target], resource, delta)
+    apply_global_changes(state, definition.get("global_changes", {}))
+
+
+def apply_global_changes(
+    state: dict[str, Any], changes: Mapping[str, Any]
+) -> None:
     globals_map = state.setdefault("global_variables", {})
-    for name, delta in definition.get("global_changes", {}).items():
+    for name, delta in changes.items():
         globals_map[name] = int(globals_map.get(name, 0)) + int(delta)

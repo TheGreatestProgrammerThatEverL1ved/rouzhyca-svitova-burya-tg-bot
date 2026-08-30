@@ -9,7 +9,7 @@ from telegram.constants import ParseMode
 from ..application import DecisionWarService
 from ..config import BotConfig
 from ..database import Database
-from ..domain.decisions import condition_failures, projection_has_negative
+from ..domain.state_changes import condition_failures, projection_has_negative
 from ..keyboards import control_decision_player_keyboard
 from ..utils import player_country
 from .common import (

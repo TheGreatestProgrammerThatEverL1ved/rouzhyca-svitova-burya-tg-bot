@@ -2,7 +2,7 @@ from copy import deepcopy
 import ast
 from pathlib import Path
 
-from bot.domain.decisions import (
+from bot.domain.state_changes import (
     apply_changes,
     condition_failures,
     condition_key,

@@ -6,6 +6,7 @@ from copy import deepcopy
 from typing import Any, Dict, List, Optional
 
 from .config import parse_resource_caps, resource_cap_to_dict
+from .domain.campaign_effects import normalize_scheduled_effects
 
 
 class DatabaseNormalizer:
@@ -405,6 +406,12 @@ class DatabaseNormalizer:
         if control_decision_history != data.get("control_decision_history"):
             pending_write = True
         data["control_decision_history"] = control_decision_history
+        scheduled_effects = normalize_scheduled_effects(
+            data.get("scheduled_campaign_effects")
+        )
+        if scheduled_effects != data.get("scheduled_campaign_effects"):
+            pending_write = True
+        data["scheduled_campaign_effects"] = scheduled_effects
         wars = self._normalise_wars(data.get("wars"))
         if wars != data.get("wars"):
             pending_write = True

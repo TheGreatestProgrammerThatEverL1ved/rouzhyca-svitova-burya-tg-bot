@@ -64,8 +64,8 @@ def test_callback_data_expression_inventory_is_unchanged():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    assert len(expressions) == 209
-    assert fingerprint == "63894efcce23096c6cc9b6a3ed34446f648461f99081d390c530f7a66219ca99"
+    assert len(expressions) == 234
+    assert fingerprint == "d7b9ce5f92f1604c56ed2ec93c6ef7bd4a0a36c14abfca6827ec15fe2616f190"
 
 
 def test_domain_and_application_remain_telegram_independent():
@@ -119,7 +119,7 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
     )
     assert admin_commands == {
         "add_admin", "add_player", "announcement", "change_password",
-        "check_country", "control_decisions", "countries_table",
+        "campaign_effects", "check_country", "control_decisions", "countries_table",
         "country_description", "create_country", "deals", "disabled_resources",
         "edit_texts", "extra_resources", "give_all", "give_resources", "globals",
         "i18n", "modifiers", "national_goal", "next_move", "noop", "panel",

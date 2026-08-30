@@ -188,9 +188,9 @@ def test_admin_panel_keyboard_layout_and_callbacks():
 
     keyboard = keyboards.admin_panel_keyboard(translator)
 
-    assert len(keyboard.inline_keyboard) == 14
+    assert len(keyboard.inline_keyboard) == 15
     assert [len(row) for row in keyboard.inline_keyboard] == [
-        2, 2, 2, 2, 2, 1, 3, 2, 1, 1, 2, 3, 1, 1
+        2, 2, 2, 2, 2, 1, 3, 2, 1, 1, 1, 2, 3, 1, 1
     ]
 
     first_row = keyboard.inline_keyboard[0]

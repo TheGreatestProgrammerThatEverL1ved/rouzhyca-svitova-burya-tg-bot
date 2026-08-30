@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from ..database import Database
-from ..domain.decisions import condition_failures, projection_has_negative
+from ..domain.state_changes import condition_failures, projection_has_negative
 from ..domain.moves import current_move
 
 

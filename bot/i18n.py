@@ -138,6 +138,7 @@ EDIT_TEXTS_CATEGORIES: Dict[str, Dict[str, Any]] = {
             "admin_add_admin",
             "admin_assign_player",
             "admin_check_country",
+            "campaign_effects",
             "admin_countries_table",
             "admin_country_list",
             "admin_country_description",
