@@ -15,9 +15,9 @@ Detailed plan: `docs/tasks/campaign-mechanics/PLAN.md`.
 
 ## Current phase
 
-**Phase 4A — Supported Modifier Catalog Hardening complete; ready for independent acceptance.**
+**Phase 4 — Supported and conditional campaign modifiers complete; ready for independent acceptance.**
 
-**Phase 4 is only partially complete.** Phase 4B — conditional campaign modifiers remains next and has not started.
+Phase 5 — Integration and admin cleanup is next and has not started.
 
 ## Important Phase 1 findings
 
@@ -51,6 +51,15 @@ Detailed plan: `docs/tasks/campaign-mechanics/PLAN.md`.
 - The modifier chooser now exposes only canonical supported capabilities. The manual key button, manual workflow stage, text-router handler, and their obsolete locale strings are removed; persisted unknown keys and the legacy `income_multiplier` alias do not become separate choices.
 - The final admin write boundary canonicalizes the legacy alias and rejects unsupported stale/tampered state before persistence, clearing the stale workflow. Existing unknown keys remain untouched as inert data, and editing factory production writes `factory_production` while runtime production still falls back to persisted `income_multiplier` data.
 - No conditional modifiers, Campaign Effect integration, schedules, targeting, priority system, formula system, migration, or Phase 5 admin restructuring were added. Phase 4B remains separate.
+
+## Important Phase 4B findings
+
+- The eight-key supported vocabulary and `income_multiplier` compatibility alias now live in the neutral pure-domain Campaign Modifier module. Persisted Campaign Modifiers have strict UUID identity, name/enabled state, one/selected/all-country targeting, one canonical supported key, a positive finite multiplier, and shared safe conditions; malformed definitions and duplicate IDs are dropped deterministically during JSON normalization.
+- Effective modifiers are transient and deterministic: canonical static values take precedence, factory production falls back to legacy `income_multiplier` only when canonical data is absent, and matching Campaign Modifiers multiply the base in stable-ID order. Unknown static keys remain inert, and effective values are never written into country `modifiers`.
+- Move production resolves all eligibility from one pre-production snapshot. Cap eligibility resolves from one post-production/post-Control-Decision/post-Scheduled-Effect snapshot immediately before enforcement, so neither country iteration nor cap enforcement changes another country's eligibility. Move progression still persists through one Database commit.
+- Building-price display uses the current snapshot, while the purchase application service recomputes effective modifiers and cost inside the actual Database transition. All three production, construction-cost and both cap capabilities are covered at their real calculation boundaries. Immediate resource-cap edits, trade enforcement and existing admin resource adjustment cap paths also use effective modifier semantics.
+- Database CRUD covers list/read, create/update, toggle and delete through the existing JSON/R2 boundary without config seeding. The focused authorized Telegram module provides paginated list/detail, guided one/selected/all target selection, catalog-button modifier selection, multiplier and optional conditions, preview-before-save, edit, toggle and confirmed delete in English and Ukrainian; stale callbacks/input and tampered unsupported keys are safe.
+- Scheduled Campaign Effects remain a separate delta-at-move mechanism. Their ordering and Control Decision behavior are unchanged; no schedules, formulas, priority, additive operations, generic actions, scripts, named handlers, country branches or Phase 5 panel restructuring were introduced.
 
 ## Execution policy
 
@@ -104,7 +113,16 @@ After each phase:
   - Import validation for config, economy domain, presentation, modifier admin, country purchase, and text-router boundaries — exit `0`.
   - JSON validation: `config.json`, `example_database.json`, all bundled locale files, and both database fixtures parsed successfully (`7` files).
   - Diff validation: `git diff --cached --check` — exit `0`; targeted manual-modifier path search returned no matches, and final write-site inspection found no path around the supported-catalog validation.
+- **Phase 4B — Conditional Campaign Modifiers**
+  - Accepted candidate commit: `e9f7b026494afefdf15929a67404fd06ce81ded0`.
+  - Pre-change baseline: `.venv/bin/python -m pytest -q` — `238 passed in 1.77s` at accepted Phase 4A head `96545778b2fc8a8c4160565fd1d6dc88c1786d32`.
+  - Focused validation: `.venv/bin/python -m pytest -q tests/test_campaign_modifiers.py tests/test_admin_campaign_modifiers.py tests/test_admin_modifiers.py tests/test_campaign_effects.py tests/test_admin_campaign_effects.py tests/test_database.py tests/test_domain_rules.py tests/test_application_services.py tests/test_phase1_gameplay.py tests/test_persistence_boundary.py tests/test_resource_caps.py tests/test_admin_authorization_boundaries.py tests/test_keyboards.py tests/test_i18n.py tests/test_trade_creation.py tests/test_trade_logging.py tests/test_trade_notifications.py tests/test_admin_resource_adjust.py tests/test_player_adapters.py` — `184 passed in 1.27s`.
+  - Full hermetic validation: `.venv/bin/python -m pytest -q` — `281 passed in 1.83s`.
+  - Compile validation: `.venv/bin/python -m compileall -q bot tests` — exit `0`.
+  - Import validation for every touched domain, config, persistence, application, presentation, Telegram and composition boundary — exit `0`.
+  - JSON validation: `config.json`, `example_database.json`, all bundled locale files, and both database fixtures parsed successfully (`7` files).
+  - Diff validation: `git diff --cached --check` and `git diff --check` — exit `0`; targeted searches found no arbitrary modifier-key input path, duplicate condition evaluator, schedule/priority/formula/script engine, named campaign rule or country-specific branch. Final write-site inspection found no path that persists effective values into static country modifiers.
 
 ## Next phase
 
-Phase 4B — conditional campaign modifiers. **Phase 4 is only partially complete.** Do not extend the Phase 4A catalog-hardening change into conditional behavior before independent acceptance.
+Phase 5 — Integration and admin cleanup. **Phase 4 is complete.** Do not begin Phase 5 before independent acceptance of Phase 4B.
