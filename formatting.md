@@ -2,18 +2,18 @@
 
 This repository uses a JSON database stored at `data/database.json`. The format below covers **all keys and nested structures** used by the bot.
 
-The local file remains the primary, human-editable representation. When R2 is configured, the same JSON document is restored from and mirrored to `data/database.json`, optionally beneath `R2_PREFIX`; remote failures fall back to the local file without changing this format.
+The local file remains the primary human-readable persistence and export representation. When R2 is configured, the same JSON document is restored from and mirrored to `data/database.json`, optionally beneath `R2_PREFIX`; remote failures fall back to the local file without changing this format. Authorized Telegram admin workflows are the normal control plane for Scheduled Campaign Effects and Conditional Campaign Modifiers; manual JSON editing is not required for campaign setup.
 
 ## Conventions
+
 - **IDs**: player/user IDs are stored as strings in object keys (e.g., `"players": {"12345": {...}}`).
 - **Timestamps**: `created_at`, `expires_at`, `started_at`, `ended_at`, `broadcasted_at` are Unix epoch seconds (float).
 - **Resources**: base resources include `money`, `happiness`, `factories`, `military_factories`, `shipyards`, `divisions`, `ships`, `steel`, `oil`, but extra keys are allowed.
 - **Extensions**: normalization and round trips preserve unknown top-level, country, resource, global, and locale keys.
-- **Conditions** (control decisions):
+- **Conditions** (control decisions, Scheduled Campaign Effects, and Conditional Campaign Modifiers):
   - Operators: `>=`, `<=`, `==`, `!=`, `>`, `<`
-  - Keywords: `at war`, `at war with <country>`
-  - `global.<name>` references global variables.
-  - `<country>.<resource>` references another country’s resources.
+  - Country-scoped conditions may use local resource names, `global.<name>`, `<country>.<resource>`, `at war`, or `at war with <country>`.
+  - Global Scheduled Campaign Effects accept only comparisons whose nonnumeric operands are `global.<name>` references.
   - Resource names are case-insensitive; spaces/hyphens normalize to underscores.
 
 ---
@@ -37,6 +37,8 @@ The local file remains the primary, human-editable representation. When R2 is co
   "control_decisions": {},
   "control_decision_choices": {},
   "control_decision_history": {},
+  "scheduled_campaign_effects": [],
+  "campaign_modifiers": [],
   "wars": {},
   "text_overrides": {},
   "locale_overrides": {},
@@ -89,6 +91,8 @@ Notes:
 * `disabled_resources` hides selected resources from UI flows and ignores them in production.
 * `players` is a list of player IDs assigned to the country.
 * `deals` lists per-country deals for players to purchase resources.
+* `modifiers` contains static/base country multipliers. The supported canonical keys are `factory_production`, `military_factory_production`, `shipyard_production`, `division_cap_multiplier`, `ship_cap_multiplier`, `factory_cost_multiplier`, `military_factory_cost_multiplier`, and `shipyard_cost_multiplier`.
+* Persisted `income_multiplier` is a compatibility alias for `factory_production` only. `factory_production` wins when both keys exist. Unknown legacy modifier keys may remain preserved in JSON, but they are inert and are not presented as supported capabilities.
 
 ***
 
@@ -178,6 +182,85 @@ Tracks country deal purchases per move.
   "custom_variable": 42
 }
 ```
+
+***
+
+## `scheduled_campaign_effects`
+
+Scheduled Campaign Effects apply integer resource or global-variable deltas on a move schedule. They are normally created and managed through the authorized **Scheduled effects** Telegram workflow.
+
+```json
+"scheduled_campaign_effects": [
+  {
+    "id": "quarterly-aid",
+    "name": "Quarterly aid",
+    "enabled": true,
+    "scope": "country",
+    "target_mode": "selected",
+    "target_countries": ["CountryName", "OtherCountry"],
+    "start_move": 2,
+    "end_move": 8,
+    "every_moves": 2,
+    "conditions": ["money < 500", "global.tension >= 2"],
+    "resource_changes": { "money": 100 },
+    "global_changes": {}
+  },
+  {
+    "id": "tension-rise",
+    "name": "Tension rise",
+    "enabled": true,
+    "scope": "global",
+    "target_mode": null,
+    "target_countries": [],
+    "start_move": 1,
+    "end_move": null,
+    "every_moves": 1,
+    "conditions": ["global.tension < 10"],
+    "resource_changes": {},
+    "global_changes": { "tension": 1 }
+  }
+]
+```
+
+* `id` is a nonempty stable identifier (up to 64 characters); admin-created entries use UUIDs. `name` is nonempty and at most 200 characters. `enabled` is boolean.
+* `scope` is `country` or `global`. Country effects contain nonzero integer `resource_changes` and no `global_changes`; global effects contain nonzero integer `global_changes` and no `resource_changes`. A global effect cannot change `move_number`.
+* Country `target_mode` is `one`, `selected`, or `all`. `one` requires exactly one target, `selected` requires at least one, and `all` requires an empty `target_countries` list. Global effects use `target_mode: null` and an empty target list.
+* `start_move` and `every_moves` are integers of at least 1. `end_move` is `null` or an integer no earlier than `start_move`; both endpoints are inclusive.
+* `conditions` uses the condition vocabulary documented above. Country effects may use all country-scoped forms. Global effects may use only numeric and `global.<name>` comparison operands.
+
+***
+
+## `campaign_modifiers`
+
+Conditional Campaign Modifiers multiply one supported calculation capability while their country-scoped conditions pass. They are normally created and managed through the authorized **Conditional modifiers** Telegram workflow.
+
+```json
+"campaign_modifiers": [
+  {
+    "id": "high-morale-production",
+    "name": "High-morale production",
+    "enabled": true,
+    "target_mode": "all",
+    "target_countries": [],
+    "modifier_key": "factory_production",
+    "multiplier": 2.0,
+    "conditions": ["happiness >= 100"]
+  }
+]
+```
+
+* `id` is a nonempty stable identifier (up to 64 characters); admin-created entries use UUIDs. `name` is nonempty and at most 200 characters. `enabled` is boolean.
+* `target_mode` is `one`, `selected`, or `all`, with the same `target_countries` cardinality rules as country Scheduled Campaign Effects.
+* `modifier_key` must be one of `factory_production`, `military_factory_production`, `shipyard_production`, `division_cap_multiplier`, `ship_cap_multiplier`, `factory_cost_multiplier`, `military_factory_cost_multiplier`, or `shipyard_cost_multiplier`. The static compatibility alias `income_multiplier` is not a valid Campaign Modifier key.
+* `multiplier` is a positive finite number. `conditions` uses the country-scoped condition vocabulary documented above. Campaign Modifiers do not have schedules.
+
+### Static modifiers, Scheduled Effects, and Campaign Modifiers
+
+| Mechanic | Stored at | Behavior | Normal control plane |
+| --- | --- | --- | --- |
+| Static/base country modifier | `countries.<name>.modifiers` | Always forms the base multiplier for a supported calculation | **Base country modifiers** admin workflow or stable seed configuration |
+| Scheduled Campaign Effect | `scheduled_campaign_effects` | Applies resource or global-variable deltas on eligible moves | **Scheduled effects** admin workflow |
+| Conditional Campaign Modifier | `campaign_modifiers` | Transiently multiplies a supported calculation while conditions pass; it is not written into the static modifier map | **Conditional modifiers** admin workflow |
 
 ***
 

@@ -198,6 +198,14 @@ def test_initialise_database_seeds_registration_password(tmp_path: Path) -> None
     assert snapshot.get("settings", {}).get("registration_password") == "Secret"
 
 
+def test_example_database_has_safe_current_campaign_structure() -> None:
+    example = json.loads((PROJECT_ROOT / "example_database.json").read_text())
+
+    assert example["scheduled_campaign_effects"] == []
+    assert example["campaign_modifiers"] == []
+    assert example["settings"]["registration_password_required"] is True
+
+
 def test_database_preserves_legacy_campaign_fields_as_inert_data(tmp_path: Path) -> None:
     db_path = tmp_path / "database.json"
     legacy_rules = {

@@ -126,10 +126,15 @@ def test_admin_modifier_navigation_translations() -> None:
     en = manager.get_translator("en")
     assert en("admin_modifiers", "keyboard_empty") == "No modifiers"
     assert en("admin_modifiers", "keyboard_back") == "⬅️ Back"
+    assert en("admin_panel", "country_modifiers") == "🛠️ Base country modifiers"
 
     uk = manager.get_translator("uk")
     assert uk("admin_modifiers", "keyboard_empty") == "Немає модифікаторів"
     assert uk("admin_modifiers", "keyboard_back") == "⬅️ Назад"
+    assert (
+        uk("admin_panel", "country_modifiers")
+        == "🛠️ Базові модифікатори країни"
+    )
 
 
 def test_admin_i18n_default_messages_use_language_name_placeholder() -> None:

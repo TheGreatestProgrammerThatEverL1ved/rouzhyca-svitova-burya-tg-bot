@@ -391,7 +391,7 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                         translate,
                         "admin_panel",
                         "country_modifiers",
-                        "🛠️ Country modifiers",
+                        "🛠️ Base country modifiers",
                     ),
                     callback_data="admin:modifiers",
                 ),

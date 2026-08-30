@@ -198,7 +198,7 @@
     "country_exists": "⚠️ Країна з таким шаблоном вже існує.",
     "country_description": "📝 Опис країни",
     "country_deals": "💰 Пропозиції країни",
-    "country_modifiers": "🛠️ Модифікатори країни",
+    "country_modifiers": "🛠️ Базові модифікатори країни",
     "country_removed": "🗑️ Країну <b>{country}</b> видалено.",
     "country_unavailable": "⚠️ Обрана країна більше недоступна.",
     "create_country": "🆕 Створити країну",

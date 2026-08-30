@@ -198,7 +198,7 @@
     "country_exists": "⚠️ A country with this template already exists.",
     "country_description": "📝 Country description",
     "country_deals": "💰 Country deals",
-    "country_modifiers": "🛠️ Country modifiers",
+    "country_modifiers": "🛠️ Base country modifiers",
     "country_removed": "🗑️ Country <b>{country}</b> removed.",
     "country_unavailable": "⚠️ Selected country is no longer available.",
     "create_country": "🆕 Create Country",
