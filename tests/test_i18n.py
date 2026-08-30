@@ -119,18 +119,16 @@ def test_admin_remove_country_translations() -> None:
     )
 
 
-def test_admin_modifier_keyboard_translations() -> None:
+def test_admin_modifier_navigation_translations() -> None:
     config = build_config(enable_i18n=True, default_language="en")
     manager = I18nManager(config)
 
     en = manager.get_translator("en")
     assert en("admin_modifiers", "keyboard_empty") == "No modifiers"
-    assert en("admin_modifiers", "keyboard_manual_entry") == "⌨️ Enter modifier key"
     assert en("admin_modifiers", "keyboard_back") == "⬅️ Back"
 
     uk = manager.get_translator("uk")
     assert uk("admin_modifiers", "keyboard_empty") == "Немає модифікаторів"
-    assert uk("admin_modifiers", "keyboard_manual_entry") == "⌨️ Ввести ключ модифікатора"
     assert uk("admin_modifiers", "keyboard_back") == "⬅️ Назад"
 
 

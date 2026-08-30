@@ -8,10 +8,11 @@ from typing import Any, Dict, List, Mapping, Optional
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
-from ..config import BotConfig
+from ..config import BotConfig, SUPPORTED_MODIFIER_KEYS
 from ..database import Database
 from ..i18n import Translator
 from ..keyboards import admin_panel_keyboard
+from ..presentation import MODIFIER_ALIASES, modifier_label
 from ..utils import build_country, enforce_caps, format_resource_label
 from .admin_common import (
     _admin_state,
@@ -33,26 +34,6 @@ from .common import (
     _set_awaiting_input,
 )
 from .runtime_cache import _refresh_resource_caps_cache
-
-
-MODIFIER_LABELS = {
-    "factory_production": {"label": "Factory production"},
-    "military_factory_production": {"label": "Military factory production"},
-    "shipyard_production": {"label": "Shipyard production"},
-    "division_cap_multiplier": {"label": "Division cap multiplier"},
-    "ship_cap_multiplier": {"label": "Ship cap multiplier"},
-    "factory_cost_multiplier": {"label": "Factory cost multiplier"},
-    "military_factory_cost_multiplier": {
-        "label": "Military factory cost multiplier",
-    },
-    "shipyard_cost_multiplier": {
-        "label": "Shipyard cost multiplier",
-    },
-}
-
-
-MODIFIER_ALIASES = {"income_multiplier": "factory_production"}
-
 
 def _canonical_modifier_key(modifier_key: str) -> str:
     return MODIFIER_ALIASES.get(modifier_key, modifier_key)
@@ -697,34 +678,8 @@ def _format_global_variable_value(
     return str(value)
 
 
-def _modifier_names(snapshot: Dict[str, Dict], country: str, config: BotConfig) -> List[str]:
-    names = {_canonical_modifier_key(key) for key in config.default_modifiers.dict().keys()}
-    modifiers = snapshot.get("countries", {}).get(country, {}).get("modifiers", {})
-    names.update(_canonical_modifier_key(key) for key in modifiers.keys())
-    return sorted(names)
-
-
-def _modifier_label(
-    modifier_key: str,
-    translate: Optional[Translator] = None,
-    *,
-    include_emoji: bool = True,
-) -> str:
-    canonical = _canonical_modifier_key(modifier_key)
-    meta = MODIFIER_LABELS.get(canonical, {})
-    default_label = meta.get("label") or canonical.replace("_", " ").title()
-    label = (
-        translate("modifiers", canonical, default=default_label)
-        if translate is not None
-        else default_label
-    )
-    emoji = None
-    if translate and include_emoji:
-        translated = translate("modifier_emojis", canonical)
-        if translated and translated != canonical:
-            emoji = translated
-    prefix = f"{emoji} " if emoji else ""
-    return f"{prefix}{label}"
+def _modifier_names() -> List[str]:
+    return sorted(SUPPORTED_MODIFIER_KEYS)
 
 
 def _build_modifier_keyboard(
@@ -750,11 +705,6 @@ def _build_modifier_keyboard(
             "keyboard_empty",
             default="No modifiers",
         )
-        manual_label = translator(
-            "admin_modifiers",
-            "keyboard_manual_entry",
-            default="⌨️ Enter modifier key",
-        )
         default_back_label = translator(
             "admin_modifiers",
             "keyboard_back",
@@ -762,14 +712,20 @@ def _build_modifier_keyboard(
         )
     else:
         empty_label = "No modifiers"
-        manual_label = "⌨️ Enter modifier key"
         default_back_label = "⬅️ Back"
     back_text = back_label or default_back_label
-    if modifier_names:
-        visible, total_pages, current_page = _paginate(modifier_names, page)
+    supported_names = sorted(
+        {
+            _canonical_modifier_key(name)
+            for name in modifier_names
+            if _canonical_modifier_key(name) in SUPPORTED_MODIFIER_KEYS
+        }
+    )
+    if supported_names:
+        visible, total_pages, current_page = _paginate(supported_names, page)
         for name in visible:
             value = _modifier_value(values, name)
-            label = _modifier_label(name, translator)
+            label = modifier_label(name, translator)
             display = (
                 f"{label} ({value:.2f})"
                 if isinstance(value, (int, float))
@@ -792,13 +748,6 @@ def _build_modifier_keyboard(
             )
     else:
         rows.append([InlineKeyboardButton(text=empty_label, callback_data="admin:noop")])
-    rows.append(
-        [
-            InlineKeyboardButton(
-                text=manual_label, callback_data=f"{prefix}:manual"
-            )
-        ]
-    )
     rows.append([InlineKeyboardButton(text=back_text, callback_data=back_callback)])
     return InlineKeyboardMarkup(rows)
 
@@ -865,7 +814,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 )
                 return
             snapshot = db.snapshot()
-            names = _modifier_names(snapshot, country, config)
+            names = _modifier_names()
             values = snapshot.get("countries", {}).get(country, {}).get("modifiers", {})
             state.update(
                 {
@@ -955,7 +904,10 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
             modifier = _resolve_keyboard_token(
                 context, "admin:modifiers:modifier", token
             )
-            if not modifier:
+            canonical_modifier = (
+                _canonical_modifier_key(modifier) if modifier else None
+            )
+            if canonical_modifier not in SUPPORTED_MODIFIER_KEYS:
                 await query.answer(
                     translate(
                         "admin_modifiers",
@@ -965,6 +917,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                     show_alert=True,
                 )
                 return
+            modifier = canonical_modifier
             current_value = _modifier_value(
                 values, modifier, config.default_modifiers.dict()
             )
@@ -995,36 +948,6 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
             )
             await _display_input_prompt(context, state, header, query=query)
             return
-        if len(params) > 1 and params[1] == "manual":
-            header = translate(
-                "admin_modifiers",
-                "input_header_manual",
-                default="Type the modifier key to adjust for <b>{country}</b>.",
-                country=escape(str(country)),
-            )
-            state.update(
-                {
-                    "stage": "manual",
-                    "input_header": header,
-                    "input_back_callback": "admin:modifiers:modifier:back",
-                    "input_cancel_callback": "admin:panel:back",
-                }
-            )
-            _set_awaiting_input(
-                context,
-                {
-                    "flow": "admin",
-                    "handler": "modifier_key",
-                    "input_type": "string",
-                    "error_message": translate(
-                        "validation",
-                        "modifier_key_required",
-                        default="Please enter a modifier key.",
-                    ),
-                },
-            )
-            await _display_input_prompt(context, state, header, query=query)
-            return
         if len(params) > 1 and params[1] == "back":
             _clear_awaiting_input(context)
             keyboard = _build_modifier_keyboard(
@@ -1047,15 +970,6 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 reply_markup=keyboard,
             )
             return
-        return
-
-    if stage == "manual":
-        header = state.get("input_header") or translate(
-            "admin_modifiers",
-            "input_header_manual_default",
-            default="Enter the modifier key",
-        )
-        await _display_input_prompt(context, state, header, query=query)
         return
 
     if stage == "value":
@@ -1624,7 +1538,10 @@ async def _apply_modifier_update(
     country = state.get("country")
     modifier = state.get("modifier")
     translate = _admin_translator(context)
-    if not country or not modifier:
+    canonical_modifier = (
+        _canonical_modifier_key(modifier) if isinstance(modifier, str) else None
+    )
+    if not country or canonical_modifier not in SUPPORTED_MODIFIER_KEYS:
         if user_message is not None:
             await user_message.reply_text(
                 translate(
@@ -1641,7 +1558,7 @@ async def _apply_modifier_update(
         if not country_data:
             return
         modifiers = country_data.setdefault("modifiers", {})
-        modifiers[_canonical_modifier_key(modifier)] = value
+        modifiers[canonical_modifier] = value
 
     db.update(mutator)
     message_context = state.get("message_context")
@@ -1650,7 +1567,7 @@ async def _apply_modifier_update(
         "admin_modifiers",
         "update_confirmation",
         default="Modifier <b>{modifier}</b> for <b>{country}</b> set to <b>{value}</b>.",
-        modifier=escape(str(modifier)),
+        modifier=escape(canonical_modifier),
         country=escape(str(country)),
         value=escape(value_display),
     )

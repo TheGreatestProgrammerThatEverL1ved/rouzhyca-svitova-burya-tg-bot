@@ -45,6 +45,7 @@ def test_build_country_and_calculate_production() -> None:
             "factory_production": 1.2,
             "military_factory_production": 1.5,
             "shipyard_production": 0.8,
+            "unknown_legacy_modifier": 999.0,
         },
         "players": [101, 202],
     }
@@ -59,6 +60,17 @@ def test_build_country_and_calculate_production() -> None:
     assert country.disabled_resources == ["oil"]
 
     assert utils_module.calculate_production(country) == (120, 30, 8)
+
+
+def test_legacy_income_multiplier_still_affects_factory_production() -> None:
+    country = models_module.Country(
+        name="Legacy",
+        flag="🏳️",
+        resources={"factories": 2},
+        modifiers={"income_multiplier": 1.5},
+    )
+
+    assert utils_module.calculate_production(country) == (150, 0, 0)
 
 
 def test_coerce_int_and_float_valid_invalid() -> None:

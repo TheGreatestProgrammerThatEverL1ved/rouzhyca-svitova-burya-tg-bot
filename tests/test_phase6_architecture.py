@@ -64,8 +64,8 @@ def test_callback_data_expression_inventory_is_unchanged():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    assert len(expressions) == 234
-    assert fingerprint == "d7b9ce5f92f1604c56ed2ec93c6ef7bd4a0a36c14abfca6827ec15fe2616f190"
+    assert len(expressions) == 233
+    assert fingerprint == "315e607704cb2e6519828525dc11239149ac3487a696eeb7b9b1e6debac562ed"
 
 
 def test_domain_and_application_remain_telegram_independent():

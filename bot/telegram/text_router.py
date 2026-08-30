@@ -39,12 +39,11 @@ from .admin_localization import (
 from .admin_economy import (
     _apply_modifier_update, _apply_resource_cap_add, _apply_resource_cap_bound,
     _apply_resource_cap_ratio_add, _apply_resource_cap_ratio_update,
-    _canonical_modifier_key, _modifier_value,
 )
 from .admin_settings import _apply_global_variable_value, _handle_global_variable_name_input
 from .announcements import _apply_sysadmin_announcement
 from .auth import is_admin, is_sysadmin
-from .common import _set_awaiting_input, get_translator as _get_translator
+from .common import get_translator as _get_translator
 from .sysadmin_roles import _render_role_assignment, _update_role_membership
 
 
@@ -179,52 +178,6 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "modifier_value":
             await _apply_modifier_update(context, config, db, float(parsed_value), message)
-            return
-        if handler == "modifier_key":
-            modifier_key = text_value.strip()
-            if not modifier_key:
-                await message.reply_text(
-                    panel_translate(
-                        "validation",
-                        "modifier_key_required",
-                        default="Please provide a modifier key.",
-                    )
-                )
-                await _display_input_prompt(
-                    context,
-                    panel_state,
-                    panel_state.get("input_header", "Enter a value"),
-                )
-                return
-            modifier_key = _canonical_modifier_key(modifier_key)
-            panel_state["modifier"] = modifier_key
-            panel_state["stage"] = "value"
-            country = panel_state.get("country")
-            snapshot = db.snapshot()
-            current_value = _modifier_value(
-                snapshot.get("countries", {})
-                .get(country or "", {})
-                .get("modifiers", {}),
-                modifier_key,
-                config.default_modifiers.dict(),
-            )
-            header = (
-                f"Set the value for <b>{modifier_key}</b> in <b>{country}</b> (current: {current_value})."
-                if country
-                else f"Set the value for <b>{modifier_key}</b>."
-            )
-            panel_state["input_header"] = header
-            panel_state["input_back_callback"] = "admin:modifiers:modifier:back"
-            panel_state["input_cancel_callback"] = "admin:panel:back"
-            _set_awaiting_input(
-                context,
-                {
-                    "flow": flow,
-                    "handler": "modifier_value",
-                    "input_type": "float",
-                },
-            )
-            await _display_input_prompt(context, panel_state, header)
             return
         if handler == "extra_resources":
             await _apply_extra_resources(context, config, db, text_value, message)

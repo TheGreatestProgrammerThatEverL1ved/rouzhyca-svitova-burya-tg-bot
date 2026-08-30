@@ -38,6 +38,9 @@ class CountryModifiers(BaseModel):
         return values
 
 
+SUPPORTED_MODIFIER_KEYS = tuple(CountryModifiers.__fields__)
+
+
 class PurchasePrices(BaseModel):
     """Base purchase costs for production buildings."""
 
@@ -562,6 +565,7 @@ __all__ = [
     "PurchasePrices",
     "PurchasePriceModifiers",
     "ResourceCapConfig",
+    "SUPPORTED_MODIFIER_KEYS",
     "DEFAULT_TRADABLE_RESOURCES",
     "parse_resource_caps",
     "resource_cap_to_dict",
