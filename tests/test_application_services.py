@@ -25,7 +25,13 @@ def test_country_service_coordinates_building_and_limited_deal_purchases(tmp_pat
     db.create_country("A", _country("A", money=100, deals=[deal]))
     service = CountryService(db)
 
-    building = service.purchase_building(country="A", resource="factories", cost=30)
+    building = service.purchase_building(
+        country="A",
+        resource="factories",
+        base_prices={"factories": 30},
+        global_modifiers={},
+        modifier_key="factory_cost_multiplier",
+    )
     deal_result = service.purchase_deal(country="A", deal_id="oil", quantity=2, move=1)
     rejected = service.purchase_deal(country="A", deal_id="oil", quantity=1, move=1)
 

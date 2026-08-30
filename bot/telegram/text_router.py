@@ -20,6 +20,11 @@ from .admin_campaign_effects import (
     _apply_campaign_effect_name,
     _apply_campaign_effect_start,
 )
+from .admin_campaign_modifiers import (
+    _apply_campaign_modifier_conditions,
+    _apply_campaign_modifier_multiplier,
+    _apply_campaign_modifier_name,
+)
 from .admin_countries import (
     _apply_admin_promotion, _apply_country_description, _apply_disabled_resources,
     _apply_extra_resources, _apply_national_goal, _apply_player_assignment,
@@ -232,6 +237,19 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "campaign_effect_changes":
             await _apply_campaign_effect_changes(context, db, text_value, message)
+            return
+        if handler == "campaign_modifier_name":
+            await _apply_campaign_modifier_name(context, db, text_value, message)
+            return
+        if handler == "campaign_modifier_multiplier":
+            await _apply_campaign_modifier_multiplier(
+                context, db, float(parsed_value), message
+            )
+            return
+        if handler == "campaign_modifier_conditions":
+            await _apply_campaign_modifier_conditions(
+                context, db, text_value, message
+            )
             return
         if handler == "assign_role_manual":
             role = panel_state.get("role")

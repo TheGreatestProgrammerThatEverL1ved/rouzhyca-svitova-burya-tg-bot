@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 
 from markdown import markdown as render_markdown
 
+from .domain.campaign_modifiers import MODIFIER_ALIASES
 from .i18n import I18nManager, Translator
 from .models import Country, Trade
 from .utils import _format_trade_block, _resolved_resource_emojis, format_resource_label
@@ -24,9 +25,6 @@ MODIFIER_LABELS = {
     },
     "shipyard_cost_multiplier": {"label": "Shipyard cost multiplier"},
 }
-MODIFIER_ALIASES = {"income_multiplier": "factory_production"}
-
-
 def render_markdown_html(text: str) -> str:
     if not text:
         return ""

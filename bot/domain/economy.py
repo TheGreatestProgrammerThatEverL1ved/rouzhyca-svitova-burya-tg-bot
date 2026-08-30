@@ -65,7 +65,14 @@ def _number(value: Any, cast):
         return None
 
 
-def enforce_caps(country: MutableMapping[str, Any], caps: Mapping[str, Any]) -> None:
+def enforce_caps(
+    country: MutableMapping[str, Any],
+    caps: Mapping[str, Any],
+    modifiers: Optional[Mapping[str, Any]] = None,
+) -> None:
+    effective_modifiers = (
+        modifiers if modifiers is not None else country.get("modifiers", {})
+    )
     for resource, config in caps.items():
         if not isinstance(config, Mapping):
             continue
@@ -86,7 +93,7 @@ def enforce_caps(country: MutableMapping[str, Any], caps: Mapping[str, Any]) -> 
                     continue
                 limit = max(0.0, float(resource_value(country, base)) * ratio)
                 key = _CAP_MULTIPLIERS.get(resource)
-                multiplier = _number(country.get("modifiers", {}).get(key), float) if key else None
+                multiplier = _number(effective_modifiers.get(key), float) if key else None
                 if multiplier is not None:
                     limit *= multiplier
                 dynamic.append(int(limit))

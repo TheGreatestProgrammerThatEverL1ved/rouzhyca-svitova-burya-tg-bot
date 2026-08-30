@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping
 
 from .campaign_effects import apply_scheduled_effects
+from .campaign_modifiers import resolve_all_effective_modifiers
 from .state_changes import apply_changes, condition_failures, projection_has_negative
 from .economy import calculate_production, enforce_caps
 from .resources import BASE_RESOURCES, apply_resource_change
@@ -34,11 +35,13 @@ def current_move(state: Mapping[str, Any]) -> int:
         return 1
 
 
-def _country(record: Mapping[str, Any]) -> _CountryState:
+def _country(
+    record: Mapping[str, Any], modifiers: Mapping[str, Any]
+) -> _CountryState:
     return _CountryState(
         resources={key: int(record.get("resources", {}).get(key, 0)) for key in BASE_RESOURCES},
         disabled_resources=list(record.get("disabled_resources", [])),
-        modifiers=dict(record.get("modifiers", {})),
+        modifiers=dict(modifiers),
     )
 
 
@@ -53,9 +56,13 @@ def resolve_move(
     decisions = state.setdefault("control_decisions", {})
     choices = state.setdefault("control_decision_choices", {})
     history = state.setdefault("control_decision_history", {})
+    production_snapshot = deepcopy(state)
+    production_modifiers = resolve_all_effective_modifiers(production_snapshot)
 
     for name, info in countries.items():
-        money, divisions, ships = calculate_production(_country(info))
+        money, divisions, ships = calculate_production(
+            _country(info, production_modifiers.get(name, {}))
+        )
         for resource, delta in (("money", money), ("divisions", divisions), ("ships", ships)):
             apply_resource_change(info, resource, delta)
         selection = choices.get(name)
@@ -89,8 +96,10 @@ def resolve_move(
     )
     result.applied_scheduled_effects = scheduled_result.applied
     result.skipped_scheduled_effects = scheduled_result.skipped
-    for info in countries.values():
-        enforce_caps(info, caps)
+    cap_snapshot = deepcopy(state)
+    cap_modifiers = resolve_all_effective_modifiers(cap_snapshot)
+    for name, info in countries.items():
+        enforce_caps(info, caps, cap_modifiers.get(name, {}))
     for name, selection in list(choices.items()):
         if int(selection.get("move", 0)) == move:
             choices.pop(name, None)

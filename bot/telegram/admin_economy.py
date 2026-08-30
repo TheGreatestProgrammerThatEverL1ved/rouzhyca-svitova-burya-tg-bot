@@ -1,6 +1,7 @@
 """Admin resource-cap and country-modifier workflows."""
 from __future__ import annotations
 
+from copy import deepcopy
 from html import escape
 import re
 from typing import Any, Dict, List, Mapping, Optional
@@ -10,9 +11,14 @@ from telegram.constants import ParseMode
 
 from ..config import BotConfig, SUPPORTED_MODIFIER_KEYS
 from ..database import Database
+from ..domain.campaign_modifiers import (
+    MODIFIER_ALIASES,
+    canonical_modifier_key as _canonical_modifier_key,
+    resolve_all_effective_modifiers,
+)
 from ..i18n import Translator
 from ..keyboards import admin_panel_keyboard
-from ..presentation import MODIFIER_ALIASES, modifier_label
+from ..presentation import modifier_label
 from ..utils import build_country, enforce_caps, format_resource_label
 from .admin_common import (
     _admin_state,
@@ -34,10 +40,6 @@ from .common import (
     _set_awaiting_input,
 )
 from .runtime_cache import _refresh_resource_caps_cache
-
-def _canonical_modifier_key(modifier_key: str) -> str:
-    return MODIFIER_ALIASES.get(modifier_key, modifier_key)
-
 
 def _modifier_value(
     values: Dict[str, float],
@@ -62,11 +64,13 @@ def _apply_caps_to_all_countries(db: Database, caps: Mapping[str, Any]) -> None:
         return
 
     def mutator(data: Dict[str, Any]) -> None:
+        evaluation_state = deepcopy(data)
+        effective_by_country = resolve_all_effective_modifiers(evaluation_state)
         for name, info in data.get("countries", {}).items():
             payload = dict(info)
             payload.setdefault("name", name)
             country = build_country(payload)
-            enforce_caps(country, caps)
+            enforce_caps(country, caps, effective_by_country.get(name, {}))
             info.setdefault("resources", {})
             info["resources"].update(country.resources)
 

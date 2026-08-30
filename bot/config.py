@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Mapping, Optional
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field, ValidationError, root_validator, validator
 
+from .domain.campaign_modifiers import SUPPORTED_MODIFIER_KEYS
 from .models import DEFAULT_TRADABLE_RESOURCES
 
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
@@ -36,9 +37,6 @@ class CountryModifiers(BaseModel):
             values = dict(values)
             values["factory_production"] = values["income_multiplier"]
         return values
-
-
-SUPPORTED_MODIFIER_KEYS = tuple(CountryModifiers.__fields__)
 
 
 class PurchasePrices(BaseModel):

@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from .config import parse_resource_caps, resource_cap_to_dict
 from .domain.campaign_effects import normalize_scheduled_effects
+from .domain.campaign_modifiers import normalize_campaign_modifiers
 
 
 class DatabaseNormalizer:
@@ -412,6 +413,12 @@ class DatabaseNormalizer:
         if scheduled_effects != data.get("scheduled_campaign_effects"):
             pending_write = True
         data["scheduled_campaign_effects"] = scheduled_effects
+        campaign_modifiers = normalize_campaign_modifiers(
+            data.get("campaign_modifiers")
+        )
+        if campaign_modifiers != data.get("campaign_modifiers"):
+            pending_write = True
+        data["campaign_modifiers"] = campaign_modifiers
         wars = self._normalise_wars(data.get("wars"))
         if wars != data.get("wars"):
             pending_write = True

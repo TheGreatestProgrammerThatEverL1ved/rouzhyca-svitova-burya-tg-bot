@@ -14,6 +14,7 @@ from .admin_countries import (
     _admin_remove_country, _admin_remove_player, _admin_resource_adjust,
 )
 from .admin_campaign_effects import _admin_campaign_effects
+from .admin_campaign_modifiers import _admin_campaign_modifiers
 from .admin_deals import _admin_deals
 from .admin_decisions import _admin_control_decisions, _admin_wars
 from .admin_localization import _admin_change_password, _admin_edit_texts, _admin_i18n
@@ -135,6 +136,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "campaign_effects":
         await _admin_campaign_effects(query, parts[1:], context, config, db)
+        return
+
+    if command == "campaign_modifiers":
+        await _admin_campaign_modifiers(query, parts[1:], context, config, db)
         return
 
     if command == "edit_texts":

@@ -22,6 +22,7 @@ from .config import (
 )
 from .database_schema import DatabaseNormalizer
 from .domain.campaign_effects import normalize_scheduled_effect
+from .domain.campaign_modifiers import normalize_campaign_modifier
 from .storage import R2Storage
 from .persistence import JsonStore, RemoteMirror
 
@@ -54,6 +55,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "control_decision_choices": {},
     "control_decision_history": {},
     "scheduled_campaign_effects": [],
+    "campaign_modifiers": [],
     "wars": {},
     "text_overrides": {},
     "locale_overrides": {},
@@ -494,6 +496,71 @@ class Database:
             ]
             deleted["value"] = len(remaining) != len(effects)
             effects[:] = remaining
+
+        self.update(mutator)
+        return deleted["value"]
+
+    # Campaign modifiers -----------------------------------------------
+    def list_campaign_modifiers(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            modifiers = self._data.setdefault("campaign_modifiers", [])
+            return deepcopy(modifiers)
+
+    def get_campaign_modifier(self, modifier_id: str) -> Optional[Dict[str, Any]]:
+        requested = str(modifier_id or "").strip()
+        if not requested:
+            return None
+        with self._lock:
+            modifier = next(
+                (
+                    entry
+                    for entry in self._data.setdefault("campaign_modifiers", [])
+                    if entry.get("id") == requested
+                ),
+                None,
+            )
+            return deepcopy(modifier) if modifier is not None else None
+
+    def create_campaign_modifier(self, modifier: Dict[str, Any]) -> Dict[str, Any]:
+        payload = dict(modifier)
+        payload["id"] = uuid.uuid4().hex
+        return self.upsert_campaign_modifier(payload)
+
+    def upsert_campaign_modifier(self, modifier: Dict[str, Any]) -> Dict[str, Any]:
+        payload = normalize_campaign_modifier(modifier)
+
+        def mutator(data: Dict[str, Any]) -> None:
+            modifiers = data.setdefault("campaign_modifiers", [])
+            for index, current in enumerate(modifiers):
+                if current.get("id") == payload["id"]:
+                    modifiers[index] = payload
+                    break
+            else:
+                modifiers.append(payload)
+
+        self.update(mutator)
+        return deepcopy(payload)
+
+    def set_campaign_modifier_enabled(
+        self, modifier_id: str, enabled: bool
+    ) -> Optional[Dict[str, Any]]:
+        current = self.get_campaign_modifier(modifier_id)
+        if current is None:
+            return None
+        current["enabled"] = bool(enabled)
+        return self.upsert_campaign_modifier(current)
+
+    def delete_campaign_modifier(self, modifier_id: str) -> bool:
+        requested = str(modifier_id or "").strip()
+        deleted = {"value": False}
+
+        def mutator(data: Dict[str, Any]) -> None:
+            modifiers = data.setdefault("campaign_modifiers", [])
+            remaining = [
+                entry for entry in modifiers if entry.get("id") != requested
+            ]
+            deleted["value"] = len(remaining) != len(modifiers)
+            modifiers[:] = remaining
 
         self.update(mutator)
         return deleted["value"]

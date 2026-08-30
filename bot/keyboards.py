@@ -437,6 +437,15 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     ),
                     callback_data="admin:campaign_effects",
                 ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
+                        "campaign_modifiers",
+                        "✳️ Conditional modifiers",
+                    ),
+                    callback_data="admin:campaign_modifiers",
+                ),
             ],
             [
                 InlineKeyboardButton(

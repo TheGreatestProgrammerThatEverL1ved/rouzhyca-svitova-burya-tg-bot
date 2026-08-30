@@ -16,6 +16,7 @@ from telegram.ext import ContextTypes
 
 from ..config import BotConfig
 from ..database import Database, country_record_from_template
+from ..domain.campaign_modifiers import resolve_effective_modifiers
 from ..domain.expressions import (
     evaluate_condition as domain_evaluate_condition,
     evaluate_numeric as domain_evaluate_numeric,
@@ -3813,7 +3814,11 @@ async def _apply_resource_adjustment(
                 payload = dict(country_data)
                 payload.setdefault("name", country)
                 country_obj = build_country(payload)
-                enforce_caps(country_obj, caps)
+                enforce_caps(
+                    country_obj,
+                    caps,
+                    resolve_effective_modifiers(data, country),
+                )
                 country_data.setdefault("resources", {}).update(country_obj.resources)
             try:
                 after_value = int(resources.get(resource, 0))
@@ -4044,7 +4049,11 @@ async def _apply_resource_adjustment(
                         payload = dict(country_data)
                         payload.setdefault("name", country_name)
                         country_obj = build_country(payload)
-                        enforce_caps(country_obj, caps)
+                        enforce_caps(
+                            country_obj,
+                            caps,
+                            resolve_effective_modifiers(data, country_name),
+                        )
                         resources.update(country_obj.resources)
                     try:
                         after_value = int(resources.get(resource, 0))

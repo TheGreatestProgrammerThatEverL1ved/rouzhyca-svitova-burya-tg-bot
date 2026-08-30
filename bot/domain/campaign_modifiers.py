@@ -1,0 +1,240 @@
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Any, Mapping, Optional
+
+from .state_changes import (
+    condition_is_supported,
+    conditions_pass,
+    match_country,
+)
+
+
+SUPPORTED_MODIFIER_KEYS = (
+    "factory_production",
+    "military_factory_production",
+    "shipyard_production",
+    "division_cap_multiplier",
+    "ship_cap_multiplier",
+    "factory_cost_multiplier",
+    "military_factory_cost_multiplier",
+    "shipyard_cost_multiplier",
+)
+MODIFIER_ALIASES = {"income_multiplier": "factory_production"}
+TARGET_MODES = {"one", "selected", "all"}
+
+
+def canonical_modifier_key(modifier_key: str) -> str:
+    return MODIFIER_ALIASES.get(modifier_key, modifier_key)
+
+
+def _target_countries(value: Any) -> tuple[str, ...]:
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise ValueError("target_countries must be a list")
+    countries: list[str] = []
+    seen: set[str] = set()
+    for raw_country in value:
+        country = str(raw_country or "").strip()
+        folded = country.casefold()
+        if not country:
+            raise ValueError("target country names must not be empty")
+        if folded not in seen:
+            countries.append(country)
+            seen.add(folded)
+    return tuple(countries)
+
+
+def _conditions(value: Any) -> tuple[str, ...]:
+    if value is None:
+        entries: list[Any] = []
+    elif isinstance(value, str):
+        entries = [value]
+    elif isinstance(value, list):
+        entries = value
+    else:
+        raise ValueError("conditions must be a list")
+    result: list[str] = []
+    for raw_condition in entries:
+        condition = str(raw_condition or "").strip()
+        if not condition or not condition_is_supported(condition):
+            raise ValueError("unsupported condition")
+        result.append(condition)
+    return tuple(result)
+
+
+def _multiplier(value: Any) -> float:
+    if isinstance(value, bool):
+        raise ValueError("multiplier must be numeric")
+    try:
+        multiplier = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("multiplier must be numeric") from exc
+    if not math.isfinite(multiplier) or multiplier <= 0:
+        raise ValueError("multiplier must be a positive finite number")
+    return multiplier
+
+
+@dataclass(frozen=True)
+class CampaignModifier:
+    id: str
+    name: str
+    enabled: bool
+    target_mode: str
+    target_countries: tuple[str, ...]
+    modifier_key: str
+    multiplier: float
+    conditions: tuple[str, ...]
+
+    @classmethod
+    def from_mapping(cls, raw: Mapping[str, Any]) -> "CampaignModifier":
+        if not isinstance(raw, Mapping):
+            raise ValueError("campaign modifier must be a mapping")
+        modifier_id = str(raw.get("id") or "").strip()
+        if not modifier_id or len(modifier_id) > 64:
+            raise ValueError("campaign modifier id is required")
+        name = str(raw.get("name") or "").strip()
+        if not name or len(name) > 200:
+            raise ValueError("campaign modifier name is required")
+        enabled = raw.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be a boolean")
+        target_mode = str(raw.get("target_mode") or "").strip().lower()
+        if target_mode not in TARGET_MODES:
+            raise ValueError("invalid country target mode")
+        targets = _target_countries(raw.get("target_countries", []))
+        if target_mode == "one" and len(targets) != 1:
+            raise ValueError("one-country modifiers require exactly one target")
+        if target_mode == "selected" and not targets:
+            raise ValueError("selected-country modifiers require targets")
+        if target_mode == "all" and targets:
+            raise ValueError("all-country modifiers cannot list targets")
+        modifier_key = str(raw.get("modifier_key") or "").strip()
+        if modifier_key not in SUPPORTED_MODIFIER_KEYS:
+            raise ValueError("unsupported modifier key")
+        return cls(
+            id=modifier_id,
+            name=name,
+            enabled=enabled,
+            target_mode=target_mode,
+            target_countries=targets,
+            modifier_key=modifier_key,
+            multiplier=_multiplier(raw.get("multiplier")),
+            conditions=_conditions(raw.get("conditions", [])),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "enabled": self.enabled,
+            "target_mode": self.target_mode,
+            "target_countries": list(self.target_countries),
+            "modifier_key": self.modifier_key,
+            "multiplier": self.multiplier,
+            "conditions": list(self.conditions),
+        }
+
+
+def normalize_campaign_modifier(raw: Mapping[str, Any]) -> dict[str, Any]:
+    return CampaignModifier.from_mapping(raw).to_dict()
+
+
+def normalize_campaign_modifiers(raw: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw, list):
+        return []
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for entry in raw:
+        try:
+            modifier = CampaignModifier.from_mapping(entry)
+        except (TypeError, ValueError):
+            continue
+        if modifier.id in seen:
+            continue
+        result.append(modifier.to_dict())
+        seen.add(modifier.id)
+    return result
+
+
+def _targets_country(
+    modifier: CampaignModifier, state: Mapping[str, Any], country: str
+) -> bool:
+    resolved_country = match_country(state, country)
+    if resolved_country is None:
+        return False
+    if modifier.target_mode == "all":
+        return True
+    return any(
+        match_country(state, target) == resolved_country
+        for target in modifier.target_countries
+    )
+
+
+def _static_base(modifiers: Mapping[str, Any], key: str) -> float:
+    if key in modifiers:
+        raw_value = modifiers[key]
+    elif key == "factory_production" and "income_multiplier" in modifiers:
+        raw_value = modifiers["income_multiplier"]
+    else:
+        return 1.0
+    try:
+        base = float(raw_value)
+    except (TypeError, ValueError):
+        return 1.0
+    return base if math.isfinite(base) else 1.0
+
+
+def resolve_effective_modifiers(
+    state: Mapping[str, Any],
+    country: str,
+    static_modifiers: Optional[Mapping[str, Any]] = None,
+    definitions: Any = None,
+) -> dict[str, float]:
+    resolved_country = match_country(state, country)
+    if static_modifiers is None:
+        static_modifiers = (
+            state.get("countries", {}).get(resolved_country, {}).get("modifiers", {})
+            if resolved_country is not None
+            else {}
+        )
+    effective = {
+        key: _static_base(static_modifiers, key)
+        for key in SUPPORTED_MODIFIER_KEYS
+    }
+    if resolved_country is None:
+        return effective
+
+    raw_definitions = (
+        state.get("campaign_modifiers", []) if definitions is None else definitions
+    )
+    applicable: list[CampaignModifier] = []
+    for raw_modifier in normalize_campaign_modifiers(raw_definitions):
+        modifier = CampaignModifier.from_mapping(raw_modifier)
+        if not modifier.enabled or not _targets_country(modifier, state, resolved_country):
+            continue
+        if not conditions_pass(modifier.to_dict(), state, resolved_country):
+            continue
+        applicable.append(modifier)
+    for modifier in sorted(applicable, key=lambda item: item.id):
+        effective[modifier.modifier_key] *= modifier.multiplier
+    return effective
+
+
+def resolve_all_effective_modifiers(
+    state: Mapping[str, Any], definitions: Any = None
+) -> dict[str, dict[str, float]]:
+    countries = state.get("countries", {})
+    if not isinstance(countries, Mapping):
+        return {}
+    return {
+        str(country): resolve_effective_modifiers(
+            state,
+            str(country),
+            info.get("modifiers", {}) if isinstance(info, Mapping) else {},
+            definitions,
+        )
+        for country, info in countries.items()
+    }
