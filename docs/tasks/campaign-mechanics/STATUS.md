@@ -15,7 +15,7 @@ Detailed plan: `docs/tasks/campaign-mechanics/PLAN.md`.
 
 ## Current phase
 
-**Phase 3 implementation complete; candidate ready for independent review.**
+**Phase 3 implementation and war-condition correction complete; ready for independent acceptance.**
 
 Phase 4 is next and has not started.
 
@@ -43,6 +43,7 @@ Phase 4 is next and has not started.
 - `MoveService.progress()` still performs one database commit. Definitions are normalized through Database → JSON → R2; malformed definitions and duplicate IDs are dropped on load, stale country targets remain valid but safe, and legacy `rules`/`passive_effects` remain inert with no config seeding or migration.
 - The Phase 2 pure condition/change primitives moved from `bot/domain/decisions.py` to the neutral `bot/domain/state_changes.py` because Scheduled Effects are now a genuine second domain consumer. Control Decision behavior and failure policy remain unchanged.
 - The authorized Admin Panel now provides paginated list/detail, guided create/edit, selectable country targets, preview-before-save, enable/disable, and confirmed deletion with callback-token expiry handling. English and Ukrainian UI strings are included. No modifier or Phase 4 behavior was added.
+- Named war conditions now distinguish an omitted opponent from an unknown or deleted named opponent. Generic `at war` still matches any active war; `at war with <country>` requires that case-insensitively matched current country in the same active war. Ended wars remain false. The shared primitive fixes both Control Decisions and Scheduled Campaign Effects without syntax, ordering, persistence, admin, or modifier changes.
 
 ## Execution policy
 
@@ -75,6 +76,7 @@ After each phase:
   - Diff validation: `git diff --cached --check` — exit `0`.
 - **Phase 3 — Add dynamic Scheduled Campaign Effects**
   - Accepted candidate commit: `e802f0f502a131f62237979d966ea83db6648da7`.
+  - War-condition corrective commit: `da2c62084da2c164589aa7a60a375f78f36d30e4`.
   - Pre-change baseline: `.venv/bin/python -m pytest -q` — `198 passed in 1.49s`.
   - Focused validation: `.venv/bin/python -m pytest -q tests/test_campaign_effects.py tests/test_admin_campaign_effects.py tests/test_database.py tests/test_domain_rules.py tests/test_application_services.py tests/test_phase1_gameplay.py tests/test_persistence_boundary.py tests/test_admin_authorization_boundaries.py tests/test_main_helpers.py tests/test_keyboards.py tests/test_i18n.py tests/test_phase6_architecture.py` — `116 passed in 1.11s`.
   - Full hermetic validation: `.venv/bin/python -m pytest -q` — `223 passed in 1.62s`.
@@ -82,6 +84,10 @@ After each phase:
   - Import validation for every touched runtime boundary — exit `0`.
   - JSON validation: `config.json`, `example_database.json`, all bundled locale files, and both database fixtures parsed successfully.
   - Diff validation: `git diff --cached --check` and `git diff --check` — exit `0`; targeted forbidden-identifier search found no legacy Passive Effects vocabulary, magic rule names, or conditional modifiers in the new Phase 3 domain/admin sources.
+  - Correction focused validation: `.venv/bin/python -m pytest -q tests/test_domain_rules.py tests/test_campaign_effects.py tests/test_application_services.py tests/test_phase1_gameplay.py` — `53 passed in 0.46s`.
+  - Correction full hermetic validation: `.venv/bin/python -m pytest -q` — `227 passed in 1.52s`.
+  - Correction compile/import validation: `.venv/bin/python -m compileall -q bot tests` and imports for `bot.domain.state_changes`, Campaign Effects, moves, and decision/move application services — exit `0`.
+  - Correction diff validation: `git diff --check` and `git diff --cached --check` — exit `0`.
 
 ## Next phase
 
