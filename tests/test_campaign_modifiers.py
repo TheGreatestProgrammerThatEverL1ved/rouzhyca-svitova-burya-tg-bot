@@ -14,6 +14,7 @@ from bot.domain.campaign_modifiers import (
     CampaignModifier,
     SUPPORTED_MODIFIER_KEYS,
     normalize_campaign_modifiers,
+    resolve_all_effective_modifiers,
     resolve_effective_modifiers,
 )
 from bot.domain.economy import purchase_cost
@@ -153,6 +154,50 @@ def test_target_modes_and_stale_targets_are_safe() -> None:
     assert resolve_effective_modifiers(state, "B")["factory_production"] == 2.0
     assert resolve_effective_modifiers(state, "C")["factory_production"] == 1.0
     assert resolve_effective_modifiers(state, "Missing")["factory_production"] == 1.0
+
+
+def test_all_country_resolution_prepares_definitions_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = _state()
+    state["campaign_modifiers"] = [
+        _modifier(id="all", multiplier=1.1),
+        _modifier(
+            id="selected",
+            target_mode="selected",
+            target_countries=["a", "Missing"],
+            multiplier=1.2,
+        ),
+        _modifier(
+            id="one",
+            target_mode="one",
+            target_countries=["B"],
+            modifier_key="division_cap_multiplier",
+            multiplier=1.3,
+        ),
+        {"broken": True},
+        _modifier(id="all", multiplier=99),
+    ]
+    expected = {
+        country: resolve_effective_modifiers(state, country)
+        for country in state["countries"]
+    }
+    original = CampaignModifier.from_mapping.__func__
+    calls = 0
+
+    def counted_from_mapping(cls, raw):
+        nonlocal calls
+        calls += 1
+        return original(cls, raw)
+
+    monkeypatch.setattr(
+        CampaignModifier,
+        "from_mapping",
+        classmethod(counted_from_mapping),
+    )
+
+    assert resolve_all_effective_modifiers(state) == expected
+    assert calls == len(state["campaign_modifiers"])
 
 
 def test_local_global_foreign_and_war_conditions_pass_and_fail_safely() -> None:

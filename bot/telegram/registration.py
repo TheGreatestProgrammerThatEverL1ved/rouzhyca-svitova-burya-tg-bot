@@ -63,18 +63,28 @@ async def start(
     config = context.application.bot_data["config"]
     db = context.application.bot_data["db"]
     translate = get_translator(context, user.id)
-    admin_user = is_admin(user.id, config, db)
-    sysadmin_user = is_sysadmin(user.id, config, db)
-    stored_password = _resolve_registration_password(context, config, db)
-    snapshot = db.snapshot()
-    player_entry = snapshot.get("players", {}).get(str(user.id))
-    if admin_user and not player_entry:
-        db.register_player(user.id, name=user.full_name)
-        db.add_admin(user.id)
-        player_entry = db.snapshot().get("players", {}).get(str(user.id))
-    if not player_entry and not stored_password:
-        db.register_player(user.id, name=user.full_name)
-        player_entry = db.snapshot().get("players", {}).get(str(user.id))
+    with db.batch_update():
+        admin_user = is_admin(user.id, config, db)
+        sysadmin_user = is_sysadmin(user.id, config, db)
+        stored_password = _resolve_registration_password(context, config, db)
+        snapshot = db.snapshot()
+        player_entry = snapshot.get("players", {}).get(str(user.id))
+        if admin_user and not player_entry:
+            db.register_player(user.id, name=user.full_name)
+            db.add_admin(user.id)
+            player_entry = db.snapshot().get("players", {}).get(str(user.id))
+        if not player_entry and not stored_password:
+            db.register_player(user.id, name=user.full_name)
+            player_entry = db.snapshot().get("players", {}).get(str(user.id))
+        if player_entry and player_entry.get("country"):
+            db.assign_player(user.id, player_entry["country"], name=user.full_name)
+        elif player_entry and player_entry.get("name") != user.full_name:
+            def mutator(data):
+                info = data.setdefault("players", {}).setdefault(
+                    str(user.id), {"user_id": user.id}
+                )
+                info["name"] = user.full_name
+            db.update(mutator)
     if not player_entry:
         intro = welcome_intro_text(translate)
         hint = welcome_hint_text(translate)
@@ -88,15 +98,6 @@ async def start(
                 f"{intro}\n\n{hint}", parse_mode=ParseMode.HTML
             )
         return
-    if player_entry.get("country"):
-        db.assign_player(user.id, player_entry["country"], name=user.full_name)
-    elif player_entry.get("name") != user.full_name:
-        def mutator(data):
-            info = data.setdefault("players", {}).setdefault(
-                str(user.id), {"user_id": user.id}
-            )
-            info["name"] = user.full_name
-        db.update(mutator)
     context.user_data["menu_history"] = ["main"]
     intro = welcome_intro_text(translate)
     target = update.message or (

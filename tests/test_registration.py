@@ -3,7 +3,7 @@ import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -114,6 +114,8 @@ async def test_start_preserves_welcome_fallbacks_for_empty_translations(
 async def test_start_autoregisters_admins(db, config):
     admin_id = 99
     config.admins = [admin_id]
+    save = Mock(wraps=db._store.save)
+    db._store.save = save
     message = DummyMessage()
     update = _make_update(user_id=admin_id, full_name="Admin User", message=message)
     context = _make_context(config, db)
@@ -125,6 +127,7 @@ async def test_start_autoregisters_admins(db, config):
     assert player and player.get("user_id") == admin_id
     assert player.get("name") == "Admin User"
     assert admin_id in snapshot.get("admins", [])
+    assert save.call_count == 1
     assert message.replies, "Expected a greeting reply"
     assert "/password" not in message.replies[0]["text"]
     assert message.replies[0]["kwargs"].get("reply_markup") is not None
