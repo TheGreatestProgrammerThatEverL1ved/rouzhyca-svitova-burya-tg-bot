@@ -1,0 +1,156 @@
+"""Focused contextual guidance for non-obvious admin configuration."""
+from __future__ import annotations
+
+from typing import Literal
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.constants import ParseMode
+
+from ..i18n import Translator
+
+
+AdminHelpTopic = Literal[
+    "control_decisions",
+    "campaign_effects",
+    "campaign_modifiers",
+    "resource_caps",
+]
+
+
+def _condition_help(translate: Translator) -> str:
+    return translate(
+        "admin_help",
+        "condition_syntax",
+        default=(
+            "<b>Condition syntax</b>\n"
+            "• Put one condition on each line. Lines are AND: every condition must pass.\n"
+            "• Operators: <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code>, "
+            "<code>&lt;=</code>, <code>==</code>, <code>!=</code>.\n"
+            "• Local resource: <code>happiness &gt;= 100</code>\n"
+            "• Global variable: <code>global.tension &gt;= 3</code>\n"
+            "• Another country: <code>Germany.oil &lt; 10</code>\n"
+            "• Compare countries: <code>France.money &lt; Germany.money</code>\n"
+            "• War state: <code>at war</code> or <code>at war with Germany</code>\n"
+            "Country matching is case-insensitive, but the country must exist. Resource and "
+            "global names are case-insensitive; spaces, hyphens, and underscores normalize "
+            "the same way. Send <code>none</code> to clear/no conditions where supported.\n"
+            "There is no OR, parentheses, arbitrary arithmetic, scripting, or code execution."
+        ),
+    )
+
+
+def _global_condition_help(translate: Translator) -> str:
+    return translate(
+        "admin_help",
+        "global_condition_syntax",
+        default=(
+            "<b>Global-effect restriction</b>\n"
+            "Only comparisons between numbers and <code>global.&lt;name&gt;</code> variables are "
+            "valid. Country resources and war conditions are not available."
+        ),
+    )
+
+
+def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
+    if topic == "control_decisions":
+        introduction = translate(
+            "admin_help",
+            "control_decisions",
+            default=(
+                "<b>Control Decisions</b>\n"
+                "• A decision belongs to one country; its player selects it for the current move.\n"
+                "• Enabled status, maximum uses, sufficient resources for costs, and conditions "
+                "determine availability. All conditions must still pass when it is applied.\n\n"
+                "<b>Changes</b> are the resource/global deltas applied by the decision. Prefer "
+                "the button editor. Optional text input supports local and global deltas only: "
+                "<code>money:100</code>, <code>oil:-5</code>, "
+                "<code>global.tension:2</code>. Use the Country resources button for "
+                "cross-country changes.\n\n"
+                "<b>Conditions</b> only decide whether the configured changes may be applied."
+            ),
+        )
+        return f"{introduction}\n\n{_condition_help(translate)}"
+    if topic == "campaign_effects":
+        introduction = translate(
+            "admin_help",
+            "campaign_effects",
+            default=(
+                "<b>Scheduled Campaign Effects</b>\n"
+                "• Country scope changes resources for one, selected, or all countries.\n"
+                "• Global scope changes global variables once per eligible move.\n"
+                "• <code>start_move</code> is the first eligible move; <code>end_move</code> is "
+                "optional; <code>every_moves</code> is counted from the start.\n"
+                "Example: start 2, every 3 → moves <code>2, 5, 8…</code>, while within the "
+                "optional end move.\n"
+                "• Changes use <code>name:delta</code>, one per line or comma.\n"
+                "• Country effects use the normal condition grammar. Global effects use only "
+                "the restricted global grammar below. With no conditions, an effect is always "
+                "eligible when its schedule and target are eligible."
+            ),
+        )
+        return (
+            f"{introduction}\n\n{_condition_help(translate)}\n\n"
+            f"{_global_condition_help(translate)}"
+        )
+    if topic == "campaign_modifiers":
+        introduction = translate(
+            "admin_help",
+            "campaign_modifiers",
+            default=(
+                "<b>Conditional Campaign Modifiers</b>\n"
+                "• A modifier applies one capability offered by the editor. It is active only "
+                "while enabled, targeted to the country, and every condition passes.\n"
+                "• There is no separate schedule. Use a condition such as "
+                "<code>global.move_number &gt;= 5</code> when timing is needed.\n"
+                "• <code>2</code> doubles, <code>0.5</code> halves, and <code>1</code> leaves the "
+                "value unchanged.\n"
+                "• The Base country modifier and every matching Campaign Modifier multiply "
+                "together; matching modifiers do not override one another. Effective values are "
+                "calculated temporarily and are not written into Base country modifiers.\n"
+                "Example: all countries with <code>happiness &gt;= 100</code> get Factory "
+                "Production ×2."
+            ),
+        )
+        return f"{introduction}\n\n{_condition_help(translate)}"
+    if topic == "resource_caps":
+        return translate(
+            "admin_help",
+            "resource_caps",
+            default=(
+                "<b>Resource Caps</b>\n"
+                "• Minimum is a floor; maximum is a fixed ceiling.\n"
+                "• A per-resource ratio adds a dynamic ceiling: "
+                "<code>target &lt;= base_resource × ratio</code>.\n"
+                "• With several ratios, the tightest limit wins. With both fixed and dynamic "
+                "maximums, the lower effective maximum wins.\n"
+                "• Existing Division/Ship cap modifiers multiply the applicable dynamic ratio "
+                "cap.\n"
+                "Example: divisions per steel = <code>1.5</code>, steel = <code>20</code> → "
+                "dynamic division cap = <code>30</code> before cap modifiers and any fixed maximum."
+            ),
+        )
+    raise ValueError(f"Unsupported admin help topic: {topic}")
+
+
+async def render_admin_help(
+    query,
+    translate: Translator,
+    topic: AdminHelpTopic,
+    *,
+    back_callback: str,
+) -> None:
+    markup = InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    text=translate("general", "back", default="⬅️ Back"),
+                    callback_data=back_callback,
+                )
+            ]
+        ]
+    )
+    await query.edit_message_text(
+        admin_help_text(translate, topic),
+        parse_mode=ParseMode.HTML,
+        reply_markup=markup,
+    )

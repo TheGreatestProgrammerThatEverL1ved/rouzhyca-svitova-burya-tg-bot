@@ -32,6 +32,7 @@ from .admin_common import (
     _store_message_context,
 )
 from .admin_entities import _resource_emojis, _show_country_list, _sorted_countries
+from .admin_help import render_admin_help
 from .admin_settings import _collect_tradable_resource_candidates
 from .common import (
     _control_decision_max_uses,
@@ -635,6 +636,33 @@ async def _admin_control_decisions(
         default="Select a country to manage control decisions:",
     )
 
+    if params and params[0] == "help":
+        _clear_awaiting_input(context)
+        destination = params[1] if len(params) > 1 else "list"
+        has_country = (
+            state.get("flow") == "control_decisions" and bool(state.get("country"))
+        )
+        has_editor = isinstance(state.get("pending_decision"), Mapping)
+        if not has_country or (destination == "editor" and not has_editor):
+            await query.answer(
+                tr("country_missing", default="Country selection expired."),
+                show_alert=True,
+            )
+            await _admin_control_decisions(query, [], context, config, db)
+            return
+        back_callback = (
+            "admin:control_decisions:changes:editor"
+            if destination == "editor"
+            else "admin:control_decisions:list"
+        )
+        await render_admin_help(
+            query,
+            translate,
+            "control_decisions",
+            back_callback=back_callback,
+        )
+        return
+
     if not params or not params[0]:
         state.clear()
         state.update(
@@ -711,6 +739,10 @@ async def _admin_control_decisions(
         )
         state.clear()
         await _admin_control_decisions(query, [], context, config, db)
+        return
+
+    if stage == "list":
+        await _render_control_decision_list(context, state, db, country, query=query)
         return
 
     if stage == "add":
@@ -790,19 +822,12 @@ async def _admin_control_decisions(
                 "control_decisions",
                 "prompt_conditions",
                 default=(
-                    "Enter conditions (one per line). Formatting rules: "
-                    "operators <code>&gt;=</code>, <code>&lt;=</code>, <code>==</code>, "
-                    "<code>!=</code>, <code>&gt;</code>, <code>&lt;</code>; globals use "
-                    "<code>global.&lt;name&gt;</code>; country resources use "
-                    "<code>&lt;country&gt;.&lt;resource&gt;</code> (country name must match "
-                    "configured country names, case-insensitive); resource names are "
-                    "case-insensitive and spaces/hyphens are treated as underscores by "
-                    "<code>_normalise_condition_key</code> (e.g., <code>Heavy Industry</code>, "
-                    "<code>heavy-industry</code>, <code>heavy_industry</code>). Examples: "
-                    "<code>At war</code>, <code>At war with X</code>, "
-                    "<code>global.tension &gt;= 3</code>, <code>oil &gt; 10</code>, "
-                    "<code>country1.oil &gt; country2.oil</code>. "
-                    "Send <code>none</code> to clear."
+                    "Enter one condition per line; every condition must pass. Examples: "
+                    "<code>happiness &gt;= 100</code>, "
+                    "<code>global.tension &gt;= 3</code>, "
+                    "<code>Germany.oil &lt; 10</code>, and "
+                    "<code>at war with Germany</code>. Send <code>none</code> to clear. "
+                    "Use Help in the Changes editor for the full grammar."
                 ),
             )
             state.update(
@@ -1285,8 +1310,10 @@ async def _apply_control_decision_description(
         "control_decisions",
         "prompt_changes",
         default=(
-            "Enter changes as <code>resource:amount</code> or "
-            "<code>global.variable:amount</code> pairs separated by commas or new lines."
+            "Optional text input accepts local resource or global deltas separated by "
+            "commas/new lines, for example <code>money:100</code>, "
+            "<code>oil:-5</code>, <code>global.tension:2</code>. Use the button editor "
+            "for cross-country changes."
         ),
     )
     state.update(
@@ -1393,7 +1420,10 @@ async def _render_control_decision_changes_editor(
     instructions = translate(
         "control_decisions",
         "changes_editor_instructions",
-        default="Select a resource, country resource, or global variable, then adjust its delta.",
+        default=(
+            "Use the buttons (recommended) to select a local resource, country resource, "
+            "or global variable, then adjust its delta."
+        ),
     )
     changes_text = _format_decision_changes(
         resource_changes,

@@ -188,16 +188,37 @@ def test_admin_panel_keyboard_layout_and_callbacks():
 
     keyboard = keyboards.admin_panel_keyboard(translator)
 
-    assert len(keyboard.inline_keyboard) == 15
-    assert [len(row) for row in keyboard.inline_keyboard] == [
-        2, 2, 2, 2, 2, 1, 3, 2, 1, 2, 1, 2, 3, 1, 1
+    expected_action_callbacks = [
+        ["admin:create_country", "admin:remove_country"],
+        ["admin:add_player", "admin:remove_player"],
+        ["admin:give_resources", "admin:take_resources"],
+        ["admin:give_all", "admin:take_all"],
+        ["admin:extra_resources", "admin:disabled_resources"],
+        ["admin:countries_table", "admin:check_country"],
+        ["admin:modifiers", "admin:resource_caps"],
+        ["admin:national_goal", "admin:country_description"],
+        ["admin:deals", "admin:tradable_resources"],
+        ["admin:control_decisions", "admin:campaign_effects"],
+        ["admin:campaign_modifiers", "admin:wars"],
+        ["admin:globals", "admin:next_move"],
+        ["admin:announcement", "admin:edit_texts"],
     ]
+    actual_action_callbacks = [
+        [button.callback_data for button in row]
+        for row in keyboard.inline_keyboard[:-1]
+    ]
+
+    assert actual_action_callbacks == expected_action_callbacks
+    assert all(len(row) == 2 for row in keyboard.inline_keyboard[:-1])
+    flattened = [callback for row in actual_action_callbacks for callback in row]
+    assert len(flattened) == len(set(flattened))
 
     first_row = keyboard.inline_keyboard[0]
     assert first_row[0].text == "admin_panel:create_country"
     assert first_row[0].callback_data == "admin:create_country"
 
     back_row = keyboard.inline_keyboard[-1]
+    assert len(back_row) == 1
     assert back_row[0].text == "general:back"
     assert back_row[0].callback_data == "menu:main"
 
@@ -256,7 +277,7 @@ def test_control_decision_admin_keyboard_rows_and_callbacks():
         translate=translator,
     )
 
-    assert [len(row) for row in keyboard.inline_keyboard] == [2, 1, 2, 1, 1, 2]
+    assert [len(row) for row in keyboard.inline_keyboard] == [2, 1, 2, 1, 1, 2, 1]
 
     first_row = keyboard.inline_keyboard[0]
     assert first_row[0].text == "control_decisions:edit_button"
@@ -272,11 +293,15 @@ def test_control_decision_admin_keyboard_rows_and_callbacks():
     assert add_row[0].text == "control_decisions:add_button"
     assert add_row[0].callback_data == "admin:control_decisions:add"
 
-    back_row = keyboard.inline_keyboard[5]
-    assert back_row[0].text == "control_decisions:countries_button"
-    assert back_row[0].callback_data == "admin:panel:countries"
-    assert back_row[1].text == "general:back"
-    assert back_row[1].callback_data == "admin:panel:back"
+    navigation_row = keyboard.inline_keyboard[5]
+    assert navigation_row[0].text == "control_decisions:countries_button"
+    assert navigation_row[0].callback_data == "admin:panel:countries"
+    assert navigation_row[1].text == "admin_help:button"
+    assert navigation_row[1].callback_data == "admin:control_decisions:help:list"
+
+    back_row = keyboard.inline_keyboard[6]
+    assert back_row[0].text == "general:back"
+    assert back_row[0].callback_data == "admin:panel:back"
 
 
 def test_control_decision_player_keyboard_selection_prefix():

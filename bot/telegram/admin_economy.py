@@ -34,6 +34,7 @@ from .admin_common import (
     _store_message_context,
 )
 from .admin_entities import _resource_emojis, _show_country_list
+from .admin_help import render_admin_help
 from .common import (
     _paginate,
     _runtime_resource_caps,
@@ -326,7 +327,11 @@ def _resource_caps_list_keyboard(
                     default="➕ Add cap",
                 ),
                 callback_data="admin:resource_caps:add",
-            )
+            ),
+            InlineKeyboardButton(
+                text=translate("admin_help", "button", default="❓ Help"),
+                callback_data="admin:resource_caps:help:list",
+            ),
         ]
     )
     rows.append(
@@ -454,7 +459,11 @@ def _resource_cap_detail_keyboard(
                     default="🌐 Set localized name",
                 ),
                 callback_data=f"admin:extra_resources:localize:resource:select:{localize_token}",
-            )
+            ),
+            InlineKeyboardButton(
+                text=translate("admin_help", "button", default="❓ Help"),
+                callback_data="admin:resource_caps:help:detail",
+            ),
         ]
     )
     rows.append(
@@ -1008,6 +1017,28 @@ async def _admin_resource_caps(
         return
 
     command = params[0]
+
+    if command == "help":
+        _clear_awaiting_input(context)
+        destination = params[1] if len(params) > 1 else "list"
+        if destination == "detail" and not state.get("resource"):
+            await query.answer(
+                tr("alerts.selection_expired", "Resource selection expired"),
+                show_alert=True,
+            )
+            await _render_resource_caps_menu(context, state, db, query=query)
+            return
+        await render_admin_help(
+            query,
+            translate,
+            "resource_caps",
+            back_callback=(
+                "admin:resource_caps:detail"
+                if destination == "detail"
+                else "admin:resource_caps"
+            ),
+        )
+        return
 
     if command == "back":
         state["stage"] = "list"

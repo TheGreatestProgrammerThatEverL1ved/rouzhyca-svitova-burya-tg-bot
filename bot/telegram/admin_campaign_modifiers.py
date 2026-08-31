@@ -29,6 +29,7 @@ from .admin_common import (
     _store_message_context,
 )
 from .admin_entities import _sorted_countries
+from .admin_help import render_admin_help
 from .common import _paginate, _set_awaiting_input
 
 
@@ -164,7 +165,11 @@ def _list_keyboard(
             InlineKeyboardButton(
                 text=_tr(translate, "create_button", "➕ Create modifier"),
                 callback_data="admin:campaign_modifiers:new",
-            )
+            ),
+            InlineKeyboardButton(
+                text=translate("admin_help", "button", default="❓ Help"),
+                callback_data="admin:campaign_modifiers:help:list",
+            ),
         ]
     )
     rows.append(
@@ -229,7 +234,11 @@ def _detail_keyboard(
                 InlineKeyboardButton(
                     text=_tr(translate, "delete_button", "🗑️ Delete"),
                     callback_data="admin:campaign_modifiers:detail:delete",
-                )
+                ),
+                InlineKeyboardButton(
+                    text=translate("admin_help", "button", default="❓ Help"),
+                    callback_data="admin:campaign_modifiers:help:detail",
+                ),
             ],
             [
                 InlineKeyboardButton(
@@ -325,6 +334,12 @@ async def _render_target_mode(context, state: Dict[str, Any], *, query=None) -> 
                 InlineKeyboardButton(
                     text=_tr(translate, "target_all_button", "🌍 All countries"),
                     callback_data="admin:campaign_modifiers:target_mode:all",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=translate("admin_help", "button", default="❓ Help"),
+                    callback_data="admin:campaign_modifiers:help:target_mode",
                 )
             ],
             [
@@ -479,7 +494,7 @@ async def _prompt_multiplier(context, state: Dict[str, Any], *, query=None) -> N
     header = _tr(
         state["translator"],
         "prompt_multiplier",
-        "Enter a positive multiplier (current: {current}).",
+        "Enter a positive multiplier: 2 doubles, 0.5 halves, 1 is unchanged (current: {current}).",
         current=state["draft"].get("multiplier", 1.0),
     )
     state.update(
@@ -512,8 +527,9 @@ async def _prompt_conditions(context, state: Dict[str, Any], *, query=None) -> N
         translate,
         "prompt_conditions",
         (
-            "Enter zero or more conditions, one per line. Resource, global, "
-            "other-country and war conditions are supported. Send none for no conditions."
+            "Enter one condition per line; every line must pass. Local, global, "
+            "other-country resource, and <code>at war</code> conditions are supported. "
+            "Send <code>none</code> for no conditions."
         ),
     )
     header += "\n\n" + _tr(
@@ -703,6 +719,31 @@ async def _admin_campaign_modifiers(
         return
 
     action = params[0]
+    if action == "help":
+        destination = params[1] if len(params) > 1 else "list"
+        if destination == "target_mode" and _active_draft(state) is None:
+            await _expired(query, context, db, state)
+            return
+        if destination == "detail":
+            modifier = db.get_campaign_modifier(
+                state.get("selected_modifier_id") or ""
+            )
+            if modifier is None:
+                await _expired(query, context, db, state)
+                return
+        back_callbacks = {
+            "detail": "admin:campaign_modifiers:detail",
+            "target_mode": "admin:campaign_modifiers:target_mode",
+        }
+        await render_admin_help(
+            query,
+            translate,
+            "campaign_modifiers",
+            back_callback=back_callbacks.get(
+                destination, "admin:campaign_modifiers:list"
+            ),
+        )
+        return
     if action == "list":
         if len(params) > 2 and params[1] == "page":
             try:
