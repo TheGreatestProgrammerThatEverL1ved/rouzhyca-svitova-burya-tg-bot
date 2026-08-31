@@ -644,7 +644,9 @@
     "not_admin": "You are not an administrator."
   },
   "error_alerts": {
-    "heading": "There's an error"
+    "heading": "There's an error",
+    "summary_heading": "Update summary:",
+    "summary_unavailable": "unavailable"
   },
   "general": {
     "back": "⬅️ Back",
@@ -891,6 +893,7 @@
     "status_active": "Active",
     "status_ended": "Ended",
     "unknown": "Unknown",
+    "versus": "vs",
     "war_unavailable": "War unavailable.",
     "without_decisions": "Start without decision markers"
   }

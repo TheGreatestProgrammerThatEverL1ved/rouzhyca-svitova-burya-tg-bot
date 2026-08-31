@@ -166,9 +166,18 @@ def format_war_lines(
         opponent_label = f"{flag} {opponent}".strip()
         started_at = _format_timestamp(entry.get("started_at"))
         ended_at = _format_timestamp(entry.get("ended_at"))
-        status = translator("wars", "status_active", default="Active") if translator else "Active"
+        status = (
+            translator("wars", "status_active", default="Active")
+            if translator
+            else "Active"
+        )
+        versus = translator("wars", "versus", default="vs") if translator else "vs"
         if ended_at:
-            status = translator("wars", "status_ended", default="Ended") if translator else "Ended"
+            status = (
+                translator("wars", "status_ended", default="Ended")
+                if translator
+                else "Ended"
+            )
         start_text = (
             translator("wars", "started", default="started {date}", date=started_at)
             if translator and started_at
@@ -189,10 +198,14 @@ def format_war_lines(
             meta = ", ".join(
                 part for part in (start_text, end_text, reason_text) if part
             )
-            lines.append(f"🕊️ vs {opponent_label} ({status}{f', {meta}' if meta else ''})")
+            lines.append(
+                f"🕊️ {versus} {opponent_label} "
+                f"({status}{f', {meta}' if meta else ''})"
+            )
         else:
             lines.append(
-                f"⚔️ vs {opponent_label} ({status}{f', {start_text}' if start_text else ''})"
+                f"⚔️ {versus} {opponent_label} "
+                f"({status}{f', {start_text}' if start_text else ''})"
             )
     return lines
 

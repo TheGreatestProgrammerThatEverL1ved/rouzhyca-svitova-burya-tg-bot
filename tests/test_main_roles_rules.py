@@ -15,6 +15,7 @@ main = importlib.import_module("bot.main")
 admin_decisions = importlib.import_module("bot.telegram.admin_decisions")
 admin_settings = importlib.import_module("bot.telegram.admin_settings")
 auth = importlib.import_module("bot.telegram.auth")
+telegram_common = importlib.import_module("bot.telegram.common")
 
 BotConfig = config_module.BotConfig
 Database = main.Database
@@ -94,3 +95,20 @@ def test_war_admin_state_and_label_builder():
     unknown_label, unknown_key = admin_decisions._war_label_builder({}, _translate)
     assert unknown_label == "⚔️ Unknown"
     assert unknown_key == ""
+
+    uk_translate = main.I18nManager(
+        BotConfig(bot_token="token", enable_i18n=True)
+    ).get_translator("uk")
+    translated_label, _ = admin_decisions._war_label_builder(
+        {"countries": ["A", "B"], "ended_at": None},
+        uk_translate,
+    )
+    assert translated_label == "⚔️ A проти B"
+
+    war_lines = telegram_common.format_war_lines(
+        [{"countries": ["A", "B"], "ended_at": None}],
+        "A",
+        uk_translate,
+        country_flags={"B": "🏳️"},
+    )
+    assert war_lines == ["⚔️ проти 🏳️ B (Активна)"]

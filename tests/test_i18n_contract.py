@@ -1,5 +1,7 @@
 import ast
+import html
 import json
+import re
 import string
 from collections import defaultdict
 from pathlib import Path
@@ -192,6 +194,7 @@ OPEN_ENDED_DYNAMIC_SLOTS = {
     ("bot/utils.py", "format_resource_label", "resource_emojis"),
     ("bot/utils.py", "format_resource_label", "resources"),
 }
+_HTML_TAG_RE = re.compile(r"</?[a-z][^>]*>", re.IGNORECASE)
 
 
 def _load_locale(name: str) -> dict[str, dict[str, str]]:
@@ -212,6 +215,31 @@ def _literal_values(node: ast.AST) -> set[str]:
     if isinstance(node, ast.IfExp):
         return _literal_values(node.body) | _literal_values(node.orelse)
     return set()
+
+
+def _literal_text_fragments(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, ast.JoinedStr):
+        return [
+            fragment
+            for value in node.values
+            if not isinstance(value, ast.FormattedValue)
+            for fragment in _literal_text_fragments(value)
+        ]
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _literal_text_fragments(node.left) + _literal_text_fragments(
+            node.right
+        )
+    return []
+
+
+def _has_alphabetic_literal_fragment(node: ast.AST) -> bool:
+    for fragment in _literal_text_fragments(node):
+        visible_fragment = html.unescape(_HTML_TAG_RE.sub("", fragment))
+        if any(character.isalpha() for character in visible_fragment):
+            return True
+    return False
 
 
 class _TranslationCallVisitor(ast.NodeVisitor):
@@ -377,6 +405,20 @@ def test_runtime_override_still_precedes_locale_text() -> None:
     ) == "🏰 Власна держава"
 
 
+def test_direct_sink_literal_detection_handles_composed_strings() -> None:
+    def expression(source: str) -> ast.AST:
+        return ast.parse(source, mode="eval").body
+
+    assert _has_alphabetic_literal_fragment(expression('f"Hard-coded text {value}"'))
+    assert _has_alphabetic_literal_fragment(expression('"Hard-coded text " + value'))
+    assert not _has_alphabetic_literal_fragment(
+        expression('f"🔔 {translated_label} {user_value}"')
+    )
+    assert not _has_alphabetic_literal_fragment(
+        expression('f"<b>{translated_label}</b>"')
+    )
+
+
 def test_no_direct_user_visible_text_literals_in_telegram_sinks() -> None:
     positional_text_sinks = {
         "InlineKeyboardButton",
@@ -415,11 +457,7 @@ def test_no_direct_user_visible_text_literals_in_telegram_sinks() -> None:
                     if keyword.arg in {"caption", "text"}
                 )
             for candidate in candidates:
-                if (
-                    isinstance(candidate, ast.Constant)
-                    and isinstance(candidate.value, str)
-                    and any(character.isalpha() for character in candidate.value)
-                ):
+                if _has_alphabetic_literal_fragment(candidate):
                     relative = path.relative_to(PROJECT_ROOT).as_posix()
                     violations[relative].append(node.lineno)
 

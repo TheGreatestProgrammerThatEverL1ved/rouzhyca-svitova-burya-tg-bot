@@ -644,7 +644,9 @@
     "not_admin": "Ви не є адміністратором."
   },
   "error_alerts": {
-    "heading": "Сталася помилка"
+    "heading": "Сталася помилка",
+    "summary_heading": "Зведення про оновлення:",
+    "summary_unavailable": "недоступне"
   },
   "general": {
     "back": "⬅️ Назад",
@@ -891,6 +893,7 @@
     "status_active": "Активна",
     "status_ended": "Завершена",
     "unknown": "Невідомо",
+    "versus": "проти",
     "war_unavailable": "Війна недоступна.",
     "without_decisions": "Почати без позначок рішень"
   }

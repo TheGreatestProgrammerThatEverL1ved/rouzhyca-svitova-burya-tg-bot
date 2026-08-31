@@ -115,9 +115,12 @@ async def _render_wars_overview(
     )
 
 
-def _war_label_builder(entry: Mapping[str, Any], translate: Optional[Translator] = None) -> Tuple[str, str]:
+def _war_label_builder(
+    entry: Mapping[str, Any], translate: Optional[Translator] = None
+) -> Tuple[str, str]:
     countries = entry.get("countries", []) if isinstance(entry, Mapping) else []
-    label = " vs ".join(countries) if countries else (
+    versus = translate("wars", "versus", default="vs") if translate else "vs"
+    label = f" {versus} ".join(countries) if countries else (
         translate("wars", "unknown", default="Unknown") if translate else "Unknown"
     )
     prefix = "🕊️" if entry.get("ended_at") else "⚔️"
