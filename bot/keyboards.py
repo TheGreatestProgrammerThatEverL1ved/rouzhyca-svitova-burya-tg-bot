@@ -391,7 +391,7 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                         translate,
                         "admin_panel",
                         "country_modifiers",
-                        "🛠️ Country modifiers",
+                        "🛠️ Base country modifiers",
                     ),
                     callback_data="admin:modifiers",
                 ),
@@ -432,6 +432,26 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                     text=_resolve_text(
                         translate,
                         "admin_panel",
+                        "campaign_effects",
+                        "⏱️ Scheduled effects",
+                    ),
+                    callback_data="admin:campaign_effects",
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
+                        "campaign_modifiers",
+                        "✳️ Conditional modifiers",
+                    ),
+                    callback_data="admin:campaign_modifiers",
+                ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "admin_panel",
                         "edit_texts",
                         "📝 Edit texts",
                     ),
@@ -453,23 +473,6 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
                         translate, "admin_panel", "resource_caps", "📏 Resource caps"
                     ),
                     callback_data="admin:resource_caps",
-                ),
-            ],
-            [
-                InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate, "admin_panel", "global_rules", "⚖️ Global rules"
-                    ),
-                    callback_data="admin:rules",
-                ),
-                InlineKeyboardButton(
-                    text=_resolve_text(
-                        translate,
-                        "admin_panel",
-                        "passive_effects",
-                        "🌿 Passive effects",
-                    ),
-                    callback_data="admin:passive_effects",
                 ),
             ],
             [

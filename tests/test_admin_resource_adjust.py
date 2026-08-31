@@ -28,7 +28,6 @@ def _config():
         admins=[ADMIN_ID],
         registration_password=None,
         trade_timeout_seconds=300,
-        rules={},
         resource_caps={},
         default_country={},
         default_modifiers=config_module.CountryModifiers(),
@@ -429,3 +428,108 @@ def test_apply_resource_adjustment_notifies_global_players(tmp_path):
     for event in events:
         assert event["metadata"]["resource"] == "steel"
         assert event["resources_after"]["steel"] == 3
+
+
+def test_global_adjustment_uses_one_post_adjustment_cap_snapshot(tmp_path):
+    outcomes = []
+    for index, order in enumerate((("A", "B"), ("B", "A"))):
+        config = _config()
+        config.resource_caps = {
+            "divisions": config_module.ResourceCapConfig(
+                per_resource={"steel": 1.0}
+            )
+        }
+        db = main.Database(path=tmp_path / str(index) / "db.json")
+        for country in order:
+            _seed_country(db, config, name=country)
+        db.commit(
+            lambda data: data["countries"]["B"].update(
+                {
+                    "resources": {
+                        **data["countries"]["B"]["resources"],
+                        "divisions": 100,
+                    },
+                    "modifiers": {
+                        **data["countries"]["B"]["modifiers"],
+                        "division_cap_multiplier": 1.5,
+                    },
+                }
+            )
+        )
+        db.create_campaign_modifier(
+            {
+                "name": "A enables B",
+                "enabled": True,
+                "target_mode": "one",
+                "target_countries": ["B"],
+                "modifier_key": "division_cap_multiplier",
+                "multiplier": 2,
+                "conditions": ["A.steel >= 10"],
+            }
+        )
+        db.assign_player(1001, "A", name="A Player")
+        db.assign_player(1002, "B", name="B Player")
+
+        context = _context(config)
+        context.bot = SimpleNamespace(
+            send_message=AsyncMock(),
+            edit_message_text=AsyncMock(),
+        )
+        logger_mock = Mock()
+        admin_countries.game_logger = logger_mock
+        state = admin_common._admin_state(context)
+        state.update(
+            {
+                "resource": "steel",
+                "scope": "global",
+                "mode": "give",
+                "skip_disabled": True,
+                "message_context": {
+                    "chat_id": CHAT_ID,
+                    "message_id": MESSAGE_ID,
+                },
+            }
+        )
+        save = Mock(wraps=db._store.save)
+        db._store.save = save
+
+        asyncio.run(
+            admin_countries._apply_resource_adjustment(context, config, db, 5)
+        )
+
+        snapshot = db.snapshot()
+        events = [
+            call.kwargs["extra"]["event"]
+            for call in logger_mock.info.call_args_list
+        ]
+        notifications = {
+            call.kwargs["chat_id"]: call.kwargs["text"]
+            for call in context.bot.send_message.await_args_list
+        }
+        outcomes.append(
+            {
+                "a_steel": snapshot["countries"]["A"]["resources"]["steel"],
+                "b_steel": snapshot["countries"]["B"]["resources"]["steel"],
+                "b_divisions": snapshot["countries"]["B"]["resources"][
+                    "divisions"
+                ],
+                "event_values": {
+                    event["target_country"]: (
+                        event["resources_before"]["steel"],
+                        event["resources_after"]["steel"],
+                    )
+                    for event in events
+                },
+                "notifications": notifications,
+                "save_count": save.call_count,
+            }
+        )
+
+    assert [outcome["a_steel"] for outcome in outcomes] == [10, 10]
+    assert [outcome["b_steel"] for outcome in outcomes] == [10, 10]
+    assert [outcome["b_divisions"] for outcome in outcomes] == [30, 30]
+    for outcome in outcomes:
+        assert outcome["event_values"] == {"A": (5, 10), "B": (5, 10)}
+        assert "5 → 10" in outcome["notifications"][1001]
+        assert "5 → 10" in outcome["notifications"][1002]
+        assert outcome["save_count"] == 1

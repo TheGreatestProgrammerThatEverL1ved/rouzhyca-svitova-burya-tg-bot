@@ -190,8 +190,8 @@ def format_trade_offer(
     )
 
 
-def calculate_production(country: Country, rules: Dict[str, Any]) -> Tuple[int, int, int]:
-    return _calculate_production(country, rules)
+def calculate_production(country: Country) -> Tuple[int, int, int]:
+    return _calculate_production(country)
 
 
 _CAP_MULTIPLIER_KEYS = {
@@ -218,8 +218,12 @@ def _coerce_float(value: Any) -> Optional[float]:
         return None
 
 
-def enforce_caps(country: Country, resource_caps: Mapping[str, Any]) -> None:
-    _enforce_caps(country.__dict__, resource_caps)
+def enforce_caps(
+    country: Country,
+    resource_caps: Mapping[str, Any],
+    modifiers: Optional[Mapping[str, Any]] = None,
+) -> None:
+    _enforce_caps(country.__dict__, resource_caps, modifiers)
 
 
 def trade_from_record(record: Dict) -> Trade:

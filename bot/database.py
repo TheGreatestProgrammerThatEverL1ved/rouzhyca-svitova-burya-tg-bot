@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import uuid
 from contextlib import contextmanager
 from copy import deepcopy
 from enum import Enum
@@ -15,14 +16,13 @@ from .config import (
     BotConfig,
     CountryConfig,
     CountryModifiers,
-    PlayerSeed,
-    parse_passive_effects,
     parse_resource_caps,
-    passive_effects_to_dict,
     resource_cap_to_dict,
     resource_caps_to_dict,
 )
 from .database_schema import DatabaseNormalizer
+from .domain.campaign_effects import normalize_scheduled_effect
+from .domain.campaign_modifiers import normalize_campaign_modifier
 from .storage import R2Storage
 from .persistence import JsonStore, RemoteMirror
 
@@ -50,12 +50,12 @@ DEFAULT_DB: Dict[str, Any] = {
         "pending_trade_broadcasts": [],
     },
     "trade_history": [],
-    "rules": {},
     "resource_caps": {},
-    "passive_effects": [],
     "control_decisions": {},
     "control_decision_choices": {},
     "control_decision_history": {},
+    "scheduled_campaign_effects": [],
+    "campaign_modifiers": [],
     "wars": {},
     "text_overrides": {},
     "locale_overrides": {},
@@ -432,6 +432,138 @@ class Database:
         self.update(mutator)
         self.default_language = normalized
         return normalized
+
+    # Scheduled campaign effects --------------------------------------
+    def list_scheduled_effects(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            effects = self._data.setdefault("scheduled_campaign_effects", [])
+            return deepcopy(effects)
+
+    def get_scheduled_effect(self, effect_id: str) -> Optional[Dict[str, Any]]:
+        requested = str(effect_id or "").strip()
+        if not requested:
+            return None
+        with self._lock:
+            effect = next(
+                (
+                    entry
+                    for entry in self._data.setdefault(
+                        "scheduled_campaign_effects", []
+                    )
+                    if entry.get("id") == requested
+                ),
+                None,
+            )
+            return deepcopy(effect) if effect is not None else None
+
+    def create_scheduled_effect(self, effect: Dict[str, Any]) -> Dict[str, Any]:
+        payload = dict(effect)
+        payload["id"] = uuid.uuid4().hex
+        return self.upsert_scheduled_effect(payload)
+
+    def upsert_scheduled_effect(self, effect: Dict[str, Any]) -> Dict[str, Any]:
+        payload = normalize_scheduled_effect(effect)
+
+        def mutator(data: Dict[str, Any]) -> None:
+            effects = data.setdefault("scheduled_campaign_effects", [])
+            for index, current in enumerate(effects):
+                if current.get("id") == payload["id"]:
+                    effects[index] = payload
+                    break
+            else:
+                effects.append(payload)
+
+        self.update(mutator)
+        return deepcopy(payload)
+
+    def set_scheduled_effect_enabled(
+        self, effect_id: str, enabled: bool
+    ) -> Optional[Dict[str, Any]]:
+        current = self.get_scheduled_effect(effect_id)
+        if current is None:
+            return None
+        current["enabled"] = bool(enabled)
+        return self.upsert_scheduled_effect(current)
+
+    def delete_scheduled_effect(self, effect_id: str) -> bool:
+        requested = str(effect_id or "").strip()
+        deleted = {"value": False}
+
+        def mutator(data: Dict[str, Any]) -> None:
+            effects = data.setdefault("scheduled_campaign_effects", [])
+            remaining = [
+                entry for entry in effects if entry.get("id") != requested
+            ]
+            deleted["value"] = len(remaining) != len(effects)
+            effects[:] = remaining
+
+        self.update(mutator)
+        return deleted["value"]
+
+    # Campaign modifiers -----------------------------------------------
+    def list_campaign_modifiers(self) -> List[Dict[str, Any]]:
+        with self._lock:
+            modifiers = self._data.setdefault("campaign_modifiers", [])
+            return deepcopy(modifiers)
+
+    def get_campaign_modifier(self, modifier_id: str) -> Optional[Dict[str, Any]]:
+        requested = str(modifier_id or "").strip()
+        if not requested:
+            return None
+        with self._lock:
+            modifier = next(
+                (
+                    entry
+                    for entry in self._data.setdefault("campaign_modifiers", [])
+                    if entry.get("id") == requested
+                ),
+                None,
+            )
+            return deepcopy(modifier) if modifier is not None else None
+
+    def create_campaign_modifier(self, modifier: Dict[str, Any]) -> Dict[str, Any]:
+        payload = dict(modifier)
+        payload["id"] = uuid.uuid4().hex
+        return self.upsert_campaign_modifier(payload)
+
+    def upsert_campaign_modifier(self, modifier: Dict[str, Any]) -> Dict[str, Any]:
+        payload = normalize_campaign_modifier(modifier)
+
+        def mutator(data: Dict[str, Any]) -> None:
+            modifiers = data.setdefault("campaign_modifiers", [])
+            for index, current in enumerate(modifiers):
+                if current.get("id") == payload["id"]:
+                    modifiers[index] = payload
+                    break
+            else:
+                modifiers.append(payload)
+
+        self.update(mutator)
+        return deepcopy(payload)
+
+    def set_campaign_modifier_enabled(
+        self, modifier_id: str, enabled: bool
+    ) -> Optional[Dict[str, Any]]:
+        current = self.get_campaign_modifier(modifier_id)
+        if current is None:
+            return None
+        current["enabled"] = bool(enabled)
+        return self.upsert_campaign_modifier(current)
+
+    def delete_campaign_modifier(self, modifier_id: str) -> bool:
+        requested = str(modifier_id or "").strip()
+        deleted = {"value": False}
+
+        def mutator(data: Dict[str, Any]) -> None:
+            modifiers = data.setdefault("campaign_modifiers", [])
+            remaining = [
+                entry for entry in modifiers if entry.get("id") != requested
+            ]
+            deleted["value"] = len(remaining) != len(modifiers)
+            modifiers[:] = remaining
+
+        self.update(mutator)
+        return deleted["value"]
 
     # Control decisions -------------------------------------------------
     def list_control_decisions(self, country: str) -> List[Dict[str, Any]]:
@@ -1112,52 +1244,6 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
 
 def initialise_from_config(config: BotConfig, database: Database) -> None:
     """Populate *database* with seed data defined in *config*."""
-
-    if config.rules:
-        snapshot = database.snapshot()
-        existing_rules = snapshot.get("rules")
-        needs_update = not isinstance(existing_rules, dict)
-        if isinstance(existing_rules, dict):
-            for name, rule_cfg in config.rules.items():
-                entry = existing_rules.get(name)
-                if not isinstance(entry, dict):
-                    needs_update = True
-                    break
-                if "enabled" not in entry:
-                    needs_update = True
-                    break
-                modifiers = entry.get("modifiers")
-                if not isinstance(modifiers, dict):
-                    needs_update = True
-                    break
-                for key in rule_cfg.modifiers.keys():
-                    if key not in modifiers:
-                        needs_update = True
-                        break
-                if needs_update:
-                    break
-        if needs_update:
-            def rule_mutator(data: Dict[str, Any]) -> None:
-                rules = data.setdefault("rules", {})
-                for name, rule_cfg in config.rules.items():
-                    default_entry = {
-                        "enabled": rule_cfg.enabled,
-                        "modifiers": dict(rule_cfg.modifiers),
-                    }
-                    entry = rules.get(name)
-                    if not isinstance(entry, dict):
-                        rules[name] = default_entry
-                        continue
-                    if "enabled" not in entry:
-                        entry["enabled"] = rule_cfg.enabled
-                    modifiers = entry.get("modifiers")
-                    if not isinstance(modifiers, dict):
-                        entry["modifiers"] = dict(rule_cfg.modifiers)
-                        continue
-                    for key, value in rule_cfg.modifiers.items():
-                        modifiers.setdefault(key, value)
-
-            database.update(rule_mutator)
 
     if config.resource_caps:
         config_caps = resource_caps_to_dict(config.resource_caps)

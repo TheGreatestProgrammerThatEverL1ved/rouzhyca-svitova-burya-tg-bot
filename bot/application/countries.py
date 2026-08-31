@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from ..database import Database
-from ..domain.economy import deal_purchase_error
+from ..domain.campaign_modifiers import resolve_effective_modifiers
+from ..domain.economy import deal_purchase_error, purchase_cost
 from ..domain.resources import resource_storage, resource_value
 
 
@@ -24,17 +25,40 @@ class CountryService:
     def __init__(self, database: Database) -> None:
         self._database = database
 
-    def purchase_building(self, *, country: str, resource: str, cost: int) -> PurchaseResult:
+    def purchase_building(
+        self,
+        *,
+        country: str,
+        resource: str,
+        base_prices: Mapping[str, Any],
+        global_modifiers: Mapping[str, Any],
+        modifier_key: str | None,
+    ) -> PurchaseResult:
         result: PurchaseResult | None = None
 
         def mutate(state: dict[str, Any]) -> None:
             nonlocal result
             record = state.get("countries", {}).get(country)
             if not record:
-                result = PurchaseResult("missing", country, resource, 1, cost, {}, {})
+                result = PurchaseResult("missing", country, resource, 1, 0, {}, {})
                 return
             if resource in set(record.get("disabled_resources", [])):
-                result = PurchaseResult("disabled", country, resource, 1, cost, {}, {})
+                result = PurchaseResult("disabled", country, resource, 1, 0, {}, {})
+                return
+            effective = resolve_effective_modifiers(
+                state, country, record.get("modifiers", {})
+            )
+            cost = purchase_cost(
+                base_prices,
+                global_modifiers,
+                effective,
+                resource,
+                modifier_key,
+            )
+            if cost is None:
+                result = PurchaseResult(
+                    "unavailable", country, resource, 1, 0, {}, {}
+                )
                 return
             money = resource_value(record, "money")
             amount = resource_value(record, resource)

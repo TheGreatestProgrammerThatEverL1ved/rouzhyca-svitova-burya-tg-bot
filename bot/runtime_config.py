@@ -1,17 +1,17 @@
 """Resolved runtime configuration and setting ownership.
 
 Secrets and locked role IDs remain environment/config owned. Admin and
-sysadmin membership, registration controls, i18n switches, rules, caps,
-tradable resources, passive effects, and locale overrides are JSON-owned after
-bootstrap. Resource emojis are presentation defaults: bundled locale values
-are overlaid by checked-in config values. Runtime consumers read this boundary
-instead of maintaining independently mutable ``bot_data`` copies.
+sysadmin membership, registration controls, i18n switches, caps, tradable
+resources, and locale overrides are JSON-owned after bootstrap. Resource emojis
+are presentation defaults: bundled locale values are overlaid by checked-in
+config values. Runtime consumers read this boundary instead of maintaining
+independently mutable ``bot_data`` copies.
 """
 from __future__ import annotations
 
 from typing import Any
 
-from .config import BotConfig, passive_effects_to_dict, resource_caps_to_dict
+from .config import BotConfig, resource_caps_to_dict
 from .database import Database
 from .i18n import I18nManager
 
@@ -53,22 +53,8 @@ class RuntimeConfig:
         self.database.default_language = self.config.default_language
 
     @property
-    def rules(self) -> dict[str, Any]:
-        value = self.database.snapshot().get("rules")
-        if isinstance(value, dict):
-            return value
-        return {name: rule.dict() for name, rule in self.config.rules.items()}
-
-    @property
     def resource_caps(self) -> dict[str, dict[str, Any]]:
         return self.database.get_resource_caps() or resource_caps_to_dict(self.config.resource_caps)
-
-    @property
-    def passive_effects(self) -> list[dict[str, Any]]:
-        value = self.database.snapshot().get("passive_effects")
-        if isinstance(value, list) and value:
-            return value
-        return passive_effects_to_dict(self.config.passive_effects)
 
     @property
     def tradable_resources(self) -> list[str]:

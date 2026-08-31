@@ -159,6 +159,7 @@
   ],
   "settings": {
     "registration_password": "secret",
+    "registration_password_required": true,
     "enable_i18n": true,
     "default_language": "en",
     "pending_trade_broadcasts": [
@@ -221,14 +222,6 @@
       }
     }
   },
-  "rules": {
-    "double_money_on_full_happiness": {
-      "enabled": true,
-      "modifiers": {
-        "multiplier": 2
-      }
-    }
-  },
   "resource_caps": {
     "divisions": {
       "min": 0,
@@ -286,6 +279,8 @@
       "3": 1
     }
   },
+  "scheduled_campaign_effects": [],
+  "campaign_modifiers": [],
   "wars": {
     "Arcadia|Utopia": {
       "countries": [

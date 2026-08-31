@@ -190,16 +190,12 @@ def test_admin_panel_keyboard_layout_and_callbacks():
 
     assert len(keyboard.inline_keyboard) == 15
     assert [len(row) for row in keyboard.inline_keyboard] == [
-        2, 2, 2, 2, 2, 1, 3, 2, 1, 1, 2, 2, 3, 1, 1
+        2, 2, 2, 2, 2, 1, 3, 2, 1, 2, 1, 2, 3, 1, 1
     ]
 
     first_row = keyboard.inline_keyboard[0]
     assert first_row[0].text == "admin_panel:create_country"
     assert first_row[0].callback_data == "admin:create_country"
-
-    rules_row = keyboard.inline_keyboard[11]
-    assert rules_row[0].text == "admin_panel:global_rules"
-    assert rules_row[0].callback_data == "admin:rules"
 
     back_row = keyboard.inline_keyboard[-1]
     assert back_row[0].text == "general:back"

@@ -4,12 +4,12 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 
 ## Features
 
-- **Country management** – Track national resources, unique modifiers, and global variables via inline menus.
+- **Country management** – Track national resources, supported base modifiers, and global variables via inline menus.
 - **Player assignments** – Multiple players can cooperate on the same country; admins can reassign them on the fly.
 - **Inline trade workflow** – Build trade offers with inline buttons, collect signatures from both countries, and automatically enforce resource limits. Offers expire automatically if not fully signed in five minutes.
-- **Admin control panel** – Create/remove countries, manage players, adjust resources, tweak modifiers, and trigger the global "next move" production tick.
+- **Admin control panel** – Create/remove countries, manage players, adjust resources, edit base country modifiers, manage Scheduled Campaign Effects and Conditional Campaign Modifiers, and trigger the global "next move" production tick.
 - **Inline admin workflows** – Paginated selectors, numeric keypads, and quick mass actions keep country management fast and entirely button-driven.
-- **Configurable rules** – `config.json` controls rules, optional modifiers, resource defaults, and seed templates; environment variables bootstrap privileged roles and secrets.
+- **Stable bootstrap configuration** – `config.json` defines economy defaults, supported base country modifiers, and optional seed data; environment variables bootstrap privileged roles and secrets.
 - **Durable storage** – Game state lives in `data/database.json`. Writes are atomic to guard against corruption and can be
   mirrored to an R2 bucket when credentials are provided.
 
@@ -50,37 +50,15 @@ The supported runtime is Python 3.12, declared in `.python-version` for local to
 
 2. **Configure the bot**
 
-   - Edit `config.json` to adjust gameplay settings (resources, modifiers, rules, and seed templates). Secrets and bootstrap roles are sourced from environment variables: set the required `BOT_TOKEN` and, as needed, `ADMIN_IDS`, `SYSADMIN_IDS`, and `REGISTRATION_PASSWORD` in a local `.env` file so they stay out of version control.
+   - Edit `config.json` for stable defaults and bootstrap/seed configuration: resource caps and labels, purchase prices, default country resources, supported static base modifiers, and optional country/player/global seeds. Secrets and bootstrap roles are sourced from environment variables: set the required `BOT_TOKEN` and, as needed, `ADMIN_IDS`, `SYSADMIN_IDS`, and `REGISTRATION_PASSWORD` in a local `.env` file so they stay out of version control.
    - Environment variables declared in `.env` are loaded automatically. `ADMIN_IDS` and `SYSADMIN_IDS` accept either comma-separated or space-separated Telegram user IDs (for example `12345,67890` or `12345 67890`).
    - Building purchases are configured through `purchase_prices` (base costs of 200 for civilian factories, 250 for military factories, and 250 for shipyards) and `purchase_price_modifiers` (global multipliers, defaulting to `1.0`). Per-country cost tweaks live beside other modifiers using keys such as `factory_cost_multiplier`, `military_factory_cost_multiplier`, and `shipyard_cost_multiplier` (all defaulting to `1.0`).
-   - Optional rules (e.g., double income at 100% happiness) can be toggled in the same file.
-   - Passive effects can be scheduled with `passive_effects`. Each entry defines `interval` (in moves), `start_move`, optional `end_move`, and direct `resource_changes` or `global_changes`. For country effects, `per_building` adds `current value × ratio` back to each named resource. The legacy `per_resource` map remains accepted and editable for JSON compatibility but is not applied by move resolution. Example:
-
-     ```json
-     "passive_effects": [
-       {
-         "id": "factory_wages",
-         "enabled": true,
-         "scope": "country",
-         "interval": 1,
-         "start_move": 1,
-         "resource_changes": { "money": -5 }
-       },
-       {
-         "id": "global_unrest",
-         "enabled": true,
-         "scope": "global",
-         "interval": 2,
-         "start_move": 2,
-         "end_move": 10,
-         "global_changes": { "tension": -1 }
-       }
-     ]
-     ```
+   - Authorized admins create and manage session-specific Scheduled Campaign Effects and Conditional Campaign Modifiers through their dedicated Telegram Admin Panel workflows. These definitions are persisted in the JSON database; they are not configured or seeded through `config.json`.
 
 3. **Prepare the database (optional)**
 
-   - The bot creates the ignored runtime file `data/database.json` when needed. To start from the tracked sample, copy `example_database.json` there and edit it for your campaign. Alternatively, list selected `config.json` country templates in `seed_countries`; initialization adds only missing seeded entries and preserves persisted values.
+   - The bot creates the ignored runtime file `data/database.json` when needed. To start from the tracked executable sample, copy `example_database.json` there; its campaign-mechanics collections are empty so copying it does not activate effects or conditional modifiers. Alternatively, list selected `config.json` country templates in `seed_countries`; initialization adds only missing seeded entries and preserves persisted values.
+   - JSON remains the human-readable persistence, export, and recovery representation. Use the authorized Telegram admin workflows for normal campaign setup and ongoing changes rather than editing database JSON by hand.
 
 4. **Run the bot**
 
@@ -125,7 +103,7 @@ The supported runtime is Python 3.12, declared in `.python-version` for local to
 - `ADMIN_IDS` – an optional comma-separated or space-separated list of bootstrap admins (for example `12345,67890`).
 - `SYSADMIN_IDS` – an optional list of bootstrap sysadmins with operational access.
 - `WEBHOOK_URL` – the public HTTPS endpoint exposed by your dyno (e.g., `https://<app>.herokuapp.com`). The bot appends the bot token to this base when registering the webhook. Add it as a Heroku config var alongside `BOT_TOKEN`.
-- Any other configuration (modifiers, rules) still lives in `config.json`. Check it into the repo or attach it during deployment. Local `.env` files are ignored on Heroku, so ensure the config vars are set in the dashboard or via the CLI.
+- Stable defaults and bootstrap/seed configuration live in `config.json`; check it into the repo or attach it during deployment. Static base country modifiers are supported in configuration and persisted country state. Scheduled Campaign Effects and Conditional Campaign Modifiers live in the persisted database and are managed through the authorized Telegram admin workflows. Local `.env` files are ignored on Heroku, so ensure the config vars are set in the dashboard or via the CLI.
 
 2. **Choose the dyno type**
 
@@ -161,13 +139,14 @@ The R2 helper detects missing credentials, unknown buckets, or 403 *AccessDenied
 
 ## Game loop highlights
 
-- Every "Next move" adds production based on factory counts and enforces division/ship caps derived from steel/oil (and configurable modifiers).
+- Every "Next move" adds production based on factory counts and enforces division/ship caps derived from steel/oil (and supported base/conditional modifiers).
+- Scheduled Campaign Effects apply configured resource or global-variable deltas on their move schedules; Conditional Campaign Modifiers apply only supported production, construction-cost, or cap multipliers while their conditions match.
 - Trades only transfer resources from the configurable tradable resource list (by default `money`, `steel`, `oil`, `divisions`, and `ships`). Non-tradable resources remain untouched and can be toggled at runtime from the admin panel.
 - All trade participants receive real-time notifications listing signatures, with the ability to sign or revoke directly from the inline buttons.
 
 ## Extending the bot
 
-- Add new optional rules in `config.json` and implement their pure behavior in `bot/domain/`, with orchestration in `bot/application/` when a state-changing use case needs it.
+- Implement stable gameplay behavior in `bot/domain/`, with orchestration in `bot/application/` when a state-changing use case needs it.
 - Extend admin workflows in the focused `bot/telegram/admin_*.py` module and add compatible buttons in `bot/keyboards.py`.
 - Consider integrating a richer UI (e.g., web dashboards) by building atop the JSON database.
 

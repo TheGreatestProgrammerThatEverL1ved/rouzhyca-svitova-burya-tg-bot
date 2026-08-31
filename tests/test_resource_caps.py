@@ -43,7 +43,6 @@ def _config_with_caps():
     return BotConfig(
         bot_token="token",
         admins=[ADMIN_ID],
-        rules={},
         resource_caps={
             "happiness": ResourceCapConfig(min=0, max=100),
         },
@@ -86,7 +85,6 @@ def test_config_resource_caps_parsing():
     cfg = BotConfig(
         bot_token="token",
         admins=[],
-        rules={},
         resource_caps={
             "divisions_per_steel": 1.5,
             "ships": {"per_resource": {"oil": "2"}},
@@ -138,7 +136,7 @@ def test_enforce_caps_with_generic_and_ratio_limits():
         },
         extra_resources={},
         disabled_resources=[],
-        modifiers={"division_cap_multiplier": 2.0, "ship_cap_multiplier": 1.0},
+        modifiers={"division_cap_multiplier": 2.0, "ship_cap_multiplier": 0.5},
         players=[],
     )
     caps = {
@@ -150,7 +148,7 @@ def test_enforce_caps_with_generic_and_ratio_limits():
 
     enforce_caps(country, caps)
     assert country.resources["divisions"] == 10
-    assert country.resources["ships"] == 6
+    assert country.resources["ships"] == 3
     assert country.resources["happiness"] == 100
     assert country.resources["money"] == 0
 

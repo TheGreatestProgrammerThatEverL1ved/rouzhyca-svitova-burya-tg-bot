@@ -22,7 +22,6 @@ def _config():
         admins=[],
         registration_password=None,
         trade_timeout_seconds=300,
-        rules={},
         resource_caps={},
         default_country={},
         default_modifiers=config_module.CountryModifiers(),

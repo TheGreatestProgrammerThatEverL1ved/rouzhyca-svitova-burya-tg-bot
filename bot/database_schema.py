@@ -5,12 +5,9 @@ import time
 from copy import deepcopy
 from typing import Any, Dict, List, Optional
 
-from .config import (
-    parse_passive_effects,
-    parse_resource_caps,
-    passive_effects_to_dict,
-    resource_cap_to_dict,
-)
+from .config import parse_resource_caps, resource_cap_to_dict
+from .domain.campaign_effects import normalize_scheduled_effects
+from .domain.campaign_modifiers import normalize_campaign_modifiers
 
 
 class DatabaseNormalizer:
@@ -24,10 +21,6 @@ class DatabaseNormalizer:
             return {}
         parsed = parse_resource_caps(raw)
         return {name: resource_cap_to_dict(cap) for name, cap in parsed.items()}
-
-    def _normalise_passive_effects(self, raw: Optional[Any]) -> List[Dict[str, Any]]:
-        parsed = parse_passive_effects(raw)
-        return passive_effects_to_dict(parsed)
 
     def _normalise_control_decisions(
         self, raw: Optional[Dict[str, Any]]
@@ -372,39 +365,6 @@ class DatabaseNormalizer:
         if not isinstance(sysadmins, list):
             data["sysadmins"] = []
             pending_write = True
-        rules = data.get("rules")
-        normalized_rules: Dict[str, Dict[str, Any]] = {}
-        if isinstance(rules, dict):
-            for name, entry in rules.items():
-                if isinstance(entry, dict):
-                    enabled = bool(entry.get("enabled", False))
-                    modifiers = entry.get("modifiers", {})
-                    if not isinstance(modifiers, dict):
-                        modifiers = {}
-                        pending_write = True
-                    normalized_rules[name] = {
-                        "enabled": enabled,
-                        "modifiers": modifiers,
-                    }
-                elif isinstance(entry, bool):
-                    normalized_rules[name] = {"enabled": bool(entry), "modifiers": {}}
-                    pending_write = True
-            if normalized_rules != rules:
-                data["rules"] = normalized_rules
-                pending_write = True
-            else:
-                data["rules"] = dict(rules)
-        else:
-            data["rules"] = {}
-            if rules not in (None, {}):
-                pending_write = True
-
-        raw_passive_effects = data.get("passive_effects")
-        normalised_passive_effects = self._normalise_passive_effects(raw_passive_effects)
-        if normalised_passive_effects != (raw_passive_effects if isinstance(raw_passive_effects, list) else []):
-            pending_write = True
-        data["passive_effects"] = normalised_passive_effects
-
         raw_caps = data.get("resource_caps")
         legacy_caps: Dict[str, Any] = {}
         for legacy_key in ("divisions_per_steel", "ships_per_oil"):
@@ -447,6 +407,18 @@ class DatabaseNormalizer:
         if control_decision_history != data.get("control_decision_history"):
             pending_write = True
         data["control_decision_history"] = control_decision_history
+        scheduled_effects = normalize_scheduled_effects(
+            data.get("scheduled_campaign_effects")
+        )
+        if scheduled_effects != data.get("scheduled_campaign_effects"):
+            pending_write = True
+        data["scheduled_campaign_effects"] = scheduled_effects
+        campaign_modifiers = normalize_campaign_modifiers(
+            data.get("campaign_modifiers")
+        )
+        if campaign_modifiers != data.get("campaign_modifiers"):
+            pending_write = True
+        data["campaign_modifiers"] = campaign_modifiers
         wars = self._normalise_wars(data.get("wars"))
         if wars != data.get("wars"):
             pending_write = True

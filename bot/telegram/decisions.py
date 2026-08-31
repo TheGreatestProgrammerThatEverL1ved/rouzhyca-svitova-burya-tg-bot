@@ -9,14 +9,13 @@ from telegram.constants import ParseMode
 from ..application import DecisionWarService
 from ..config import BotConfig
 from ..database import Database
+from ..domain.state_changes import condition_failures, projection_has_negative
 from ..keyboards import control_decision_player_keyboard
 from ..utils import player_country
 from .common import (
-    _control_decision_condition_failures,
     _control_decision_is_available,
     _control_decision_max_uses,
     _control_decision_player_status_icon,
-    _control_decision_projection_has_negative,
     _control_decision_usage_counts,
     _control_decision_uses_remaining,
     _current_move_number,
@@ -78,12 +77,10 @@ async def show_country_decisions(
     else:
         for entry in visible_decisions:
             number = entry.get("number")
-            local_failed, foreign_failed = _control_decision_condition_failures(
+            local_failed, foreign_failed = condition_failures(
                 entry, snapshot, country_name
             )
-            resource_failed = _control_decision_projection_has_negative(
-                snapshot, country_name, entry
-            )
+            resource_failed = projection_has_negative(snapshot, country_name, entry)
             available = _control_decision_is_available(entry, usage_counts)
             selectable = not local_failed and not resource_failed and available
             if entry.get("enabled", True) is False:

@@ -2,7 +2,19 @@ from copy import deepcopy
 import ast
 from pathlib import Path
 
-from bot.domain.decisions import condition_failures, conditions_pass, country_at_war
+from bot.domain.state_changes import (
+    apply_changes,
+    condition_failures,
+    condition_key,
+    condition_passes,
+    conditions,
+    conditions_pass,
+    country_at_war,
+    match_country,
+    operand,
+    parse_condition_comparison,
+    projection_has_negative,
+)
 from bot.domain.economy import deal_purchase_error, purchase_cost
 from bot.domain.expressions import evaluate_numeric, integer_result
 from bot.domain.moves import resolve_move
@@ -58,6 +70,165 @@ def test_decisions_cover_local_foreign_global_and_war_conditions():
     assert condition_failures({"conditions": ["B.money < A.money"]}, state, "A") == (False, True)
 
 
+def test_condition_primitives_normalize_and_resolve_supported_operands():
+    state = {
+        "countries": {
+            "United Kingdom": _country("United Kingdom"),
+            "France": _country("France", money=7),
+        },
+        "global_variables": {"World Tension": "2.5"},
+    }
+    state["countries"]["United Kingdom"]["resources"]["Heavy-Industry"] = 12
+    state["countries"]["United Kingdom"]["extra_resources"]["Rare Earths"] = 3
+
+    assert condition_key(" Heavy-Industry! ") == "heavy_industry"
+    assert conditions(" money >= 1 ") == ["money >= 1"]
+    assert conditions([None, "", " oil > 0 ", 3]) == ["oil > 0", "3"]
+    assert conditions(("money > 0",)) == []
+    assert match_country(state, "united kingdom") == "United Kingdom"
+    assert operand("1.25", state, "United Kingdom") == 1.25
+    assert operand("heavy industry", state, "United Kingdom") == 12
+    assert operand("RARE-EARTHS", state, "United Kingdom") == 3
+    assert operand("france.MONEY", state, "United Kingdom") == 7
+    assert operand("global.world-tension", state, "United Kingdom") == 2.5
+    assert operand("unknown", state, "United Kingdom") is None
+    assert parse_condition_comparison(" money >= France.money ") == (
+        "money",
+        ">=",
+        "France.money",
+    )
+    assert parse_condition_comparison("at war with France") is None
+
+
+def test_condition_evaluation_preserves_local_foreign_and_war_classification():
+    state = {
+        "countries": {
+            "A": _country("A", money=10),
+            "B": _country("B", money=20),
+            "C": _country("C"),
+        },
+        "global_variables": {"tension": 2},
+        "wars": {
+            "active": {"countries": ["A", "B"], "ended_at": None},
+            "ended": {"countries": ["A", "C"], "ended_at": 1},
+        },
+    }
+    state["countries"]["A"]["extra_resources"]["uranium"] = 4
+
+    for condition in (
+        "at war",
+        "at war with b",
+        "money >= 10",
+        "uranium != 0",
+        "B.money > A.money",
+        "global.tension == 2",
+    ):
+        assert condition_passes(condition, state, "A")
+
+    assert not condition_passes("at war with C", state, "A")
+    assert not condition_passes("not a supported condition", state, "A")
+    assert condition_failures(
+        {"conditions": ["money > 10", "B.money < A.money"]}, state, "A"
+    ) == (True, True)
+    assert condition_failures(
+        {"conditions": ["Missing.money > 0"]}, state, "A"
+    ) == (True, False)
+
+
+def test_named_war_conditions_require_a_current_matching_opponent():
+    state = {
+        "countries": {
+            "A": _country("A"),
+            "B": _country("B"),
+            "C": _country("C"),
+            "D": _country("D"),
+        },
+        "wars": {
+            "active": {"countries": ["A", "B"], "ended_at": None},
+            "ended": {"countries": ["A", "C"], "ended_at": 1},
+        },
+    }
+
+    assert country_at_war(state, "A")
+    assert country_at_war(state, "A", "B")
+    assert country_at_war(state, "a", "b")
+    assert not country_at_war(state, "A", "D")
+    assert not country_at_war(state, "A", "Typo")
+    assert not country_at_war(state, "A", "C")
+
+
+def test_named_war_condition_rejects_an_opponent_removed_from_country_state():
+    state = {
+        "countries": {"A": _country("A")},
+        "wars": {
+            "stale": {"countries": ["A", "Deleted"], "ended_at": None}
+        },
+    }
+
+    assert country_at_war(state, "A")
+    assert not country_at_war(state, "A", "Deleted")
+    assert not condition_passes("at war with Deleted", state, "A")
+
+
+def test_changes_apply_local_extra_cross_country_and_global_deltas():
+    state = {
+        "countries": {
+            "A": _country("A", money=10),
+            "B": _country("B", oil=4),
+        },
+        "global_variables": {"tension": 5},
+    }
+    state["countries"]["A"]["extra_resources"]["uranium"] = 2
+    definition = {
+        "resource_changes": {"money": -4, "uranium": 3},
+        "country_resource_changes": {
+            "A": {"money": -1},
+            "B": {"oil": "-3", "uranium": 2},
+            "Missing": {"money": 100},
+        },
+        "global_changes": {"tension": -2, "score": 1},
+    }
+
+    assert not projection_has_negative(state, "A", definition)
+    apply_changes(state, "A", definition)
+
+    assert state["countries"]["A"]["resources"]["money"] == 5
+    assert state["countries"]["A"]["extra_resources"]["uranium"] == 5
+    assert state["countries"]["B"]["resources"]["oil"] == 1
+    assert state["countries"]["B"]["extra_resources"]["uranium"] == 2
+    assert state["global_variables"] == {"tension": 3, "score": 1}
+    assert "Missing" not in state["countries"]
+
+
+def test_negative_projection_combines_local_and_cross_country_changes():
+    state = {
+        "countries": {
+            "A": _country("A", money=5),
+            "B": _country("B", oil=4),
+        },
+        "global_variables": {"tension": 0},
+    }
+
+    assert projection_has_negative(
+        state,
+        "A",
+        {
+            "resource_changes": {"money": -4},
+            "country_resource_changes": {"A": {"money": -2}},
+        },
+    )
+    assert projection_has_negative(
+        state,
+        "A",
+        {"country_resource_changes": {"B": {"oil": -5}}},
+    )
+    assert not projection_has_negative(
+        state,
+        "A",
+        {"resource_changes": {"money": -5}, "global_changes": {"tension": -10}},
+    )
+
+
 def test_resource_expression_is_safe_and_requires_integer_result():
     assert integer_result(evaluate_numeric("money / 2 + steel", {"money": 10, "steel": 3}, {"money", "steel"})) == 8
     try:
@@ -68,22 +239,28 @@ def test_resource_expression_is_safe_and_requires_integer_result():
         raise AssertionError("function calls must be rejected")
 
 
-def test_move_resolver_returns_state_and_structured_outcomes_without_mutating_input():
+def test_move_resolver_ignores_legacy_campaign_fields_without_mutating_input():
     state = {
         "countries": {"A": _country("A", factories=1)},
         "global_variables": {"move_number": 1},
         "control_decisions": {"A": [{"number": 1, "name": "Stimulus", "resource_changes": {"money": 10}, "global_changes": {"tension": 2}, "conditions": ["money >= 0"]}]},
         "control_decision_choices": {"A": {"number": 1, "move": 1}},
         "control_decision_history": {},
+        "rules": {
+            "double_money_on_full_happiness": {"enabled": True},
+        },
+        "passive_effects": [
+            {"id": "grant", "resource_changes": {"money": 5}, "enabled": True}
+        ],
     }
     original = deepcopy(state)
-    effects = [{"id": "grant", "scope": "country", "resource_changes": {"money": 5}, "enabled": True, "interval": 1, "start_move": 1}]
-    result = resolve_move(state, rules={}, passive_effects=effects, caps={"money": {"max": 60, "per_resource": {}}})
+    result = resolve_move(state, caps={"money": {"max": 60, "per_resource": {}}})
     assert state == original
     assert result.state["countries"]["A"]["resources"]["money"] == 60
     assert result.state["global_variables"] == {"move_number": 2, "tension": 2}
     assert result.applied_decisions["A"]["number"] == 1
-    assert result.passive_effects["A"][0]["id"] == "grant"
+    assert result.state["rules"] == original["rules"]
+    assert result.state["passive_effects"] == original["passive_effects"]
 
 
 def test_move_resolver_caps_custom_resources_in_extra_storage():
@@ -95,8 +272,6 @@ def test_move_resolver_caps_custom_resources_in_extra_storage():
 
     result = resolve_move(
         state,
-        rules={},
-        passive_effects=[],
         caps={"uranium": {"max": 5, "per_resource": {}}},
     )
 

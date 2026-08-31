@@ -12,6 +12,19 @@ from .admin_common import (
     _clear_sysadmin_state, _display_input_prompt, _message_text_with_entities,
     _panel_state, _sysadmin_translator,
 )
+from .admin_campaign_effects import (
+    _apply_campaign_effect_changes,
+    _apply_campaign_effect_conditions,
+    _apply_campaign_effect_end,
+    _apply_campaign_effect_every,
+    _apply_campaign_effect_name,
+    _apply_campaign_effect_start,
+)
+from .admin_campaign_modifiers import (
+    _apply_campaign_modifier_conditions,
+    _apply_campaign_modifier_multiplier,
+    _apply_campaign_modifier_name,
+)
 from .admin_countries import (
     _apply_admin_promotion, _apply_country_description, _apply_disabled_resources,
     _apply_extra_resources, _apply_national_goal, _apply_player_assignment,
@@ -28,16 +41,14 @@ from .admin_localization import (
     _apply_edit_text_add_value, _apply_edit_text_update,
     _apply_locale_override_name, _apply_registration_password,
 )
-from .admin_rules import (
-    _apply_modifier_update, _apply_passive_effect_update, _apply_resource_cap_add,
-    _apply_resource_cap_bound, _apply_resource_cap_ratio_add,
-    _apply_resource_cap_ratio_update, _apply_rule_modifier_update,
-    _canonical_modifier_key, _modifier_value,
+from .admin_economy import (
+    _apply_modifier_update, _apply_resource_cap_add, _apply_resource_cap_bound,
+    _apply_resource_cap_ratio_add, _apply_resource_cap_ratio_update,
 )
 from .admin_settings import _apply_global_variable_value, _handle_global_variable_name_input
 from .announcements import _apply_sysadmin_announcement
 from .auth import is_admin, is_sysadmin
-from .common import _set_awaiting_input, get_translator as _get_translator
+from .common import get_translator as _get_translator
 from .sysadmin_roles import _render_role_assignment, _update_role_membership
 
 
@@ -173,65 +184,6 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         if handler == "modifier_value":
             await _apply_modifier_update(context, config, db, float(parsed_value), message)
             return
-        if handler == "rule_modifier":
-            await _apply_rule_modifier_update(context, config, db, float(parsed_value), message)
-            return
-        if handler == "passive_effect_update":
-            await _apply_passive_effect_update(
-                context,
-                config,
-                db,
-                parsed_value,
-                raw_text=text_value,
-                user_message=message,
-            )
-            return
-        if handler == "modifier_key":
-            modifier_key = text_value.strip()
-            if not modifier_key:
-                await message.reply_text(
-                    panel_translate(
-                        "validation",
-                        "modifier_key_required",
-                        default="Please provide a modifier key.",
-                    )
-                )
-                await _display_input_prompt(
-                    context,
-                    panel_state,
-                    panel_state.get("input_header", "Enter a value"),
-                )
-                return
-            modifier_key = _canonical_modifier_key(modifier_key)
-            panel_state["modifier"] = modifier_key
-            panel_state["stage"] = "value"
-            country = panel_state.get("country")
-            snapshot = db.snapshot()
-            current_value = _modifier_value(
-                snapshot.get("countries", {})
-                .get(country or "", {})
-                .get("modifiers", {}),
-                modifier_key,
-                config.default_modifiers.dict(),
-            )
-            header = (
-                f"Set the value for <b>{modifier_key}</b> in <b>{country}</b> (current: {current_value})."
-                if country
-                else f"Set the value for <b>{modifier_key}</b>."
-            )
-            panel_state["input_header"] = header
-            panel_state["input_back_callback"] = "admin:modifiers:modifier:back"
-            panel_state["input_cancel_callback"] = "admin:panel:back"
-            _set_awaiting_input(
-                context,
-                {
-                    "flow": flow,
-                    "handler": "modifier_value",
-                    "input_type": "float",
-                },
-            )
-            await _display_input_prompt(context, panel_state, header)
-            return
         if handler == "extra_resources":
             await _apply_extra_resources(context, config, db, text_value, message)
             return
@@ -267,6 +219,37 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "control_decision_uses":
             await _apply_control_decision_uses(context, db, int(parsed_value), message)
+            return
+        if handler == "campaign_effect_name":
+            await _apply_campaign_effect_name(context, db, text_value, message)
+            return
+        if handler == "campaign_effect_start":
+            await _apply_campaign_effect_start(context, db, int(parsed_value), message)
+            return
+        if handler == "campaign_effect_end":
+            await _apply_campaign_effect_end(context, db, text_value, message)
+            return
+        if handler == "campaign_effect_every":
+            await _apply_campaign_effect_every(context, db, int(parsed_value), message)
+            return
+        if handler == "campaign_effect_conditions":
+            await _apply_campaign_effect_conditions(context, db, text_value, message)
+            return
+        if handler == "campaign_effect_changes":
+            await _apply_campaign_effect_changes(context, db, text_value, message)
+            return
+        if handler == "campaign_modifier_name":
+            await _apply_campaign_modifier_name(context, db, text_value, message)
+            return
+        if handler == "campaign_modifier_multiplier":
+            await _apply_campaign_modifier_multiplier(
+                context, db, float(parsed_value), message
+            )
+            return
+        if handler == "campaign_modifier_conditions":
+            await _apply_campaign_modifier_conditions(
+                context, db, text_value, message
+            )
             return
         if handler == "assign_role_manual":
             role = panel_state.get("role")

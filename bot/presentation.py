@@ -7,6 +7,7 @@ from typing import Dict, List, Optional
 
 from markdown import markdown as render_markdown
 
+from .domain.campaign_modifiers import MODIFIER_ALIASES, SUPPORTED_MODIFIER_KEYS
 from .i18n import I18nManager, Translator
 from .models import Country, Trade
 from .utils import _format_trade_block, _resolved_resource_emojis, format_resource_label
@@ -24,9 +25,6 @@ MODIFIER_LABELS = {
     },
     "shipyard_cost_multiplier": {"label": "Shipyard cost multiplier"},
 }
-MODIFIER_ALIASES = {"income_multiplier": "factory_production"}
-
-
 def render_markdown_html(text: str) -> str:
     if not text:
         return ""
@@ -101,10 +99,19 @@ def describe_country(
         for name in sorted(country.disabled_resources)
     ]
     disabled_text = ", ".join(disabled_entries) if disabled_entries else none_label
+    static_modifiers = {}
+    for key in SUPPORTED_MODIFIER_KEYS:
+        if key in country.modifiers:
+            static_modifiers[key] = country.modifiers[key]
+        elif (
+            key == "factory_production"
+            and "income_multiplier" in country.modifiers
+        ):
+            static_modifiers[key] = country.modifiers["income_multiplier"]
     modifiers = (
         "\n".join(
             f"<b>{modifier_label(key, translator)}</b>: x{value}"
-            for key, value in country.modifiers.items()
+            for key, value in static_modifiers.items()
         )
         or none_label
     )

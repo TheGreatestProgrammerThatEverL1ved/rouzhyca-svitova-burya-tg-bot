@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from ..database import Database
+from ..domain.campaign_modifiers import resolve_all_effective_modifiers
 from ..domain.economy import enforce_caps
 from ..domain.resources import resource_value
 from ..domain.trades import apply_trade, validate_trade
@@ -102,10 +103,13 @@ class TradeService:
                 return
             before = _balances(state, trade, resources)
             apply_trade(state, trade)
+            effective_by_country = resolve_all_effective_modifiers(state)
             for country_name in (trade.from_country, trade.to_country):
                 record = state.get("countries", {}).get(country_name)
                 if record:
-                    enforce_caps(record, caps)
+                    enforce_caps(
+                        record, caps, effective_by_country.get(country_name, {})
+                    )
             after = _balances(state, trade, resources)
             war_ended = _end_peace_war(state, trade, self._clock()) if trade.trade_type == "peace" else None
             if trade.trade_type == "standard":

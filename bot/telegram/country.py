@@ -10,6 +10,7 @@ from telegram.constants import ParseMode
 from ..application import CountryService
 from ..config import BotConfig
 from ..database import Database
+from ..domain.campaign_modifiers import resolve_effective_modifiers
 from ..domain.economy import purchase_cost
 from ..i18n import Translator
 from ..keyboards import main_menu
@@ -90,6 +91,9 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
         config,
         country,
         translate,
+        effective_modifiers=resolve_effective_modifiers(
+            snapshot, country_name, country.modifiers
+        ),
         resource_emojis=emoji_map,
         has_control_decisions=bool(decisions),
     )
@@ -107,6 +111,7 @@ def _build_country_view_keyboard(
     *,
     resource_emojis: Optional[Dict[str, str]] = None,
     has_control_decisions: bool = False,
+    effective_modifiers: Optional[Dict[str, float]] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     disabled_resources = set(country.disabled_resources)
@@ -126,7 +131,9 @@ def _build_country_view_keyboard(
     for resource in PURCHASABLE_BUILDINGS:
         if resource in disabled_resources:
             continue
-        cost = _calculate_purchase_cost(config, country, resource)
+        cost = _calculate_purchase_cost(
+            config, country, resource, effective_modifiers=effective_modifiers
+        )
         if cost is None:
             continue
         building_emoji, building_name = _building_label_parts(
@@ -191,12 +198,22 @@ def _build_country_view_keyboard(
     return InlineKeyboardMarkup(rows)
 
 
-def _calculate_purchase_cost(config: BotConfig, country: Country, resource: str) -> Optional[int]:
+def _calculate_purchase_cost(
+    config: BotConfig,
+    country: Country,
+    resource: str,
+    *,
+    effective_modifiers: Optional[Dict[str, float]] = None,
+) -> Optional[int]:
     meta = PURCHASABLE_BUILDINGS.get(resource, {})
     return purchase_cost(
         config.purchase_prices.dict(),
         config.purchase_price_modifiers.dict(),
-        country.modifiers,
+        (
+            effective_modifiers
+            if effective_modifiers is not None
+            else country.modifiers
+        ),
         resource,
         meta.get("modifier_key"),
     )
@@ -329,7 +346,15 @@ async def _handle_country_purchase(
         )
         await show_country_view(query, context, config, db)
         return
-    cost = _calculate_purchase_cost(config, country, resource)
+    effective_modifiers = resolve_effective_modifiers(
+        snapshot, country_name, country.modifiers
+    )
+    cost = _calculate_purchase_cost(
+        config,
+        country,
+        resource,
+        effective_modifiers=effective_modifiers,
+    )
     if cost is None:
         await query.answer(
             translate(
@@ -344,9 +369,14 @@ async def _handle_country_purchase(
     actor = actor_from_user(query.from_user)
     timestamp = time.time()
     purchase = CountryService(db).purchase_building(
-        country=country_name, resource=resource, cost=cost
+        country=country_name,
+        resource=resource,
+        base_prices=config.purchase_prices.dict(),
+        global_modifiers=config.purchase_price_modifiers.dict(),
+        modifier_key=PURCHASABLE_BUILDINGS[resource].get("modifier_key"),
     )
     status = purchase.status
+    cost = purchase.cost
     emoji_map = _resource_emojis(context)
     building_label = format_resource_label(
         resource, emoji_map, translator=translate

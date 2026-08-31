@@ -52,7 +52,6 @@ def test_composed_handler_order_and_commands_are_unchanged(tmp_path, monkeypatch
 
     assert isinstance(application.bot_data["runtime_config"], RuntimeConfig)
     assert not {
-        "rules",
         "resource_caps",
         "tradable_resources",
         "registration_password",
