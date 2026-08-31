@@ -321,7 +321,7 @@ async def _send_database_export(query, context, db: Database, translate: Transla
     await query.answer(
         translate(
             "sysadmin_panel",
-            "database_exporting",
+            "database_exporting" if persisted else "database_exporting_memory",
             default="Preparing database export…"
             if persisted
             else "Preparing in-memory database snapshot…",

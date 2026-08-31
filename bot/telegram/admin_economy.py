@@ -1294,7 +1294,8 @@ async def _apply_resource_cap_add(
     context, config: BotConfig, db: Database, value_text: str, user_message=None
 ) -> None:
     state = _admin_state(context)
-    translate = state.get("translator")
+    translate = state.get("translator") or _admin_translator(context)
+    state["translator"] = translate
     raw_name = value_text.strip().lower()
     normalized = re.sub(r"[^a-z0-9_\s-]", "", raw_name)
     normalized = normalized.replace("-", " ")
@@ -1302,10 +1303,29 @@ async def _apply_resource_cap_add(
     if not normalized:
         if user_message is not None:
             await user_message.reply_text(
-                "Please provide a resource name using letters, numbers, or underscores.",
+                translate(
+                    "admin_resource_caps",
+                    "inputs.invalid_resource_name",
+                    default=(
+                        "Please provide a resource name using letters, numbers, "
+                        "or underscores."
+                    ),
+                ),
                 parse_mode=ParseMode.HTML,
             )
-        await _display_input_prompt(context, state, state.get("input_header", "Enter a resource name"))
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header")
+            or translate(
+                "admin_resource_caps",
+                "inputs.add_header",
+                default=(
+                    "Enter the resource name to configure caps for:\n"
+                    "Use lowercase words separated by spaces or underscores."
+                ),
+            ),
+        )
         return
 
     emoji_map = _resource_emojis(context)
@@ -1314,10 +1334,13 @@ async def _apply_resource_cap_add(
         _clear_awaiting_input(context)
         state["resource"] = normalized
         state["stage"] = "detail"
-        highlight = (
-            "<i>"
-            f"{escape(format_resource_label(normalized, emoji_map, translator=translate))}"
-            " already exists.</i>"
+        highlight = translate(
+            "admin_resource_caps",
+            "highlights.cap_exists",
+            default="<i>{label} already exists.</i>",
+            label=escape(
+                format_resource_label(normalized, emoji_map, translator=translate)
+            ),
         )
         await _render_resource_cap_detail(context, state, db, normalized, highlight=highlight)
         return
@@ -1329,10 +1352,13 @@ async def _apply_resource_cap_add(
     _clear_awaiting_input(context)
     state["resource"] = normalized
     state["stage"] = "detail"
-    highlight = (
-        "<i>"
-        f"{escape(format_resource_label(normalized, emoji_map, translator=translate))}"
-        " cap created.</i>"
+    highlight = translate(
+        "admin_resource_caps",
+        "highlights.cap_created",
+        default="<i>{label} cap created.</i>",
+        label=escape(
+            format_resource_label(normalized, emoji_map, translator=translate)
+        ),
     )
     await _render_resource_cap_detail(context, state, db, normalized, highlight=highlight)
 

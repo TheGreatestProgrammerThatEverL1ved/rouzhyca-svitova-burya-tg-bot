@@ -11,6 +11,7 @@ from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
 from .announcements import _alert_sysadmins
+from .common import get_translator
 
 
 logger = logging.getLogger(__name__)
@@ -119,17 +120,28 @@ async def handle_application_error(update: object, context: ContextTypes.DEFAULT
         return
 
     summary = _summarize_update_for_alert(update)
-    message_parts = ["There's an error", summary]
-    if error:
-        message_parts.append(_format_exception_details(error))
-    message = "\n\n".join(message_parts)
-    if len(message) > 4000:
-        message = message[:3997] + "..."
+
+    def localized_message(chat_id: int) -> str:
+        translate = get_translator(context, chat_id)
+        message_parts = [
+            translate(
+                "error_alerts",
+                "heading",
+                default="There's an error",
+            ),
+            summary,
+        ]
+        if error:
+            message_parts.append(_format_exception_details(error))
+        message = "\n\n".join(message_parts)
+        if len(message) > 4000:
+            return message[:3997] + "..."
+        return message
 
     try:
         await _alert_sysadmins(
             context,
-            message,
+            localized_message,
             label="unhandled application error",
         )
     except Exception:

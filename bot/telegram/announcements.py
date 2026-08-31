@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, Iterable, List, Mapping
+from typing import Any, Callable, Dict, Iterable, List, Mapping
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
@@ -31,19 +31,29 @@ def _admin_recipient_ids(config: BotConfig, db: Database | None = None) -> set[i
 
 
 async def _broadcast_message(
-    context, recipients: Iterable[int], text: str, *, label: str
+    context,
+    recipients: Iterable[int],
+    text: str | Callable[[int], str],
+    *,
+    label: str,
 ) -> int:
     sent = 0
     for chat_id in set(recipients):
         try:
-            await context.bot.send_message(chat_id=chat_id, text=text)
+            message = text(chat_id) if callable(text) else text
+            await context.bot.send_message(chat_id=chat_id, text=message)
             sent += 1
         except Exception:
             logger.exception("Failed to send %s", label, exc_info=True)
     return sent
 
 
-async def _alert_sysadmins(context, message: str, *, label: str = "sysadmin alert") -> None:
+async def _alert_sysadmins(
+    context,
+    message: str | Callable[[int], str],
+    *,
+    label: str = "sysadmin alert",
+) -> None:
     config: BotConfig | None = context.application.bot_data.get("config")
     sysadmins: Iterable[int] = getattr(config, "sysadmins", []) if config else []
     recipients: List[int] = []

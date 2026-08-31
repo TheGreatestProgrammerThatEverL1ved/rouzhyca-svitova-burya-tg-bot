@@ -4,7 +4,7 @@ import sys
 from collections import deque
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -130,6 +130,37 @@ def test_summarize_update_for_alert() -> None:
     assert "message_id=456" in summary
     assert '"text": "Yes"' in summary
     assert '"callback_data": "no"' in summary
+
+
+@pytest.mark.anyio("asyncio")
+async def test_application_error_heading_uses_sysadmin_language(tmp_path: Path) -> None:
+    sysadmin_id = 77
+    config = main.BotConfig(
+        bot_token="token",
+        sysadmins=[sysadmin_id],
+        enable_i18n=True,
+        default_language="en",
+    )
+    db = main.Database(path=tmp_path / "db.json")
+    db.register_player(sysadmin_id, name="Сисадмін")
+    db.set_player_language(sysadmin_id, "uk")
+    send_message = AsyncMock()
+    context = SimpleNamespace(
+        application=SimpleNamespace(
+            bot_data={
+                "config": config,
+                "db": db,
+                "i18n": main.I18nManager(config),
+            }
+        ),
+        bot=SimpleNamespace(send_message=send_message),
+        error=RuntimeError("boom"),
+    )
+    error_alerts._LAST_ERROR_ALERTS.clear()
+
+    await error_alerts.handle_application_error(None, context)
+
+    assert send_message.await_args.kwargs["text"].startswith("Сталася помилка\n\n")
 
 
 def test_keyboard_token_helpers() -> None:
