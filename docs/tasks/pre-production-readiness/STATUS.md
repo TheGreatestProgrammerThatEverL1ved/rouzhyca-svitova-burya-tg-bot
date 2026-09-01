@@ -8,10 +8,12 @@ Accepted Phase 2 baseline: `89b811f341b9864515d9b8ad389523f7359b1b89`.
 
 Accepted Phase 3 baseline: `d602e0cd816120cd5a9bf634bc22901defcb1474`.
 
-Overall state: **Phases 1–3 accepted; Phase 4 ready for independent acceptance**;
-Phase 5 and Final Validation have not started.
+Accepted Phase 4 baseline: `5a6cf901e4a04c5c9d4da9198ecb7335dd2aa6d4`.
 
-Next phase after Phase 4 acceptance: **Phase 5 — SysAdmin self-test button**.
+Overall state: **Phases 1–4 accepted; Phase 5 ready for independent acceptance**.
+
+After Phase 5 acceptance, **Final pre-production validation** is the only
+remaining program task.
 
 ## Phase 1 — Complete i18n coverage
 
@@ -385,8 +387,84 @@ Validation evidence:
   including the committed E2E database, parsed successfully.
 - Standalone CLI and `--json` modes completed with PASS; `git diff --check` passed.
 
-**Phase 4 is ready for independent acceptance. Stop here; do not begin Phase 5
-until Phase 4 is accepted.**
+Phase 4 was independently accepted at
+`5a6cf901e4a04c5c9d4da9198ecb7335dd2aa6d4`.
+
+## Phase 5 — SysAdmin self-test button
+
+Implementation, regression coverage, and i18n commit:
+`e9faa229d1bb7df04a2992b20537eefdf9fca349`.
+
+Delivered:
+
+- Added a localized `Run self-test` action to the existing SysAdmin panel and
+  regrouped all existing capabilities into six two-action rows with Back alone.
+  The only intentional callback expressions are `sysadmin:self_test`,
+  `sysadmin:self_test:confirm`, and the confirmation screen's existing
+  `sysadmin:panel` return route.
+- Added explicit EN/UK confirmation text stating that the built-in isolated
+  25-country / 50-player scenario does not use or modify the active game database,
+  never connects to Cloudflare R2, and may briefly use CPU. Confirm and Cancel are
+  separate actions; the first callback never starts the simulator.
+- Removed the simulator's top-level dependency on `bot.main`. The real `start`,
+  callback, and text routing entry points are now imported only inside the
+  isolated Telegram exercise, keeping normal
+  `main -> sysadmin_router -> diagnostics` composition acyclic. A fresh-process
+  import regression covers the production composition path.
+- Added one application-scoped in-flight task guard. Confirmation creates the
+  guard before its first await, runs the existing `run_game_simulation()` through
+  `asyncio.to_thread()`, and uses a 120-second user-facing wait around a shielded
+  worker task. A timeout therefore cannot cancel the underlying thread or permit
+  another run before that worker actually finishes.
+- The worker owns a `TemporaryDirectory`, always removes it after success or
+  failure, and uses the diagnostics-owned
+  `DEFAULT_GAME_SIMULATION_FIXTURE`. The standalone CLI now uses the same constant;
+  no fixture is copied into `bot/data`.
+- Added concise localized PASS output with scenario size, move count, total/load,
+  Telegram, admin, purchase/deal/trade, per-move timings, local saves, zero remote
+  operations, and a shortened stable digest. FAIL output includes a safe exception
+  type and concise invariant/generic detail, logs the full exception through the
+  application logger, and returns to the SysAdmin panel. Timeout and busy states
+  are localized separately.
+- Added route-level regressions for player/Admin denial of both manually crafted
+  callback forms, authorized confirmation, event-loop responsiveness, execution
+  on a different thread, duplicate rejection, guard release after success/failure,
+  and guard retention after a UI timeout while the worker remains active.
+- Added explicit PASS/FAIL safety coverage with a separate sentinel live
+  `Database`, convincing R2 credentials, forbidden R2 discovery/upload/download,
+  and unchanged live bytes/state, RuntimeConfig reference, I18n translations, and
+  `application.bot_data["db"]` identity.
+
+Representative local diagnostic observation:
+
+- The isolated self-test worker passed in `179.94 ms` total, including
+  `100.49 ms` of synthetic Telegram routing, with 19 local saves, zero remote
+  uploads/downloads, and stable digest
+  `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`.
+  This is an operational observation, not a CI performance threshold.
+
+Validation evidence:
+
+- Untouched accepted Phase 4 baseline: `301 passed in 2.56s`.
+- Focused SysAdmin self-test, simulator/R2 isolation, keyboard, authorization,
+  i18n, and callback/architecture suite: `45 passed in 2.35s`.
+- Final Phase 5 hermetic suite: `314 passed in 3.19s`.
+- Phase 1 i18n contract plus callback/command architecture inventory:
+  `12 passed in 1.45s`; all 271 callback expressions and complete Admin/SysAdmin
+  command routing are accounted for.
+- The standalone simulator passed once before implementation (`167.09 ms`) and
+  twice afterward (`170.14 ms` and `170.06 ms`). All three runs retained 25
+  countries, 50 players, 3 moves, 19 local saves, zero remote operations, and the
+  accepted stable digest.
+- `.venv/bin/python -m compileall -q bot scripts` passed; all 61 discoverable bot
+  modules imported, including the production composition root and diagnostics.
+- All 8 repository JSON files parsed. English and Ukrainian each contain 800
+  scalar messages, shared international contains 24, and EN/UK topology and
+  formatter placeholders match exactly.
+- Staged implementation `git diff --check` passed.
+
+**Phase 5 is ready for independent acceptance. Stop here; do not begin Final
+Validation.**
 
 ## Planning evidence (historical)
 
@@ -407,10 +485,10 @@ until Phase 4 is accepted.**
 
 1. Phase 1 — Complete i18n coverage: accepted.
 2. Phase 2 — Admin discoverability and menu polish: accepted.
-3. Phase 3 — Performance/code-efficiency audit: ready for independent acceptance.
-4. Phase 4 — Whole-system E2E simulation and benchmark harness: next after Phase
-   3 acceptance.
-5. Phase 5 — SysAdmin self-test button using the isolated simulator.
-6. Final Validation — final pre-production checks after Phases 1–5 are accepted.
+3. Phase 3 — Performance/code-efficiency audit: accepted.
+4. Phase 4 — Whole-system E2E simulation and benchmark harness: accepted.
+5. Phase 5 — SysAdmin self-test button using the isolated simulator: ready for
+   independent acceptance.
+6. Final Validation — the only remaining program task after Phase 5 acceptance.
 
 Do not start later phases early unless required to make the current phase correct and testable.
