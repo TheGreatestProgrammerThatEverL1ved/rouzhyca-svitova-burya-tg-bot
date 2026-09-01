@@ -1,0 +1,1761 @@
+{
+  "countries": {
+    "Aurelia": {
+      "name": "Aurelia",
+      "flag": "🇦🇹",
+      "resources": {
+        "money": 1200,
+        "happiness": 70,
+        "factories": 4,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 35,
+        "ships": 12,
+        "steel": 20,
+        "oil": 10
+      },
+      "description": "Aurelia is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 8,
+        "rubber": 5,
+        "influence": 10
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "aurelia-oil-contract",
+          "label": "Strategic oil shipment",
+          "resource": "oil",
+          "price_per_unit": 25,
+          "max_per_move": 4
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.2,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.25,
+        "ship_cap_multiplier": 0.8,
+        "factory_cost_multiplier": 1.1,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Aurelia's economic stability.",
+      "players": [
+        1001,
+        1002
+      ]
+    },
+    "Borealis": {
+      "name": "Borealis",
+      "flag": "🇧🇪",
+      "resources": {
+        "money": 1100,
+        "happiness": 65,
+        "factories": 5,
+        "military_factories": 3,
+        "shipyards": 2,
+        "divisions": 60,
+        "ships": 20,
+        "steel": 30,
+        "oil": 20
+      },
+      "description": "Borealis is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 9,
+        "rubber": 6,
+        "influence": 11
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "borealis-steel-contract",
+          "label": "Regional steel shipment",
+          "resource": "steel",
+          "price_per_unit": 21,
+          "max_per_move": 3
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Borealis's economic stability.",
+      "players": [
+        1003,
+        1004
+      ]
+    },
+    "Cyrene": {
+      "name": "Cyrene",
+      "flag": "🇨🇿",
+      "resources": {
+        "money": 940,
+        "happiness": 62,
+        "factories": 5,
+        "military_factories": 4,
+        "shipyards": 3,
+        "divisions": 28,
+        "ships": 10,
+        "steel": 22,
+        "oil": 14
+      },
+      "description": "Cyrene is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 10,
+        "rubber": 7,
+        "influence": 12
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "cyrene-steel-contract",
+          "label": "Regional steel shipment",
+          "resource": "steel",
+          "price_per_unit": 22,
+          "max_per_move": 3
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Cyrene's economic stability.",
+      "players": [
+        1005,
+        1006
+      ]
+    },
+    "Dalmatia": {
+      "name": "Dalmatia",
+      "flag": "🇩🇰",
+      "resources": {
+        "money": 960,
+        "happiness": 63,
+        "factories": 6,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 30,
+        "ships": 11,
+        "steel": 24,
+        "oil": 15
+      },
+      "description": "Dalmatia is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 11,
+        "rubber": 8,
+        "influence": 13
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "dalmatia-steel-contract",
+          "label": "Regional steel shipment",
+          "resource": "steel",
+          "price_per_unit": 23,
+          "max_per_move": 3
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Dalmatia's economic stability.",
+      "players": [
+        1007,
+        1008
+      ]
+    },
+    "Estoria": {
+      "name": "Estoria",
+      "flag": "🇪🇪",
+      "resources": {
+        "money": 980,
+        "happiness": 64,
+        "factories": 3,
+        "military_factories": 3,
+        "shipyards": 2,
+        "divisions": 32,
+        "ships": 12,
+        "steel": 26,
+        "oil": 16
+      },
+      "description": "Estoria is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 12,
+        "rubber": 9,
+        "influence": 14
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "estoria-steel-contract",
+          "label": "Regional steel shipment",
+          "resource": "steel",
+          "price_per_unit": 24,
+          "max_per_move": 3
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Estoria's economic stability.",
+      "players": [
+        1009,
+        1010
+      ]
+    },
+    "Faron": {
+      "name": "Faron",
+      "flag": "🇫🇮",
+      "resources": {
+        "money": 1000,
+        "happiness": 65,
+        "factories": 4,
+        "military_factories": 4,
+        "shipyards": 3,
+        "divisions": 34,
+        "ships": 13,
+        "steel": 28,
+        "oil": 17
+      },
+      "description": "Faron is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 13,
+        "rubber": 10,
+        "influence": 10
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "faron-steel-contract",
+          "label": "Regional steel shipment",
+          "resource": "steel",
+          "price_per_unit": 25,
+          "max_per_move": 3
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.05,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Faron's economic stability.",
+      "players": [
+        1011,
+        1012
+      ]
+    },
+    "Galicia": {
+      "name": "Galicia",
+      "flag": "🇬🇷",
+      "resources": {
+        "money": 1020,
+        "happiness": 66,
+        "factories": 5,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 36,
+        "ships": 14,
+        "steel": 30,
+        "oil": 18
+      },
+      "description": "Galicia is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 14,
+        "rubber": 11,
+        "influence": 11
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Galicia's economic stability.",
+      "players": [
+        1013,
+        1014
+      ]
+    },
+    "Helvetia": {
+      "name": "Helvetia",
+      "flag": "🇨🇭",
+      "resources": {
+        "money": 1040,
+        "happiness": 67,
+        "factories": 6,
+        "military_factories": 3,
+        "shipyards": 2,
+        "divisions": 38,
+        "ships": 15,
+        "steel": 32,
+        "oil": 19
+      },
+      "description": "Helvetia is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 15,
+        "rubber": 5,
+        "influence": 12
+      },
+      "disabled_resources": [
+        "rubber"
+      ],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Helvetia's economic stability.",
+      "players": [
+        1015,
+        1016
+      ]
+    },
+    "Illyria": {
+      "name": "Illyria",
+      "flag": "🇮🇪",
+      "resources": {
+        "money": 1060,
+        "happiness": 68,
+        "factories": 3,
+        "military_factories": 4,
+        "shipyards": 3,
+        "divisions": 40,
+        "ships": 16,
+        "steel": 34,
+        "oil": 20
+      },
+      "description": "Illyria is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 16,
+        "rubber": 6,
+        "influence": 13
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Illyria's economic stability.",
+      "players": [
+        1017,
+        1018
+      ]
+    },
+    "Jutland": {
+      "name": "Jutland",
+      "flag": "🇯🇵",
+      "resources": {
+        "money": 1080,
+        "happiness": 69,
+        "factories": 4,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 42,
+        "ships": 17,
+        "steel": 36,
+        "oil": 21
+      },
+      "description": "Jutland is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 17,
+        "rubber": 7,
+        "influence": 14
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Jutland's economic stability.",
+      "players": [
+        1019,
+        1020
+      ]
+    },
+    "Karsia": {
+      "name": "Karsia",
+      "flag": "🇰🇷",
+      "resources": {
+        "money": 1100,
+        "happiness": 70,
+        "factories": 5,
+        "military_factories": 3,
+        "shipyards": 2,
+        "divisions": 44,
+        "ships": 18,
+        "steel": 38,
+        "oil": 22
+      },
+      "description": "Karsia is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 18,
+        "rubber": 8,
+        "influence": 10
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.05,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Karsia's economic stability.",
+      "players": [
+        1021,
+        1022
+      ]
+    },
+    "Lusitania": {
+      "name": "Lusitania",
+      "flag": "🇱🇹",
+      "resources": {
+        "money": 1120,
+        "happiness": 71,
+        "factories": 6,
+        "military_factories": 4,
+        "shipyards": 3,
+        "divisions": 46,
+        "ships": 19,
+        "steel": 40,
+        "oil": 23
+      },
+      "description": "Lusitania is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 19,
+        "rubber": 9,
+        "influence": 11
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Lusitania's economic stability.",
+      "players": [
+        1023,
+        1024
+      ]
+    },
+    "Moravia": {
+      "name": "Moravia",
+      "flag": "🇲🇩",
+      "resources": {
+        "money": 1140,
+        "happiness": 72,
+        "factories": 3,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 48,
+        "ships": 20,
+        "steel": 42,
+        "oil": 24
+      },
+      "description": "Moravia is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 20,
+        "rubber": 10,
+        "influence": 12
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Moravia's economic stability.",
+      "players": [
+        1025,
+        1026
+      ]
+    },
+    "Nordland": {
+      "name": "Nordland",
+      "flag": "🇳🇴",
+      "resources": {
+        "money": 1160,
+        "happiness": 73,
+        "factories": 4,
+        "military_factories": 3,
+        "shipyards": 2,
+        "divisions": 50,
+        "ships": 21,
+        "steel": 44,
+        "oil": 25
+      },
+      "description": "Nordland is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 21,
+        "rubber": 11,
+        "influence": 13
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Nordland's economic stability.",
+      "players": [
+        1027,
+        1028
+      ]
+    },
+    "Orinth": {
+      "name": "Orinth",
+      "flag": "🇵🇱",
+      "resources": {
+        "money": 1180,
+        "happiness": 74,
+        "factories": 5,
+        "military_factories": 4,
+        "shipyards": 3,
+        "divisions": 52,
+        "ships": 22,
+        "steel": 46,
+        "oil": 26
+      },
+      "description": "Orinth is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 22,
+        "rubber": 5,
+        "influence": 14
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Orinth's economic stability.",
+      "players": [
+        1029,
+        1030
+      ]
+    },
+    "Pannonia": {
+      "name": "Pannonia",
+      "flag": "🇵🇹",
+      "resources": {
+        "money": 1200,
+        "happiness": 75,
+        "factories": 6,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 54,
+        "ships": 23,
+        "steel": 48,
+        "oil": 27
+      },
+      "description": "Pannonia is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 23,
+        "rubber": 6,
+        "influence": 10
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.05,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Pannonia's economic stability.",
+      "players": [
+        1031,
+        1032
+      ]
+    },
+    "Quintara": {
+      "name": "Quintara",
+      "flag": "🇷🇴",
+      "resources": {
+        "money": 1220,
+        "happiness": 76,
+        "factories": 3,
+        "military_factories": 3,
+        "shipyards": 2,
+        "divisions": 56,
+        "ships": 24,
+        "steel": 50,
+        "oil": 28
+      },
+      "description": "Quintara is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 24,
+        "rubber": 7,
+        "influence": 11
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Quintara's economic stability.",
+      "players": [
+        1033,
+        1034
+      ]
+    },
+    "Ruthenia": {
+      "name": "Ruthenia",
+      "flag": "🇺🇦",
+      "resources": {
+        "money": 1240,
+        "happiness": 77,
+        "factories": 4,
+        "military_factories": 4,
+        "shipyards": 3,
+        "divisions": 58,
+        "ships": 25,
+        "steel": 52,
+        "oil": 29
+      },
+      "description": "Ruthenia is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 25,
+        "rubber": 8,
+        "influence": 12
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Ruthenia's economic stability.",
+      "players": [
+        1035,
+        1036
+      ]
+    },
+    "Sarmatia": {
+      "name": "Sarmatia",
+      "flag": "🇸🇰",
+      "resources": {
+        "money": 1260,
+        "happiness": 78,
+        "factories": 5,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 60,
+        "ships": 26,
+        "steel": 54,
+        "oil": 30
+      },
+      "description": "Sarmatia is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 26,
+        "rubber": 9,
+        "influence": 13
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Sarmatia's economic stability.",
+      "players": [
+        1037,
+        1038
+      ]
+    },
+    "Thrace": {
+      "name": "Thrace",
+      "flag": "🇹🇷",
+      "resources": {
+        "money": 1280,
+        "happiness": 79,
+        "factories": 6,
+        "military_factories": 3,
+        "shipyards": 2,
+        "divisions": 62,
+        "ships": 27,
+        "steel": 56,
+        "oil": 31
+      },
+      "description": "Thrace is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 27,
+        "rubber": 10,
+        "influence": 14
+      },
+      "disabled_resources": [
+        "rubber"
+      ],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Thrace's economic stability.",
+      "players": [
+        1039,
+        1040
+      ]
+    },
+    "Umbria": {
+      "name": "Umbria",
+      "flag": "🇬🇧",
+      "resources": {
+        "money": 1300,
+        "happiness": 60,
+        "factories": 3,
+        "military_factories": 4,
+        "shipyards": 3,
+        "divisions": 64,
+        "ships": 28,
+        "steel": 58,
+        "oil": 32
+      },
+      "description": "Umbria is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 28,
+        "rubber": 11,
+        "influence": 10
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.05,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Umbria's economic stability.",
+      "players": [
+        1041,
+        1042
+      ]
+    },
+    "Valoria": {
+      "name": "Valoria",
+      "flag": "🇻🇦",
+      "resources": {
+        "money": 1320,
+        "happiness": 61,
+        "factories": 4,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 66,
+        "ships": 29,
+        "steel": 60,
+        "oil": 33
+      },
+      "description": "Valoria is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 29,
+        "rubber": 5,
+        "influence": 11
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Valoria's economic stability.",
+      "players": [
+        1043,
+        1044
+      ]
+    },
+    "Wendia": {
+      "name": "Wendia",
+      "flag": "🇸🇪",
+      "resources": {
+        "money": 1340,
+        "happiness": 62,
+        "factories": 5,
+        "military_factories": 3,
+        "shipyards": 2,
+        "divisions": 68,
+        "ships": 30,
+        "steel": 62,
+        "oil": 34
+      },
+      "description": "Wendia is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 30,
+        "rubber": 6,
+        "influence": 12
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Wendia's economic stability.",
+      "players": [
+        1045,
+        1046
+      ]
+    },
+    "Xanthia": {
+      "name": "Xanthia",
+      "flag": "🇭🇷",
+      "resources": {
+        "money": 1360,
+        "happiness": 63,
+        "factories": 6,
+        "military_factories": 4,
+        "shipyards": 3,
+        "divisions": 70,
+        "ships": 31,
+        "steel": 64,
+        "oil": 35
+      },
+      "description": "Xanthia is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 31,
+        "rubber": 7,
+        "influence": 13
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Xanthia's economic stability.",
+      "players": [
+        1047,
+        1048
+      ]
+    },
+    "Ypres": {
+      "name": "Ypres",
+      "flag": "🇫🇷",
+      "resources": {
+        "money": 1380,
+        "happiness": 64,
+        "factories": 3,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 72,
+        "ships": 32,
+        "steel": 66,
+        "oil": 36
+      },
+      "description": "Ypres is a deterministic Phase 4 simulation country.",
+      "extra_resources": {
+        "aluminum": 32,
+        "rubber": 8,
+        "influence": 14
+      },
+      "disabled_resources": [],
+      "deals": [],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Maintain Ypres's economic stability.",
+      "players": [
+        1049,
+        1050
+      ]
+    }
+  },
+  "players": {
+    "1001": {
+      "user_id": 1001,
+      "name": "Player 01-1",
+      "username": "player_1001",
+      "country": "Aurelia",
+      "language": "en"
+    },
+    "1002": {
+      "user_id": 1002,
+      "name": "Player 01-2",
+      "username": "player_1002",
+      "country": "Aurelia",
+      "language": "uk"
+    },
+    "1003": {
+      "user_id": 1003,
+      "name": "Player 02-1",
+      "username": "player_1003",
+      "country": "Borealis",
+      "language": "en"
+    },
+    "1004": {
+      "user_id": 1004,
+      "name": "Player 02-2",
+      "username": "player_1004",
+      "country": "Borealis",
+      "language": "uk"
+    },
+    "1005": {
+      "user_id": 1005,
+      "name": "Player 03-1",
+      "username": "player_1005",
+      "country": "Cyrene",
+      "language": "en"
+    },
+    "1006": {
+      "user_id": 1006,
+      "name": "Player 03-2",
+      "username": "player_1006",
+      "country": "Cyrene",
+      "language": "uk"
+    },
+    "1007": {
+      "user_id": 1007,
+      "name": "Player 04-1",
+      "username": "player_1007",
+      "country": "Dalmatia",
+      "language": "en"
+    },
+    "1008": {
+      "user_id": 1008,
+      "name": "Player 04-2",
+      "username": "player_1008",
+      "country": "Dalmatia",
+      "language": "uk"
+    },
+    "1009": {
+      "user_id": 1009,
+      "name": "Player 05-1",
+      "username": "player_1009",
+      "country": "Estoria",
+      "language": "en"
+    },
+    "1010": {
+      "user_id": 1010,
+      "name": "Player 05-2",
+      "username": "player_1010",
+      "country": "Estoria",
+      "language": "uk"
+    },
+    "1011": {
+      "user_id": 1011,
+      "name": "Player 06-1",
+      "username": "player_1011",
+      "country": "Faron",
+      "language": "en"
+    },
+    "1012": {
+      "user_id": 1012,
+      "name": "Player 06-2",
+      "username": "player_1012",
+      "country": "Faron",
+      "language": "uk"
+    },
+    "1013": {
+      "user_id": 1013,
+      "name": "Player 07-1",
+      "username": "player_1013",
+      "country": "Galicia",
+      "language": "en"
+    },
+    "1014": {
+      "user_id": 1014,
+      "name": "Player 07-2",
+      "username": "player_1014",
+      "country": "Galicia",
+      "language": "uk"
+    },
+    "1015": {
+      "user_id": 1015,
+      "name": "Player 08-1",
+      "username": "player_1015",
+      "country": "Helvetia",
+      "language": "en"
+    },
+    "1016": {
+      "user_id": 1016,
+      "name": "Player 08-2",
+      "username": "player_1016",
+      "country": "Helvetia",
+      "language": "uk"
+    },
+    "1017": {
+      "user_id": 1017,
+      "name": "Player 09-1",
+      "username": "player_1017",
+      "country": "Illyria",
+      "language": "en"
+    },
+    "1018": {
+      "user_id": 1018,
+      "name": "Player 09-2",
+      "username": "player_1018",
+      "country": "Illyria",
+      "language": "uk"
+    },
+    "1019": {
+      "user_id": 1019,
+      "name": "Player 10-1",
+      "username": "player_1019",
+      "country": "Jutland",
+      "language": "en"
+    },
+    "1020": {
+      "user_id": 1020,
+      "name": "Player 10-2",
+      "username": "player_1020",
+      "country": "Jutland",
+      "language": "uk"
+    },
+    "1021": {
+      "user_id": 1021,
+      "name": "Player 11-1",
+      "username": "player_1021",
+      "country": "Karsia",
+      "language": "en"
+    },
+    "1022": {
+      "user_id": 1022,
+      "name": "Player 11-2",
+      "username": "player_1022",
+      "country": "Karsia",
+      "language": "uk"
+    },
+    "1023": {
+      "user_id": 1023,
+      "name": "Player 12-1",
+      "username": "player_1023",
+      "country": "Lusitania",
+      "language": "en"
+    },
+    "1024": {
+      "user_id": 1024,
+      "name": "Player 12-2",
+      "username": "player_1024",
+      "country": "Lusitania",
+      "language": "uk"
+    },
+    "1025": {
+      "user_id": 1025,
+      "name": "Player 13-1",
+      "username": "player_1025",
+      "country": "Moravia",
+      "language": "en"
+    },
+    "1026": {
+      "user_id": 1026,
+      "name": "Player 13-2",
+      "username": "player_1026",
+      "country": "Moravia",
+      "language": "uk"
+    },
+    "1027": {
+      "user_id": 1027,
+      "name": "Player 14-1",
+      "username": "player_1027",
+      "country": "Nordland",
+      "language": "en"
+    },
+    "1028": {
+      "user_id": 1028,
+      "name": "Player 14-2",
+      "username": "player_1028",
+      "country": "Nordland",
+      "language": "uk"
+    },
+    "1029": {
+      "user_id": 1029,
+      "name": "Player 15-1",
+      "username": "player_1029",
+      "country": "Orinth",
+      "language": "en"
+    },
+    "1030": {
+      "user_id": 1030,
+      "name": "Player 15-2",
+      "username": "player_1030",
+      "country": "Orinth",
+      "language": "uk"
+    },
+    "1031": {
+      "user_id": 1031,
+      "name": "Player 16-1",
+      "username": "player_1031",
+      "country": "Pannonia",
+      "language": "en"
+    },
+    "1032": {
+      "user_id": 1032,
+      "name": "Player 16-2",
+      "username": "player_1032",
+      "country": "Pannonia",
+      "language": "uk"
+    },
+    "1033": {
+      "user_id": 1033,
+      "name": "Player 17-1",
+      "username": "player_1033",
+      "country": "Quintara",
+      "language": "en"
+    },
+    "1034": {
+      "user_id": 1034,
+      "name": "Player 17-2",
+      "username": "player_1034",
+      "country": "Quintara",
+      "language": "uk"
+    },
+    "1035": {
+      "user_id": 1035,
+      "name": "Player 18-1",
+      "username": "player_1035",
+      "country": "Ruthenia",
+      "language": "en"
+    },
+    "1036": {
+      "user_id": 1036,
+      "name": "Player 18-2",
+      "username": "player_1036",
+      "country": "Ruthenia",
+      "language": "uk"
+    },
+    "1037": {
+      "user_id": 1037,
+      "name": "Player 19-1",
+      "username": "player_1037",
+      "country": "Sarmatia",
+      "language": "en"
+    },
+    "1038": {
+      "user_id": 1038,
+      "name": "Player 19-2",
+      "username": "player_1038",
+      "country": "Sarmatia",
+      "language": "uk"
+    },
+    "1039": {
+      "user_id": 1039,
+      "name": "Player 20-1",
+      "username": "player_1039",
+      "country": "Thrace",
+      "language": "en"
+    },
+    "1040": {
+      "user_id": 1040,
+      "name": "Player 20-2",
+      "username": "player_1040",
+      "country": "Thrace",
+      "language": "uk"
+    },
+    "1041": {
+      "user_id": 1041,
+      "name": "Player 21-1",
+      "username": "player_1041",
+      "country": "Umbria",
+      "language": "en"
+    },
+    "1042": {
+      "user_id": 1042,
+      "name": "Player 21-2",
+      "username": "player_1042",
+      "country": "Umbria",
+      "language": "uk"
+    },
+    "1043": {
+      "user_id": 1043,
+      "name": "Player 22-1",
+      "username": "player_1043",
+      "country": "Valoria",
+      "language": "en"
+    },
+    "1044": {
+      "user_id": 1044,
+      "name": "Player 22-2",
+      "username": "player_1044",
+      "country": "Valoria",
+      "language": "uk"
+    },
+    "1045": {
+      "user_id": 1045,
+      "name": "Player 23-1",
+      "username": "player_1045",
+      "country": "Wendia",
+      "language": "en"
+    },
+    "1046": {
+      "user_id": 1046,
+      "name": "Player 23-2",
+      "username": "player_1046",
+      "country": "Wendia",
+      "language": "uk"
+    },
+    "1047": {
+      "user_id": 1047,
+      "name": "Player 24-1",
+      "username": "player_1047",
+      "country": "Xanthia",
+      "language": "en"
+    },
+    "1048": {
+      "user_id": 1048,
+      "name": "Player 24-2",
+      "username": "player_1048",
+      "country": "Xanthia",
+      "language": "uk"
+    },
+    "1049": {
+      "user_id": 1049,
+      "name": "Player 25-1",
+      "username": "player_1049",
+      "country": "Ypres",
+      "language": "en"
+    },
+    "1050": {
+      "user_id": 1050,
+      "name": "Player 25-2",
+      "username": "player_1050",
+      "country": "Ypres",
+      "language": "uk"
+    }
+  },
+  "trades": {
+    "40": {
+      "trade_id": "40",
+      "from_country": "Dalmatia",
+      "to_country": "Estoria",
+      "offer_from": {
+        "steel": 2
+      },
+      "offer_to": {
+        "oil": 1
+      },
+      "signatures": {
+        "Dalmatia": {
+          "1007": true,
+          "1008": false
+        },
+        "Estoria": {
+          "1009": false,
+          "1010": false
+        }
+      },
+      "created_at": 1700000100.0,
+      "expires_at": 1700003700.0,
+      "trade_type": "standard",
+      "notifications": [],
+      "broadcasted_at": null
+    }
+  },
+  "global_variables": {
+    "tension": 2,
+    "move_number": 1,
+    "world_market": 100,
+    "war_support": 55
+  },
+  "sequence": {
+    "trade_id": 41
+  },
+  "admins": [
+    1001
+  ],
+  "sysadmins": [
+    1002
+  ],
+  "tradable_resources": [
+    "money",
+    "steel",
+    "oil",
+    "divisions",
+    "ships",
+    "aluminum",
+    "rubber"
+  ],
+  "settings": {
+    "registration_password": "",
+    "registration_password_required": false,
+    "enable_i18n": true,
+    "default_language": "en",
+    "pending_trade_broadcasts": []
+  },
+  "trade_history": [
+    {
+      "trade_id": "39",
+      "from_country": "Cyrene",
+      "to_country": "Dalmatia",
+      "offer_from": {
+        "money": 40
+      },
+      "offer_to": {
+        "steel": 1
+      },
+      "signatures": {
+        "Cyrene": {
+          "1005": true,
+          "1006": true
+        },
+        "Dalmatia": {
+          "1007": true,
+          "1008": true
+        }
+      },
+      "created_at": 1699990000.0,
+      "expires_at": 1699993600.0,
+      "trade_type": "standard",
+      "notifications": [],
+      "broadcasted_at": 1699991000.0
+    }
+  ],
+  "deal_purchases": {},
+  "resource_caps": {
+    "money": {
+      "min": 0,
+      "max": 5000
+    },
+    "happiness": {
+      "min": 0,
+      "max": 100
+    },
+    "factories": {
+      "min": 0,
+      "max": 20
+    },
+    "military_factories": {
+      "min": 0,
+      "max": 15
+    },
+    "shipyards": {
+      "min": 0,
+      "max": 10
+    },
+    "divisions": {
+      "min": 0,
+      "max": 200,
+      "per_resource": {
+        "steel": 2.0
+      }
+    },
+    "ships": {
+      "min": 0,
+      "max": 100,
+      "per_resource": {
+        "oil": 1.5
+      }
+    },
+    "aluminum": {
+      "min": 0,
+      "max": 80
+    }
+  },
+  "control_decisions": {
+    "Aurelia": [
+      {
+        "number": 1,
+        "name": "Wartime mobilization",
+        "description": "Expand industry while the Borealis war remains active.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {
+          "money": -100,
+          "factories": 1
+        },
+        "global_changes": {
+          "tension": 1
+        },
+        "country_resource_changes": {
+          "Borealis": {
+            "oil": -2
+          }
+        },
+        "conditions": [
+          "factories >= 4",
+          "global.tension >= 2",
+          "at war with Borealis"
+        ]
+      },
+      {
+        "number": 2,
+        "name": "Emergency détente",
+        "description": "Unavailable until global tension is extreme.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {
+          "happiness": 5
+        },
+        "global_changes": {
+          "tension": -2
+        },
+        "country_resource_changes": {},
+        "conditions": [
+          "global.tension >= 99"
+        ]
+      }
+    ],
+    "Cyrene": [
+      {
+        "number": 1,
+        "name": "Reserve programme",
+        "description": "A previously used decision retained for history coverage.",
+        "enabled": true,
+        "max_uses": 2,
+        "resource_changes": {
+          "money": -50,
+          "steel": 2
+        },
+        "global_changes": {},
+        "country_resource_changes": {},
+        "conditions": [
+          "money >= 50"
+        ]
+      }
+    ]
+  },
+  "control_decision_choices": {},
+  "control_decision_history": {
+    "Cyrene": {
+      "1": 1
+    }
+  },
+  "scheduled_campaign_effects": [
+    {
+      "id": "all-market-dividend",
+      "name": "All-country market dividend",
+      "enabled": true,
+      "scope": "country",
+      "target_mode": "all",
+      "target_countries": [],
+      "start_move": 1,
+      "end_move": 3,
+      "every_moves": 2,
+      "conditions": [],
+      "resource_changes": {
+        "money": 10
+      },
+      "global_changes": {}
+    },
+    {
+      "id": "selected-steel-aid",
+      "name": "Selected-country steel aid",
+      "enabled": true,
+      "scope": "country",
+      "target_mode": "selected",
+      "target_countries": [
+        "Aurelia",
+        "Borealis",
+        "Cyrene"
+      ],
+      "start_move": 2,
+      "end_move": 3,
+      "every_moves": 1,
+      "conditions": [
+        "global.tension >= 4"
+      ],
+      "resource_changes": {
+        "steel": 2
+      },
+      "global_changes": {}
+    },
+    {
+      "id": "aurelia-morale",
+      "name": "Aurelia morale rally",
+      "enabled": true,
+      "scope": "country",
+      "target_mode": "one",
+      "target_countries": [
+        "Aurelia"
+      ],
+      "start_move": 2,
+      "end_move": 2,
+      "every_moves": 1,
+      "conditions": [
+        "happiness < 100"
+      ],
+      "resource_changes": {
+        "happiness": 5
+      },
+      "global_changes": {}
+    },
+    {
+      "id": "global-tension-pulse",
+      "name": "Global tension pulse",
+      "enabled": true,
+      "scope": "global",
+      "target_mode": null,
+      "target_countries": [],
+      "start_move": 1,
+      "end_move": 3,
+      "every_moves": 1,
+      "conditions": [
+        "global.tension < 10"
+      ],
+      "resource_changes": {},
+      "global_changes": {
+        "tension": 1
+      }
+    },
+    {
+      "id": "blocked-relief",
+      "name": "Condition-blocked relief",
+      "enabled": true,
+      "scope": "country",
+      "target_mode": "all",
+      "target_countries": [],
+      "start_move": 1,
+      "end_move": 3,
+      "every_moves": 1,
+      "conditions": [
+        "global.tension >= 99"
+      ],
+      "resource_changes": {
+        "oil": 1
+      },
+      "global_changes": {}
+    },
+    {
+      "id": "future-research",
+      "name": "Future research grant",
+      "enabled": true,
+      "scope": "country",
+      "target_mode": "selected",
+      "target_countries": [
+        "Aurelia",
+        "Cyrene"
+      ],
+      "start_move": 8,
+      "end_move": null,
+      "every_moves": 2,
+      "conditions": [],
+      "resource_changes": {
+        "influence": 2
+      },
+      "global_changes": {}
+    },
+    {
+      "id": "disabled-reserve",
+      "name": "Disabled reserve effect",
+      "enabled": false,
+      "scope": "global",
+      "target_mode": null,
+      "target_countries": [],
+      "start_move": 1,
+      "end_move": null,
+      "every_moves": 1,
+      "conditions": [],
+      "resource_changes": {},
+      "global_changes": {
+        "world_market": 5
+      }
+    }
+  ],
+  "campaign_modifiers": [
+    {
+      "id": "wartime-industry",
+      "name": "Aurelia wartime industry",
+      "enabled": true,
+      "target_mode": "one",
+      "target_countries": [
+        "Aurelia"
+      ],
+      "modifier_key": "factory_production",
+      "multiplier": 1.5,
+      "conditions": [
+        "at war with Borealis"
+      ]
+    },
+    {
+      "id": "tension-industry",
+      "name": "High-tension industrial coordination",
+      "enabled": true,
+      "target_mode": "all",
+      "target_countries": [],
+      "modifier_key": "factory_production",
+      "multiplier": 1.1,
+      "conditions": [
+        "global.tension >= 4"
+      ]
+    },
+    {
+      "id": "wartime-construction",
+      "name": "Aurelia wartime construction",
+      "enabled": true,
+      "target_mode": "one",
+      "target_countries": [
+        "Aurelia"
+      ],
+      "modifier_key": "factory_cost_multiplier",
+      "multiplier": 0.8,
+      "conditions": [
+        "at war with Borealis"
+      ]
+    },
+    {
+      "id": "selected-shipyards",
+      "name": "Selected-country shipyard coordination",
+      "enabled": true,
+      "target_mode": "selected",
+      "target_countries": [
+        "Borealis",
+        "Cyrene"
+      ],
+      "modifier_key": "shipyard_production",
+      "multiplier": 1.2,
+      "conditions": [
+        "global.tension >= 4"
+      ]
+    }
+  ],
+  "wars": {
+    "Aurelia|Borealis": {
+      "countries": [
+        "Aurelia",
+        "Borealis"
+      ],
+      "started_at": 1700000000.0,
+      "ended_at": null,
+      "started_by": 1001,
+      "ended_by": null,
+      "start_decisions": {},
+      "end_decisions": {},
+      "end_reason": null,
+      "end_metadata": {}
+    }
+  },
+  "text_overrides": {},
+  "locale_overrides": {}
+}

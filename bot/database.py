@@ -33,6 +33,10 @@ R2_DB_KEY = "data/database.json"
 logger = logging.getLogger(__name__)
 
 
+# Omitted means production auto-discovery; explicit None is a local-only boundary.
+_AUTO_REMOTE_MIRROR = object()
+
+
 DEFAULT_DB: Dict[str, Any] = {
     "countries": {},
     "players": {},
@@ -76,7 +80,7 @@ class Database:
         path: Optional[Path] = None,
         *,
         default_language: str = "en",
-        remote_mirror: Optional[RemoteMirror] = None,
+        remote_mirror: Optional[RemoteMirror] | object = _AUTO_REMOTE_MIRROR,
     ) -> None:
         self.path = path or DATA_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -91,7 +95,11 @@ class Database:
             DEFAULT_DB,
             default_language=self.default_language,
         )
-        self.remote_mirror = remote_mirror or R2Storage.from_env()
+        self.remote_mirror = (
+            R2Storage.from_env()
+            if remote_mirror is _AUTO_REMOTE_MIRROR
+            else remote_mirror
+        )
         if not self.remote_mirror:
             logger.info("R2 disabled or misconfigured; using local JSON storage only")
         self._store = JsonStore(

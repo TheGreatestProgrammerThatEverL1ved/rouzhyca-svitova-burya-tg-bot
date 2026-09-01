@@ -160,4 +160,12 @@ Run the complete test suite from the repository root:
 
 The suite isolates itself from local `.env` credentials and uses fakes for remote storage and Telegram startup paths, so it does not require network access.
 
+Run the deterministic whole-game simulation and benchmark independently of pytest:
+
+```bash
+.venv/bin/python scripts/run_game_simulation.py
+```
+
+The command copies `tests/data/e2e_game_initial.json` into a temporary working directory, explicitly disables remote mirroring even when R2 credentials are present, exercises the real application and Telegram routing boundaries with a fake transport, and prints correctness plus timing and operation-count results. Pass `--json` for the structured report or `--work-directory PATH` to retain the isolated working database for inspection.
+
 Happy strategizing!

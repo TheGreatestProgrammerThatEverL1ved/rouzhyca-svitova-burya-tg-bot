@@ -6,11 +6,12 @@ Accepted Phase 1 baseline: `e1f226a180dc430e2711992776d1567cb230be4a`.
 
 Accepted Phase 2 baseline: `89b811f341b9864515d9b8ad389523f7359b1b89`.
 
-Overall state: **Phases 1 and 2 accepted; Phase 3 ready for independent
-acceptance**; Phases 4–5 and Final Validation have not started.
+Accepted Phase 3 baseline: `d602e0cd816120cd5a9bf634bc22901defcb1474`.
 
-Next phase after Phase 3 acceptance: **Phase 4 — Whole-system E2E simulation and
-benchmark harness**.
+Overall state: **Phases 1–3 accepted; Phase 4 ready for independent acceptance**;
+Phase 5 and Final Validation have not started.
+
+Next phase after Phase 4 acceptance: **Phase 5 — SysAdmin self-test button**.
 
 ## Phase 1 — Complete i18n coverage
 
@@ -312,8 +313,80 @@ durability, or notification-recipient behavior changed.
   above.
 - Implementation commit staged diff check and final `git diff --check` passed.
 
-**Phase 3 is ready for independent acceptance. Stop here; Phase 4 — Whole-system
-E2E simulation and benchmark harness is next.**
+Phase 3 was independently accepted at
+`d602e0cd816120cd5a9bf634bc22901defcb1474`.
+
+## Phase 4 — Whole-system E2E simulation and benchmark harness
+
+Delivered:
+
+- Added `tests/data/e2e_game_initial.json`, a deterministic current JSON database
+  with 25 countries, 50 EN/UK players, Admin/SysAdmin roles, base and extra
+  resources, static modifiers, fixed and ratio caps, Control Decisions, Scheduled
+  Campaign Effects, Conditional Campaign Modifiers, deals, active/history trades,
+  globals, and active war bookkeeping.
+- Added the reusable, pytest-independent `bot.diagnostics.game_simulation` core.
+  It accepts explicit fixture/work paths, copies the source fixture, constructs an
+  isolated counting database, raises on invariant failure, and returns a structured
+  report with per-operation/per-move nanosecond timings, operation/save counts,
+  fixture hash, stable final projection, and final projection digest.
+- Made remote-mirror selection explicit at the `Database` boundary: omitting
+  `remote_mirror` retains normal `R2Storage.from_env()` production discovery, while
+  explicitly passing `None` disables it. The simulator always passes `None` and an
+  explicit working path, so real R2 credentials and the active `DATA_PATH` cannot
+  be selected accidentally.
+- Exercised real application services for purchases, trades, decisions/wars, moves,
+  persistence, caps, Scheduled Effects, and Campaign Modifiers. The scenario uses
+  three moves plus a save/reload boundary, a failed and successful Decision,
+  one/selected/all/global schedules, condition-based activation/deactivation,
+  static × conditional modifier composition, actual building/deal charges, a fully
+  signed standard trade, and dynamic cap enforcement.
+- Exercised real top-level `start`, `handle_callback`, and `handle_text_message`
+  routing with actual PTB `Update`, `User`, `Message`, and `CallbackQuery` objects
+  bound to a recording no-network Bot transport. The 14-update route covers EN and
+  UK `/start`/country presentation, Main → country, Main → Admin, admin resource
+  adjustment through callbacks plus text input, failed/successful Control Decision
+  callbacks, a building purchase, and a deal quantity workflow.
+- Added regressions for current fixture topology, repeatability, exact final
+  resource/effect accounting, unchanged source fixture bytes/hash, explicit R2
+  isolation under convincing credentials, untouched active database bytes, and
+  preservation of ordinary production R2 auto-discovery.
+- Added `.venv/bin/python scripts/run_game_simulation.py` using the same simulator
+  core, with concise PASS/FAIL benchmark output and optional `--json` or retained
+  `--work-directory` output. Documented it in `README.md`.
+- Did not add a SysAdmin self-test entry/button or any Phase 5 behavior.
+
+Deterministic result and representative local benchmark:
+
+- Stable final projection digest:
+  `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`.
+- Fixture SHA-256:
+  `fb448432abf85aa09ca6d6af8622eb7022469fc084e1d2a0f3edf97d0d691b83`.
+- Final move/tension: move `4`, tension `6`; exact focused country, Decision,
+  Scheduled Effect, war, trade, deal, and modifier invariants are asserted in both
+  the core and regression test.
+- Representative CLI run: total `178.86 ms`, initial load `3.34 ms`, Telegram
+  routing `94.95 ms`, admin portion `18.55 ms`, building purchase `9.19 ms`, deal
+  purchase `5.70 ms`, standard trade `26.67 ms`, reload `2.80 ms`; moves 1–3 were
+  `11.60 / 12.89 / 12.54 ms`. These are observations, not CI thresholds.
+- Counts: 19 local database saves, 14 Telegram updates, 60 Scheduled Effect target
+  applications, 75 condition skips, 4 trade signatures, 1 standard trade execution,
+  0 remote downloads, and 0 remote uploads.
+
+Validation evidence:
+
+- Untouched accepted Phase 3 baseline: `297 passed in 2.22s`.
+- Focused simulation suite: `4 passed in 0.78s`.
+- Focused persistence/R2/simulation suite: `33 passed in 0.81s`.
+- Final hermetic suite: `301 passed in 2.58s`.
+- Phase 1 i18n contract, callback/architecture inventory, and Phase 4 simulation:
+  `15 passed in 1.64s`.
+- `.venv/bin/python -m compileall -q bot scripts` passed; all repository JSON,
+  including the committed E2E database, parsed successfully.
+- Standalone CLI and `--json` modes completed with PASS; `git diff --check` passed.
+
+**Phase 4 is ready for independent acceptance. Stop here; do not begin Phase 5
+until Phase 4 is accepted.**
 
 ## Planning evidence (historical)
 
