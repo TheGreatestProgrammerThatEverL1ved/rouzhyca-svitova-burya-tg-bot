@@ -244,19 +244,26 @@ def test_sysadmin_panel_keyboard_layout_and_text():
 
     keyboard = keyboards.sysadmin_panel_keyboard(translator)
 
-    assert [len(row) for row in keyboard.inline_keyboard] == [2, 1, 2, 1, 2, 3, 1]
+    assert [len(row) for row in keyboard.inline_keyboard] == [2, 2, 2, 2, 2, 2, 1]
 
     first_row = keyboard.inline_keyboard[0]
     assert first_row[0].text == "sysadmin_panel:change_password"
     assert first_row[0].callback_data == "sysadmin:change_password"
 
-    toggle_row = keyboard.inline_keyboard[1]
-    assert toggle_row[0].text == "sysadmin_panel:password_required_label"
-    assert toggle_row[0].callback_data == "sysadmin:password_required:toggle"
-
-    logs_row = keyboard.inline_keyboard[5]
-    assert logs_row[2].text == "sysadmin_panel:app_logs"
-    assert logs_row[2].callback_data == "sysadmin:app_logs"
+    callbacks = [
+        [button.callback_data for button in row]
+        for row in keyboard.inline_keyboard
+    ]
+    assert callbacks == [
+        ["sysadmin:change_password", "sysadmin:i18n"],
+        ["sysadmin:password_required:toggle", "sysadmin:self_test"],
+        ["sysadmin:announcement", "sysadmin:database"],
+        ["sysadmin:database_delete", "sysadmin:database_upload"],
+        ["sysadmin:assign_roles", "sysadmin:env"],
+        ["sysadmin:logs", "sysadmin:app_logs"],
+        ["menu:main"],
+    ]
+    assert keyboard.inline_keyboard[1][1].text == "sysadmin_panel:self_test"
 
     back_row = keyboard.inline_keyboard[-1]
     assert back_row[0].text == "general:back"

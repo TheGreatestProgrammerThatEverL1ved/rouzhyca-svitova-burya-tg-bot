@@ -654,7 +654,16 @@ def sysadmin_panel_keyboard(
                 InlineKeyboardButton(
                     text=toggle_label,
                     callback_data="sysadmin:password_required:toggle",
-                )
+                ),
+                InlineKeyboardButton(
+                    text=_resolve_text(
+                        translate,
+                        "sysadmin_panel",
+                        "self_test",
+                        "🧪 Run self-test",
+                    ),
+                    callback_data="sysadmin:self_test",
+                ),
             ],
             [
                 InlineKeyboardButton(
@@ -679,9 +688,7 @@ def sysadmin_panel_keyboard(
                         "🗑️ Delete database",
                     ),
                     callback_data="sysadmin:database_delete",
-                )
-            ],
-            [
+                ),
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate,
@@ -691,6 +698,8 @@ def sysadmin_panel_keyboard(
                     ),
                     callback_data="sysadmin:database_upload",
                 ),
+            ],
+            [
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate,
@@ -700,14 +709,14 @@ def sysadmin_panel_keyboard(
                     ),
                     callback_data="sysadmin:assign_roles",
                 ),
-            ],
-            [
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate, "sysadmin_panel", "env", "📦 Export env vars"
                     ),
                     callback_data="sysadmin:env",
                 ),
+            ],
+            [
                 InlineKeyboardButton(
                     text=_resolve_text(
                         translate, "sysadmin_panel", "logs", "📜 Audit logs"

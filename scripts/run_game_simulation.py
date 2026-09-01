@@ -13,10 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from bot.diagnostics import run_game_simulation
-
-
-DEFAULT_FIXTURE = PROJECT_ROOT / "tests" / "data" / "e2e_game_initial.json"
+from bot.diagnostics import DEFAULT_GAME_SIMULATION_FIXTURE, run_game_simulation
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -26,7 +23,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--fixture",
         type=Path,
-        default=DEFAULT_FIXTURE,
+        default=DEFAULT_GAME_SIMULATION_FIXTURE,
         help="Initial database fixture (default: tests/data/e2e_game_initial.json).",
     )
     parser.add_argument(

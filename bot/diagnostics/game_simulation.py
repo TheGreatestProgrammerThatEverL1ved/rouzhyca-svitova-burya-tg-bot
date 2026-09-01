@@ -20,9 +20,11 @@ from ..config import BotConfig
 from ..database import Database
 from ..domain.campaign_modifiers import resolve_effective_modifiers
 from ..i18n import I18nManager
-from ..main import handle_callback, start, handle_text_message
 
 
+DEFAULT_GAME_SIMULATION_FIXTURE = (
+    Path(__file__).resolve().parents[2] / "tests" / "data" / "e2e_game_initial.json"
+)
 _EN_PLAYER_ID = 1001
 _UK_PLAYER_ID = 1002
 _PRIMARY_COUNTRY = "Aurelia"
@@ -277,6 +279,11 @@ async def _exercise_telegram(
     database: Database,
     config: BotConfig,
 ) -> _TelegramResult:
+    # The production composition root imports the SysAdmin router, which imports
+    # this diagnostic. Resolve its routing entry points only when the isolated
+    # Telegram exercise is actually running.
+    from ..main import handle_callback, handle_text_message, start
+
     started = perf_counter_ns()
     bot = _RecordingBot()
     en_user = _user(_EN_PLAYER_ID, "English Operator", "en")

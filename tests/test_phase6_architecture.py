@@ -1,6 +1,8 @@
 import ast
 import hashlib
 from pathlib import Path
+import subprocess
+import sys
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -49,6 +51,22 @@ def test_main_is_only_composition_startup_and_top_level_routing():
     assert len(path.read_text(encoding="utf-8").splitlines()) < 400
 
 
+def test_main_and_diagnostics_import_without_a_composition_cycle():
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import bot.main; import bot.diagnostics; import bot.telegram.sysadmin_router",
+        ],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+
+
 def test_callback_data_expression_inventory_is_unchanged():
     expressions = []
     for path in sorted(BOT_ROOT.rglob("*.py")):
@@ -64,8 +82,8 @@ def test_callback_data_expression_inventory_is_unchanged():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    assert len(expressions) == 268
-    assert fingerprint == "9c40ef5775045d678738e48133162d54d00530732c2de21466b71aa0cf483024"
+    assert len(expressions) == 271
+    assert fingerprint == "c5a9ea211906c1501425186b92973716e8bc5000c5ea296fb19a86f3fe58ad15"
 
 
 def test_domain_and_application_remain_telegram_independent():
@@ -135,5 +153,5 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
     assert sysadmin_commands == {
         "", "announcement", "app_logs", "assign_roles", "change_password",
         "database", "database_delete", "database_upload", "env", "i18n",
-        "logs", "panel", "password_required",
+        "logs", "panel", "password_required", "self_test",
     }
