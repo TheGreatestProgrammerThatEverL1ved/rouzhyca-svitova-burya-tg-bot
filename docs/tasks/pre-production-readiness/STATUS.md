@@ -15,13 +15,122 @@ Accepted Phase 5 baseline: `9d54bf1465006fde4df29e15885b9591c812c4cf`.
 Final Validation i18n correction:
 `0ac818b` (`fix: localize indirect admin resource labels`).
 
-Overall state: **Phases 1–5 independently accepted. Final pre-production
-validation is on HOLD because synchronous production R2 mirroring can block all
-sequential Telegram update processing for remote-network timeout/retry latency.**
+Overall state: **Phases 1–5 remain independently accepted. The focused
+synchronous-R2 production blocker is resolved at
+`55b22a58236e4fd4e620a82bea0a57036d535676` and is ready for independent
+acceptance. Final pre-production validation remains on HOLD until that acceptance,
+after which Final Validation must be rerun from the accepted head.**
 
-The pre-production-readiness implementation is **not complete or ready for final
-acceptance** until a separate focused operational-reliability task resolves that
-blocker without weakening persistence ordering or durability semantics.
+The whole pre-production-readiness program is **not complete or ready for final
+acceptance yet**. This focused correction does not close or replace the required
+independent Final Validation rerun.
+
+## Focused R2 operational reliability — ready for independent acceptance
+
+Exact HOLD baseline: `ba46a822a7b9418ce983ec4ad2cec8bfba8abf41`.
+
+Implementation, regression coverage, benchmark adaptation, lifecycle wiring, and
+durable persistence documentation commit:
+`55b22a58236e4fd4e620a82bea0a57036d535676`
+(`fix: mirror R2 uploads off update thread`).
+
+### Delivered semantics
+
+- `JsonStore.save()` retains the accepted immediate commit boundary: it serializes
+  the normalized/validated database payload to a same-directory temporary file,
+  flushes and fsyncs it, and atomically replaces local JSON. Only after replacement
+  does it copy an immutable upload snapshot into the focused remote worker. Snapshot
+  preparation or remote failure cannot roll back or raise through the successful
+  local commit.
+- Each configured remote object has one lazy daemon worker and one latest-only
+  pending slot. One upload may be active while one newer immutable snapshot is
+  pending; further commits replace that pending snapshot. A monotonically increasing
+  generation records the target. Uploads are serialized, so an older generation
+  cannot complete after and overwrite a newer successful generation. Once the
+  current generation succeeds, R2 represents the latest committed local database;
+  intermediate burst states may be coalesced deliberately.
+- Failed/false uploads leave the latest generation dirty. Retries use capped
+  `1 / 5 / 30 / 60 / 300`-second backoff without adding workers or per-commit queue
+  entries; a later commit replaces the dirty snapshot with the newest state. The
+  first failure and then at most one repeated worker failure per five minutes are
+  logged, and recovery is logged. Upload exceptions are observed inside the worker;
+  no thread exception is left unhandled.
+- `R2LogHandler` still writes and rotates the local structured audit log in the
+  logging caller. Timed and post-rollover mirroring now queues an immutable snapshot
+  instead of performing R2 work in `emit()`/`doRollover()`. The rollover regression
+  proves the final remote payload is a complete parseable snapshot of the current
+  active log, while local rotation remains intact.
+- Production composition retains sequential Telegram updates
+  (`application.concurrent_updates == 1`) and registers a PTB `post_shutdown`
+  callback. Normal shutdown stops each worker from accepting new snapshots, forces
+  pending retry delay to zero, and waits at most 10 seconds per database/audit
+  mirror. It logs an explicit incomplete-drain error and returns if R2 remains
+  blocked. Workers are daemon threads, so an overdue boto call cannot hold process
+  exit indefinitely. Abrupt SIGKILL remains capable of losing local-only Heroku
+  changes and is documented as such.
+- R2 construction, bucket probing, startup restore, upload, and download share an
+  explicit boto policy: 3-second connect timeout, 10-second read timeout, standard
+  retry mode, and three total attempts. Startup restore remains synchronous and
+  retains missing key, legacy leading-slash key, 403, unavailable-remote, and local
+  fallback behavior.
+- Explicit `remote_mirror=None` still bypasses R2 discovery and now also constructs
+  no remote worker. Phase 4 CLI/pytest diagnostics and both Phase 5 PASS/FAIL worker
+  paths prove zero discovery, worker, upload, and download activity under convincing
+  production-like R2 environment variables.
+- README persistence wording now distinguishes authoritative atomic local commits,
+  asynchronous latest-state convergence, burst coalescing, bounded graceful drain,
+  and the remaining Heroku/SIGKILL durability window. No dependency, deployment,
+  JSON schema, gameplay, callback, i18n/Admin UX, notification, or update-concurrency
+  behavior changed.
+
+### Performance evidence
+
+The Final Validation baseline recorded a representative local-save median of
+`4.74 ms` and a synchronous 25 ms fake-mirror median of `30.14 ms`; remote latency
+was added directly to every mutation.
+
+The identical full benchmark after this correction recorded local save
+`4.751 / 5.083 ms` median/p95 and the 25 ms fake-mirror caller path
+`5.108 / 5.369 ms`. Eight rapid saves (one warm-up plus seven measurements)
+coalesced into three background uploads and the explicit remote drain completed.
+The caller added about `0.36 ms`, not 25 ms; background completion still incurred
+the controlled delay. Each isolated representative move/global/trade/building/deal
+mutation retained exactly one local save and one eventual remote upload. These are
+observations, not CI timing thresholds.
+
+### Regression and validation evidence
+
+- Exact untouched HOLD baseline: `316 passed in 3.79s`.
+- Focused persistence/R2/audit/lifecycle/simulator/compatibility surface:
+  `80 passed in 2.46s` before the final rollover/isolation additions; every focused
+  addition also passed in the final suite.
+- Final full hermetic suite: `329 passed in 3.86s`.
+- Controlled mirrors prove: a real persisted `/start` mutation and the next ordinary
+  route return while upload is blocked; oldest-in-flight plus multiple newer commits
+  converges to the newest payload; false and raised failures recover; 75 outage
+  mutations retain one worker and at most one active plus one pending snapshot;
+  available shutdown drains the newest state; unavailable shutdown returns within
+  its bound; blocked audit upload leaves the caller/event loop responsive; audit
+  rotation remains coherent; and the real PTB shutdown callback drains or reports a
+  bounded failure.
+- Startup coverage proves current restore, missing object, legacy key, forbidden,
+  exception/unavailable fallback, and bounded client configuration without live R2.
+  Existing injected fake `RemoteMirror` tests now wait for the explicit drain and
+  assert the uploaded JSON payload/key rather than assuming a synchronous source
+  path; their persistence guarantees were strengthened, not weakened.
+- The standalone simulator passed twice at `209.46 ms` and `209.52 ms`, both with
+  25 countries, 50 players, three moves, 19 local saves, 14 Telegram updates, zero
+  remote operations, and stable digest
+  `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`.
+  Fixture SHA-256 remained
+  `fb448432abf85aa09ca6d6af8622eb7022469fc084e1d2a0f3edf97d0d691b83`.
+- Phase 1 i18n plus callback/architecture inventory: `12 passed in 1.64s`; all 271
+  callback expressions and complete routes remain accounted for. Compile passed;
+  all 61 discoverable production modules imported; all 8 repository JSON files
+  parsed; `BotConfig` accepted `config.json`; and `git diff --check` passed.
+
+**The synchronous-R2 production blocker is resolved and ready for independent
+acceptance. Final pre-production validation must be rerun afterward.**
 
 ## Final pre-production validation — HOLD
 
@@ -216,7 +325,7 @@ persistence compatibility, registration, or authorization. No dead route/module,
 new framework, generalized test engine, or further blocking/repeated-work path
 was proven.
 
-### Production blocker: synchronous R2 mirroring
+### Historical HOLD finding: synchronous R2 mirroring
 
 Classification: **production-readiness blocker requiring a separate focused
 operational-reliability task (HOLD).**
@@ -248,9 +357,9 @@ ordering. Implementing that redesign inside Final Validation would violate the
 bounded defect policy and the instruction not to introduce a broad async
 mirror/job-queue change here.
 
-**Recommendation: HOLD production deployment and final program acceptance.
-Open and complete the focused R2 operational-reliability task, then rerun this
-Final Validation from the resulting independently accepted head.**
+That recommendation has now been implemented in the focused commit recorded
+above. Production deployment and final program acceptance remain on HOLD pending
+independent acceptance of the correction and a fresh Final Validation rerun.
 
 ## Phase 1 — Complete i18n coverage
 
@@ -762,7 +871,11 @@ correction.
 3. Phase 3 — Performance/code-efficiency audit: accepted.
 4. Phase 4 — Whole-system E2E simulation and benchmark harness: accepted.
 5. Phase 5 — SysAdmin self-test button using the isolated simulator: accepted.
-6. Final Validation — HOLD on the synchronous R2 production-readiness blocker
-   documented above.
+6. Initial Final Validation — HOLD recorded at `ba46a82` on the synchronous R2
+   production-readiness blocker documented above.
+7. Focused R2 operational reliability — resolved at `55b22a5`; ready for
+   independent acceptance.
+8. Final Validation rerun — pending after independent acceptance of the focused
+   correction.
 
 Do not start later phases early unless required to make the current phase correct and testable.
