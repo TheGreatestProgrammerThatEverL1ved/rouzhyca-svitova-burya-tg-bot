@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from bot import database as database_module
+from bot import persistence as persistence_module
 from bot.config import BotConfig
 from bot.database import Database
 from bot.diagnostics import (
@@ -476,11 +477,15 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
 
     for name, value in R2_ENVIRONMENT.items():
         monkeypatch.setenv(name, value)
-    remote_calls = {"discovery": 0, "upload": 0, "download": 0}
+    remote_calls = {"discovery": 0, "worker": 0, "upload": 0, "download": 0}
 
     def forbidden_discovery(cls):
         remote_calls["discovery"] += 1
         raise AssertionError("self-test must not discover R2")
+
+    def forbidden_worker(*args, **kwargs):
+        remote_calls["worker"] += 1
+        raise AssertionError("self-test must not create a remote upload worker")
 
     def forbidden_upload(self, path, key):
         remote_calls["upload"] += 1
@@ -494,6 +499,11 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
         database_module.R2Storage,
         "from_env",
         classmethod(forbidden_discovery),
+    )
+    monkeypatch.setattr(
+        persistence_module.RemoteUploadWorker,
+        "__init__",
+        forbidden_worker,
     )
     monkeypatch.setattr(database_module.R2Storage, "upload_file", forbidden_upload)
     monkeypatch.setattr(
@@ -537,7 +547,12 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
 
     assert live_path.read_bytes() == live_bytes
     assert live_db.snapshot() == live_state
-    assert remote_calls == {"discovery": 0, "upload": 0, "download": 0}
+    assert remote_calls == {
+        "discovery": 0,
+        "worker": 0,
+        "upload": 0,
+        "download": 0,
+    }
     assert context.application.bot_data["runtime_config"] is runtime_before
     assert context.application.bot_data["db"] is live_db
     assert context.application.bot_data["i18n"].available_translations() == i18n_before

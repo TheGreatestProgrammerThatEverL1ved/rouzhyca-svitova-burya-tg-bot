@@ -54,6 +54,7 @@ def test_composed_handlers_commands_and_sequential_updates_are_unchanged(
 
     assert isinstance(application.bot_data["runtime_config"], RuntimeConfig)
     assert application.concurrent_updates == 1
+    assert application.post_shutdown is main.post_shutdown
     assert not {
         "resource_caps",
         "tradable_resources",

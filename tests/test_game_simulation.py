@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from bot import database as database_module
+from bot import persistence as persistence_module
 from bot.diagnostics import run_game_simulation
 from bot.domain.campaign_effects import normalize_scheduled_effect
 from bot.domain.campaign_modifiers import normalize_campaign_modifier
@@ -137,16 +138,27 @@ def test_simulation_never_discovers_r2_or_touches_active_database(
         monkeypatch.setenv(name, value)
 
     r2_discovery_calls = 0
+    remote_worker_calls = 0
 
     def forbidden_r2_discovery(cls):
         nonlocal r2_discovery_calls
         r2_discovery_calls += 1
         raise AssertionError("R2Storage.from_env() must not run in the simulator")
 
+    def forbidden_remote_worker(*args, **kwargs):
+        nonlocal remote_worker_calls
+        remote_worker_calls += 1
+        raise AssertionError("RemoteUploadWorker must not run in the simulator")
+
     monkeypatch.setattr(
         database_module.R2Storage,
         "from_env",
         classmethod(forbidden_r2_discovery),
+    )
+    monkeypatch.setattr(
+        persistence_module.RemoteUploadWorker,
+        "__init__",
+        forbidden_remote_worker,
     )
     active_path = tmp_path / "live" / "database.json"
     active_path.parent.mkdir()
@@ -157,6 +169,7 @@ def test_simulation_never_discovers_r2_or_touches_active_database(
     report = run_game_simulation(FIXTURE, tmp_path / "simulation")
 
     assert r2_discovery_calls == 0
+    assert remote_worker_calls == 0
     assert report.operation_counts["remote_downloads"] == 0
     assert report.operation_counts["remote_uploads"] == 0
     assert active_path.read_bytes() == active_bytes
@@ -178,4 +191,6 @@ def test_database_omitted_mirror_keeps_production_auto_discovery(
     database.update_global({"tension": 3})
 
     assert mirror.downloads == 1
+    assert database.wait_for_remote(1)
     assert mirror.uploads == 1
+    assert database.shutdown_remote(1)

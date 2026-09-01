@@ -1,4 +1,5 @@
 import json
+import threading
 
 import pytest
 
@@ -15,6 +16,7 @@ class FakeMirror:
         self.upload_result = upload_result
         self.downloads = []
         self.uploads = []
+        self.uploaded = threading.Event()
 
     def download_to_file(self, key, path):
         self.downloads.append((key, path))
@@ -26,7 +28,8 @@ class FakeMirror:
         return True
 
     def upload_file(self, path, key):
-        self.uploads.append((path, key))
+        self.uploads.append((json.loads(path.read_text(encoding="utf-8")), key))
+        self.uploaded.set()
         if self.upload_error:
             raise self.upload_error
         return self.upload_result
@@ -73,16 +76,21 @@ def test_local_commit_survives_remote_upload_result(tmp_path, upload_result):
     store.save({"committed": True})
 
     assert json.loads(path.read_text(encoding="utf-8")) == {"committed": True}
-    assert mirror.uploads == [(path, R2_DB_KEY)]
+    assert mirror.uploaded.wait(1)
+    assert mirror.uploads[0] == ({"committed": True}, R2_DB_KEY)
+    assert store.shutdown_remote(1) is upload_result
 
 
 def test_local_commit_survives_remote_upload_exception(tmp_path):
     path = tmp_path / "state.json"
     mirror = FakeMirror(upload_error=RuntimeError("offline"))
 
-    JsonStore(path, remote_mirror=mirror, remote_key=R2_DB_KEY).save({"committed": True})
+    store = JsonStore(path, remote_mirror=mirror, remote_key=R2_DB_KEY)
+    store.save({"committed": True})
 
     assert json.loads(path.read_text(encoding="utf-8")) == {"committed": True}
+    assert mirror.uploaded.wait(1)
+    assert store.shutdown_remote(1) is False
 
 
 def test_failed_serialization_preserves_previous_atomic_file(tmp_path):

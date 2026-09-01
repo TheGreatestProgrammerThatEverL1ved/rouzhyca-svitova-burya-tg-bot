@@ -662,10 +662,13 @@ def measure_slow_mirror(state: dict[str, Any], directory: Path, quick: bool) -> 
         warmups=1,
         iterations=3 if quick else 7,
     )
+    drained = store.wait_for_remote(5)
+    store.shutdown_remote(1)
     return {
         **measurement.__dict__,
         "fake_delay_ms": delay_seconds * 1000,
         "upload_calls_including_warmup": mirror.uploads,
+        "remote_drain_completed": drained,
     }
 
 
@@ -675,6 +678,7 @@ def _count_one_mutation(
     _write_source(path, state)
     mirror = CountingMirror()
     database = Database(path=path, remote_mirror=mirror)
+    database.wait_for_remote(1)
     mirror.downloads = 0
     mirror.uploads = 0
     saves = 0
@@ -687,7 +691,10 @@ def _count_one_mutation(
 
     database._store.save = counted_save
     operation(database)
-    return {"local_saves": saves, "remote_uploads": mirror.uploads}
+    database.wait_for_remote(1)
+    result = {"local_saves": saves, "remote_uploads": mirror.uploads}
+    database.shutdown_remote(1)
+    return result
 
 
 def persistence_counts(state: dict[str, Any], directory: Path) -> dict[str, dict[str, int]]:

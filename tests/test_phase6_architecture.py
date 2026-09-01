@@ -40,6 +40,7 @@ def test_main_is_only_composition_startup_and_top_level_routing():
     assert functions == {
         "build_application",
         "post_init",
+        "post_shutdown",
         "start",
         "language",
         "password",

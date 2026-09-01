@@ -24,7 +24,7 @@ class FakeStorage:
         return True
 
     def upload_file(self, path, key):
-        self.uploads.append((Path(path), key))
+        self.uploads.append((json.loads(Path(path).read_text(encoding="utf-8")), key))
         return True
 
 
@@ -98,5 +98,8 @@ def test_database_uses_injected_storage_for_restore_and_sync(tmp_path):
     database.update_global({"tension": 2})
 
     assert storage.downloads == [(R2_DB_KEY, path)]
-    assert storage.uploads[-1] == (path, R2_DB_KEY)
+    assert database.wait_for_remote(1)
+    assert storage.uploads[-1][0]["global_variables"]["tension"] == 2
+    assert storage.uploads[-1][1] == R2_DB_KEY
     assert database.snapshot()["global_variables"]["move_number"] == 7
+    assert database.shutdown_remote(1)

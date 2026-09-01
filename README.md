@@ -10,8 +10,8 @@ A feature-rich Telegram bot for running a multiplayer grand-strategy economy gam
 - **Admin control panel** – Create/remove countries, manage players, adjust resources, edit base country modifiers, manage Scheduled Campaign Effects and Conditional Campaign Modifiers, and trigger the global "next move" production tick.
 - **Inline admin workflows** – Paginated selectors, numeric keypads, and quick mass actions keep country management fast and entirely button-driven.
 - **Stable bootstrap configuration** – `config.json` defines economy defaults, supported base country modifiers, and optional seed data; environment variables bootstrap privileged roles and secrets.
-- **Durable storage** – Game state lives in `data/database.json`. Writes are atomic to guard against corruption and can be
-  mirrored to an R2 bucket when credentials are provided.
+- **Durable storage** – Game state lives in `data/database.json`. Writes commit atomically to the local file and can converge
+  asynchronously to an R2 mirror when credentials are provided.
 
 ## Project layout
 
@@ -127,14 +127,15 @@ R2 credentials let the bot mirror its critical files to S3-compatible storage wi
 
 When the required variables are present, the bot will:
 
-- Restore `data/database.json` from R2 at startup if the object exists, then continue writing locally while uploading every change back to the R2 key `data/database.json`.
-- Continue writing gameplay audit logs to `data/audit.log` with rotation, while also mirroring the current log file to the R2 key `logs/audit.log` at regular intervals.
+- Restore `data/database.json` from R2 before startup completes if the object exists. Each later mutation is normalized/validated and atomically written, flushed, and replaced locally before an immutable snapshot is queued for background upload to `data/database.json`.
+- Coalesce rapid database commits to the newest pending snapshot. Uploads are serialized, so an older generation cannot finish after and overwrite a newer uploaded generation. Intermediate burst states may never be uploaded; the latest committed local state is the convergence target.
+- Continue writing gameplay audit events immediately to the rotating local `data/audit.log`, while immutable snapshots of the current log file are mirrored to `logs/audit.log` on the existing timed cadence and after rotation. R2 network work runs outside the Telegram/event-loop caller.
 
-If `R2_PREFIX` is set, it is prepended to both keys. Remote restore and upload are best-effort: unavailable objects, credentials, or connectivity never prevent the bot from using its local human-editable JSON file.
+If `R2_PREFIX` is set, it is prepended to both keys. All R2 requests use a 3-second connect timeout, a 10-second read timeout, and standard-mode retries capped at three total attempts. A dirty background snapshot is retried with capped backoff, without growing a per-change queue. Remote restore and upload are best-effort: unavailable objects, credentials, or connectivity never roll back or prevent use of the authoritative local human-editable JSON file.
 
 The R2 helper detects missing credentials, unknown buckets, or 403 *AccessDenied* responses and logs why remote sync was skipped before continuing with local files. This means:
 
-- **Heroku:** The JSON database is read from R2 during startup and each write is pushed back. If the bucket is missing or permissions are denied, state resets with each dyno cycle because only the local file system is available.
+- **Heroku:** The JSON database is read from R2 during startup and later local commits converge asynchronously. Normal PTB shutdown stops new mirror work and gives the latest database and audit snapshots a bounded drain attempt of up to 10 seconds per mirror. A forced crash/SIGKILL or dyno loss before convergence can still lose local-only changes because Heroku's filesystem is ephemeral; the bot does not claim otherwise. If the bucket is missing or permissions are denied, state resets with each dyno cycle because only the local filesystem is available.
 - **Local development:** The bot keeps `data/database.json` on disk as before and mirrors to R2 when credentials exist. If the bucket is unreachable or credentials are wrong, the failure is logged and the app continues using only local persistence.
 
 ## Game loop highlights

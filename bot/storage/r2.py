@@ -13,7 +13,10 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 logger = logging.getLogger(__name__)
 
-
+R2_CONNECT_TIMEOUT_SECONDS = 3
+R2_READ_TIMEOUT_SECONDS = 10
+R2_RETRY_MODE = "standard"
+R2_TOTAL_ATTEMPTS = 3
 
 @dataclass(frozen=True)
 class R2Config:
@@ -65,7 +68,15 @@ class R2Storage:
         )
         self.base_prefix = self.config.prefix
         session = boto3.session.Session()
-        client_config = Config(signature_version="s3v4")
+        client_config = Config(
+            signature_version="s3v4",
+            connect_timeout=R2_CONNECT_TIMEOUT_SECONDS,
+            read_timeout=R2_READ_TIMEOUT_SECONDS,
+            retries={
+                "mode": R2_RETRY_MODE,
+                "total_max_attempts": R2_TOTAL_ATTEMPTS,
+            },
+        )
         self._client = session.client(
             "s3",
             aws_access_key_id=self.config.access_key_id,

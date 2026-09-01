@@ -24,7 +24,11 @@ from .database_schema import DatabaseNormalizer
 from .domain.campaign_effects import normalize_scheduled_effect
 from .domain.campaign_modifiers import normalize_campaign_modifier
 from .storage import R2Storage
-from .persistence import JsonStore, RemoteMirror
+from .persistence import (
+    DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
+    JsonStore,
+    RemoteMirror,
+)
 
 DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "database.json"
 R2_DB_KEY = "data/database.json"
@@ -140,6 +144,15 @@ class Database:
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:
             return deepcopy(self._data)
+
+    def wait_for_remote(self, timeout: float) -> bool:
+        return self._store.wait_for_remote(timeout)
+
+    def shutdown_remote(
+        self,
+        timeout: float = DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
+    ) -> bool:
+        return self._store.shutdown_remote(timeout)
 
     def replace_data(self, snapshot: Dict[str, Any]) -> Dict[str, Any]:
         if not isinstance(snapshot, dict):
