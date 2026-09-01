@@ -10,7 +10,8 @@ Accepted Phase 3 baseline: `d602e0cd816120cd5a9bf634bc22901defcb1474`.
 
 Accepted Phase 4 baseline: `5a6cf901e4a04c5c9d4da9198ecb7335dd2aa6d4`.
 
-Overall state: **Phases 1–4 accepted; Phase 5 ready for independent acceptance**.
+Overall state: **Phases 1–4 accepted; Phase 5 ready for independent acceptance
+after the responsiveness correction**.
 
 After Phase 5 acceptance, **Final pre-production validation** is the only
 remaining program task.
@@ -395,6 +396,9 @@ Phase 4 was independently accepted at
 Implementation, regression coverage, and i18n commit:
 `e9faa229d1bb7df04a2992b20537eefdf9fca349`.
 
+Responsiveness correction implementation and regression commit:
+`83daa69ef581de54f002fedf79f59ee49b69fd7f`.
+
 Delivered:
 
 - Added a localized `Run self-test` action to the existing SysAdmin panel and
@@ -411,11 +415,18 @@ Delivered:
   isolated Telegram exercise, keeping normal
   `main -> sysadmin_router -> diagnostics` composition acyclic. A fresh-process
   import regression covers the production composition path.
-- Added one application-scoped in-flight task guard. Confirmation creates the
-  guard before its first await, runs the existing `run_game_simulation()` through
-  `asyncio.to_thread()`, and uses a 120-second user-facing wait around a shielded
-  worker task. A timeout therefore cannot cancel the underlying thread or permit
-  another run before that worker actually finishes.
+- Uses one application-scoped in-flight guard. Confirmation reserves a starting
+  state before its first await, renders the localized running message, schedules
+  a PTB-managed `Application.create_task()` lifecycle, and returns while the
+  simulator is still running. The managed lifecycle runs
+  `run_game_simulation()` through `asyncio.to_thread()` and owns PASS, FAIL, and
+  the 120-second user-facing timeout reporting.
+- The lifecycle shields the worker from the user-facing timeout and remains alive
+  until the actual worker finishes. Duplicate runs therefore remain rejected
+  after a timeout; late worker exceptions are observed and logged before the
+  guard is released. Rendering `running` before task creation prevents a fast
+  PASS/FAIL result from being overwritten, and an initial rendering failure
+  releases the starting reservation without starting a worker.
 - The worker owns a `TemporaryDirectory`, always removes it after success or
   failure, and uses the diagnostics-owned
   `DEFAULT_GAME_SIMULATION_FIXTURE`. The standalone CLI now uses the same constant;
@@ -427,9 +438,11 @@ Delivered:
   application logger, and returns to the SysAdmin panel. Timeout and busy states
   are localized separately.
 - Added route-level regressions for player/Admin denial of both manually crafted
-  callback forms, authorized confirmation, event-loop responsiveness, execution
-  on a different thread, duplicate rejection, guard release after success/failure,
-  and guard retention after a UI timeout while the worker remains active.
+  callback forms, authorized confirmation, callback-handler return while a
+  controlled worker remains blocked, an ordinary route completing afterward,
+  execution on a different thread, duplicate rejection, initial-message failure
+  cleanup, result ordering, guard release after success/failure, and guard
+  retention after a UI timeout while the worker remains active.
 - Added explicit PASS/FAIL safety coverage with a separate sentinel live
   `Database`, convincing R2 credentials, forbidden R2 discovery/upload/download,
   and unchanged live bytes/state, RuntimeConfig reference, I18n translations, and
@@ -463,8 +476,33 @@ Validation evidence:
   formatter placeholders match exactly.
 - Staged implementation `git diff --check` passed.
 
-**Phase 5 is ready for independent acceptance. Stop here; do not begin Final
-Validation.**
+Responsiveness correction validation evidence:
+
+- Exact untouched correction baseline `1aa5d04dccd0e638a0aa9b10318160750f121ef5`:
+  `314 passed in 3.43s`.
+- Controlled self-test lifecycle, responsiveness, timeout, authorization, and
+  live-state/R2 isolation suite: `14 passed in 0.62s`.
+- Focused Phase 5 surface covering the self-test, simulator, R2/database,
+  authorization, i18n, keyboards, production composition, and callback/command
+  architecture: `85 passed in 2.79s`.
+- Final correction hermetic suite: `316 passed in 3.50s`.
+- Phase 1 i18n contract plus callback/command architecture inventory:
+  `12 passed in 1.56s`; all 271 callback expressions remain accounted for.
+- The standalone simulator passed twice (`181.39 ms` and `184.28 ms`). Both runs
+  retained 25 countries, 50 players, 3 moves, 19 local saves, zero remote
+  operations, and stable digest
+  `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`.
+- `.venv/bin/python -m compileall -q bot scripts` passed; all 61 discoverable bot
+  modules imported. All 8 repository JSON files parsed; English/Ukrainian/shared
+  locale scalar counts remain `800` / `800` / `24`, with topology and formatter
+  parity covered by the i18n contract.
+- Final `git diff --check` passed. Production still uses sequential update
+  processing (`application.concurrent_updates == 1`); no bot-wide concurrency
+  setting or production `ApplicationBuilder` composition changed.
+
+**Phase 5 is ready for independent acceptance after the responsiveness
+correction. Final pre-production validation remains next. Stop here; do not begin
+Final Validation.**
 
 ## Planning evidence (historical)
 
@@ -488,7 +526,7 @@ Validation.**
 3. Phase 3 — Performance/code-efficiency audit: accepted.
 4. Phase 4 — Whole-system E2E simulation and benchmark harness: accepted.
 5. Phase 5 — SysAdmin self-test button using the isolated simulator: ready for
-   independent acceptance.
+   independent acceptance after the responsiveness correction.
 6. Final Validation — the only remaining program task after Phase 5 acceptance.
 
 Do not start later phases early unless required to make the current phase correct and testable.
