@@ -18,7 +18,7 @@ from bot.diagnostics import (
 )
 from bot.i18n import I18nManager
 from bot.main import handle_callback
-from bot.telegram import sysadmin_router, sysadmin_self_test
+from bot.telegram import sysadmin_self_test
 
 
 R2_ENVIRONMENT = {
@@ -91,12 +91,23 @@ def _report() -> SimulationReport:
     )
 
 
+class _ManagedApplication:
+    def __init__(self, bot_data):
+        self.bot_data = bot_data
+        self.created_tasks: list[asyncio.Task] = []
+
+    def create_task(self, coroutine, *, name=None):
+        task = asyncio.create_task(coroutine, name=name)
+        self.created_tasks.append(task)
+        return task
+
+
 def _context(config: BotConfig, db: Database):
     manager = I18nManager(config)
     runtime_config = object()
     return SimpleNamespace(
-        application=SimpleNamespace(
-            bot_data={
+        application=_ManagedApplication(
+            {
                 "config": config,
                 "db": db,
                 "i18n": manager,
@@ -126,6 +137,11 @@ async def _await_controlled_task(task):
     while not task.done():
         await asyncio.sleep(0)
     return await task
+
+
+async def _await_guard_clear(context) -> None:
+    while sysadmin_self_test._SELF_TEST_TASK_KEY in context.application.bot_data:
+        await asyncio.sleep(0)
 
 
 @pytest.mark.anyio
@@ -201,6 +217,55 @@ async def test_player_and_ordinary_admin_cannot_invoke_self_test(
     assert sysadmin_self_test._SELF_TEST_TASK_KEY not in context.application.bot_data
 
 
+@pytest.mark.anyio
+async def test_running_message_reserves_guard_and_failure_cleans_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = BotConfig(bot_token="123:test", sysadmins=[200, 201])
+    db = Database(path=tmp_path / "live.json", remote_mirror=None)
+    db.add_sysadmin(200)
+    db.add_sysadmin(201)
+    context = _context(config, db)
+    running_edit_started = asyncio.Event()
+    fail_running_edit = asyncio.Event()
+    worker_calls = 0
+
+    def forbidden_worker():
+        nonlocal worker_calls
+        worker_calls += 1
+        return _report()
+
+    async def controlled_running_edit(*_args, **_kwargs) -> None:
+        running_edit_started.set()
+        await fail_running_edit.wait()
+        raise RuntimeError("controlled running-message failure")
+
+    monkeypatch.setattr(sysadmin_self_test, "_run_self_test_worker", forbidden_worker)
+    first_query = _query(200, "sysadmin:self_test:confirm")
+    first_query.edit_message_text.side_effect = controlled_running_edit
+    first_handler = asyncio.create_task(_dispatch(context, first_query))
+
+    await running_edit_started.wait()
+    assert (
+        context.application.bot_data[sysadmin_self_test._SELF_TEST_TASK_KEY]
+        is sysadmin_self_test._SELF_TEST_STARTING
+    )
+
+    duplicate_query = _query(201, "sysadmin:self_test:confirm")
+    await _dispatch(context, duplicate_query)
+    assert "already running" in duplicate_query.answer.await_args_list[-1].args[0]
+    assert worker_calls == 0
+
+    fail_running_edit.set()
+    with pytest.raises(RuntimeError, match="controlled running-message failure"):
+        await first_handler
+
+    assert sysadmin_self_test._SELF_TEST_TASK_KEY not in context.application.bot_data
+    assert context.application.created_tasks == []
+    assert worker_calls == 0
+
+
 @pytest.mark.parametrize("worker_fails", [False, True])
 def test_self_test_worker_owns_fixture_and_cleans_temporary_directory(
     monkeypatch: pytest.MonkeyPatch,
@@ -229,13 +294,14 @@ def test_self_test_worker_owns_fixture_and_cleans_temporary_directory(
 
 
 @pytest.mark.anyio
-async def test_worker_is_off_loop_duplicate_is_rejected_and_success_clears_guard(
+async def test_callback_returns_while_worker_runs_and_other_updates_remain_responsive(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    config = BotConfig(bot_token="123:test", sysadmins=[200])
+    config = BotConfig(bot_token="123:test", sysadmins=[200, 201])
     db = Database(path=tmp_path / "live.json", remote_mirror=None)
     db.add_sysadmin(200)
+    db.add_sysadmin(201)
     context = _context(config, db)
     main_thread = threading.get_ident()
     started = threading.Event()
@@ -250,58 +316,62 @@ async def test_worker_is_off_loop_duplicate_is_rejected_and_success_clears_guard
 
     monkeypatch.setattr(sysadmin_self_test, "_run_self_test_worker", controlled_worker)
     first_query = _query(200, "sysadmin:self_test:confirm")
-    first_handler = asyncio.create_task(
-        sysadmin_router.handle_sysadmin_actions(
-            first_query, "self_test:confirm", context, config, db
-        )
-    )
+    first_handler = asyncio.create_task(_dispatch(context, first_query))
+    lifecycle_task = None
     try:
+        await _await_controlled_task(first_handler)
         while not started.is_set():
             await asyncio.sleep(0)
 
-        responsive = asyncio.Event()
-
-        async def mark_responsive() -> None:
-            responsive.set()
-
-        asyncio.create_task(mark_responsive())
-        await asyncio.wait_for(responsive.wait(), timeout=1)
-        assert not first_handler.done()
+        assert first_handler.done()
+        lifecycle_task = context.application.bot_data[
+            sysadmin_self_test._SELF_TEST_TASK_KEY
+        ]
+        assert not lifecycle_task.done()
+        assert context.application.created_tasks == [lifecycle_task]
+        assert "is running" in first_query.edit_message_text.await_args.args[0]
         assert len(worker_threads) == 1
         assert worker_threads[0] != main_thread
 
+        ordinary_query = _query(100, "menu:main")
+        ordinary_handler = asyncio.create_task(_dispatch(context, ordinary_query))
+        await _await_controlled_task(ordinary_handler)
+        ordinary_query.edit_message_text.assert_awaited_once()
+        assert ordinary_query.edit_message_text.await_args.kwargs["reply_markup"]
+
         duplicate_query = _query(201, "sysadmin:self_test:confirm")
-        config.sysadmins.append(201)
-        await sysadmin_router.handle_sysadmin_actions(
-            duplicate_query, "self_test:confirm", context, config, db
-        )
+        await _dispatch(context, duplicate_query)
         assert len(worker_threads) == 1
-        duplicate_query.answer.assert_awaited_once()
-        assert duplicate_query.answer.await_args.kwargs["show_alert"] is True
-        assert "already running" in duplicate_query.answer.await_args.args[0]
+        busy_answer = duplicate_query.answer.await_args_list[-1]
+        assert busy_answer.kwargs["show_alert"] is True
+        assert "already running" in busy_answer.args[0]
     finally:
         release.set()
-        await _await_controlled_task(first_handler)
+        if lifecycle_task is not None:
+            await _await_controlled_task(lifecycle_task)
 
     assert "PASS" in first_query.edit_message_text.await_args.args[0]
-    assert sysadmin_self_test._SELF_TEST_TASK_KEY not in context.application.bot_data
+    await _await_guard_clear(context)
 
     rerun_query = _query(200, "sysadmin:self_test:confirm")
-    rerun_handler = asyncio.create_task(
-        sysadmin_router.handle_sysadmin_actions(
-            rerun_query, "self_test:confirm", context, config, db
-        )
-    )
+    rerun_handler = asyncio.create_task(_dispatch(context, rerun_query))
     await _await_controlled_task(rerun_handler)
+    rerun_lifecycle = context.application.bot_data[
+        sysadmin_self_test._SELF_TEST_TASK_KEY
+    ]
+    await _await_controlled_task(rerun_lifecycle)
     assert len(worker_threads) == 2
     assert "PASS" in rerun_query.edit_message_text.await_args.args[0]
-    assert sysadmin_self_test._SELF_TEST_TASK_KEY not in context.application.bot_data
+    await _await_guard_clear(context)
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("worker_fails_after_timeout", [False, True])
 async def test_timeout_keeps_guard_until_the_actual_worker_finishes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    worker_fails_after_timeout: bool,
 ) -> None:
     config = BotConfig(bot_token="123:test", sysadmins=[200, 201])
     db = Database(path=tmp_path / "live.json", remote_mirror=None)
@@ -317,41 +387,67 @@ async def test_timeout_keeps_guard_until_the_actual_worker_finishes(
         calls += 1
         started.set()
         assert release.wait(timeout=2)
+        if worker_fails_after_timeout:
+            raise RuntimeError("controlled post-timeout failure")
         return _report()
 
     monkeypatch.setattr(sysadmin_self_test, "_run_self_test_worker", blocked_worker)
     monkeypatch.setattr(sysadmin_self_test, "SELF_TEST_TIMEOUT_SECONDS", 0.0)
     timeout_query = _query(200, "sysadmin:self_test:confirm")
+    timeout_delivery_started = asyncio.Event()
+    allow_timeout_delivery = asyncio.Event()
+    timeout_delivered = asyncio.Event()
 
-    worker_task = None
+    async def controlled_result_edit(text, **_kwargs) -> None:
+        if "did not finish" not in text:
+            return
+        timeout_delivery_started.set()
+        await allow_timeout_delivery.wait()
+        timeout_delivered.set()
+
+    timeout_query.edit_message_text.side_effect = controlled_result_edit
+
+    lifecycle_task = None
     try:
-        await sysadmin_router.handle_sysadmin_actions(
-            timeout_query, "self_test:confirm", context, config, db
-        )
+        callback_handler = asyncio.create_task(_dispatch(context, timeout_query))
+        await _await_controlled_task(callback_handler)
+        assert callback_handler.done()
+
+        await timeout_delivery_started.wait()
         while not started.is_set():
             await asyncio.sleep(0)
 
-        worker_task = context.application.bot_data[sysadmin_self_test._SELF_TEST_TASK_KEY]
-        assert not worker_task.done()
-        assert "did not finish" in timeout_query.edit_message_text.await_args.args[0]
+        lifecycle_task = context.application.bot_data[
+            sysadmin_self_test._SELF_TEST_TASK_KEY
+        ]
+        assert not lifecycle_task.done()
+        assert calls == 1
 
         duplicate_query = _query(201, "sysadmin:self_test:confirm")
-        await sysadmin_router.handle_sysadmin_actions(
-            duplicate_query, "self_test:confirm", context, config, db
-        )
+        await _dispatch(context, duplicate_query)
         assert calls == 1
-        assert "already running" in duplicate_query.answer.await_args.args[0]
+        assert "already running" in duplicate_query.answer.await_args_list[-1].args[0]
+
+        allow_timeout_delivery.set()
+        await timeout_delivered.wait()
+        assert "did not finish" in timeout_query.edit_message_text.await_args.args[0]
+        assert not lifecycle_task.done()
     finally:
+        allow_timeout_delivery.set()
         release.set()
-        if worker_task is None:
-            worker_task = context.application.bot_data.get(
+        if lifecycle_task is None:
+            lifecycle_task = context.application.bot_data.get(
                 sysadmin_self_test._SELF_TEST_TASK_KEY
             )
-        if worker_task is not None:
-            await _await_controlled_task(worker_task)
+        if isinstance(lifecycle_task, asyncio.Future):
+            await _await_controlled_task(lifecycle_task)
 
-    await asyncio.sleep(0)
-    assert sysadmin_self_test._SELF_TEST_TASK_KEY not in context.application.bot_data
+    await _await_guard_clear(context)
+    if worker_fails_after_timeout:
+        assert "SysAdmin self-test worker failed" in caplog.text
+        assert "controlled post-timeout failure" in caplog.text
+    else:
+        assert "SysAdmin self-test worker failed" not in caplog.text
 
 
 @pytest.mark.anyio
@@ -418,6 +514,12 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
     await _dispatch(context, open_query)
     confirm_query = _query(200, "sysadmin:self_test:confirm")
     await _dispatch(context, confirm_query)
+    assert "is running" in confirm_query.edit_message_text.await_args.args[0]
+    lifecycle_task = context.application.bot_data[
+        sysadmin_self_test._SELF_TEST_TASK_KEY
+    ]
+    await _await_controlled_task(lifecycle_task)
+    await _await_guard_clear(context)
 
     result = confirm_query.edit_message_text.await_args.args[0]
     if worker_fails:
@@ -439,7 +541,9 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
     assert context.application.bot_data["runtime_config"] is runtime_before
     assert context.application.bot_data["db"] is live_db
     assert context.application.bot_data["i18n"].available_translations() == i18n_before
-    assert sysadmin_self_test._SELF_TEST_TASK_KEY not in context.application.bot_data
+    edits = [call.args[0] for call in confirm_query.edit_message_text.await_args_list]
+    assert "is running" in edits[0]
+    assert ("FAIL" if worker_fails else "PASS") in edits[-1]
 
 
 def test_self_test_pass_summary_is_localized_in_ukrainian() -> None:

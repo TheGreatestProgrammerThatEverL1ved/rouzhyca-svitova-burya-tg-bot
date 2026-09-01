@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 SELF_TEST_TIMEOUT_SECONDS = 120.0
 _SELF_TEST_TASK_KEY = "_sysadmin_self_test_task"
+_SELF_TEST_STARTING = object()
 
 
 def _run_self_test_worker() -> SimulationReport:
@@ -36,7 +37,7 @@ def _run_self_test_worker() -> SimulationReport:
 
 def _release_self_test_guard(
     bot_data: MutableMapping[str, Any],
-    task: asyncio.Task[SimulationReport],
+    task: asyncio.Task[None],
 ) -> None:
     if bot_data.get(_SELF_TEST_TASK_KEY) is task:
         bot_data.pop(_SELF_TEST_TASK_KEY, None)
@@ -46,7 +47,7 @@ def _release_self_test_guard(
         return
     if error is not None:
         logger.error(
-            "SysAdmin self-test worker failed",
+            "SysAdmin self-test lifecycle failed",
             exc_info=(type(error), error, error.__traceback__),
         )
 
@@ -148,7 +149,87 @@ def _failure_detail(error: Exception, translate: Translator) -> str:
     )
 
 
-async def _run_self_test(
+def _log_worker_failure(error: Exception) -> None:
+    logger.error(
+        "SysAdmin self-test worker failed",
+        exc_info=(type(error), error, error.__traceback__),
+    )
+
+
+async def _observe_timed_out_worker(
+    worker_task: asyncio.Task[SimulationReport],
+) -> None:
+    try:
+        await asyncio.shield(worker_task)
+    except asyncio.CancelledError:
+        if not worker_task.cancelled():
+            raise
+    except Exception as error:
+        _log_worker_failure(error)
+
+
+async def _run_self_test_lifecycle(
+    query,
+    db: Database,
+    translate: Translator,
+) -> None:
+    worker_task = asyncio.create_task(
+        asyncio.to_thread(_run_self_test_worker),
+        name="sysadmin-self-test-worker",
+    )
+    try:
+        try:
+            report = await asyncio.wait_for(
+                asyncio.shield(worker_task),
+                timeout=SELF_TEST_TIMEOUT_SECONDS,
+            )
+        except TimeoutError:
+            try:
+                await query.edit_message_text(
+                    translate(
+                        "sysadmin_panel",
+                        "self_test_timeout",
+                        default=(
+                            "⏱️ The self-test did not finish within "
+                            "{timeout_seconds} seconds. Its isolated worker may "
+                            "still be finishing; another self-test cannot start "
+                            "until it stops."
+                        ),
+                        timeout_seconds=f"{SELF_TEST_TIMEOUT_SECONDS:g}",
+                    ),
+                    reply_markup=_sysadmin_panel_markup(db, translate),
+                )
+            finally:
+                await _observe_timed_out_worker(worker_task)
+            return
+        except Exception as error:
+            _log_worker_failure(error)
+            await query.edit_message_text(
+                translate(
+                    "sysadmin_panel",
+                    "self_test_fail",
+                    default=(
+                        "❌ FAIL — self-test\n\nThe diagnostic did not complete "
+                        "successfully.\nType: {error_type}\n"
+                        "Details: {detail}\n\nThe active game remains unchanged."
+                    ),
+                    error_type=type(error).__name__,
+                    detail=_failure_detail(error, translate),
+                ),
+                reply_markup=_sysadmin_panel_markup(db, translate),
+            )
+            return
+
+        await query.edit_message_text(
+            _pass_message(report, translate),
+            reply_markup=_sysadmin_panel_markup(db, translate),
+        )
+    except asyncio.CancelledError:
+        await _observe_timed_out_worker(worker_task)
+        raise
+
+
+async def _start_self_test(
     query,
     context,
     db: Database,
@@ -156,7 +237,10 @@ async def _run_self_test(
 ) -> None:
     bot_data = context.application.bot_data
     current_task = bot_data.get(_SELF_TEST_TASK_KEY)
-    if isinstance(current_task, asyncio.Future) and not current_task.done():
+    if isinstance(current_task, asyncio.Future) and current_task.done():
+        bot_data.pop(_SELF_TEST_TASK_KEY, None)
+        current_task = None
+    if current_task is not None:
         await query.answer(
             translate(
                 "sysadmin_panel",
@@ -166,64 +250,36 @@ async def _run_self_test(
             show_alert=True,
         )
         return
-    bot_data.pop(_SELF_TEST_TASK_KEY, None)
 
-    worker_task = asyncio.create_task(
-        asyncio.to_thread(_run_self_test_worker),
-        name="sysadmin-self-test",
-    )
-    bot_data[_SELF_TEST_TASK_KEY] = worker_task
-    worker_task.add_done_callback(
-        lambda completed: _release_self_test_guard(bot_data, completed)
-    )
-
-    await query.edit_message_text(
-        translate(
-            "sysadmin_panel",
-            "self_test_running",
-            default="🧪 Self-test is running. The bot remains available.",
-        )
-    )
+    bot_data[_SELF_TEST_TASK_KEY] = _SELF_TEST_STARTING
     try:
-        report = await asyncio.wait_for(
-            asyncio.shield(worker_task),
-            timeout=SELF_TEST_TIMEOUT_SECONDS,
-        )
-    except TimeoutError:
         await query.edit_message_text(
             translate(
                 "sysadmin_panel",
-                "self_test_timeout",
-                default=(
-                    "⏱️ The self-test did not finish within {timeout_seconds} "
-                    "seconds. Its isolated worker may still be finishing; another "
-                    "self-test cannot start until it stops."
-                ),
-                timeout_seconds=f"{SELF_TEST_TIMEOUT_SECONDS:g}",
-            ),
-            reply_markup=_sysadmin_panel_markup(db, translate),
+                "self_test_running",
+                default="🧪 Self-test is running. The bot remains available.",
+            )
         )
-        return
-    except Exception as error:
-        await query.edit_message_text(
-            translate(
-                "sysadmin_panel",
-                "self_test_fail",
-                default=(
-                    "❌ FAIL — self-test\n\nThe diagnostic did not complete "
-                    "successfully.\nType: {error_type}\n"
-                    "Details: {detail}\n\nThe active game remains unchanged."
-                ),
-                error_type=type(error).__name__,
-                detail=_failure_detail(error, translate),
-            ),
-            reply_markup=_sysadmin_panel_markup(db, translate),
-        )
-        return
+    except BaseException:
+        if bot_data.get(_SELF_TEST_TASK_KEY) is _SELF_TEST_STARTING:
+            bot_data.pop(_SELF_TEST_TASK_KEY, None)
+        raise
 
-    await query.edit_message_text(
-        _pass_message(report, translate),
-        reply_markup=_sysadmin_panel_markup(db, translate),
+    lifecycle = _run_self_test_lifecycle(query, db, translate)
+    try:
+        lifecycle_task = context.application.create_task(
+            lifecycle,
+            name="sysadmin-self-test",
+        )
+    except BaseException:
+        lifecycle.close()
+        if bot_data.get(_SELF_TEST_TASK_KEY) is _SELF_TEST_STARTING:
+            bot_data.pop(_SELF_TEST_TASK_KEY, None)
+        raise
+
+    bot_data[_SELF_TEST_TASK_KEY] = lifecycle_task
+    lifecycle_task.add_done_callback(
+        lambda completed: _release_self_test_guard(bot_data, completed)
     )
 
 
@@ -235,7 +291,7 @@ async def handle_self_test(
     translate: Translator,
 ) -> None:
     if parts == ["confirm"]:
-        await _run_self_test(query, context, db, translate)
+        await _start_self_test(query, context, db, translate)
         return
     await _confirm_self_test(query, translate)
 

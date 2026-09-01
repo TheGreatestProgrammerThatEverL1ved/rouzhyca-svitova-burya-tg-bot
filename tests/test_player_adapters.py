@@ -44,13 +44,16 @@ def _context(config, db, *, user_data=None):
     )
 
 
-def test_composed_handler_order_and_commands_are_unchanged(tmp_path, monkeypatch):
+def test_composed_handlers_commands_and_sequential_updates_are_unchanged(
+    tmp_path, monkeypatch
+):
     database = Database(path=tmp_path / "database.json")
     monkeypatch.setattr(main, "Database", lambda **_kwargs: database)
 
     _, application = main.build_application(_config())
 
     assert isinstance(application.bot_data["runtime_config"], RuntimeConfig)
+    assert application.concurrent_updates == 1
     assert not {
         "resource_caps",
         "tradable_resources",
