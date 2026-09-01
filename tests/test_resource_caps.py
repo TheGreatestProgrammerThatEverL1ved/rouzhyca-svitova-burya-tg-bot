@@ -216,6 +216,8 @@ def test_admin_resource_caps_flow(tmp_path):
     for row in detail_keyboard.inline_keyboard:
         button = row[0]
         if button.callback_data.startswith("admin:resource_caps:ratio:select"):
+            assert "🔩 Сталь" in button.text
+            assert "Steel" not in button.text
             ratio_callback = button.callback_data
             break
     assert ratio_callback is not None

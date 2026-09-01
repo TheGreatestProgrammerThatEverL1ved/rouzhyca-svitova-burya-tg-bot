@@ -132,7 +132,13 @@ def test_admin_toggle_tradable_resource_updates_db_and_cache(tmp_path):
     assert "<b>Торгові ресурси</b>" in overview_text
     assert "Зараз увімкнено:" in overview_text
     assert "увімкнено для торгівлі" in overview_text
+    assert "💰 Фінанси" in overview_text
+    assert "🔩 Сталь" in overview_text
+    assert "☢️ Уран" in overview_text
     assert "enabled" not in overview_text.lower()
+    assert "Money" not in overview_text
+    assert "Steel" not in overview_text
+    assert "Uranium" not in overview_text
 
 
 def test_admin_countries_table_localizes_resource_labels(tmp_path):

@@ -203,7 +203,11 @@ def _tradable_resources_overview(
     lines = [heading]
     if highlight is not None:
         name, enabled_state = highlight
-        label = format_resource_label(name, resource_emojis)
+        label = format_resource_label(
+            name,
+            resource_emojis,
+            translator=translate,
+        )
         key = "highlight_enabled" if enabled_state else "highlight_disabled"
         lines.append(
             translate(
@@ -230,7 +234,9 @@ def _tradable_resources_overview(
             else "Currently enabled:"
         )
         for resource in enabled:
-            lines.append(f"• {escape(format_resource_label(resource, resource_emojis))}")
+            lines.append(
+                f"• {escape(format_resource_label(resource, resource_emojis, translator=translate))}"
+            )
     else:
         lines.append(
             translate(

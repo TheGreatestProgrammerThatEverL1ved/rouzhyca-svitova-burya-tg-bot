@@ -410,7 +410,11 @@ def _resource_cap_detail_keyboard(
     if isinstance(ratios, Mapping) and ratios:
         for base, value in sorted(ratios.items()):
             token = _register_keyboard_token(state, namespace, str(base), prefix="r")
-            base_label = format_resource_label(str(base), emoji_map)
+            base_label = format_resource_label(
+                str(base),
+                emoji_map,
+                translator=translate,
+            )
             ratio_display = _format_ratio_value(value)
             rows.append(
                 [
