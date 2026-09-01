@@ -10,11 +10,247 @@ Accepted Phase 3 baseline: `d602e0cd816120cd5a9bf634bc22901defcb1474`.
 
 Accepted Phase 4 baseline: `5a6cf901e4a04c5c9d4da9198ecb7335dd2aa6d4`.
 
-Overall state: **Phases 1–4 accepted; Phase 5 ready for independent acceptance
-after the responsiveness correction**.
+Accepted Phase 5 baseline: `9d54bf1465006fde4df29e15885b9591c812c4cf`.
 
-After Phase 5 acceptance, **Final pre-production validation** is the only
-remaining program task.
+Final Validation i18n correction:
+`0ac818b` (`fix: localize indirect admin resource labels`).
+
+Overall state: **Phases 1–5 independently accepted. Final pre-production
+validation is on HOLD because synchronous production R2 mirroring can block all
+sequential Telegram update processing for remote-network timeout/retry latency.**
+
+The pre-production-readiness implementation is **not complete or ready for final
+acceptance** until a separate focused operational-reliability task resolves that
+blocker without weakening persistence ordering or durability semantics.
+
+## Final pre-production validation — HOLD
+
+Validation started from the exact independently accepted Phase 5 head
+`9d54bf1465006fde4df29e15885b9591c812c4cf`. The worktree was clean and matched
+`origin/refactor-v2` before validation.
+
+### Proven corrective i18n defect
+
+The focused indirect-output audit found two normal Ukrainian admin paths that
+the direct Telegram sink checker could not see:
+
+- the Tradable Resources overview called `format_resource_label()` without its
+  recipient translator for the highlighted resource and enabled-resource list;
+- Resource Cap ratio buttons called the same formatter without their translator.
+
+Known base resources were therefore humanized in English (`Money`, `Steel`) in
+otherwise Ukrainian output. Commit `0ac818b` passes the translator through the
+three formatting calls and adds route-level Ukrainian regressions for the
+overview/highlight and ratio button. It does not change locale topology,
+callbacks, persistence, or gameplay.
+
+Focused correction command:
+
+```text
+.venv/bin/python -m pytest -q tests/test_tradable_resources.py tests/test_resource_caps.py tests/test_i18n_contract.py
+```
+
+Result: `14 passed in 0.83s`; `git diff --check` passed. The complete suite after
+the correction passed with `316 passed in 3.61s`, and
+`.venv/bin/python -m compileall -q bot scripts` passed before the correction was
+committed separately.
+
+The follow-up formatter call-site audit found only one production
+`format_resource_label()` call without a translator: `_resource_emoji()`, which
+discards the label and returns only the configured emoji. No further
+user-visible leak was found. Raw tracebacks, exception types, callback data,
+IDs, timestamps, paths, serialized reply markup, and audit/application log
+payloads remain untranslated where they are technical evidence rather than
+normal UI prose.
+
+### Final functional and structural evidence
+
+Initial untouched Phase 5 baseline command:
+
+```text
+sha256sum tests/data/e2e_game_initial.json
+.venv/bin/python -m pytest -q
+```
+
+Result: fixture SHA-256
+`fb448432abf85aa09ca6d6af8622eb7022469fc084e1d2a0f3edf97d0d691b83` and
+`316 passed in 3.43s`.
+
+Post-correction focused contract commands:
+
+```text
+.venv/bin/python -m pytest -q tests/test_i18n_contract.py tests/test_phase6_architecture.py
+.venv/bin/python -m pytest -q tests/test_sysadmin_self_test.py tests/test_player_adapters.py tests/test_game_simulation.py tests/test_admin_help.py tests/test_keyboards.py tests/test_tradable_resources.py tests/test_resource_caps.py
+```
+
+Results: `12 passed in 1.63s` and `52 passed in 1.65s`, respectively. The first
+command proves EN/UK topology and formatter parity, production-used key
+coverage, direct-sink literal protection, 271 callback expressions with the
+accepted fingerprint, complete Admin/SysAdmin command routing, production
+composition importability, and Telegram independence of domain/application.
+The second covers the real-router self-test lifecycle/isolation, sequential
+production update configuration, simulator, Help state preservation/parser
+examples, Admin/SysAdmin layouts, and the corrected indirect Ukrainian resource
+labels.
+
+Structural commands:
+
+```text
+.venv/bin/python -m compileall -q bot scripts
+# import every module found by pkgutil.walk_packages(bot.__path__, "bot.")
+# json.loads() every path from: git ls-files '*.json'
+# bot.config.load_config(Path("config.json"))
+git diff --check f6f2083666d32d80200527ccd8caf4dce1552bf5..HEAD
+git diff --check
+```
+
+Results: compile passed; all 61 discoverable production submodules imported;
+all 8 checked-in JSON files parsed; `BotConfig` accepted `config.json`; locale
+scalar counts remained English `800`, Ukrainian `800`, and shared
+international `24`; both diff checks passed. A top-level AST import-graph walk
+over 62 package/module nodes found no cycle. The diagnostics core's deliberate
+function-local imports of real Telegram routes do not participate in production
+composition startup.
+
+### Final i18n and Admin UX findings
+
+- Normal Telegram prose/buttons are covered by EN/UK locale keys after the
+  focused correction. Locale topology and formatter placeholders match exactly;
+  shared keys remain limited to the existing 24 language-neutral values.
+- Main Admin Panel retains all 26 action callbacks in 13 two-action rows with
+  Back alone. SysAdmin Panel retains all capabilities in six two-action rows
+  with Back alone.
+- Control Decision, Scheduled Effect, Conditional Modifier, and Resource Cap
+  Help remain reachable from their list/detail/editor surfaces. Help clears
+  stale text-input state while preserving valid feature drafts/selections.
+- Tested copyable examples continue to match `domain/state_changes.py` for
+  local, global, foreign-country, cross-country, and war conditions; global
+  Scheduled Effects retain their documented restricted subset. No internal
+  helper name appears in guidance.
+- SysAdmin self-test PASS output has direct Ukrainian coverage. FAIL, timeout,
+  busy, confirmation, running, and safe internal-failure wrappers have matching
+  EN/UK locale entries and formatter fields; invariant/type details remain
+  concise technical diagnostic data.
+
+### Whole-system and SysAdmin diagnostic findings
+
+Post-correction standalone commands:
+
+```text
+.venv/bin/python scripts/run_game_simulation.py
+.venv/bin/python scripts/run_game_simulation.py
+sha256sum tests/data/e2e_game_initial.json
+```
+
+Both runs passed with the accepted stable digest
+`e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`.
+Representative totals were `185.29 ms` and `181.54 ms`; Telegram routing was
+`102.32 ms` and `97.75 ms`. Both retained 25 countries, 50 EN/UK players, three
+moves, 19 local saves, 14 synthetic Telegram updates, 60 applied and 75 skipped
+Scheduled Effect targets, and zero remote downloads/uploads. The fixture hash
+remained unchanged after both runs.
+
+The simulator core and its invariants are shared directly by pytest, the CLI,
+and the SysAdmin worker. Current assertions cover failed/successful Control
+Decisions, one/selected/all/global Scheduled Effects, Conditional Modifier
+composition/deactivation, building and deal purchases, a signed standard trade,
+caps, war bookkeeping, three move transitions, persistence reload, representative
+EN/UK real routing, non-negative resources, unchanged static modifiers, and the
+stable projection/digest.
+
+The real-router self-test audit verifies SysAdmin-only authorization for both
+entry and confirmation callbacks, explicit confirmation, callback return while
+the worker is blocked, a subsequent ordinary route completing, sequential
+production update processing (`application.concurrent_updates == 1`), one
+application/process guard, duplicate rejection across SysAdmins, a real worker
+thread boundary, temporary-directory cleanup, active database identity/bytes
+isolation, impossible R2 discovery/upload/download, untouched RuntimeConfig and
+I18n data, localized result wrappers, timeout delivery with guard retention,
+safe observation/logging of late worker errors, and successful rerun after
+completion. Bot-wide update concurrency remains unchanged.
+
+### Performance and cumulative architecture findings
+
+Final full benchmark command:
+
+```text
+.venv/bin/python scripts/phase3_benchmark.py
+```
+
+It completed in full mode with R2 disabled. Representative 25-country / 50-player
+medians / p95 were:
+
+| Operation | Current ms median / p95 |
+| --- | ---: |
+| Database load + normalization | 8.60 / 9.11 |
+| Local atomic save | 4.74 / 4.90 |
+| Pure move | 131.28 / 152.92 |
+| Committed move | 145.14 / 161.55 |
+| All-country Campaign Modifiers | 39.60 / 40.29 |
+| Scheduled Effects | 40.83 / 57.07 |
+| All-country cap enforcement | 0.50 / 0.60 |
+| Global adjustment + commit | 50.65 / 52.23 |
+| Trade execution + commit | 49.74 / 65.12 |
+| Building purchase + commit | 13.36 / 13.71 |
+| Deal purchase + commit | 9.94 / 13.17 |
+| Large country render | 0.390 / 0.493 |
+| Trade render | 0.012 / 0.013 |
+
+The all-country Campaign Modifier regression still proves exactly one
+`CampaignModifier.from_mapping()` attempt per raw definition and equality with
+the accepted single-country resolver across all/selected/one/stale/duplicate/
+invalid definitions. Preparation remains pass-local; no persistent cache,
+invalidation system, resource index, or changed snapshot/cap/move semantics was
+introduced.
+
+The cumulative production diff from
+`f6f2083666d32d80200527ccd8caf4dce1552bf5` contains only the accepted
+localization/help surfaces, bounded registration/modifier optimizations,
+explicit simulator isolation boundary, fixed whole-game diagnostic, and
+SysAdmin self-test. No dependency/deployment metadata changed. Domain and
+application remain Telegram-independent; the production top-level import graph
+is acyclic. The hermetic suite and repeated stable simulation found no unintended
+change to move progression, resources/caps, construction, deals/trades, Control
+Decisions, Scheduled Effects, Conditional Modifiers, war bookkeeping,
+persistence compatibility, registration, or authorization. No dead route/module,
+new framework, generalized test engine, or further blocking/repeated-work path
+was proven.
+
+### Production blocker: synchronous R2 mirroring
+
+Classification: **production-readiness blocker requiring a separate focused
+operational-reliability task (HOLD).**
+
+Evidence:
+
+- `JsonStore.save()` atomically commits locally and then calls `_mirror()` in the
+  same caller thread. `R2Storage.upload_file()` uses synchronous boto3 transfer
+  calls. Every representative mutation still makes one local save and one remote
+  upload.
+- `R2LogHandler.emit()` also performs its timed mirror synchronously in the
+  logging caller.
+- Production intentionally uses one sequential Telegram update processor. A
+  slow database or audit-log upload therefore blocks unrelated updates, not
+  merely the initiating operation.
+- The full benchmark's 25 ms fake mirror raised representative save median from
+  `4.74 ms` to `30.14 ms`, demonstrating direct latency addition. Installed
+  botocore `Config(signature_version="s3v4")` reports 60-second connect and
+  read timeouts; the repository defines no shorter timeout/retry budget.
+- This cannot be accepted as an optional low-scale limitation for the documented
+  Heroku deployment: its local filesystem is ephemeral, and the README relies on
+  uploading every change to R2 to survive dyno replacement. Remote durability is
+  therefore operationally material even at 25 countries / 50 players.
+
+A safe correction needs an explicit design for local-authoritative commit
+semantics, ordered/coalesced database uploads, audit-log behavior, retry and
+timeout policy, shutdown draining, error visibility, and concurrent mutation
+ordering. Implementing that redesign inside Final Validation would violate the
+bounded defect policy and the instruction not to introduce a broad async
+mirror/job-queue change here.
+
+**Recommendation: HOLD production deployment and final program acceptance.
+Open and complete the focused R2 operational-reliability task, then rerun this
+Final Validation from the resulting independently accepted head.**
 
 ## Phase 1 — Complete i18n coverage
 
@@ -500,9 +736,9 @@ Responsiveness correction validation evidence:
   processing (`application.concurrent_updates == 1`); no bot-wide concurrency
   setting or production `ApplicationBuilder` composition changed.
 
-**Phase 5 is ready for independent acceptance after the responsiveness
-correction. Final pre-production validation remains next. Stop here; do not begin
-Final Validation.**
+Phase 5 was independently accepted at
+`9d54bf1465006fde4df29e15885b9591c812c4cf` after the responsiveness
+correction.
 
 ## Planning evidence (historical)
 
@@ -525,8 +761,8 @@ Final Validation.**
 2. Phase 2 — Admin discoverability and menu polish: accepted.
 3. Phase 3 — Performance/code-efficiency audit: accepted.
 4. Phase 4 — Whole-system E2E simulation and benchmark harness: accepted.
-5. Phase 5 — SysAdmin self-test button using the isolated simulator: ready for
-   independent acceptance after the responsiveness correction.
-6. Final Validation — the only remaining program task after Phase 5 acceptance.
+5. Phase 5 — SysAdmin self-test button using the isolated simulator: accepted.
+6. Final Validation — HOLD on the synchronous R2 production-readiness blocker
+   documented above.
 
 Do not start later phases early unless required to make the current phase correct and testable.
