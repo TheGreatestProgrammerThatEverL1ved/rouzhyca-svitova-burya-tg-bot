@@ -3,7 +3,13 @@ from unittest import mock
 
 from botocore.exceptions import ClientError
 
-from bot.storage.r2 import R2Storage
+from bot.storage.r2 import (
+    R2_CONNECT_TIMEOUT_SECONDS,
+    R2_READ_TIMEOUT_SECONDS,
+    R2_RETRY_MODE,
+    R2_TOTAL_ATTEMPTS,
+    R2Storage,
+)
 
 
 def _client_error(code: str, operation: str) -> ClientError:
@@ -24,6 +30,29 @@ def _storage(monkeypatch, *, prefix="", client=None):
         prefix=prefix,
     )
     return storage, client
+
+
+def test_r2_client_uses_explicit_bounded_network_policy(monkeypatch):
+    client = mock.Mock()
+    client.head_bucket.return_value = {}
+    session = mock.Mock()
+    session.client.return_value = client
+    monkeypatch.setattr("boto3.session.Session", mock.Mock(return_value=session))
+
+    R2Storage(
+        account_id="account",
+        bucket="bucket",
+        access_key_id="access",
+        secret_access_key="secret",
+    )
+
+    config = session.client.call_args.kwargs["config"]
+    assert config.connect_timeout == R2_CONNECT_TIMEOUT_SECONDS == 3
+    assert config.read_timeout == R2_READ_TIMEOUT_SECONDS == 10
+    assert config.retries == {
+        "mode": R2_RETRY_MODE,
+        "total_max_attempts": R2_TOTAL_ATTEMPTS,
+    } == {"mode": "standard", "total_max_attempts": 3}
 
 
 def test_r2_uses_deployed_keys_without_implicit_prefix(monkeypatch, tmp_path):
@@ -60,6 +89,19 @@ def test_r2_missing_object_preserves_local_restore_target(monkeypatch, tmp_path)
         "data/database.json",
         "/data/database.json",
     ]
+
+
+def test_r2_forbidden_restore_preserves_local_target(monkeypatch, tmp_path):
+    client = mock.Mock()
+    client.head_bucket.return_value = {}
+    client.download_file.side_effect = _client_error("AccessDenied", "GetObject")
+    storage, _ = _storage(monkeypatch, client=client)
+    destination = tmp_path / "database.json"
+    destination.write_text('{"local": true}', encoding="utf-8")
+
+    assert storage.download_to_file("data/database.json", destination) is False
+    assert destination.read_text(encoding="utf-8") == '{"local": true}'
+    assert client.download_file.call_count == 1
 
 
 def test_r2_restore_falls_back_to_legacy_leading_slash_key(monkeypatch, tmp_path):

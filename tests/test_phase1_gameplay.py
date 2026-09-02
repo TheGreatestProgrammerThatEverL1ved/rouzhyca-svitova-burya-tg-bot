@@ -216,6 +216,8 @@ async def test_move_ignores_legacy_campaign_fields_and_keeps_core_order(
     database.create_country(
         "A", _country("A", resources={"factories": 1, "happiness": 100})
     )
+    database.register_player(123, name="Гравець")
+    database.set_player_language(123, "uk")
 
     def seed(data):
         data["resource_caps"] = {"money": {"min": None, "max": 70, "per_resource": {}}}
@@ -262,9 +264,14 @@ async def test_move_ignores_legacy_campaign_fields_and_keeps_core_order(
         }]
 
     database.update(seed)
-    config = _config()
+    config = _config(default_language="uk")
     context = _context(config, database)
-    monkeypatch.setattr(admin_moves, "_broadcast_to_all_players", AsyncMock())
+    broadcasts = {}
+
+    async def capture_broadcast(_context, _database, sender, *, label):
+        broadcasts[label] = sender
+
+    monkeypatch.setattr(admin_moves, "_broadcast_to_all_players", capture_broadcast)
     broadcast_trades = AsyncMock()
     monkeypatch.setattr(trade_workflow, "broadcast_standard_trades", broadcast_trades)
     save = Mock(wraps=database._store.save)
@@ -281,6 +288,8 @@ async def test_move_ignores_legacy_campaign_fields_and_keeps_core_order(
     assert snapshot["control_decision_history"]["A"][1] == 1
     assert snapshot["rules"]["broadcast_standard_trades"]["enabled"] is False
     assert snapshot["passive_effects"][0]["per_building"] == {"factories": 2.0}
+    await broadcasts["move decisions"](123)
+    assert "обрала рішення #1 Stimulus" in context.bot.send_message.await_args.kwargs["text"]
     broadcast_trades.assert_awaited_once()
 
 

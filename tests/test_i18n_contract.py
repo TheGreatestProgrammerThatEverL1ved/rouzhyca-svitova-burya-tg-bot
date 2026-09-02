@@ -1,0 +1,464 @@
+import ast
+import html
+import json
+import re
+import string
+from collections import defaultdict
+from pathlib import Path
+
+from bot.config import BotConfig
+from bot.domain.campaign_modifiers import SUPPORTED_MODIFIER_KEYS
+from bot.i18n import I18nManager
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+LOCALES_DIR = PROJECT_ROOT / "bot" / "locales"
+PRODUCTION_PATHS = (
+    PROJECT_ROOT / "bot" / "main.py",
+    PROJECT_ROOT / "bot" / "keyboards.py",
+    PROJECT_ROOT / "bot" / "presentation.py",
+    PROJECT_ROOT / "bot" / "utils.py",
+    *sorted((PROJECT_ROOT / "bot" / "telegram").glob("*.py")),
+)
+
+TRANSLATOR_CALL_NAMES = {
+    "_resolve",
+    "_translate",
+    "admin_translate",
+    "label",
+    "panel_translate",
+    "player_translator",
+    "translate",
+    "translate_user",
+    "translator",
+}
+FIXED_WRAPPER_CONTEXTS = {
+    "admin_campaign_effects.py": "campaign_effects",
+    "admin_campaign_modifiers.py": "campaign_modifiers",
+}
+IGNORED_DYNAMIC_WRAPPERS = {
+    ("bot/keyboards.py", "_resolve_text"),
+    ("bot/presentation.py", "label"),
+    ("bot/presentation.py", "translate"),
+    ("bot/telegram/admin_campaign_effects.py", "_tr"),
+    ("bot/telegram/admin_campaign_modifiers.py", "_tr"),
+    ("bot/telegram/admin_countries.py", "_translate"),
+    ("bot/telegram/common.py", "translate"),
+    ("bot/telegram/trades.py", "_resolve"),
+}
+
+# These call sites choose from a finite runtime key set. Keeping the inventory
+# explicit gives dynamic calls the same missing-key protection as literal calls.
+DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/keyboards.py", "status_icon", "control_decisions"): {
+        "status_available",
+        "status_selected",
+        "status_unavailable",
+    },
+    ("bot/keyboards.py", "sysadmin_panel_keyboard", "sysadmin_panel"): {
+        "password_required_status_off",
+        "password_required_status_on",
+    },
+    ("bot/presentation.py", "modifier_label", "modifiers"): set(
+        SUPPORTED_MODIFIER_KEYS
+    ),
+    ("bot/presentation.py", "modifier_label", "modifier_emojis"): set(
+        SUPPORTED_MODIFIER_KEYS
+    ),
+    (
+        "bot/telegram/admin_countries.py",
+        "_admin_resource_adjust",
+        "admin_resource_adjust",
+    ): {"verb_give", "verb_take"},
+    (
+        "bot/telegram/admin_countries.py",
+        "_apply_resource_adjustment",
+        "admin_resource_adjust",
+    ): {"action_added", "action_removed", "noun_countries", "noun_country"},
+    (
+        "bot/telegram/admin_deals.py",
+        "_show_deal_list",
+        "admin_deals",
+    ): {"select_prompt_delete", "select_prompt_edit"},
+    (
+        "bot/telegram/admin_decisions.py",
+        "_render_control_decision_change_options",
+        "control_decisions",
+    ): {"changes_select_country_prompt"},
+    (
+        "bot/telegram/admin_economy.py",
+        "_format_global_variable_value",
+        "admin_globals",
+    ): {"boolean_false", "boolean_true"},
+    (
+        "bot/telegram/admin_economy.py",
+        "_admin_resource_caps",
+        "admin_resource_caps",
+    ): {"inputs.set_max_header", "inputs.set_min_header"},
+    (
+        "bot/telegram/admin_settings.py",
+        "_tradable_resources_overview",
+        "admin_tradable_resources",
+    ): {"highlight_disabled", "highlight_enabled"},
+    (
+        "bot/telegram/announcements.py",
+        "_sysadmin_announcement_role_label",
+        "sysadmin_panel",
+    ): {
+        "announcement_role_admins",
+        "announcement_role_players",
+        "announcement_role_sysadmins",
+    },
+    (
+        "bot/telegram/common.py",
+        "_control_decision_player_status_icon",
+        "control_decisions",
+    ): {"status_available", "status_selected", "status_unavailable"},
+    ("bot/telegram/common.py", "_building_label_parts", "buildings"): {
+        "factory",
+        "military_factory",
+        "shipyard",
+    },
+    (
+        "bot/telegram/decisions.py",
+        "show_country_decisions",
+        "control_decisions",
+    ): {
+        "unavailable_reason_conditions",
+        "unavailable_reason_disabled",
+        "unavailable_reason_resources",
+        "unavailable_reason_used",
+    },
+    ("bot/telegram/registration.py", "password", "registration"): {
+        "already_registered",
+        "success",
+    },
+    (
+        "bot/telegram/sysadmin_logs.py",
+        "_format_audit_log_lines",
+        "sysadmin_panel",
+    ): {"logs_after", "logs_before", "logs_metadata"},
+    (
+        "bot/telegram/sysadmin_logs.py",
+        "_send_application_logs",
+        "sysadmin_panel",
+    ): {
+        "app_logs_file",
+        "app_logs_file_from",
+        "app_logs_heading",
+        "app_logs_heading_from",
+    },
+    (
+        "bot/telegram/sysadmin_roles.py",
+        "_role_label",
+        "sysadmin_roles",
+    ): {"admin_label", "sysadmin_label"},
+    (
+        "bot/telegram/sysadmin_roles.py",
+        "_update_role_membership",
+        "sysadmin_roles",
+    ): {"role_assigned", "role_removed"},
+    (
+        "bot/telegram/sysadmin_router.py",
+        "handle_sysadmin_actions",
+        "sysadmin_panel",
+    ): {"password_required_status_off", "password_required_status_on"},
+    (
+        "bot/telegram/trades.py",
+        "notify_trade_state",
+        "trade_notifications",
+    ): {
+        "executed_peace",
+        "executed_peace_war_ended",
+        "executed_success",
+        "insufficient_resources",
+        "missing_country",
+        "no_resources_exchanged",
+        "timeout_expired",
+    },
+    ("bot/utils.py", "_format_trade_block", "trade_templates"): {
+        "nothing",
+        "resource_line",
+        "section_header",
+        "sends_header",
+        "sends_label",
+    },
+}
+OPEN_ENDED_DYNAMIC_SLOTS = {
+    ("bot/presentation.py", "global_label", "global_variables"),
+    (
+        "bot/telegram/common.py",
+        "_localize_condition_resource_name",
+        "resources",
+    ),
+    ("bot/utils.py", "format_resource_label", "resource_emojis"),
+    ("bot/utils.py", "format_resource_label", "resources"),
+}
+_HTML_TAG_RE = re.compile(r"</?[a-z][^>]*>", re.IGNORECASE)
+
+
+def _load_locale(name: str) -> dict[str, dict[str, str]]:
+    return json.loads((LOCALES_DIR / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def _flatten(locale: dict[str, dict[str, str]]) -> dict[str, str]:
+    return {
+        f"{context}.{key}": value
+        for context, messages in locale.items()
+        for key, value in messages.items()
+    }
+
+
+def _literal_values(node: ast.AST) -> set[str]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return {node.value}
+    if isinstance(node, ast.IfExp):
+        return _literal_values(node.body) | _literal_values(node.orelse)
+    return set()
+
+
+def _literal_text_fragments(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [node.value]
+    if isinstance(node, ast.JoinedStr):
+        return [
+            fragment
+            for value in node.values
+            if not isinstance(value, ast.FormattedValue)
+            for fragment in _literal_text_fragments(value)
+        ]
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _literal_text_fragments(node.left) + _literal_text_fragments(
+            node.right
+        )
+    return []
+
+
+def _has_alphabetic_literal_fragment(node: ast.AST) -> bool:
+    for fragment in _literal_text_fragments(node):
+        visible_fragment = html.unescape(_HTML_TAG_RE.sub("", fragment))
+        if any(character.isalpha() for character in visible_fragment):
+            return True
+    return False
+
+
+class _TranslationCallVisitor(ast.NodeVisitor):
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.relative_path = path.relative_to(PROJECT_ROOT).as_posix()
+        self.static_keys: set[str] = set()
+        self.dynamic_slots: set[tuple[str, str, str]] = set()
+        self._function_names: list[str] = []
+        self._local_wrappers: list[dict[str, str]] = []
+        self._wrapper_definition_calls: set[int] = set()
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self._visit_function(node)
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self._visit_function(node)
+
+    def _visit_function(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        wrappers: dict[str, str] = {}
+        for child in node.body:
+            if (
+                not isinstance(child, ast.Assign)
+                or len(child.targets) != 1
+                or not isinstance(child.targets[0], ast.Name)
+                or not isinstance(child.value, ast.Lambda)
+            ):
+                continue
+            for call in ast.walk(child.value):
+                if not isinstance(call, ast.Call) or not call.args:
+                    continue
+                context_values = _literal_values(call.args[0])
+                if len(context_values) == 1:
+                    wrappers[child.targets[0].id] = next(iter(context_values))
+                    self._wrapper_definition_calls.add(id(call))
+                    break
+
+        self._function_names.append(node.name)
+        self._local_wrappers.append(wrappers)
+        for child in node.body:
+            self.visit(child)
+        self._local_wrappers.pop()
+        self._function_names.pop()
+
+    def visit_Call(self, node: ast.Call) -> None:
+        if id(node) in self._wrapper_definition_calls:
+            return
+        pair = self._translation_pair(node)
+        if pair is not None:
+            context_node, key_node = pair
+            contexts = _literal_values(context_node)
+            keys = _literal_values(key_node)
+            if contexts and keys:
+                self.static_keys.update(
+                    f"{context}.{key}" for context in contexts for key in keys
+                )
+            else:
+                function_name = self._function_names[-1] if self._function_names else ""
+                wrapper = (self.relative_path, function_name)
+                if wrapper not in IGNORED_DYNAMIC_WRAPPERS and len(contexts) == 1:
+                    self.dynamic_slots.add(
+                        (self.relative_path, function_name, next(iter(contexts)))
+                    )
+        self.generic_visit(node)
+
+    def _translation_pair(self, node: ast.Call) -> tuple[ast.AST, ast.AST] | None:
+        if isinstance(node.func, ast.Name):
+            name = node.func.id
+        elif isinstance(node.func, ast.Attribute):
+            name = node.func.attr
+        else:
+            name = ""
+
+        if name in TRANSLATOR_CALL_NAMES and len(node.args) >= 2:
+            return node.args[0], node.args[1]
+        if name == "_resolve_text" and len(node.args) >= 3:
+            return node.args[1], node.args[2]
+        if name == "_tr" and len(node.args) >= 2:
+            context = FIXED_WRAPPER_CONTEXTS.get(self.path.name)
+            if context:
+                return ast.Constant(context), node.args[1]
+        if self._local_wrappers and name in self._local_wrappers[-1] and node.args:
+            return ast.Constant(self._local_wrappers[-1][name]), node.args[0]
+        if (
+            isinstance(node.func, ast.Subscript)
+            and ast.unparse(node.func) == "state['translator']"
+            and len(node.args) >= 2
+        ):
+            return node.args[0], node.args[1]
+        return None
+
+
+def _production_translation_usage() -> tuple[set[str], set[tuple[str, str, str]]]:
+    static_keys: set[str] = set()
+    dynamic_slots: set[tuple[str, str, str]] = set()
+    for path in PRODUCTION_PATHS:
+        visitor = _TranslationCallVisitor(path)
+        visitor.visit(ast.parse(path.read_text(encoding="utf-8"), filename=str(path)))
+        static_keys.update(visitor.static_keys)
+        dynamic_slots.update(visitor.dynamic_slots)
+    return static_keys, dynamic_slots
+
+
+def _format_fields(value: str) -> set[str]:
+    return {
+        field_name.split(".", 1)[0].split("[", 1)[0]
+        for _, field_name, _, _ in string.Formatter().parse(value)
+        if field_name
+    }
+
+
+def test_locale_json_and_en_uk_contract() -> None:
+    en = _flatten(_load_locale("en"))
+    uk = _flatten(_load_locale("uk"))
+
+    assert en.keys() == uk.keys()
+    mismatches = {
+        key: (_format_fields(en[key]), _format_fields(uk[key]))
+        for key in en.keys()
+        if _format_fields(en[key]) != _format_fields(uk[key])
+    }
+    assert mismatches == {}
+
+
+def test_production_translation_keys_exist_in_both_languages() -> None:
+    en = _flatten(_load_locale("en"))
+    uk = _flatten(_load_locale("uk"))
+    shared = _flatten(_load_locale("international"))
+    static_keys, dynamic_slots = _production_translation_usage()
+    dynamic_keys = {
+        f"{context}.{key}"
+        for (_, _, context), keys in DYNAMIC_KEYS_BY_SLOT.items()
+        for key in keys
+    }
+    required = static_keys | dynamic_keys
+
+    assert required - (en.keys() | shared.keys()) == set()
+    assert required - (uk.keys() | shared.keys()) == set()
+    assert dynamic_slots == DYNAMIC_KEYS_BY_SLOT.keys() | OPEN_ENDED_DYNAMIC_SLOTS
+
+
+def test_international_keys_remain_shared_and_available() -> None:
+    en = _flatten(_load_locale("en"))
+    uk = _flatten(_load_locale("uk"))
+    shared = _flatten(_load_locale("international"))
+    manager = I18nManager(BotConfig(bot_token="token", enable_i18n=True))
+
+    for language, locale in (("en", en), ("uk", uk)):
+        translations = _flatten(dict(manager.available_translations()[language]))
+        expected = {key: locale.get(key, value) for key, value in shared.items()}
+        assert {key: translations[key] for key in shared} == expected
+
+
+def test_runtime_override_still_precedes_locale_text() -> None:
+    manager = I18nManager(BotConfig(bot_token="token", enable_i18n=True))
+    overrides = {"uk": {"menu": {"my_country": "🏰 Власна держава"}}}
+
+    assert manager.translate(
+        "menu",
+        "my_country",
+        language="uk",
+        overrides=overrides,
+    ) == "🏰 Власна держава"
+
+
+def test_direct_sink_literal_detection_handles_composed_strings() -> None:
+    def expression(source: str) -> ast.AST:
+        return ast.parse(source, mode="eval").body
+
+    assert _has_alphabetic_literal_fragment(expression('f"Hard-coded text {value}"'))
+    assert _has_alphabetic_literal_fragment(expression('"Hard-coded text " + value'))
+    assert not _has_alphabetic_literal_fragment(
+        expression('f"🔔 {translated_label} {user_value}"')
+    )
+    assert not _has_alphabetic_literal_fragment(
+        expression('f"<b>{translated_label}</b>"')
+    )
+
+
+def test_no_direct_user_visible_text_literals_in_telegram_sinks() -> None:
+    positional_text_sinks = {
+        "InlineKeyboardButton",
+        "KeyboardButton",
+        "answer",
+        "edit_message_caption",
+        "edit_message_text",
+        "reply_text",
+        "send_message",
+    }
+    keyword_text_sinks = positional_text_sinks | {
+        "reply_document",
+        "send_document",
+        "send_photo",
+    }
+    violations: dict[str, list[int]] = defaultdict(list)
+
+    for path in PRODUCTION_PATHS:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            if isinstance(node.func, ast.Name):
+                name = node.func.id
+            elif isinstance(node.func, ast.Attribute):
+                name = node.func.attr
+            else:
+                continue
+            candidates: list[ast.AST] = []
+            if name in positional_text_sinks and node.args:
+                candidates.append(node.args[0])
+            if name in keyword_text_sinks:
+                candidates.extend(
+                    keyword.value
+                    for keyword in node.keywords
+                    if keyword.arg in {"caption", "text"}
+                )
+            for candidate in candidates:
+                if _has_alphabetic_literal_fragment(candidate):
+                    relative = path.relative_to(PROJECT_ROOT).as_posix()
+                    violations[relative].append(node.lineno)
+
+    assert dict(violations) == {}

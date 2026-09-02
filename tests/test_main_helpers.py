@@ -4,7 +4,7 @@ import sys
 from collections import deque
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -130,6 +130,70 @@ def test_summarize_update_for_alert() -> None:
     assert "message_id=456" in summary
     assert '"text": "Yes"' in summary
     assert '"callback_data": "no"' in summary
+
+    uk_translate = main.I18nManager(
+        main.BotConfig(bot_token="token", enable_i18n=True)
+    ).get_translator("uk")
+    assert error_alerts._summarize_update_for_alert(None, uk_translate) == (
+        "Зведення про оновлення: недоступне"
+    )
+
+
+@pytest.mark.anyio("asyncio")
+async def test_application_error_wrapper_uses_sysadmin_language(tmp_path: Path) -> None:
+    sysadmin_id = 77
+    config = main.BotConfig(
+        bot_token="token",
+        sysadmins=[sysadmin_id],
+        enable_i18n=True,
+        default_language="en",
+    )
+    db = main.Database(path=tmp_path / "db.json")
+    db.register_player(sysadmin_id, name="Сисадмін")
+    db.set_player_language(sysadmin_id, "uk")
+    send_message = AsyncMock()
+    context = SimpleNamespace(
+        application=SimpleNamespace(
+            bot_data={
+                "config": config,
+                "db": db,
+                "i18n": main.I18nManager(config),
+            }
+        ),
+        bot=SimpleNamespace(send_message=send_message),
+        error=RuntimeError("boom"),
+    )
+    button = SimpleNamespace(text="Confirm", callback_data="confirm:42")
+    reply_markup = SimpleNamespace(inline_keyboard=[[button]])
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=-100),
+        message_id=7,
+        reply_markup=reply_markup,
+    )
+    user = SimpleNamespace(id=42, username="alice")
+    callback_query = SimpleNamespace(
+        data="confirm:42",
+        from_user=user,
+        message=message,
+    )
+    update = SimpleNamespace(
+        callback_query=callback_query,
+        effective_user=user,
+        effective_message=message,
+    )
+    error_alerts._LAST_ERROR_ALERTS.clear()
+
+    await error_alerts.handle_application_error(update, context)
+
+    assert send_message.await_args.kwargs["text"] == (
+        "Сталася помилка\n\n"
+        "Зведення про оновлення:\n"
+        "callback_data: confirm:42\n"
+        "from_user: 42 (@alice)\n"
+        "message: chat_id=-100 message_id=7\n"
+        'reply_markup: [[{"text": "Confirm", "callback_data": "confirm:42"}]]'
+        "\n\nRuntimeError: boom"
+    )
 
 
 def test_keyboard_token_helpers() -> None:

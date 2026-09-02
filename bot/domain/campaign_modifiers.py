@@ -142,10 +142,10 @@ def normalize_campaign_modifier(raw: Mapping[str, Any]) -> dict[str, Any]:
     return CampaignModifier.from_mapping(raw).to_dict()
 
 
-def normalize_campaign_modifiers(raw: Any) -> list[dict[str, Any]]:
+def _modifier_models(raw: Any) -> list[CampaignModifier]:
     if not isinstance(raw, list):
         return []
-    result: list[dict[str, Any]] = []
+    result: list[CampaignModifier] = []
     seen: set[str] = set()
     for entry in raw:
         try:
@@ -154,9 +154,13 @@ def normalize_campaign_modifiers(raw: Any) -> list[dict[str, Any]]:
             continue
         if modifier.id in seen:
             continue
-        result.append(modifier.to_dict())
+        result.append(modifier)
         seen.add(modifier.id)
     return result
+
+
+def normalize_campaign_modifiers(raw: Any) -> list[dict[str, Any]]:
+    return [modifier.to_dict() for modifier in _modifier_models(raw)]
 
 
 def _targets_country(
@@ -210,10 +214,37 @@ def resolve_effective_modifiers(
     raw_definitions = (
         state.get("campaign_modifiers", []) if definitions is None else definitions
     )
+    return _resolve_effective_modifiers_from_models(
+        state,
+        resolved_country,
+        static_modifiers,
+        _modifier_models(raw_definitions),
+    )
+
+
+def _resolve_effective_modifiers_from_models(
+    state: Mapping[str, Any],
+    resolved_country: Optional[str],
+    static_modifiers: Mapping[str, Any],
+    modifiers: list[CampaignModifier],
+    prepared_targets: Optional[Mapping[str, Optional[frozenset[Any]]]] = None,
+) -> dict[str, float]:
     applicable: list[CampaignModifier] = []
-    for raw_modifier in normalize_campaign_modifiers(raw_definitions):
-        modifier = CampaignModifier.from_mapping(raw_modifier)
-        if not modifier.enabled or not _targets_country(modifier, state, resolved_country):
+    effective = {
+        key: _static_base(static_modifiers, key)
+        for key in SUPPORTED_MODIFIER_KEYS
+    }
+    if resolved_country is None:
+        return effective
+    for modifier in modifiers:
+        if not modifier.enabled:
+            continue
+        if prepared_targets is None:
+            targets_country = _targets_country(modifier, state, resolved_country)
+        else:
+            targets = prepared_targets[modifier.id]
+            targets_country = targets is None or resolved_country in targets
+        if not targets_country:
             continue
         if not conditions_pass(modifier.to_dict(), state, resolved_country):
             continue
@@ -229,12 +260,27 @@ def resolve_all_effective_modifiers(
     countries = state.get("countries", {})
     if not isinstance(countries, Mapping):
         return {}
+    raw_definitions = (
+        state.get("campaign_modifiers", []) if definitions is None else definitions
+    )
+    modifiers = _modifier_models(raw_definitions)
+    prepared_targets: dict[str, Optional[frozenset[Any]]] = {}
+    for modifier in modifiers:
+        if modifier.target_mode == "all":
+            prepared_targets[modifier.id] = None
+            continue
+        prepared_targets[modifier.id] = frozenset(
+            resolved
+            for target in modifier.target_countries
+            if (resolved := match_country(state, target)) is not None
+        )
     return {
-        str(country): resolve_effective_modifiers(
+        str(country): _resolve_effective_modifiers_from_models(
             state,
-            str(country),
+            match_country(state, str(country)),
             info.get("modifiers", {}) if isinstance(info, Mapping) else {},
-            definitions,
+            modifiers,
+            prepared_targets,
         )
         for country, info in countries.items()
     }

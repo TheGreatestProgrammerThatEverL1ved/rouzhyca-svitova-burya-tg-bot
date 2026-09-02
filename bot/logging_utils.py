@@ -9,7 +9,11 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
-from .persistence import RemoteMirror
+from .persistence import (
+    DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
+    RemoteMirror,
+    RemoteUploadWorker,
+)
 from .storage.r2 import R2Storage
 
 
@@ -127,30 +131,67 @@ class R2LogHandler(RotatingFileHandler):
         self.remote_key = remote_key
         self.upload_interval_seconds = max(upload_interval_seconds, 1)
         self._last_upload = 0.0
+        self._rollover_upload_due = False
+        self._remote_worker = RemoteUploadWorker(storage, remote_key)
 
     def emit(self, record: logging.LogRecord) -> None:  # pragma: no cover - thin wrapper
+        self._rollover_upload_due = False
         super().emit(record)
         try:
-            self._maybe_upload()
+            self._maybe_upload(force=self._rollover_upload_due)
         except Exception:
             self.handleError(record)
 
     def doRollover(self) -> None:  # pragma: no cover - thin wrapper
         super().doRollover()
-        try:
-            self._upload(force=True)
-        except Exception:
-            # No record available here; log to root logger instead of raising.
-            logging.getLogger(__name__).exception("Failed to sync audit log to R2")
+        self._rollover_upload_due = True
 
-    def _maybe_upload(self) -> None:
+    def _maybe_upload(self, *, force: bool = False) -> None:
         now = time.monotonic()
-        if now - self._last_upload >= self.upload_interval_seconds:
+        if force or now - self._last_upload >= self.upload_interval_seconds:
             self._upload()
 
-    def _upload(self, *, force: bool = False) -> None:
-        self.storage.upload_file(Path(self.baseFilename), self.remote_key)
-        self._last_upload = time.monotonic()
+    def _upload(self) -> None:
+        self.flush()
+        if self._remote_worker.submit(Path(self.baseFilename)):
+            self._last_upload = time.monotonic()
+
+    def wait_for_remote(self, timeout: float) -> bool:
+        return self._remote_worker.flush(timeout)
+
+    def shutdown_remote(
+        self,
+        timeout: float = DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
+    ) -> bool:
+        self.acquire()
+        try:
+            self._upload()
+            drained = self._remote_worker.shutdown(timeout)
+        finally:
+            self.release()
+        if not drained:
+            logging.getLogger(__name__).error(
+                "Audit log remote key %s was not fully drained during bounded shutdown",
+                self.remote_key,
+            )
+        return drained
+
+
+def shutdown_game_logger(
+    logger: logging.Logger,
+    *,
+    timeout: float = DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
+) -> bool:
+    """Bound the total drain time across the logger's remote audit handlers."""
+
+    deadline = time.monotonic() + max(float(timeout), 0.0)
+    drained = True
+    for handler in tuple(logger.handlers):
+        if not isinstance(handler, R2LogHandler):
+            continue
+        remaining = max(0.0, deadline - time.monotonic())
+        drained = handler.shutdown_remote(remaining) and drained
+    return drained
 
 
 def actor_from_user(user: Any, *, role: str = "player") -> Dict[str, Any]:

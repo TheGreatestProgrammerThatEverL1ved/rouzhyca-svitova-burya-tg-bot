@@ -25,6 +25,7 @@ from .admin_common import (
     _store_message_context,
 )
 from .admin_entities import _sorted_countries
+from .admin_help import render_admin_help
 from .common import _paginate, _set_awaiting_input
 
 
@@ -211,7 +212,11 @@ def _list_keyboard(
             InlineKeyboardButton(
                 text=_tr(translate, "create_button", "➕ Create effect"),
                 callback_data="admin:campaign_effects:new",
-            )
+            ),
+            InlineKeyboardButton(
+                text=translate("admin_help", "button", default="❓ Help"),
+                callback_data="admin:campaign_effects:help:list",
+            ),
         ]
     )
     rows.append(
@@ -275,7 +280,11 @@ def _detail_keyboard(effect: Mapping[str, Any], translate: Translator) -> Inline
                 InlineKeyboardButton(
                     text=_tr(translate, "delete_button", "🗑️ Delete"),
                     callback_data="admin:campaign_effects:detail:delete",
-                )
+                ),
+                InlineKeyboardButton(
+                    text=translate("admin_help", "button", default="❓ Help"),
+                    callback_data="admin:campaign_effects:help:detail",
+                ),
             ],
             [
                 InlineKeyboardButton(
@@ -347,6 +356,12 @@ async def _render_scope(context, state: Dict[str, Any], *, query=None) -> None:
                     text=_tr(translate, "scope_global_button", "🌐 Global variables"),
                     callback_data="admin:campaign_effects:scope:global",
                 ),
+            ],
+            [
+                InlineKeyboardButton(
+                    text=translate("admin_help", "button", default="❓ Help"),
+                    callback_data="admin:campaign_effects:help:scope",
+                )
             ],
             [
                 InlineKeyboardButton(
@@ -549,7 +564,7 @@ async def _prompt_every(context, state: Dict[str, Any], *, query=None) -> None:
     header = _tr(
         state["translator"],
         "prompt_every",
-        "Run every how many moves? (current: {current}).",
+        "Run every how many moves from the start move? (current: {current}).",
         current=state["draft"].get("every_moves", 1),
     )
     state.update(
@@ -568,15 +583,26 @@ async def _prompt_every(context, state: Dict[str, Any], *, query=None) -> None:
 
 async def _prompt_conditions(context, state: Dict[str, Any], *, query=None) -> None:
     translate = state["translator"]
-    header = _tr(
-        translate,
-        "prompt_conditions",
-        (
-            "Enter zero or more conditions, one per line. Use resource/global comparisons; "
-            "country effects also support other-country resources and war conditions. "
-            "Send none for no conditions."
-        ),
-    )
+    if state["draft"].get("scope") == "global":
+        header = _tr(
+            translate,
+            "prompt_global_conditions",
+            (
+                "Enter global-variable comparisons, one per line; every line must pass, "
+                "for example <code>global.tension &gt;= 3</code>. Country resources and "
+                "war conditions are not valid here. Send <code>none</code> for no conditions."
+            ),
+        )
+    else:
+        header = _tr(
+            translate,
+            "prompt_conditions",
+            (
+                "Enter one condition per line; every line must pass. Local, global, "
+                "other-country resource, and <code>at war</code> conditions are supported. "
+                "Send <code>none</code> for no conditions."
+            ),
+        )
     current = state["draft"].get("conditions", [])
     current_text = (
         "\n".join(f"<code>{escape(str(entry))}</code>" for entry in current)
@@ -610,9 +636,9 @@ async def _prompt_changes(context, state: Dict[str, Any], *, query=None) -> None
         translate,
         "prompt_global_changes" if scope == "global" else "prompt_resource_changes",
         (
-            "Enter global changes as name:delta, one per line."
+            "Enter global changes as name:delta, one per line or comma."
             if scope == "global"
-            else "Enter resource changes as resource:delta, one per line."
+            else "Enter resource changes as resource:delta, one per line or comma."
         ),
     )
     current = state["draft"].get(
@@ -870,6 +896,29 @@ async def _admin_campaign_effects(
         return
 
     action = params[0]
+    if action == "help":
+        destination = params[1] if len(params) > 1 else "list"
+        if destination == "scope" and _active_draft(state) is None:
+            await _expired(query, context, db, state)
+            return
+        if destination == "detail":
+            effect = db.get_scheduled_effect(state.get("selected_effect_id") or "")
+            if effect is None:
+                await _expired(query, context, db, state)
+                return
+        back_callbacks = {
+            "detail": "admin:campaign_effects:detail",
+            "scope": "admin:campaign_effects:scope",
+        }
+        await render_admin_help(
+            query,
+            translate,
+            "campaign_effects",
+            back_callback=back_callbacks.get(
+                destination, "admin:campaign_effects:list"
+            ),
+        )
+        return
     if action == "list":
         if len(params) > 2 and params[1] == "page":
             try:

@@ -155,9 +155,16 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
             decision_label = f"#{decision_number}" if decision_number is not None else "#?"
             name_suffix = f" {decision_name}".rstrip()
             lines.append(
-                (
-                    f"Country ({country_label}) selected decision "
-                    f"{decision_label}{name_suffix}: {changes}"
+                translator(
+                    "move_broadcast",
+                    "decision_selected",
+                    default=(
+                        "Country ({country}) selected decision "
+                        "{decision}: {changes}"
+                    ),
+                    country=country_label,
+                    decision=f"{decision_label}{name_suffix}",
+                    changes=changes,
                 ).strip()
             )
         await context.bot.send_message(chat_id=player_id, text="\n".join(lines))

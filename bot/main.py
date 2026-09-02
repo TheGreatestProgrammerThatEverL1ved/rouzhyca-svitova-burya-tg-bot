@@ -24,7 +24,8 @@ from .config import BotConfig, load_config
 from .database import Database, initialise_from_config
 from .i18n import I18nManager
 from .keyboards import admin_panel_keyboard, main_menu, trades_menu
-from .logging_utils import configure_game_logger
+from .logging_utils import configure_game_logger, shutdown_game_logger
+from .persistence import DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS
 from .runtime_config import RuntimeConfig
 from .telegram import country as country_workflow
 from .telegram import registration as registration_workflow
@@ -54,7 +55,7 @@ def build_application(
     config: BotConfig,
 ) -> Tuple[Database, Application]:
     _ensure_app_log_handler()
-    configure_game_logger()
+    game_logger = configure_game_logger()
     i18n_manager = I18nManager(config)
     database = Database(default_language=config.default_language)
     runtime = RuntimeConfig(config, database, i18n_manager)
@@ -66,12 +67,14 @@ def build_application(
         .token(config.bot_token)
         .rate_limiter(AIORateLimiter())
         .post_init(post_init)
+        .post_shutdown(post_shutdown)
         .build()
     )
     application.bot_data["config"] = config
     application.bot_data["db"] = database
     application.bot_data["i18n"] = i18n_manager
     application.bot_data["runtime_config"] = runtime
+    application.bot_data["game_logger"] = game_logger
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("language", language))
     application.add_handler(CommandHandler("password", password))
@@ -88,6 +91,27 @@ def build_application(
 
 async def post_init(application) -> None:
     logger.info("Bot initialised with username %s", (await application.bot.get_me()).username)
+
+
+async def post_shutdown(application) -> None:
+    database = application.bot_data.get("db")
+    game_logger = application.bot_data.get("game_logger")
+    drains = []
+    if database is not None:
+        drains.append(
+            database.shutdown_remote(DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS)
+        )
+    if isinstance(game_logger, logging.Logger):
+        drains.append(
+            shutdown_game_logger(
+                game_logger,
+                timeout=DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
+            )
+        )
+    if drains and not all(drains):
+        logger.error(
+            "Normal shutdown completed before all remote mirrors were fully drained"
+        )
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

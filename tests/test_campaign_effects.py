@@ -146,7 +146,13 @@ def test_database_crud_enable_disable_and_json_reload(tmp_path):
 def test_database_round_trip_uploads_complete_scheduled_definition(tmp_path):
     mirror = Mock()
     mirror.download_to_file.return_value = False
-    mirror.upload_file.return_value = True
+    uploads = []
+
+    def upload(path, key):
+        uploads.append((json.loads(path.read_text(encoding="utf-8")), key))
+        return True
+
+    mirror.upload_file.side_effect = upload
     path = tmp_path / "database.json"
     db = Database(path=path, remote_mirror=mirror)
 
@@ -160,7 +166,10 @@ def test_database_round_trip_uploads_complete_scheduled_definition(tmp_path):
 
     persisted = json.loads(path.read_text(encoding="utf-8"))
     assert persisted["scheduled_campaign_effects"] == [created]
-    assert mirror.upload_file.call_args.args == (path, "data/database.json")
+    assert db.wait_for_remote(1)
+    assert uploads[-1][0]["scheduled_campaign_effects"] == [created]
+    assert uploads[-1][1] == "data/database.json"
+    assert db.shutdown_remote(1)
 
 
 def test_malformed_persisted_definitions_are_dropped_but_stale_targets_survive(tmp_path):

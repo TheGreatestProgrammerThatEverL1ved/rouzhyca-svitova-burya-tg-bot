@@ -186,7 +186,8 @@ async def _send_recent_logs(
             translate(
                 "sysadmin_panel",
                 "logs_error",
-                default=f"Unable to read audit log: {exc}",
+                default="Unable to read audit log: {error}",
+                error=exc,
             ),
             reply_markup=_sysadmin_panel_markup(db, translate),
         )
@@ -237,13 +238,16 @@ async def _send_application_logs(
     )
 
     if len(payload) < 3500:
+        heading_key = "app_logs_heading_from" if log_path else "app_logs_heading"
         heading_default = (
-            "Recent application logs from {path}" if log_path else "Recent application logs"
+            "Recent application logs from {path}"
+            if log_path
+            else "Recent application logs"
         )
         await query.edit_message_text(
             translate(
                 "sysadmin_panel",
-                "app_logs_heading",
+                heading_key,
                 default=heading_default,
                 path=log_path,
             )
@@ -256,15 +260,18 @@ async def _send_application_logs(
     buffer = io.BytesIO(payload.encode("utf-8"))
     filename = "application-log.txt"
     buffer.name = filename
+    caption_key = "app_logs_file_from" if log_path else "app_logs_file"
     caption_default = (
-        "Recent application logs from {path}" if log_path else "Recent application logs"
+        "Recent application logs from {path}"
+        if log_path
+        else "Recent application logs"
     )
     await context.bot.send_document(
         chat_id=query.message.chat_id if query.message else query.from_user.id,
         document=InputFile(buffer, filename=filename),
         caption=translate(
             "sysadmin_panel",
-            "app_logs_file",
+            caption_key,
             default=caption_default,
             path=log_path,
         ),

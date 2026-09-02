@@ -970,6 +970,7 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
             label="war end",
         )
     if trade.trade_type == "peace":
+        message_key = "executed_peace_war_ended" if war_end_info else "executed_peace"
         default_message = (
             "Peace deal executed; war concluded."
             if war_end_info
@@ -978,7 +979,7 @@ async def execute_trade(context, config: BotConfig, db: Database, trade: Trade) 
         await notify_trade_state(
             context,
             trade,
-            "executed_peace",
+            message_key,
             default=default_message,
         )
         return

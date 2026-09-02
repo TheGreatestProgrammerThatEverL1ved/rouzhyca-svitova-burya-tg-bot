@@ -34,6 +34,7 @@ from .admin_common import (
     _store_message_context,
 )
 from .admin_entities import _resource_emojis, _show_country_list
+from .admin_help import render_admin_help
 from .common import (
     _paginate,
     _runtime_resource_caps,
@@ -326,7 +327,11 @@ def _resource_caps_list_keyboard(
                     default="➕ Add cap",
                 ),
                 callback_data="admin:resource_caps:add",
-            )
+            ),
+            InlineKeyboardButton(
+                text=translate("admin_help", "button", default="❓ Help"),
+                callback_data="admin:resource_caps:help:list",
+            ),
         ]
     )
     rows.append(
@@ -405,7 +410,11 @@ def _resource_cap_detail_keyboard(
     if isinstance(ratios, Mapping) and ratios:
         for base, value in sorted(ratios.items()):
             token = _register_keyboard_token(state, namespace, str(base), prefix="r")
-            base_label = format_resource_label(str(base), emoji_map)
+            base_label = format_resource_label(
+                str(base),
+                emoji_map,
+                translator=translate,
+            )
             ratio_display = _format_ratio_value(value)
             rows.append(
                 [
@@ -454,7 +463,11 @@ def _resource_cap_detail_keyboard(
                     default="🌐 Set localized name",
                 ),
                 callback_data=f"admin:extra_resources:localize:resource:select:{localize_token}",
-            )
+            ),
+            InlineKeyboardButton(
+                text=translate("admin_help", "button", default="❓ Help"),
+                callback_data="admin:resource_caps:help:detail",
+            ),
         ]
     )
     rows.append(
@@ -1009,6 +1022,28 @@ async def _admin_resource_caps(
 
     command = params[0]
 
+    if command == "help":
+        _clear_awaiting_input(context)
+        destination = params[1] if len(params) > 1 else "list"
+        if destination == "detail" and not state.get("resource"):
+            await query.answer(
+                tr("alerts.selection_expired", "Resource selection expired"),
+                show_alert=True,
+            )
+            await _render_resource_caps_menu(context, state, db, query=query)
+            return
+        await render_admin_help(
+            query,
+            translate,
+            "resource_caps",
+            back_callback=(
+                "admin:resource_caps:detail"
+                if destination == "detail"
+                else "admin:resource_caps"
+            ),
+        )
+        return
+
     if command == "back":
         state["stage"] = "list"
         state.pop("resource", None)
@@ -1294,7 +1329,8 @@ async def _apply_resource_cap_add(
     context, config: BotConfig, db: Database, value_text: str, user_message=None
 ) -> None:
     state = _admin_state(context)
-    translate = state.get("translator")
+    translate = state.get("translator") or _admin_translator(context)
+    state["translator"] = translate
     raw_name = value_text.strip().lower()
     normalized = re.sub(r"[^a-z0-9_\s-]", "", raw_name)
     normalized = normalized.replace("-", " ")
@@ -1302,10 +1338,29 @@ async def _apply_resource_cap_add(
     if not normalized:
         if user_message is not None:
             await user_message.reply_text(
-                "Please provide a resource name using letters, numbers, or underscores.",
+                translate(
+                    "admin_resource_caps",
+                    "inputs.invalid_resource_name",
+                    default=(
+                        "Please provide a resource name using letters, numbers, "
+                        "or underscores."
+                    ),
+                ),
                 parse_mode=ParseMode.HTML,
             )
-        await _display_input_prompt(context, state, state.get("input_header", "Enter a resource name"))
+        await _display_input_prompt(
+            context,
+            state,
+            state.get("input_header")
+            or translate(
+                "admin_resource_caps",
+                "inputs.add_header",
+                default=(
+                    "Enter the resource name to configure caps for:\n"
+                    "Use lowercase words separated by spaces or underscores."
+                ),
+            ),
+        )
         return
 
     emoji_map = _resource_emojis(context)
@@ -1314,10 +1369,13 @@ async def _apply_resource_cap_add(
         _clear_awaiting_input(context)
         state["resource"] = normalized
         state["stage"] = "detail"
-        highlight = (
-            "<i>"
-            f"{escape(format_resource_label(normalized, emoji_map, translator=translate))}"
-            " already exists.</i>"
+        highlight = translate(
+            "admin_resource_caps",
+            "highlights.cap_exists",
+            default="<i>{label} already exists.</i>",
+            label=escape(
+                format_resource_label(normalized, emoji_map, translator=translate)
+            ),
         )
         await _render_resource_cap_detail(context, state, db, normalized, highlight=highlight)
         return
@@ -1329,10 +1387,13 @@ async def _apply_resource_cap_add(
     _clear_awaiting_input(context)
     state["resource"] = normalized
     state["stage"] = "detail"
-    highlight = (
-        "<i>"
-        f"{escape(format_resource_label(normalized, emoji_map, translator=translate))}"
-        " cap created.</i>"
+    highlight = translate(
+        "admin_resource_caps",
+        "highlights.cap_created",
+        default="<i>{label} cap created.</i>",
+        label=escape(
+            format_resource_label(normalized, emoji_map, translator=translate)
+        ),
     )
     await _render_resource_cap_detail(context, state, db, normalized, highlight=highlight)
 

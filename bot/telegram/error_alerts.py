@@ -10,7 +10,9 @@ from typing import Dict
 from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
+from ..i18n import Translator
 from .announcements import _alert_sysadmins
+from .common import get_translator
 
 
 logger = logging.getLogger(__name__)
@@ -42,9 +44,29 @@ def _is_message_not_modified_error(error: BaseException | None) -> bool:
     return "message is not modified" in message.lower()
 
 
-def _summarize_update_for_alert(update: object) -> str:
+def _summarize_update_for_alert(
+    update: object, translate: Translator | None = None
+) -> str:
+    summary_heading = (
+        translate(
+            "error_alerts",
+            "summary_heading",
+            default="Update summary:",
+        )
+        if translate
+        else "Update summary:"
+    )
     if update is None:
-        return "Update summary: unavailable"
+        unavailable = (
+            translate(
+                "error_alerts",
+                "summary_unavailable",
+                default="unavailable",
+            )
+            if translate
+            else "unavailable"
+        )
+        return f"{summary_heading} {unavailable}"
     callback_query = getattr(update, "callback_query", None)
     callback_data = getattr(callback_query, "data", None) if callback_query else None
     from_user = None
@@ -88,8 +110,7 @@ def _summarize_update_for_alert(update: object) -> str:
     reply_markup_summary = json.dumps(keyboard_summary, ensure_ascii=False)
     username_display = f"@{from_username}" if from_username else "-"
     return (
-        "Update summary:"
-        f"\ncallback_data: {callback_data or '-'}"
+        f"{summary_heading}\ncallback_data: {callback_data or '-'}"
         f"\nfrom_user: {from_user_id or '-'} ({username_display})"
         f"\nmessage: chat_id={chat_id or '-'} message_id={message_id or '-'}"
         f"\nreply_markup: {reply_markup_summary}"
@@ -118,18 +139,27 @@ async def handle_application_error(update: object, context: ContextTypes.DEFAULT
         logger.info("Suppressing duplicate error alert for signature %s", signature)
         return
 
-    summary = _summarize_update_for_alert(update)
-    message_parts = ["There's an error", summary]
-    if error:
-        message_parts.append(_format_exception_details(error))
-    message = "\n\n".join(message_parts)
-    if len(message) > 4000:
-        message = message[:3997] + "..."
+    def localized_message(chat_id: int) -> str:
+        translate = get_translator(context, chat_id)
+        message_parts = [
+            translate(
+                "error_alerts",
+                "heading",
+                default="There's an error",
+            ),
+            _summarize_update_for_alert(update, translate),
+        ]
+        if error:
+            message_parts.append(_format_exception_details(error))
+        message = "\n\n".join(message_parts)
+        if len(message) > 4000:
+            return message[:3997] + "..."
+        return message
 
     try:
         await _alert_sysadmins(
             context,
-            message,
+            localized_message,
             label="unhandled application error",
         )
     except Exception:

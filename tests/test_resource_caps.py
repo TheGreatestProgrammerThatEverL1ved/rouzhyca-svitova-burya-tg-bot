@@ -156,6 +156,8 @@ def test_enforce_caps_with_generic_and_ratio_limits():
 def test_admin_resource_caps_flow(tmp_path):
     config = _config_with_caps()
     db = Database(path=tmp_path / "db.json")
+    db.register_player(ADMIN_ID, name="Admin")
+    db.set_player_language(ADMIN_ID, "uk")
     db.set_resource_cap("happiness", {"min": 0, "max": 100})
     context = _context(config, db)
 
@@ -184,6 +186,7 @@ def test_admin_resource_caps_flow(tmp_path):
     caps = db.get_resource_caps()
     assert "uranium" in caps
     assert context.application.bot_data["resource_caps"].get("uranium") == {}
+    assert "створено" in context.bot.edit_message_text.call_args.kwargs["text"]
 
     query = _query()
     asyncio.run(main.handle_admin_actions(query, "resource_caps:set_min", context, config, db))
@@ -213,6 +216,8 @@ def test_admin_resource_caps_flow(tmp_path):
     for row in detail_keyboard.inline_keyboard:
         button = row[0]
         if button.callback_data.startswith("admin:resource_caps:ratio:select"):
+            assert "🔩 Сталь" in button.text
+            assert "Steel" not in button.text
             ratio_callback = button.callback_data
             break
     assert ratio_callback is not None
@@ -243,3 +248,21 @@ def test_admin_resource_caps_flow(tmp_path):
     asyncio.run(main.handle_admin_actions(query, "resource_caps:ratio:remove", context, config, db))
     caps = db.get_resource_caps()
     assert "steel" not in caps["uranium"].get("per_resource", {})
+
+
+def test_resource_cap_name_validation_is_localized(tmp_path):
+    config = _config_with_caps()
+    db = Database(path=tmp_path / "db.json")
+    db.register_player(ADMIN_ID, name="Admin")
+    db.set_player_language(ADMIN_ID, "uk")
+    context = _context(config, db)
+
+    query = _query()
+    asyncio.run(main.handle_admin_actions(query, "resource_caps:add", context, config, db))
+    message = DummyMessage(text="!!!")
+
+    asyncio.run(main.handle_text_message(_update(message), context))
+
+    assert message.replies[0]["text"] == (
+        "Вкажіть назву ресурсу, використовуючи літери, цифри або підкреслення."
+    )
