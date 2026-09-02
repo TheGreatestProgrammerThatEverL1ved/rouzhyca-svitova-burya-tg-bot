@@ -15,17 +15,174 @@ Accepted Phase 5 baseline: `9d54bf1465006fde4df29e15885b9591c812c4cf`.
 Final Validation i18n correction:
 `0ac818b` (`fix: localize indirect admin resource labels`).
 
-Overall state: **Phases 1–5 remain independently accepted. The focused
-synchronous-R2 production blocker is resolved at
-`55b22a58236e4fd4e620a82bea0a57036d535676` and is ready for independent
-acceptance. Final pre-production validation remains on HOLD until that acceptance,
-after which Final Validation must be rerun from the accepted head.**
+Accepted R2 operational-reliability correction:
+`55b22a58236e4fd4e620a82bea0a57036d535676`
+(`fix: mirror R2 uploads off update thread`).
 
-The whole pre-production-readiness program is **not complete or ready for final
-acceptance yet**. This focused correction does not close or replace the required
-independent Final Validation rerun.
+Final Validation baseline:
+`fd2320977605010f0b95bfe7464d4ea6d6500de5` (`refactor-v2`).
 
-## Focused R2 operational reliability — ready for independent acceptance
+Overall state: **Phases 1–5 and the focused R2 operational-reliability
+correction are accepted. Final pre-production validation: PASS. The complete
+pre-production-readiness program is COMPLETE and ready for independent final
+acceptance.**
+
+No deployment, merge, schema migration, gameplay change, or additional refactor
+was performed by Final Validation. `PLAN.md` and this status are preserved for
+one final independent review.
+
+## Final pre-production validation — PASS
+
+Validation started from a clean worktree at the exact required head
+`fd2320977605010f0b95bfe7464d4ea6d6500de5`, matching `origin/refactor-v2`.
+The accepted R2 correction was inspected independently rather than accepted from
+the earlier status claims. No concrete correctness, durability, ordering, i18n,
+gameplay, authorization, isolation, or performance defect was found, so no
+production code was changed.
+
+### Exact commands and results
+
+Fresh hermetic baseline:
+
+```text
+.venv/bin/python -m pytest -q
+```
+
+Result: `329 passed in 3.76s`.
+
+Focused persistence, R2, audit, shutdown, diagnostics-isolation, and compatibility
+surface:
+
+```text
+.venv/bin/python -m pytest -q tests/test_remote_mirroring.py tests/test_r2_storage.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_logging_utils.py tests/test_player_adapters.py tests/test_game_simulation.py tests/test_sysadmin_self_test.py
+```
+
+Result: `68 passed in 1.64s`. The suite proves local atomic authority; non-blocking
+database and audit callers; one serialized latest-only worker per configured
+object; bounded active/pending state under 75 writes; newest-generation
+convergence; false/raised failure recovery; no local rollback; coherent rollover;
+successful and bounded-failure PTB drains; startup fallback; explicit boto
+timeouts/retries; and zero R2 discovery, worker, upload, or download activity in
+the explicitly isolated simulator and SysAdmin PASS/FAIL paths.
+
+Cumulative i18n, callback, command, architecture, Admin UX, authorization, and
+SysAdmin diagnostic contracts:
+
+```text
+.venv/bin/python -m pytest -q tests/test_i18n_contract.py tests/test_phase6_architecture.py
+.venv/bin/python -m pytest -q tests/test_admin_help.py tests/test_keyboards.py tests/test_tradable_resources.py tests/test_resource_caps.py tests/test_admin_authorization_boundaries.py tests/test_main_roles_rules.py
+.venv/bin/python -m pytest -q tests/test_sysadmin_self_test.py tests/test_player_adapters.py tests/test_game_simulation.py
+```
+
+Results: `12 passed in 1.59s`, `32 passed in 0.46s`, and `28 passed in 1.46s`.
+All 271 callback expressions retain the accepted fingerprint and the complete
+Admin/SysAdmin command inventories are routed. The Admin Panel remains 13
+two-action rows plus Back alone; the SysAdmin Panel remains six two-action rows
+plus Back alone. Control Decision, Scheduled Effect, Conditional Modifier, and
+Resource Cap Help remains reachable with real grammar examples and preserved
+draft/selection state. The self-test coverage proves authorization, confirmation,
+prompt callback return, ordinary-route responsiveness, duplicate rejection,
+post-timeout guard retention, PASS/FAIL ordering, live-state and RuntimeConfig/I18n
+isolation, and exactly zero simulator remote activity.
+
+Standalone whole-system simulation and fixture check:
+
+```text
+.venv/bin/python scripts/run_game_simulation.py
+.venv/bin/python scripts/run_game_simulation.py
+sha256sum tests/data/e2e_game_initial.json
+```
+
+Results: PASS at `182.81 ms` and `187.62 ms`. Both runs retained 25 countries,
+50 players, three moves, 19 local saves, 14 synthetic Telegram updates, 60 applied
+and 75 skipped Scheduled Effect targets, zero remote downloads/uploads, and digest
+`e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`.
+The fixture remained unchanged at
+`fb448432abf85aa09ca6d6af8622eb7022469fc084e1d2a0f3edf97d0d691b83`.
+Assertions cover representative real Telegram routing, persistence reload,
+failed/successful Control Decisions, country/global Scheduled Effects,
+Conditional Modifier composition/deactivation, construction, deal purchase,
+signed standard trade, fixed/dynamic caps, and war-condition transitions.
+
+Standalone full Phase 3 benchmark:
+
+```text
+.venv/bin/python scripts/phase3_benchmark.py
+```
+
+It completed in full mode with R2 disabled. Representative 25-country / 50-player
+medians / p95 were:
+
+| Operation | Current ms median / p95 |
+| --- | ---: |
+| Database load + normalization | 8.351 / 8.735 |
+| Local atomic save | 4.715 / 5.796 |
+| Pure move | 132.751 / 152.027 |
+| Committed move | 146.417 / 167.352 |
+| All-country Campaign Modifiers | 39.493 / 40.622 |
+| Scheduled Effects | 42.443 / 59.508 |
+| All-country cap enforcement | 0.499 / 0.557 |
+| Global adjustment + commit | 50.921 / 52.416 |
+| Trade execution + commit | 50.139 / 67.813 |
+| Building purchase + commit | 14.064 / 15.003 |
+| Deal purchase + commit | 10.093 / 12.663 |
+| Large country render | 0.395 / 0.502 |
+| Trade render | 0.013 / 0.013 |
+
+The 25 ms fake-remote mutation caller measured `5.059 / 5.314 ms`, coalesced
+eight rapid saves into three uploads, and drained successfully. Each isolated
+move/global/trade/building/deal mutation retained exactly one local save and one
+eventual upload. Campaign Modifier preparation remains once per definition per
+all-country pass. The results remain in the accepted performance class and show
+no material CPU, file-copy, or remote-latency regression.
+
+Structural commands:
+
+```text
+.venv/bin/python -m compileall -q bot scripts
+# import every module found by pkgutil.walk_packages(bot.__path__, "bot.")
+# json.loads() every path returned by: git ls-files '*.json'
+# bot.config.load_config(Path("config.json"))
+# top-level AST import-graph cycle check over every bot Python module
+git diff --check f6f2083666d32d80200527ccd8caf4dce1552bf5..HEAD
+git diff --check
+```
+
+Results: compile passed; all 61 discoverable production submodules imported;
+all 8 checked-in JSON files parsed; `BotConfig` accepted `config.json`; locale
+scalar counts remain English `800`, Ukrainian `800`, and shared `24`; the
+62-node / 321-edge production top-level import graph has no cycles; and both
+diff checks passed.
+
+### Final audit findings
+
+- EN/UK locale topology and formatter arguments match. Normal Telegram prose and
+  buttons remain localized, including the earlier indirect resource-label fixes.
+  New R2/shutdown text is confined to technical logging and documentation; no
+  new user-visible English path was introduced.
+- `bot.main` remains composition, startup, shutdown, and top-level routing only.
+  Domain/application remain Telegram-independent, diagnostics do not enter normal
+  production composition, sequential PTB update processing remains
+  `application.concurrent_updates == 1`, and no bot-wide concurrency was added.
+- The R2 worker inspection found no stale-generation overwrite path, mutable-source
+  upload, snapshot-file collision, unbounded pending queue, unobserved storage
+  exception, or production worker leak. Local JSON replacement precedes best-effort
+  snapshot submission, uploads are serialized, later commits replace only the
+  pending generation, retries retain the newest dirty state, and bounded shutdown
+  cannot be held indefinitely by a blocked daemon upload.
+- The cumulative production diff from
+  `f6f2083666d32d80200527ccd8caf4dce1552bf5` is limited to accepted i18n/help and
+  menu work, measured pass-local modifier and registration batching optimizations,
+  deterministic isolated diagnostics/self-test, and asynchronous bounded remote
+  reliability. No dependency/deployment metadata, JSON schema/normalizer, model,
+  application-service, command/callback capability, notification routing, or
+  gameplay rule drift was found. No speculative framework, dead route, or cleanup
+  work was added.
+
+**Final pre-production validation: PASS. The entire pre-production-readiness
+program is COMPLETE and ready for independent final acceptance.**
+
+## Focused R2 operational reliability — accepted
 
 Exact HOLD baseline: `ba46a822a7b9418ce983ec4ad2cec8bfba8abf41`.
 
@@ -129,10 +286,10 @@ observations, not CI timing thresholds.
   all 61 discoverable production modules imported; all 8 repository JSON files
   parsed; `BotConfig` accepted `config.json`; and `git diff --check` passed.
 
-**The synchronous-R2 production blocker is resolved and ready for independent
-acceptance. Final pre-production validation must be rerun afterward.**
+**The synchronous-R2 production blocker is resolved and independently accepted
+by the fresh Final Validation above.**
 
-## Final pre-production validation — HOLD
+## Historical initial Final pre-production validation — HOLD
 
 Validation started from the exact independently accepted Phase 5 head
 `9d54bf1465006fde4df29e15885b9591c812c4cf`. The worktree was clean and matched
@@ -873,9 +1030,9 @@ correction.
 5. Phase 5 — SysAdmin self-test button using the isolated simulator: accepted.
 6. Initial Final Validation — HOLD recorded at `ba46a82` on the synchronous R2
    production-readiness blocker documented above.
-7. Focused R2 operational reliability — resolved at `55b22a5`; ready for
-   independent acceptance.
-8. Final Validation rerun — pending after independent acceptance of the focused
-   correction.
+7. Focused R2 operational reliability — resolved at `55b22a5`; accepted by the
+   fresh Final Validation rerun.
+8. Final Validation rerun — PASS at exact baseline `fd23209`; the complete
+   program is ready for independent final acceptance.
 
 Do not start later phases early unless required to make the current phase correct and testable.
