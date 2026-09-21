@@ -110,8 +110,8 @@ Before writing any uncertain correction, ask the user.
 - manual/political/combat effects preserved in descriptions;
 - Belgium decisions 12/13 intentionally remain empty.
 
-### 9. Create `Countries_to_implement.md` for coding agents — NEXT
-Create an agent-facing specification derived from the corrected dossier + final reconciliation.
+### 9. Create `Countries_to_implement.md` for coding agents — DONE
+Created the agent-facing implementation specification at `docs/game-rules/Countries_to_implement.md`, derived from the corrected dossier + final reconciliation.
 
 It must explain:
 - exactly which effects are automated and which stay manual;
@@ -147,7 +147,7 @@ Engineering instructions in that file must explicitly require:
 
 If implementation semantics are ambiguous while writing this spec, ask the user first.
 
-### 10. Build the implementation roadmap from `Countries_to_implement.md`
+### 10. Build the implementation roadmap from `Countries_to_implement.md` — NEXT
 Order work by dependency and risk rather than by country.
 
 Expected dependency families:

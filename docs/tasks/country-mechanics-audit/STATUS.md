@@ -1,6 +1,6 @@
 # Country mechanics audit — status
 
-Current state: **STEP 8 COMPLETE — CORRECTED CANONICAL COUNTRY DOSSIER CREATED.**
+Current state: **STEP 9 COMPLETE — AGENT IMPLEMENTATION SPEC CREATED.**
 
 ## Completed
 - Full source audit: 18 countries/factions, 247 level-3 mechanics/decision/spirit headings.
@@ -31,7 +31,7 @@ Do not emulate exact-set with oversized negative deltas.
 ## Step 8 result
 Canonical corrected source:
 - `docs/game-rules/Svitova_Burya_Countries.md`
-- implementation commit: `6b6b8f71693b98544ea81bf56cdd93a141210775`
+- merged cleanly through PR #221;
 - 18 country/faction sections;
 - 249 level-3 headings;
 - USA's two National Spirits split;
@@ -40,14 +40,25 @@ Canonical corrected source:
 - manual/non-automated effects preserved;
 - Belgium decisions 12/13 intentionally empty.
 
+## Step 9 result
+Agent implementation contract:
+- `docs/game-rules/Countries_to_implement.md`
+- defines source precedence and ambiguity handling;
+- defines multi-country ownership migration and UX;
+- defines reusable deferred branches/approvals/failure semantics;
+- defines Trigger v1/v2 boundaries and future extensibility;
+- defines National Spirit state, cap-exempt units, `can_trade`, exact assignments, richer conditions, WT thresholds and long-war handling;
+- records non-trivial country-specific automatic/manual splits;
+- requires in-bot Admin help for every non-obvious system;
+- records commit-history hygiene for the long-lived `features-for-1910` branch.
+
 ## Next workflow steps
-1. Create agent-facing `Countries_to_implement.md` (Step 9).
-2. Build implementation roadmap by generic capability/dependency.
-3. Implement in bounded reviewed phases.
-4. Import country data.
-5. Upgrade Trigger v1 → Trigger v2 after v1 is stable.
-6. Revisit low-priority items.
-7. Run final country-system validation.
+1. Build the implementation roadmap by generic capability/dependency (Step 10).
+2. Implement in bounded reviewed phases on `features-for-1910`.
+3. Import country data.
+4. Upgrade Trigger v1 → Trigger v2 after v1 is stable.
+5. Revisit low-priority items.
+6. Run final country-system validation.
 
 ## Ambiguity rule
 At every future step, if any source/game/implementation/UX behavior is ambiguous, ask the user before writing or implementing it.
