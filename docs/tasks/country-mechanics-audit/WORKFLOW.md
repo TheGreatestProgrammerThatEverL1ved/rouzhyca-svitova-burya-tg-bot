@@ -147,8 +147,8 @@ Engineering instructions in that file must explicitly require:
 
 If implementation semantics are ambiguous while writing this spec, ask the user first.
 
-### 10. Build the implementation roadmap from `Countries_to_implement.md` — NEXT
-Order work by dependency and risk rather than by country.
+### 10. Build the implementation roadmap from `Countries_to_implement.md` — DONE
+The dependency-driven implementation roadmap now lives at `docs/tasks/1910-features/PLAN.md`.
 
 Expected dependency families:
 1. multi-country ownership/permissions and country selection UX;
@@ -165,7 +165,7 @@ Expected dependency families:
 
 Do not implement low-priority tasks opportunistically.
 
-### 11. Implement in bounded phases with independent review
+### 11. Implement in bounded phases with independent review — NEXT
 For every phase:
 - establish baseline;
 - implement only the bounded generic capability;

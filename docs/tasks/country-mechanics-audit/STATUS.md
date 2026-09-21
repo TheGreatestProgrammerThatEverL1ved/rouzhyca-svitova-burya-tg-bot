@@ -1,6 +1,6 @@
 # Country mechanics audit — status
 
-Current state: **STEP 9 COMPLETE — AGENT IMPLEMENTATION SPEC CREATED.**
+Current state: **STEP 10 COMPLETE — IMPLEMENTATION ROADMAP CREATED.**
 
 ## Completed
 - Full source audit: 18 countries/factions, 247 level-3 mechanics/decision/spirit headings.
@@ -52,13 +52,22 @@ Agent implementation contract:
 - requires in-bot Admin help for every non-obvious system;
 - records commit-history hygiene for the long-lived `features-for-1910` branch.
 
+## Step 10 result
+Active implementation roadmap:
+- `docs/tasks/1910-features/PLAN.md`
+- dependency-driven rather than country-driven;
+- all phases remain on `features-for-1910`;
+- independent review gates between phases;
+- history-hygiene gate before final PR.
+
+Active implementation handoff:
+- `docs/tasks/1910-features/STATUS.md`
+
 ## Next workflow steps
-1. Build the implementation roadmap by generic capability/dependency (Step 10).
-2. Implement in bounded reviewed phases on `features-for-1910`.
-3. Import country data.
-4. Upgrade Trigger v1 → Trigger v2 after v1 is stable.
-5. Revisit low-priority items.
-6. Run final country-system validation.
+1. Phase 1 — multi-country ownership and controller model.
+2. Continue through the accepted implementation roadmap with independent review after each phase.
+3. Import country data only after the required generic primitives are stable.
+4. Run final 1910 system validation.
 
 ## Ambiguity rule
 At every future step, if any source/game/implementation/UX behavior is ambiguous, ask the user before writing or implementing it.
