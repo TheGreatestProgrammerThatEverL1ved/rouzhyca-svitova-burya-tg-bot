@@ -1,6 +1,6 @@
-# World Storm: 1936 - Game Rules for AI Agents
+# World Storm: 1910 - Game Rules for AI Agents
 
-> Rules source: the provided PDF **“World Storm: 1936 Rules”** (`Правила Світова Буря: 1936`). The rules below are structured for AI-agent use. Bot-scope annotations are repository instructions, not part of the original game rules.
+> Rules sources: the repository's base rules plus the supplied **“Зміни на бурю.md”** amendment for the 1910 setting. The newer amendment takes precedence where it changes the older rules. The text below is structured for AI-agent use; bot-scope annotations are repository instructions.
 
 ## How AI agents must read this document
 
@@ -52,7 +52,7 @@ If this document, current code, tests, or persisted data disagree, do not silent
 
 ## I. Core premise
 
-**World Storm: 1936** is a military-political game in which every player receives full control of a country in a world on the brink of World War II. A careless action may trigger the war. The participants' primary goal is to prevent that outcome.
+**World Storm: 1910** is a military-political game beginning in 1910 amid rising international tension. Each country's primary task is to complete its own national objective. A world war may emerge from play, but it is not automatically defined by the numeric Global Tension value.
 
 **Bot relevance:** game context. Do not attempt to automate a complete political simulation.
 
@@ -86,7 +86,7 @@ A country may use no more than **one Control Decision per turn**. Some decisions
 The game runs for the number of turns established before the event and announced by the Commander.
 
 - A country wins and receives **20 victory points** if it achieves the national goals listed in its country dossier.
-- Every country receives **10 victory points** if World War II did not occur during any turn of the game.
+- Every country receives **10 victory points** if world war did not occur during any turn of the game.
 - If several games are played in one session, victory points are used to determine the overall winner.
 
 **Bot relevance:** context unless scorekeeping is explicitly requested. Final victory adjudication is not a default bot responsibility.
@@ -141,6 +141,8 @@ A spy operation costs **400 finances** and allows a country to learn the exact v
 
 Countries may conduct a broad range of diplomatic activity. At the end of a turn, each country may make a public political statement.
 
+A political statement costs **50 finances**.
+
 During the diplomatic phase, countries may:
 
 - hold confidential conversations;
@@ -153,9 +155,52 @@ During the diplomatic phase, countries may:
 
 ## IX. Global Tension
 
-The game has a **Global Tension** value that starts at zero. Countries may raise or lower it through their decisions, and the tension level affects the availability of certain actions.
+The game has a numeric **Global Tension (WT)** value that starts at 0.
 
-**Bot relevance:** this numeric global state may be stored and changed. Rules that modify or depend on it should be configurable/dynamic rather than hard-coded for one session.
+Separately, the game has a global **`world_war`** state (0/1). It is maintained manually by an Admin. Global Tension, including reaching 100%, **must not automatically set `world_war`**.
+
+### One-time Global Tension thresholds
+
+Each threshold below may fire **only once per game**. If Global Tension later decreases and rises again, a threshold that already fired does not fire again. If one Global Tension change crosses several not-yet-fired thresholds at once, **all** of those thresholds fire in ascending order.
+
+#### 0–25% — relative peace
+
+- Countries may not declare wars except where a Control Decision allows it.
+
+#### 25% — diplomatic crisis
+
+Once when the threshold is reached:
+
+- all countries receive **−100 finances**;
+- countries may declare war if they have a valid *casus belli*.
+
+#### 50% — international instability
+
+Once when the threshold is reached:
+
+- all countries receive **−15% happiness**;
+- inflation increases the base cost of every infrastructure object by **50 finances**. Once this threshold fires, that price increase **remains active for the rest of the game**, even if Global Tension later decreases.
+
+#### 75% — global arms race
+
+Once when the threshold is reached:
+
+- all countries receive **−150 finances**;
+- all countries receive **+20 soldiers** and **+10 ships**;
+- after this threshold, *casus belli* no longer increases Global Tension and the initiator of an artificial war loses only **10% happiness**. This rule **remains active for the rest of the game**.
+
+#### 100% — Total War
+
+> The supplied amendment mistakenly labels this threshold “world war”. The correct threshold name is **“Total War”**. It does **not** automatically define a world war; the Admin-managed `world_war` state is separate.
+
+Once when the threshold is reached:
+
+- all countries lose **3 factories**;
+- all countries receive **+1 military factory**;
+- countries may declare wars without a *casus belli*; this permission **remains active for the rest of the game**;
+- all countries receive **−20% happiness**.
+
+**Bot relevance:** Global Tension is a global numeric variable. Thresholds should be one-time triggers with persisted “already fired” state; if one change crosses multiple new thresholds, all must fire. Persistent rule changes unlocked by a threshold remain active after Global Tension falls. `world_war` is a separate Admin-managed global flag.
 
 ## X. Major Crises
 
@@ -196,6 +241,12 @@ If the Chief Commander accepts the casus belli as sufficient:
 - the country loses **20% happiness**;
 - Global Tension rises by **10%**;
 - the country may begin the war.
+
+### War duration
+
+If a specific war lasts for more than **3 turns**, then starting on the **4th turn of that war** and on every following turn, the relevant country receives **−7% happiness**.
+
+**Bot relevance:** this penalty should be applied automatically; players/admins should not have to count it manually.
 
 **Bot relevance:** **do not automate battle resolution**. The bot does not judge tactics, strategy, fronts, casus belli, or winners. After a military/Chief Commander has made a ruling, the bot may be instructed to apply the resulting casualties or other resource/state changes.
 
