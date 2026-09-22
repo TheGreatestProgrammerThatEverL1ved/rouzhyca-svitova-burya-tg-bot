@@ -744,6 +744,29 @@ Re-run:
 
 Extend the deterministic simulation to representative 1910 mechanics where doing so materially improves release confidence.
 
+## Final high-end refinement pass
+
+After all accepted 1910 feature work is implemented and the first complete final-validation pass is green, perform one additional repository-wide refinement pass using the **best coding/reasoning model available at that time**.
+
+Current preference: GPT-6 Astra at the highest practical reasoning setting (prefer XHigh; use Max if available and materially appropriate). If a stronger model is available by then, use that instead.
+
+This pass is a final engineering-quality gate, not a place to add new product scope or reinterpret game rules. It exists specifically because earlier implementation work may have been performed with a less capable model/settings.
+
+The refinement agent must:
+
+- read the full 1910 implementation specification, roadmap, imported data, manual-mechanics boundary, architecture rules, and accepted phase handoffs;
+- review **all code changed across the 1910 program**, not only the latest phase;
+- look for unnecessary complexity, duplicated logic, country-specific hacks, leaky abstractions, stale compatibility code, brittle lifecycle/state handling, weak typing, unclear names, oversized modules/functions, hidden side effects, and missing edge-case tests;
+- verify ownership, branches/approvals, Trigger v1/v2, National Spirits, persistence/migrations, idempotency, Admin UX/help, i18n, and manual-vs-automatic boundaries still match the accepted specification;
+- specifically verify Trigger v1/v2 is one coherent engine rather than two accumulated implementations;
+- simplify/refactor only where behavior is preserved and repository evidence/tests justify it;
+- never invent gameplay semantics merely to make code cleaner;
+- raise any material semantic ambiguity to the user instead of silently deciding it;
+- after refinements, rerun focused affected tests, the full hermetic suite, deterministic simulations, compile/JSON checks, source-to-database fidelity checks, and relevant benchmark/performance checks;
+- perform one final independent diff/architecture review.
+
+Only after this high-end refinement pass receives PASS should the final history-hygiene/PR/merge gate proceed.
+
 ## History hygiene gate
 
 Before PR:

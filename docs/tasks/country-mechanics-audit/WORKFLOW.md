@@ -208,6 +208,8 @@ Currently includes:
 - possible Serbia `Порохова бочка` automation.
 
 ### 15. Final country-system validation
+
+After normal full-system validation is green, run the **Final high-end refinement pass** using the best coding/reasoning model available at that time (current preference: GPT-6 Astra at XHigh, or Max if appropriate; use a stronger model if one is available). This is a repository-wide maintainability/correctness review and refactor gate, not a place to add new gameplay scope. Re-run full validation after refinements and obtain independent PASS before final history cleanup/PR.
 Perform:
 - source-to-database completeness check;
 - manual-effect description preservation check;
