@@ -1,12 +1,17 @@
 import json
 import threading
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
 from bot.application import OwnershipService
 from bot.config import BotConfig, CountryConfig, PlayerSeed
-from bot.database import Database, initialise_from_config
+from bot.database import (
+    Database,
+    SeedPlayerOwnershipConflictError,
+    initialise_from_config,
+)
 from bot.domain.ownership import OwnershipMigrationError
 from bot.telegram.admin_entities import _build_player_keyboard, _sorted_players
 from bot.telegram.common import _all_player_ids
@@ -259,6 +264,123 @@ def test_seed_is_initial_only_and_does_not_resurrect_unassignment(tmp_path):
 
     assert database.get_player_countries(1) == []
     assert database.snapshot()["countries"]["A"]["players"] == []
+
+
+def test_matching_seed_promotes_reverse_only_reservation(tmp_path):
+    path = tmp_path / "database.json"
+    _write(path, {"countries": {"A": _country([7])}, "players": {}})
+    database = Database(path=path, remote_mirror=None)
+    config = BotConfig(
+        bot_token="token",
+        countries=[CountryConfig(name="A", flag="", resources={})],
+        seed_players=[PlayerSeed(user_id=7, country="A")],
+    )
+
+    initialise_from_config(config, database)
+
+    assert database.is_player_registered(7) is True
+    assert database.get_player_countries(7) == ["A"]
+    assert database.snapshot()["countries"]["A"]["players"] == [7]
+    assert _all_player_ids(database) == {7}
+
+
+def test_seed_without_country_promotes_and_preserves_reserved_ownership(tmp_path):
+    path = tmp_path / "database.json"
+    _write(path, {"countries": {"A": _country([7])}, "players": {}})
+    database = Database(path=path, remote_mirror=None)
+    config = BotConfig(
+        bot_token="token",
+        seed_players=[PlayerSeed(user_id=7)],
+    )
+
+    initialise_from_config(config, database)
+
+    assert database.is_player_registered(7) is True
+    assert database.get_player_countries(7) == ["A"]
+    assert database.snapshot()["countries"]["A"]["players"] == [7]
+
+
+def test_matching_named_seed_promotes_reservation_and_is_idempotent(tmp_path):
+    path = tmp_path / "database.json"
+    _write(
+        path,
+        {"countries": {"A": _country([7])}, "players": {}, "admins": [7]},
+    )
+    database = Database(path=path, default_language="uk", remote_mirror=None)
+    config = BotConfig(
+        bot_token="token",
+        countries=[CountryConfig(name="A", flag="", resources={})],
+        seed_players=[PlayerSeed(user_id=7, name="Seeded Seven", country="A")],
+    )
+    save = Mock(wraps=database._store.save)
+    database._store.save = save
+
+    initialise_from_config(config, database)
+    first = database.snapshot()
+    initialise_from_config(config, database)
+
+    assert first["players"]["7"]["name"] == "Seeded Seven"
+    assert first["players"]["7"]["language"] == "uk"
+    assert first["players"]["7"]["registered"] is True
+    assert first["players"]["7"]["countries"] == ["A"]
+    assert first["admins"] == [7]
+    assert database.snapshot() == first
+    assert save.call_count == 1
+
+
+def test_conflicting_seed_and_reservation_aborts_without_granting_access(tmp_path):
+    path = tmp_path / "database.json"
+    _write(
+        path,
+        {
+            "countries": {"A": _country([7]), "B": _country()},
+            "players": {},
+        },
+    )
+    database = Database(path=path, remote_mirror=None)
+    before = database.snapshot()
+    before_disk = path.read_text(encoding="utf-8")
+    config = BotConfig(
+        bot_token="token",
+        countries=[
+            CountryConfig(name="A", flag="", resources={}),
+            CountryConfig(name="B", flag="", resources={}),
+        ],
+        seed_players=[PlayerSeed(user_id=7, name="Seven", country="B")],
+    )
+
+    with pytest.raises(
+        SeedPlayerOwnershipConflictError, match="conflicts with reserved ownership"
+    ):
+        initialise_from_config(config, database)
+
+    assert database.snapshot() == before
+    assert path.read_text(encoding="utf-8") == before_disk
+    assert database.is_player_registered(7) is False
+    assert database.get_player_countries(7) == ["A"]
+    assert database.list_players_for_country("B") == []
+
+
+def test_registered_canonical_ownership_wins_over_changed_seed_config(tmp_path):
+    database = Database(path=tmp_path / "database.json", remote_mirror=None)
+    for country in ("A", "B"):
+        database.create_country(country, _country())
+    database.register_player(7)
+    database.assign_player(7, "A")
+    config = BotConfig(
+        bot_token="token",
+        countries=[
+            CountryConfig(name="A", flag="", resources={}),
+            CountryConfig(name="B", flag="", resources={}),
+        ],
+        seed_players=[PlayerSeed(user_id=7, name="Seven", country="B")],
+    )
+
+    initialise_from_config(config, database)
+
+    assert database.get_player_countries(7) == ["A"]
+    assert database.snapshot()["players"]["7"]["name"] == "Seven"
+    assert database.list_players_for_country("B") == []
 
 
 def test_name_and_language_refresh_preserve_all_ownership(tmp_path):

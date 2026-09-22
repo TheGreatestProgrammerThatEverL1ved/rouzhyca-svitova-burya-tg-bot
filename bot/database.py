@@ -16,6 +16,7 @@ from .config import (
     BotConfig,
     CountryConfig,
     CountryModifiers,
+    PlayerSeed,
     parse_resource_caps,
     resource_cap_to_dict,
     resource_caps_to_dict,
@@ -84,6 +85,10 @@ class ControlDecisionChoiceResult(Enum):
     SAVED = "saved"
     NOT_FOUND = "not_found"
     ALREADY_USED = "already_used"
+
+
+class SeedPlayerOwnershipConflictError(ValueError):
+    """Configured seed ownership conflicts with an unregistered reservation."""
 
 
 class Database:
@@ -1245,8 +1250,11 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
     seeded_globals = seed_meta.get("global_variables", {})
     default_globals = DEFAULT_DB.get("global_variables", {})
     settings = snapshot.get("settings", {})
-    seeded_settings = seed_meta.get("settings", {})
-    default_settings = DEFAULT_DB.get("settings", {})
+
+    for player_seed in config.seed_players:
+        entry = players.get(str(player_seed.user_id))
+        if entry is not None:
+            _validate_seed_player_reservation(entry, player_seed)
 
     for name in config.seed_countries:
         if name not in templates:
@@ -1257,6 +1265,8 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
     for player_seed in config.seed_players:
         entry = players.get(str(player_seed.user_id))
         if entry is None:
+            return True
+        if entry.get("registered") is not True:
             return True
         if player_seed.name and not entry.get("name"):
             return True
@@ -1285,8 +1295,34 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
     return False
 
 
+def _validate_seed_player_reservation(
+    entry: Dict[str, Any], player_seed: PlayerSeed
+) -> None:
+    if entry.get("registered") is not False:
+        return
+    seeded_countries = set(player_seed.countries)
+    if not seeded_countries:
+        return
+    reserved_countries = set(entry.get("countries", []))
+    if reserved_countries != seeded_countries:
+        raise SeedPlayerOwnershipConflictError(
+            f"Seed player {player_seed.user_id} ownership {sorted(seeded_countries)!r} "
+            f"conflicts with reserved ownership {sorted(reserved_countries)!r}"
+        )
+
+
 def initialise_from_config(config: BotConfig, database: Database) -> None:
     """Populate *database* with seed data defined in *config*."""
+
+    has_seeds = bool(
+        config.seed_countries
+        or config.seed_players
+        or config.seed_global_variables
+        or (config.registration_password or "").strip()
+    )
+    requires_initialisation = has_seeds and _requires_initialisation(
+        database.snapshot(), config
+    )
 
     if config.resource_caps:
         config_caps = resource_caps_to_dict(config.resource_caps)
@@ -1334,17 +1370,7 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
 
             database.update(caps_mutator)
 
-    has_seeds = bool(
-        config.seed_countries
-        or config.seed_players
-        or config.seed_global_variables
-        or (config.registration_password or "").strip()
-    )
-    if not has_seeds:
-        return
-
-    snapshot = database.snapshot()
-    if not _requires_initialisation(snapshot, config):
+    if not requires_initialisation:
         return
 
     templates = {template.name: template for template in config.countries}
@@ -1396,9 +1422,11 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
                         countries[player_country] = country_entry
                     seeded_countries.append(player_country)
                 entry["countries"] = sorted(set(seeded_countries))
+            else:
+                _validate_seed_player_reservation(entry, player_seed)
             entry.pop("country", None)
             entry.setdefault("countries", [])
-            entry.setdefault("registered", True)
+            entry["registered"] = True
             entry.setdefault("language", database.default_language)
 
         rebuild_reverse_index(data)
@@ -1429,4 +1457,10 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
     database.update(mutator)
 
 
-__all__ = ["Database", "DATA_PATH", "country_record_from_template", "initialise_from_config"]
+__all__ = [
+    "Database",
+    "DATA_PATH",
+    "SeedPlayerOwnershipConflictError",
+    "country_record_from_template",
+    "initialise_from_config",
+]
