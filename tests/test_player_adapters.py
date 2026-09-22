@@ -146,7 +146,7 @@ async def test_player_decision_selection_and_clearing_through_adapter(tmp_path):
         {
             "name": "Alpha",
             "flag": "🏳️",
-            "players": [1],
+                "players": [],
             "resources": {"money": 10},
             "extra_resources": {},
             "disabled_resources": [],
@@ -198,7 +198,7 @@ async def test_trade_draft_signing_execution_expiry_and_navigation(tmp_path, mon
             {
                 "name": name,
                 "flag": "🏳️",
-                "players": [player_id],
+                "players": [],
                 "resources": {"money": money},
                 "extra_resources": {},
                 "disabled_resources": [],

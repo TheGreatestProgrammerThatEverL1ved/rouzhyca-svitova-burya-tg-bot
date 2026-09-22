@@ -132,7 +132,13 @@ def test_trade_from_record_full_and_partial() -> None:
 def test_player_country_found_and_not_found() -> None:
     helper = getattr(utils_module, "player_country")
 
-    snapshot = {"players": {"1": {"country": "Arcadia"}}}
+    snapshot = {
+        "players": {
+            "1": {"countries": ["Arcadia"], "registered": True}
+        }
+    }
     assert helper(snapshot, 1) == "Arcadia"
+    snapshot["players"]["1"]["countries"] = ["Arcadia", "Borealis"]
+    assert helper(snapshot, 1) is None
     assert helper(snapshot, 2) is None
     assert helper({}, 1) is None

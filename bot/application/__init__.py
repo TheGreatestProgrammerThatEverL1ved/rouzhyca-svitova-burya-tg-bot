@@ -3,6 +3,7 @@
 from .countries import CountryService, PurchaseResult
 from .decisions import DecisionResult, DecisionWarService
 from .moves import MoveService
+from .ownership import OwnershipResult, OwnershipService
 from .trades import TradeExecutionResult, TradeService
 
 __all__ = [
@@ -10,6 +11,8 @@ __all__ = [
     "DecisionResult",
     "DecisionWarService",
     "MoveService",
+    "OwnershipResult",
+    "OwnershipService",
     "PurchaseResult",
     "TradeExecutionResult",
     "TradeService",

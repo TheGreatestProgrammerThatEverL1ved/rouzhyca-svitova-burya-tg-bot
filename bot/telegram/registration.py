@@ -67,25 +67,15 @@ async def start(
         admin_user = is_admin(user.id, config, db)
         sysadmin_user = is_sysadmin(user.id, config, db)
         stored_password = _resolve_registration_password(context, config, db)
-        snapshot = db.snapshot()
-        player_entry = snapshot.get("players", {}).get(str(user.id))
-        if admin_user and not player_entry:
-            db.register_player(user.id, name=user.full_name)
+        registered = db.is_player_registered(user.id)
+        if admin_user and not registered:
             db.add_admin(user.id)
-            player_entry = db.snapshot().get("players", {}).get(str(user.id))
-        if not player_entry and not stored_password:
+            registered = True
+        if not registered and not stored_password:
+            registered = True
+        if registered:
             db.register_player(user.id, name=user.full_name)
-            player_entry = db.snapshot().get("players", {}).get(str(user.id))
-        if player_entry and player_entry.get("country"):
-            db.assign_player(user.id, player_entry["country"], name=user.full_name)
-        elif player_entry and player_entry.get("name") != user.full_name:
-            def mutator(data):
-                info = data.setdefault("players", {}).setdefault(
-                    str(user.id), {"user_id": user.id}
-                )
-                info["name"] = user.full_name
-            db.update(mutator)
-    if not player_entry:
+    if not registered:
         intro = welcome_intro_text(translate)
         hint = welcome_hint_text(translate)
         target = update.message or (
@@ -121,7 +111,7 @@ async def language_command(update, context) -> None:
     if not config.enable_i18n:
         await message.reply_text(translate("language", "feature_disabled", default="Language selection is currently disabled."))
         return
-    if not isinstance(db.snapshot().get("players", {}).get(str(user.id)), dict):
+    if not db.is_player_registered(user.id):
         await message.reply_text(translate("language", "registration_required", default="Please register before choosing a language."))
         return
     history = _menu_history(context)
@@ -149,7 +139,7 @@ async def password(
     if stored_password and context.args[0].strip() != stored_password:
         await message.reply_text(translate("registration", "incorrect_password", default="Incorrect registration password. Please double-check or contact an administrator."))
         return
-    existing = db.snapshot().get("players", {}).get(str(user.id))
+    existing = db.is_player_registered(user.id)
     db.register_player(user.id, name=user.full_name)
     key = "already_registered" if existing else "success"
     default = (
@@ -189,7 +179,7 @@ async def handle_language_callback(
         await query.edit_message_text(translate("language", "feature_disabled", default="Language selection is currently disabled."), reply_markup=main_menu(admin_user, translate, is_sysadmin=sysadmin_user))
         context.user_data["menu_history"] = ["main"]
         return
-    if not isinstance(db.snapshot().get("players", {}).get(str(user_id)), dict):
+    if not db.is_player_registered(user_id):
         await query.answer(translate("language", "registration_required", default="Please register before choosing a language."), show_alert=True)
         context.user_data["menu_history"] = ["main"]
         intro = translate("welcome", "intro", default="<b>Welcome to the Strategy Bot!</b>\nCoordinate with your allies, negotiate trades, and manage your nation.")

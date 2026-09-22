@@ -1,6 +1,7 @@
 """Compatibility normalization and legacy JSON migrations."""
 from __future__ import annotations
 
+import logging
 import time
 from copy import deepcopy
 from typing import Any, Dict, List, Optional
@@ -8,6 +9,10 @@ from typing import Any, Dict, List, Optional
 from .config import parse_resource_caps, resource_cap_to_dict
 from .domain.campaign_effects import normalize_scheduled_effects
 from .domain.campaign_modifiers import normalize_campaign_modifiers
+from .domain.ownership import normalize_ownership
+
+
+logger = logging.getLogger(__name__)
 
 
 class DatabaseNormalizer:
@@ -436,16 +441,13 @@ class DatabaseNormalizer:
         if normalized_locale_overrides != (locale_overrides if isinstance(locale_overrides, dict) else {}):
             pending_write = True
         data["locale_overrides"] = normalized_locale_overrides
-        players = data.get("players")
-        if isinstance(players, dict):
-            for info in players.values():
-                if not isinstance(info, dict):
-                    continue
-                language = info.get("language")
-                if isinstance(language, str) and language.strip():
-                    continue
-                info["language"] = self.default_language
-                pending_write = True
+        ownership = normalize_ownership(
+            data, default_language=str(settings["default_language"])
+        )
+        if ownership.changed:
+            pending_write = True
+        for warning in ownership.warnings:
+            logger.warning("Ownership migration: %s", warning)
         countries = data.get("countries")
         if isinstance(countries, dict):
             for entry in countries.values():

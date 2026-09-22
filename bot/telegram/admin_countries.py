@@ -14,6 +14,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
+from ..application import OwnershipService
 from ..config import BotConfig
 from ..database import Database, country_record_from_template
 from ..domain.campaign_modifiers import (
@@ -879,7 +880,22 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
             if isinstance(country_info, dict)
             else {}
         )
-        db.delete_country(country_name)
+        ownership = OwnershipService(
+            db, can_manage=lambda actor_id: is_admin(actor_id, config, db)
+        )
+        result = ownership.delete_country(
+            actor_id=query.from_user.id, country=country_name
+        )
+        if result.status != "deleted":
+            await query.answer(
+                translate(
+                    "admin_panel",
+                    "country_unavailable",
+                    default="Country not available",
+                ),
+                show_alert=True,
+            )
+            return
         log_game_event(
             "admin_country_remove",
             actor=actor,
@@ -1130,7 +1146,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 return
             snapshot = db.snapshot()
             player_info = snapshot.get("players", {}).get(str(user_id))
-            if player_info and player_info.get("country") == country:
+            if player_info and db.get_player_countries(user_id) == [country]:
                 await query.answer(
                     translate(
                         "admin_assign_player",
@@ -1145,7 +1161,25 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 name = chat.full_name
             except Exception:
                 name = (player_info or {}).get("name") or str(user_id)
-            db.assign_player(user_id, country, name=name)
+            ownership = OwnershipService(
+                db, can_manage=lambda actor_id: is_admin(actor_id, config, db)
+            )
+            result = ownership.replace_all(
+                actor_id=query.from_user.id,
+                user_id=user_id,
+                countries=[country],
+                name=name,
+            )
+            if result.status != "replaced":
+                await query.answer(
+                    translate(
+                        "admin_assign_player",
+                        "country_unavailable_alert",
+                        default="Country not available",
+                    ),
+                    show_alert=True,
+                )
+                return
             _clear_admin_state(context)
             await query.edit_message_text(
                 translate(
@@ -1255,10 +1289,18 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
         snapshot = db.snapshot()
         player_info = snapshot.get("players", {}).get(str(user_id), {})
         name = player_info.get("name") or str(user_id)
-        country = player_info.get("country") or translate(
+        owned_countries = db.get_player_countries(user_id)
+        country = ", ".join(owned_countries) or translate(
             "admin_countries_table", "unknown_country", default="Unknown"
         )
-        db.unassign_player(user_id)
+        ownership = OwnershipService(
+            db, can_manage=lambda actor_id: is_admin(actor_id, config, db)
+        )
+        result = ownership.remove_all(
+            actor_id=query.from_user.id, user_id=user_id
+        )
+        if result.status != "removed":
+            return
         _clear_admin_state(context)
         await query.edit_message_text(
             translate(
@@ -4634,9 +4676,7 @@ async def _apply_player_assignment(
         return
     actor = actor_from_user(getattr(user_message, "from_user", None), role="admin")
     timestamp = time.time()
-    snapshot_before = db.snapshot()
-    previous_entry = snapshot_before.get("players", {}).get(str(user_id), {})
-    previous_country = previous_entry.get("country")
+    previous_countries = db.get_player_countries(user_id)
     try:
         chat = await context.bot.get_chat(user_id)
         name = chat.full_name
@@ -4644,9 +4684,20 @@ async def _apply_player_assignment(
         snapshot = db.snapshot()
         player_info = snapshot.get("players", {}).get(str(user_id))
         name = (player_info or {}).get("name") or str(user_id)
-    db.assign_player(user_id, country, name=name)
-    snapshot_after = db.snapshot()
-    new_entry = snapshot_after.get("players", {}).get(str(user_id), {})
+    actor_id = getattr(getattr(user_message, "from_user", None), "id", None)
+    if actor_id is None:
+        return
+    ownership = OwnershipService(
+        db, can_manage=lambda candidate: is_admin(candidate, config, db)
+    )
+    result = ownership.replace_all(
+        actor_id=actor_id,
+        user_id=user_id,
+        countries=[country],
+        name=name,
+    )
+    if result.status != "replaced":
+        return
     log_game_event(
         "admin_player_assignment",
         actor=actor,
@@ -4656,8 +4707,14 @@ async def _apply_player_assignment(
         metadata={
             "player_id": user_id,
             "player_name": name,
-            "previous_country": previous_country,
-            "new_country": new_entry.get("country"),
+            "previous_country": previous_countries[0]
+            if len(previous_countries) == 1
+            else None,
+            "previous_countries": previous_countries,
+            "new_country": result.countries[0]
+            if len(result.countries) == 1
+            else None,
+            "new_countries": list(result.countries),
             "handler": "_apply_player_assignment",
         },
         timestamp=timestamp,

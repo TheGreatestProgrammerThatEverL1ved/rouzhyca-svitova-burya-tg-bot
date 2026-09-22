@@ -81,7 +81,11 @@ async def _show_country_list(
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
 def _sorted_players(snapshot: Dict[str, Dict]) -> List[Dict]:
-    players = list(snapshot.get("players", {}).values())
+    players = [
+        info
+        for info in snapshot.get("players", {}).values()
+        if isinstance(info, dict) and info.get("registered") is True
+    ]
     return sorted(players, key=lambda info: info.get("name") or str(info.get("user_id", "")))
 
 
@@ -112,8 +116,8 @@ def _build_player_keyboard(
         for info in visible:
             user_id = info.get("user_id") or int(info.get("id", 0))
             name = info.get("name") or str(user_id)
-            country = info.get("country")
-            suffix = f" – {country}" if country else ""
+            countries = info.get("countries", [])
+            suffix = f" – {', '.join(countries)}" if countries else ""
             prefix_symbol = "🛡️ " if int(user_id) in highlight_set else ""
             rows.append(
                 [

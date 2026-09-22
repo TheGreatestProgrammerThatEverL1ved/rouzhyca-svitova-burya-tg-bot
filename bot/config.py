@@ -83,7 +83,19 @@ class PlayerSeed(BaseModel):
 
     user_id: int
     name: Optional[str] = None
-    country: Optional[str] = None
+    countries: List[str] = Field(default_factory=list)
+
+    @root_validator(pre=True)
+    def _migrate_singular_country(cls, values: Any) -> Any:
+        if not isinstance(values, dict):
+            return values
+        values = dict(values)
+        country = values.pop("country", None)
+        if "countries" not in values:
+            values["countries"] = (
+                [country] if isinstance(country, str) and country else []
+            )
+        return values
 
 
 class ResourceCapConfig(BaseModel):

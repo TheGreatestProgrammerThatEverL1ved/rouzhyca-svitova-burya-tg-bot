@@ -29,8 +29,8 @@ def db(tmp_path: Path) -> Database:
 def test_delete_country_purges_related_trades(db: Database) -> None:
     def seed(data):
         data["countries"].update({"A": {}, "B": {}})
-        data["players"]["1"] = {"user_id": 1, "country": "A"}
-        data["players"]["2"] = {"user_id": 2, "country": "B"}
+        data["players"]["1"] = {"user_id": 1, "countries": ["A"], "registered": True}
+        data["players"]["2"] = {"user_id": 2, "countries": ["B"], "registered": True}
         data["trades"].update(
             {
                 "t1": {"from_country": "A", "to_country": "B"},
@@ -46,7 +46,7 @@ def test_delete_country_purges_related_trades(db: Database) -> None:
     snapshot = db.snapshot()
 
     assert "A" not in snapshot["countries"]
-    assert snapshot["players"]["1"]["country"] is None
+    assert snapshot["players"]["1"]["countries"] == []
     assert set(snapshot["trades"].keys()) == {"t3"}
 
 
@@ -57,7 +57,7 @@ def test_unassign_player_retains_entry(db: Database) -> None:
     db.unassign_player(1)
 
     snapshot = db.snapshot()
-    assert snapshot["players"]["1"]["country"] is None
+    assert snapshot["players"]["1"]["countries"] == []
     assert 1 not in snapshot["countries"].get("A", {}).get("players", [])
 
 
@@ -73,14 +73,19 @@ def test_register_player_creates_entry(db: Database) -> None:
 def test_register_player_preserves_existing_country(db: Database) -> None:
     def seed(data):
         data["countries"]["Example"] = {"players": [10]}
-        data["players"]["10"] = {"user_id": 10, "country": "Example", "name": "Old"}
+        data["players"]["10"] = {
+            "user_id": 10,
+            "countries": ["Example"],
+            "registered": True,
+            "name": "Old",
+        }
 
     db.update(seed)
 
     db.register_player(10, name="New Name")
 
     snapshot = db.snapshot()
-    assert snapshot["players"]["10"]["country"] == "Example"
+    assert snapshot["players"]["10"]["countries"] == ["Example"]
     assert snapshot["players"]["10"]["name"] == "New Name"
     assert 10 in snapshot["countries"]["Example"].get("players", [])
 
@@ -125,7 +130,7 @@ def test_initialise_database_seeds_missing_entries(tmp_path: Path) -> None:
         "shipyard_cost_multiplier": 1.0,
     }
     assert snapshot["countries"]["Seedland"]["players"] == [1]
-    assert snapshot["players"]["1"]["country"] == "Seedland"
+    assert snapshot["players"]["1"]["countries"] == ["Seedland"]
     assert snapshot["players"]["1"]["name"] == "Alice"
     assert snapshot["global_variables"]["tension"] == 5
 
@@ -146,7 +151,8 @@ def test_initialise_database_preserves_existing_values(tmp_path: Path) -> None:
         }
         data["players"]["1"] = {
             "user_id": 1,
-            "country": "Seedland",
+            "countries": ["Seedland"],
+            "registered": True,
             "name": "Custom",
         }
         data["global_variables"]["tension"] = 3
@@ -174,7 +180,7 @@ def test_initialise_database_preserves_existing_values(tmp_path: Path) -> None:
     assert snapshot["countries"]["Seedland"]["flag"] == "🏴"
     assert snapshot["countries"]["Seedland"]["players"] == [1]
     assert snapshot["players"]["1"]["name"] == "Custom"
-    assert snapshot["players"]["1"]["country"] == "Seedland"
+    assert snapshot["players"]["1"]["countries"] == ["Seedland"]
     assert snapshot["global_variables"]["tension"] == 3
 
 
@@ -204,6 +210,10 @@ def test_example_database_has_safe_current_campaign_structure() -> None:
     assert example["scheduled_campaign_effects"] == []
     assert example["campaign_modifiers"] == []
     assert example["settings"]["registration_password_required"] is True
+    assert all(
+        "country" not in player and isinstance(player.get("countries"), list)
+        for player in example["players"].values()
+    )
 
 
 def test_database_preserves_legacy_campaign_fields_as_inert_data(tmp_path: Path) -> None:

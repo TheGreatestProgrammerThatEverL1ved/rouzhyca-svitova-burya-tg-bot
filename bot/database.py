@@ -23,6 +23,16 @@ from .config import (
 from .database_schema import DatabaseNormalizer
 from .domain.campaign_effects import normalize_scheduled_effect
 from .domain.campaign_modifiers import normalize_campaign_modifier
+from .domain.ownership import (
+    add_country as add_player_country_edge,
+    is_registered_player,
+    player_countries,
+    rebuild_reverse_index,
+    remove_country as remove_player_country_edge,
+    remove_country_from_all,
+    replace_countries,
+    singular_player_country,
+)
 from .storage import R2Storage
 from .persistence import (
     DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
@@ -933,16 +943,21 @@ class Database:
     # Country helpers --------------------------------------------------
     def create_country(self, name: str, country: Dict[str, Any]) -> None:
         def mutator(data: Dict[str, Any]) -> None:
-            data["countries"][name] = country
+            record = deepcopy(country)
+            if record.get("players") not in (None, []):
+                raise ValueError("country players are derived from player ownership")
+            record["players"] = []
+            record.setdefault("national_goal", "")
+            record.setdefault("description", "")
+            data["countries"][name] = record
+            rebuild_reverse_index(data)
 
         self.update(mutator)
 
     def delete_country(self, name: str) -> None:
         def mutator(data: Dict[str, Any]) -> None:
+            remove_country_from_all(data, name)
             data["countries"].pop(name, None)
-            for info in data.get("players", {}).values():
-                if info.get("country") == name:
-                    info["country"] = None
             # Remove trades referencing the country
             to_purge = [
                 tid
@@ -964,64 +979,65 @@ class Database:
         self.update(mutator)
 
     def assign_player(self, user_id: int, country: str, name: Optional[str] = None) -> None:
+        """Compatibility operation: replace all ownership with one country."""
+
+        self.replace_player_countries(user_id, [country], name=name)
+
+    def add_player_country(
+        self, user_id: int, country: str, name: Optional[str] = None
+    ) -> None:
         def mutator(data: Dict[str, Any]) -> None:
-            # Ensure 'players' key exists
-            if "players" not in data:
-                data["players"] = {}
-            info = data["players"].setdefault(str(user_id), {"user_id": user_id})
-            previous_country = info.get("country")
-            if previous_country and previous_country in data["countries"]:
-                players = data["countries"][previous_country].setdefault("players", [])
-                if user_id in players:
-                    data["countries"][previous_country]["players"] = [
-                        pid for pid in players if pid != user_id
-                    ]
-            info["country"] = country
-            if name:
-                info["name"] = name
+            add_player_country_edge(data, user_id, country, name=name)
+            info = data["players"][str(user_id)]
             info.setdefault("language", self.default_language)
-            if country in data["countries"]:
-                players = set(data["countries"][country].setdefault("players", []))
-                players.add(user_id)
-                data["countries"][country]["players"] = sorted(players)
+
+        self.update(mutator)
+
+    def remove_player_country(self, user_id: int, country: str) -> None:
+        def mutator(data: Dict[str, Any]) -> None:
+            remove_player_country_edge(data, user_id, country)
+
+        self.update(mutator)
+
+    def replace_player_countries(
+        self,
+        user_id: int,
+        countries: Iterable[str],
+        name: Optional[str] = None,
+    ) -> None:
+        requested = tuple(countries)
+
+        def mutator(data: Dict[str, Any]) -> None:
+            replace_countries(data, user_id, requested, name=name)
+            info = data["players"][str(user_id)]
+            info.setdefault("language", self.default_language)
 
         self.update(mutator)
 
     def register_player(self, user_id: int, name: Optional[str] = None) -> None:
         def mutator(data: Dict[str, Any]) -> None:
             players = data.setdefault("players", {})
-            info = players.setdefault(str(user_id), {"user_id": user_id})
+            info = players.setdefault(
+                str(user_id),
+                {"user_id": user_id, "countries": [], "registered": True},
+            )
             info["user_id"] = user_id
-            countries = data.get("countries", {}) if isinstance(data.get("countries"), dict) else {}
-            matched_country: Optional[str] = None
-            for country_name in sorted(countries):
-                country_info = countries.get(country_name)
-                if not isinstance(country_info, dict):
-                    continue
-                players_list = country_info.get("players", [])
-                if isinstance(players_list, list) and user_id in players_list:
-                    matched_country = country_name
-                    break
-            if matched_country:
-                info["country"] = matched_country
+            info.setdefault("countries", [])
+            info.pop("country", None)
+            info["registered"] = True
             if name:
                 info["name"] = name
             info.setdefault("language", self.default_language)
+            rebuild_reverse_index(data)
 
         self.update(mutator)
 
     def unassign_player(self, user_id: int) -> None:
         def mutator(data: Dict[str, Any]) -> None:
-            info = data["players"].get(str(user_id))
-            if not info:
+            players = data.get("players", {})
+            if not isinstance(players, dict) or str(user_id) not in players:
                 return
-            country = info.get("country")
-            if country and country in data["countries"]:
-                players = data["countries"][country].setdefault("players", [])
-                if user_id in players:
-                    players = [pid for pid in players if pid != user_id]
-                    data["countries"][country]["players"] = players
-            info["country"] = None
+            replace_countries(data, user_id, [])
 
         self.update(mutator)
 
@@ -1068,10 +1084,22 @@ class Database:
 
     def list_players_for_country(self, country: str) -> List[int]:
         snapshot = self.snapshot()
-        country_info = snapshot.get("countries", {}).get(country)
-        if not country_info:
-            return []
-        return list(country_info.get("players", []))
+        return sorted(
+            int(user_id)
+            for user_id in snapshot.get("players", {})
+            if country in player_countries(snapshot, int(user_id))
+        )
+
+    def get_player_countries(self, user_id: int) -> List[str]:
+        return list(player_countries(self.snapshot(), user_id))
+
+    def get_player_country(self, user_id: int) -> Optional[str]:
+        """Temporary singular adapter, scheduled for removal in step 1.4."""
+
+        return singular_player_country(self.snapshot(), user_id)
+
+    def is_player_registered(self, user_id: int) -> bool:
+        return is_registered_player(self.snapshot(), user_id)
 
     def update_global(self, updates: Dict[str, Any]) -> None:
         def mutator(data: Dict[str, Any]) -> None:
@@ -1232,12 +1260,6 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
             return True
         if player_seed.name and not entry.get("name"):
             return True
-        if player_seed.country:
-            if not entry.get("country"):
-                return True
-            country_entry = countries.get(player_seed.country)
-            if country_entry and player_seed.user_id not in country_entry.get("players", []):
-                return True
 
     for key, value in config.seed_global_variables.items():
         current = globals_data.get(key)
@@ -1342,32 +1364,44 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
                 )
 
         for player_seed in config.seed_players:
+            key = str(player_seed.user_id)
+            is_new = key not in players
             entry = players.setdefault(
-                str(player_seed.user_id), {"user_id": player_seed.user_id}
+                key,
+                {
+                    "user_id": player_seed.user_id,
+                    "countries": [],
+                    "registered": True,
+                    "language": database.default_language,
+                },
             )
             if player_seed.name and not entry.get("name"):
                 entry["name"] = player_seed.name
-            if player_seed.country:
-                if not entry.get("country"):
-                    entry["country"] = player_seed.country
-                country_entry = countries.get(player_seed.country)
-                if country_entry is None:
-                    template = templates.get(player_seed.country)
-                    if template is None:
-                        logger.warning(
-                            "Player seed %s references unknown country '%s'",
-                            player_seed.user_id,
-                            player_seed.country,
+            if is_new:
+                seeded_countries: List[str] = []
+                for player_country in player_seed.countries:
+                    country_entry = countries.get(player_country)
+                    if country_entry is None:
+                        template = templates.get(player_country)
+                        if template is None:
+                            logger.warning(
+                                "Player seed %s references unknown country '%s'",
+                                player_seed.user_id,
+                                player_country,
+                            )
+                            continue
+                        country_entry = country_record_from_template(
+                            template, config.default_modifiers
                         )
-                        continue
-                    country_entry = country_record_from_template(
-                        template, config.default_modifiers
-                    )
-                    countries[player_seed.country] = country_entry
-                players_list = set(country_entry.setdefault("players", []))
-                if player_seed.user_id not in players_list:
-                    players_list.add(player_seed.user_id)
-                    country_entry["players"] = sorted(players_list)
+                        countries[player_country] = country_entry
+                    seeded_countries.append(player_country)
+                entry["countries"] = sorted(set(seeded_countries))
+            entry.pop("country", None)
+            entry.setdefault("countries", [])
+            entry.setdefault("registered", True)
+            entry.setdefault("language", database.default_language)
+
+        rebuild_reverse_index(data)
 
         globals_data = data.setdefault("global_variables", {})
         seed_meta = data.setdefault("seed_metadata", {})

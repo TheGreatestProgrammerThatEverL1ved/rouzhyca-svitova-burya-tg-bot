@@ -60,8 +60,12 @@ def test_trade_service_has_one_commit_and_returns_audit_and_notification_data(tm
 
 def test_trade_service_owns_creation_signatures_and_expiry(tmp_path):
     db = Database(path=tmp_path / "database.json")
-    db.create_country("A", _country("A", players=[1]))
-    db.create_country("B", _country("B", players=[2]))
+    db.create_country("A", _country("A"))
+    db.create_country("B", _country("B"))
+    db.register_player(1, name="One")
+    db.register_player(2, name="Two")
+    db.assign_player(1, "A")
+    db.assign_player(2, "B")
     service = TradeService(db, clock=lambda: 10.0)
 
     trade = service.create(from_country="A", to_country="B", offer_from={"money": 1}, offer_to={}, trade_type="silent", timeout_seconds=30)

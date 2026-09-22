@@ -8,6 +8,11 @@ from .models import BASE_RESOURCES, Country, Deal, Trade
 from .i18n import I18nManager, Translator
 from .domain.economy import calculate_production as _calculate_production
 from .domain.economy import enforce_caps as _enforce_caps
+from .domain.ownership import (
+    is_registered_player,
+    player_countries,
+    singular_player_country,
+)
 
 def _resolved_resource_emojis(
     resource_emojis: Optional[Dict[str, str]] = None,
@@ -265,10 +270,11 @@ def trade_to_record(trade: Trade) -> Dict:
 
 
 def player_country(snapshot: Dict, user_id: int) -> Optional[str]:
-    info = snapshot.get("players", {}).get(str(user_id))
-    if not info:
+    """Temporary singular adapter, scheduled for removal in step 1.4."""
+
+    if not is_registered_player(snapshot, user_id):
         return None
-    return info.get("country")
+    return singular_player_country(snapshot, user_id)
 
 
 __all__ = [
@@ -279,5 +285,6 @@ __all__ = [
     "enforce_caps",
     "trade_from_record",
     "trade_to_record",
+    "player_countries",
     "player_country",
 ]

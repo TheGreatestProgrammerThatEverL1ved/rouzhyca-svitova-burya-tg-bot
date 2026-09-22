@@ -93,13 +93,19 @@
       "user_id": 11111111,
       "name": "Alice Example",
       "username": "alice",
-      "country": "Utopia",
+      "countries": [
+        "Utopia"
+      ],
+      "registered": true,
       "language": "en"
     },
     "22222222": {
       "user_id": 22222222,
       "name": "Bob Example",
-      "country": "Arcadia",
+      "countries": [
+        "Arcadia"
+      ],
+      "registered": true,
       "language": "uk"
     }
   },

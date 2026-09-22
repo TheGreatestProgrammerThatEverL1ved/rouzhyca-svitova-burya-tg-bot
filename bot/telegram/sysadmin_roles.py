@@ -156,8 +156,8 @@ def _role_assignment_keyboard(
         except Exception:
             continue
         name = info.get("name") or str(user_id)
-        country = info.get("country")
-        suffix = f" – {country}" if country else ""
+        countries = info.get("countries", [])
+        suffix = f" – {', '.join(countries)}" if countries else ""
         prefix = "🔒" if user_id in locked_ids else ("✅" if user_id in active_ids else "⬜️")
         rows.append(
             [

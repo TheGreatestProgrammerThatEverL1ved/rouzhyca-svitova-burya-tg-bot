@@ -640,7 +640,7 @@ async def test_purchase_handler_charges_current_conditional_cost(
     db = Database(path=tmp_path / "database.json")
     record = _country(money=1000, modifiers={})
     record["name"] = "A"
-    record["players"] = [1]
+    record["players"] = []
     db.create_country("A", record)
     db.register_player(1, name="Player")
     db.assign_player(1, "A")

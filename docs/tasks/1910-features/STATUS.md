@@ -2,12 +2,12 @@
 
 Branch: `features-for-1910`.
 
-**Step 0 detailed planning complete. No production implementation started.**
+**Step 1.1 — Ownership persistence, migration, and compatibility boundary complete.**
 
-Planning checkpoint: the documentation commit titled `docs: detail 1910 phases 1–8 execution plan`, directly following analysis baseline `16a4ccb233457489578fa0c55c8cf61e04e41c2a`. This commit updates only PLAN and STATUS; no new branch or PR.
+`player["countries"]` is the sole ownership authority. Country rosters are rebuilt from it, ownership mutations share a focused domain/database/application boundary, and legacy singular/reverse-only records migrate without granting contradictory privileges. Reverse-only reservations use `registered: false`, preserving the password and broadcast boundary until registration. Config seeds initialize ownership only for new player records, so later unassignment survives restart.
 
-Next bounded implementation step: **1.1 — Ownership persistence, migration, and compatibility boundary**, as defined in [PLAN.md](PLAN.md). Do not begin 1.2 in the same run. Later product questions Q1–Q6 are recorded with their first dependent steps; none blocks the generic 1.1 foundation.
+Current Admin assignment remains replacement-style. The temporary `player_country`/`get_player_country` adapter returns a country only for exactly one controlled country (and player Telegram context additionally requires registration); multiple countries never select the first. Remove this singular adapter during **1.4** after explicit player/trade context has replaced its remaining callers.
 
-Evidence from the unchanged implementation: `.venv/bin/python -m pytest -q` — **329 passed**; standalone isolated simulation — **PASS**, 25 countries/50 players/3 moves, expected digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`, zero remote I/O.
+Validation: `.venv/bin/python -m pytest -q` — **350 passed**. Focused P/O/T/S gates passed (38/53/31/18 tests), `.venv/bin/python -m compileall -q bot scripts` passed, and the standalone isolated simulation passed with 25 countries/50 players/3 moves, digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`, and zero remote I/O.
 
-Use [Countries_to_implement.md](../../game-rules/Countries_to_implement.md) and PLAN’s source references, step gates and exclusions. Each implementation run completes/tests/reviews its named major step, records a concise handoff and stops. No Phase 1 code belongs to the Step 0 planning goal.
+Next bounded implementation step: **1.2 — Explicit country context for player actions**. Do not begin later steps in the same run.

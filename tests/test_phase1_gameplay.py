@@ -69,8 +69,8 @@ async def test_trade_execution_transfers_atomically_then_broadcasts_to_history(
     tmp_path, monkeypatch
 ):
     database = Database(path=tmp_path / "database.json")
-    database.create_country("A", _country("A", money=100, players=[1]))
-    database.create_country("B", _country("B", money=20, players=[2], resources={"oil": 10}))
+    database.create_country("A", _country("A", money=100))
+    database.create_country("B", _country("B", money=20, resources={"oil": 10}))
     database.register_player(1, name="A Player")
     database.register_player(2, name="B Player")
     database.assign_player(1, "A")
@@ -114,10 +114,10 @@ async def test_trade_execution_transfers_atomically_then_broadcasts_to_history(
 @pytest.mark.anyio("asyncio")
 async def test_trade_execution_transfers_configured_custom_resource(tmp_path, monkeypatch):
     database = Database(path=tmp_path / "database.json")
-    origin = _country("A", players=[1])
+    origin = _country("A")
     origin["extra_resources"]["uranium"] = 7
     database.create_country("A", origin)
-    database.create_country("B", _country("B", players=[2]))
+    database.create_country("B", _country("B"))
     database.set_resource_cap("uranium", {"max": 3})
     trade = Trade("8", "A", "B", {"uranium": 4}, {}, {}, 1.0, 2.0)
     database.upsert_trade(trade.trade_id, trade_to_record(trade))
@@ -163,7 +163,7 @@ async def test_building_and_deal_purchases_update_balances_and_move_limit(
 ):
     database = Database(path=tmp_path / "database.json")
     deal = {"id": "steel-sale", "label": "Steel sale", "resource": "steel", "price_per_unit": 100, "max_per_move": 3}
-    database.create_country("A", _country("A", money=1000, players=[1], deals=[deal]))
+    database.create_country("A", _country("A", money=1000, deals=[deal]))
     database.register_player(1, name="Player")
     database.assign_player(1, "A")
     config = _config()

@@ -51,7 +51,8 @@ class Country:
 @dataclass
 class Player:
     user_id: int
-    country: Optional[str] = None
+    countries: List[str] = field(default_factory=list)
+    registered: bool = True
 
 
 @dataclass

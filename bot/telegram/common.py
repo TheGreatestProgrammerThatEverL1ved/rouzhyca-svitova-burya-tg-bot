@@ -538,7 +538,9 @@ def _all_player_ids(db: Database) -> set[int]:
     snapshot = db.snapshot()
     players = snapshot.get("players", {}) if isinstance(snapshot, dict) else {}
     recipients: set[int] = set()
-    for pid in players.keys():
+    for pid, entry in players.items():
+        if not isinstance(entry, dict) or entry.get("registered") is not True:
+            continue
         try:
             recipients.add(int(pid))
         except Exception:

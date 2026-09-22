@@ -12,7 +12,7 @@
       "campaign_note": "preserve me"
     }
   },
-  "players": {"10": {"user_id": 10, "name": "Alice", "country": "Atlas", "language": "uk"}},
+  "players": {"10": {"user_id": 10, "name": "Alice", "countries": ["Atlas"], "registered": true, "language": "uk"}},
   "trades": {},
   "global_variables": {"tension": 3, "move_number": 4, "custom_clock": 9},
   "sequence": {"trade_id": 8},

@@ -60,6 +60,9 @@ def test_legacy_snapshot_migration_is_idempotent_and_preserves_extensions(tmp_pa
     assert "registration_password" not in first["global_variables"]
     assert first["global_variables"]["move_number"] == 2
     assert first["players"]["5"]["language"] == "uk"
+    assert first["players"]["5"]["countries"] == ["Legacy"]
+    assert first["players"]["5"]["registered"] is True
+    assert "country" not in first["players"]["5"]
     assert first["resource_caps"]["divisions"]["per_resource"] == {"steel": 3.0}
     assert first["resource_caps"]["ships"]["per_resource"] == {"oil": 2.0}
     assert first["countries"]["Legacy"]["resources"]["unknown_fuel"] == 6
