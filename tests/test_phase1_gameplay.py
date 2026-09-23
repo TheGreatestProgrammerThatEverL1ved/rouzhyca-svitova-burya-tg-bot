@@ -177,7 +177,8 @@ async def test_building_and_deal_purchases_update_balances_and_move_limit(
     monkeypatch.setattr(country_workflow, "show_country_view", AsyncMock())
 
     await country_workflow._handle_country_purchase(
-        query, "factories", context, config, database
+        query, "factories", context, config, database,
+        country_name="A", flow_token="test-flow",
     )
     await country_workflow._process_country_deal_purchase(
         context,

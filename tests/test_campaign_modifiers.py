@@ -678,7 +678,8 @@ async def test_purchase_handler_charges_current_conditional_cost(
     monkeypatch.setattr(country_workflow, "show_country_view", AsyncMock())
 
     await country_workflow._handle_country_purchase(
-        query, "factories", context, config, db
+        query, "factories", context, config, db,
+        country_name="A", flow_token="test-flow",
     )
 
     snapshot = db.snapshot()

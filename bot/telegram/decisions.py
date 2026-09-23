@@ -10,8 +10,8 @@ from ..application import DecisionWarService
 from ..config import BotConfig
 from ..database import Database
 from ..domain.state_changes import condition_failures, projection_has_negative
+from ..domain.ownership import player_controls_country
 from ..keyboards import control_decision_player_keyboard
-from ..utils import player_country
 from .common import (
     _control_decision_is_available,
     _control_decision_max_uses,
@@ -31,21 +31,18 @@ from .common import (
 
 async def show_country_decisions(
     query, context, config: BotConfig, db: Database, page: int = 0, *,
-    country_view,
+    country_view, country_name: str, flow_token: str,
 ) -> None:
     translate = _get_translator(context, query.from_user.id)
     snapshot = db.snapshot()
-    country_name = player_country(snapshot, query.from_user.id)
-    if not country_name:
+    if not player_controls_country(snapshot, query.from_user.id, country_name):
         await query.answer(
             translate(
-                "errors",
-                "no_country_assignment",
-                default="You are not assigned to any country yet.",
+                "country_view", "stale_flow",
+                default="This country screen has expired. Open My Country again.",
             ),
             show_alert=True,
         )
-        await country_view(query, context, config, db)
         return
 
     decisions = db.list_control_decisions(country_name)
@@ -206,6 +203,7 @@ async def show_country_decisions(
         translate=translate,
         page=current_page,
         total_pages=total_pages,
+        flow_token=flow_token,
     )
     await query.edit_message_text(
         text,
@@ -222,21 +220,18 @@ async def select_country_decision(
     db: Database,
     page: int = 0,
     *,
-    country_view,
+    country_view, country_name: str, flow_token: str,
 ) -> None:
     translate = _get_translator(context, query.from_user.id)
     snapshot = db.snapshot()
-    country_name = player_country(snapshot, query.from_user.id)
-    if not country_name:
+    if not player_controls_country(snapshot, query.from_user.id, country_name):
         await query.answer(
             translate(
-                "errors",
-                "no_country_assignment",
-                default="You are not assigned to any country yet.",
+                "country_view", "stale_flow",
+                default="This country screen has expired. Open My Country again.",
             ),
             show_alert=True,
         )
-        await country_view(query, context, config, db)
         return
 
     try:
@@ -252,21 +247,14 @@ async def select_country_decision(
         )
         return
 
-    current_move = _current_move_number(snapshot)
-    selection = snapshot.get("control_decision_choices", {}).get(country_name)
-    selected_move = None
-    selected_number = None
-    if selection:
-        try:
-            selected_move = int(selection.get("move", 0))
-        except (TypeError, ValueError):
-            selected_move = None
-        try:
-            selected_number = int(selection.get("number"))
-        except (TypeError, ValueError):
-            selected_number = None
-    if selected_move == current_move and selected_number == number:
-        DecisionWarService(db).select_decision(country=country_name, number=None)
+    result = DecisionWarService(db).toggle_decision_for_player(
+        actor_user_id=query.from_user.id, country=country_name, number=number
+    )
+    if result.status == "unauthorized":
+        await query.answer(translate("country_view", "stale_flow",
+            default="This country screen has expired. Open My Country again."), show_alert=True)
+        return
+    if result.status == "cleared":
         await query.answer(
             translate(
                 "control_decisions",
@@ -281,9 +269,10 @@ async def select_country_decision(
             db,
             page=page,
             country_view=country_view,
+            country_name=country_name,
+            flow_token=flow_token,
         )
         return
-    result = DecisionWarService(db).select_decision(country=country_name, number=number)
     if result.status == "already_used":
         await query.answer(
             translate(
@@ -335,4 +324,6 @@ async def select_country_decision(
         db,
         page=page,
         country_view=country_view,
+        country_name=country_name,
+        flow_token=flow_token,
     )

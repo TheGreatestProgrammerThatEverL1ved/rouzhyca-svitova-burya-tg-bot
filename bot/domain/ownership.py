@@ -45,6 +45,16 @@ def is_registered_player(state: Mapping[str, Any], user_id: int) -> bool:
     return isinstance(entry, Mapping) and entry.get("registered") is True
 
 
+def player_controls_country(
+    state: Mapping[str, Any], user_id: int, country: str
+) -> bool:
+    return (
+        is_registered_player(state, user_id)
+        and country in player_countries(state, user_id)
+        and country in state.get("countries", {})
+    )
+
+
 def normalize_ownership(
     state: MutableMapping[str, Any], *, default_language: str
 ) -> OwnershipNormalization:
@@ -384,6 +394,7 @@ __all__ = [
     "is_registered_player",
     "normalize_ownership",
     "player_countries",
+    "player_controls_country",
     "rebuild_reverse_index",
     "remove_country",
     "remove_country_from_all",

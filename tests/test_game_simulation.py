@@ -116,7 +116,7 @@ def test_simulation_is_repeatable_and_preserves_fixture(tmp_path: Path) -> None:
         "aurelia-morale": 1,
         "global-tension-pulse": 3,
     }
-    assert first.operation_counts["telegram_updates"] == 14
+    assert first.operation_counts["telegram_updates"] == 15
     assert first.operation_counts["local_database_saves"] == 19
     assert first.operation_counts["remote_downloads"] == 0
     assert first.operation_counts["remote_uploads"] == 0

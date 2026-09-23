@@ -244,9 +244,10 @@ def _callback_update(
     data: str,
     *,
     update_id: int,
+    message_id: int | None = None,
 ) -> Update:
     message = Message(
-        message_id=update_id,
+        message_id=message_id if message_id is not None else update_id,
         date=_FIXED_TIME,
         chat=Chat(id=user.id, type="private", first_name=user.first_name),
         from_user=user,
@@ -324,6 +325,8 @@ async def _exercise_telegram(
         _PRIMARY_COUNTRY in str(bot.latest("edit").get("text", "")),
         "Main-to-country routing did not render Aurelia",
     )
+    country_markup = bot.latest("edit").get("reply_markup")
+    country_prefix = _button_callback(country_markup, contains="Control decisions").removesuffix(":decisions")
 
     await handle_callback(
         _callback_update(bot, uk_user, "menu:my_country", update_id=4), uk_context
@@ -381,8 +384,16 @@ async def _exercise_telegram(
     admin_duration = perf_counter_ns() - admin_started
 
     await handle_callback(
+        _callback_update(bot, en_user,
+                         _button_callback(country_markup, contains="Control decisions"),
+                         update_id=100, message_id=3), en_context
+    )
+    update_count += 1
+    decision_markup = bot.latest("edit").get("reply_markup")
+    await handle_callback(
         _callback_update(
-            bot, en_user, "country:decision_select:2", update_id=10
+            bot, en_user, _button_callback(decision_markup, contains="#2"),
+            update_id=10, message_id=3
         ),
         en_context,
     )
@@ -399,7 +410,8 @@ async def _exercise_telegram(
 
     await handle_callback(
         _callback_update(
-            bot, en_user, "country:decision_select:1", update_id=11
+            bot, en_user, _button_callback(decision_markup, contains="#1"),
+            update_id=11, message_id=3
         ),
         en_context,
     )
@@ -413,7 +425,9 @@ async def _exercise_telegram(
     before_purchase = database.snapshot()["countries"][_PRIMARY_COUNTRY]["resources"].copy()
     purchase_started = perf_counter_ns()
     await handle_callback(
-        _callback_update(bot, en_user, "country:buy:factories", update_id=12),
+        _callback_update(bot, en_user,
+                         f"{country_prefix}:buy:factories",
+                         update_id=12, message_id=3),
         en_context,
     )
     purchase_duration = perf_counter_ns() - purchase_started
@@ -434,8 +448,8 @@ async def _exercise_telegram(
         _callback_update(
             bot,
             en_user,
-            "country:deal:aurelia-oil-contract",
-            update_id=13,
+            f"{country_prefix}:deal:0",
+            update_id=13, message_id=3,
         ),
         en_context,
     )

@@ -68,7 +68,7 @@ def test_main_and_diagnostics_import_without_a_composition_cycle():
     assert completed.returncode == 0, completed.stderr
 
 
-def test_callback_data_expression_inventory_is_unchanged():
+def test_callback_data_expression_inventory():
     expressions = []
     for path in sorted(BOT_ROOT.rglob("*.py")):
         tree = _python_tree(path)
@@ -83,8 +83,9 @@ def test_callback_data_expression_inventory_is_unchanged():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    assert len(expressions) == 271
-    assert fingerprint == "c5a9ea211906c1501425186b92973716e8bc5000c5ea296fb19a86f3fe58ad15"
+    # Step 1.2 adds selector callbacks and token-bound country actions.
+    assert len(expressions) == 275
+    assert fingerprint == "0e90aef7b4ea1ff9b4da8cecc2db734fd6dbc70aa4d31e65434b8e2ceb1a559e"
 
 
 def test_domain_and_application_remain_telegram_independent():

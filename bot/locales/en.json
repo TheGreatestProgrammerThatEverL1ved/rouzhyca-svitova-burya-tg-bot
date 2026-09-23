@@ -533,8 +533,10 @@
     "admin_button": "🏠 Admin",
     "back_button": "⬅️ Back",
     "buy_button": "{prefix}Buy {building} (-{cost})",
+    "choose_country": "Choose a country:",
     "control_decisions": "🧭 Control decisions",
     "main_menu_button": "🏠 Main Menu",
+    "stale_flow": "This country screen has expired. Open My Country again.",
     "wars_heading": "⚔️ War status"
   },
   "control_decisions": {

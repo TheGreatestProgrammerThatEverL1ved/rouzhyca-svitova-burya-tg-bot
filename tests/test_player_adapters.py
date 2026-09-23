@@ -174,6 +174,8 @@ async def test_player_decision_selection_and_clearing_through_adapter(tmp_path):
         config,
         db,
         country_view=country_view,
+        country_name="Alpha",
+        flow_token="test-flow",
     )
     assert db.snapshot()["control_decision_choices"]["Alpha"]["number"] == 1
 
@@ -184,6 +186,8 @@ async def test_player_decision_selection_and_clearing_through_adapter(tmp_path):
         config,
         db,
         country_view=country_view,
+        country_name="Alpha",
+        flow_token="test-flow",
     )
     assert "Alpha" not in db.snapshot().get("control_decision_choices", {})
 

@@ -6,6 +6,8 @@ from typing import Any, Mapping
 from ..database import Database
 from ..domain.campaign_modifiers import resolve_effective_modifiers
 from ..domain.economy import deal_purchase_error, purchase_cost
+from ..domain.moves import current_move
+from ..domain.ownership import player_controls_country
 from ..domain.resources import resource_storage, resource_value
 
 
@@ -34,10 +36,37 @@ class CountryService:
         global_modifiers: Mapping[str, Any],
         modifier_key: str | None,
     ) -> PurchaseResult:
+        return self._purchase_building(
+            country=country, resource=resource, base_prices=base_prices,
+            global_modifiers=global_modifiers, modifier_key=modifier_key,
+            actor_user_id=None,
+        )
+
+    def purchase_building_for_player(
+        self, *, actor_user_id: int, country: str, resource: str,
+        base_prices: Mapping[str, Any], global_modifiers: Mapping[str, Any],
+        modifier_key: str | None,
+    ) -> PurchaseResult:
+        return self._purchase_building(
+            country=country, resource=resource, base_prices=base_prices,
+            global_modifiers=global_modifiers, modifier_key=modifier_key,
+            actor_user_id=actor_user_id,
+        )
+
+    def _purchase_building(
+        self, *, country: str, resource: str, base_prices: Mapping[str, Any],
+        global_modifiers: Mapping[str, Any], modifier_key: str | None,
+        actor_user_id: int | None,
+    ) -> PurchaseResult:
         result: PurchaseResult | None = None
 
         def mutate(state: dict[str, Any]) -> None:
             nonlocal result
+            if actor_user_id is not None and not player_controls_country(
+                state, actor_user_id, country
+            ):
+                result = PurchaseResult("unauthorized", country, resource, 1, 0, {}, {})
+                return
             record = state.get("countries", {}).get(country)
             if not record:
                 result = PurchaseResult("missing", country, resource, 1, 0, {}, {})
@@ -78,10 +107,33 @@ class CountryService:
     def purchase_deal(
         self, *, country: str, deal_id: str, quantity: int, move: int
     ) -> PurchaseResult:
+        return self._purchase_deal(
+            country=country, deal_id=deal_id, quantity=quantity,
+            move=move, actor_user_id=None,
+        )
+
+    def purchase_deal_for_player(
+        self, *, actor_user_id: int, country: str, deal_id: str,
+        quantity: int,
+    ) -> PurchaseResult:
+        return self._purchase_deal(
+            country=country, deal_id=deal_id, quantity=quantity,
+            move=0, actor_user_id=actor_user_id,
+        )
+
+    def _purchase_deal(
+        self, *, country: str, deal_id: str, quantity: int, move: int,
+        actor_user_id: int | None,
+    ) -> PurchaseResult:
         result: PurchaseResult | None = None
 
         def mutate(state: dict[str, Any]) -> None:
             nonlocal result
+            if actor_user_id is not None and not player_controls_country(
+                state, actor_user_id, country
+            ):
+                result = PurchaseResult("unauthorized", country, "", quantity, 0, {}, {})
+                return
             record = state.get("countries", {}).get(country)
             if not record:
                 result = PurchaseResult("missing", country, "", quantity, 0, {}, {})
@@ -100,7 +152,8 @@ class CountryService:
             money = resource_value(record, "money")
             amount = resource_value(record, resource)
             before = {"money": money, resource: amount}
-            purchases = state.setdefault("deal_purchases", {}).setdefault(country, {}).setdefault(str(move), {})
+            purchase_move = current_move(state) if actor_user_id is not None else move
+            purchases = state.setdefault("deal_purchases", {}).setdefault(country, {}).setdefault(str(purchase_move), {})
             purchased = _integer(purchases.get(deal_id))
             error = deal_purchase_error(
                 quantity=quantity,

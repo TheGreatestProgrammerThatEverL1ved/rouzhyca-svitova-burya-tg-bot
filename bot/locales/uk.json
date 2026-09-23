@@ -533,8 +533,10 @@
     "admin_button": "🏠 Адмін",
     "back_button": "⬅️ Назад",
     "buy_button": "{prefix}Купити {building} (-{cost})",
+    "choose_country": "Оберіть країну:",
     "control_decisions": "🧭 Контрольні рішення",
     "main_menu_button": "🏠 Головне меню",
+    "stale_flow": "Цей екран країни застарів. Знову відкрийте «Моя країна».",
     "wars_heading": "⚔️ Стан війни"
   },
   "control_decisions": {

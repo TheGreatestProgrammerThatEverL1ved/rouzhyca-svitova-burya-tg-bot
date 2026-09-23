@@ -5,8 +5,9 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from ..database import Database
-from ..domain.state_changes import condition_failures, projection_has_negative
 from ..domain.moves import current_move
+from ..domain.ownership import player_controls_country
+from ..domain.state_changes import condition_failures, projection_has_negative
 
 
 @dataclass(frozen=True)
@@ -22,11 +23,41 @@ class DecisionWarService:
         self._clock = clock
 
     def select_decision(self, *, country: str, number: int | None) -> DecisionResult:
+        return self._select_decision(
+            country=country, number=number, actor_user_id=None, toggle=False
+        )
+
+    def toggle_decision_for_player(
+        self, *, actor_user_id: int, country: str, number: int
+    ) -> DecisionResult:
+        return self._select_decision(
+            country=country, number=number, actor_user_id=actor_user_id, toggle=True
+        )
+
+    def _select_decision(
+        self, *, country: str, number: int | None, actor_user_id: int | None,
+        toggle: bool,
+    ) -> DecisionResult:
         result: DecisionResult | None = None
 
         def mutate(state: dict[str, Any]) -> None:
             nonlocal result
+            if actor_user_id is not None and not player_controls_country(
+                state, actor_user_id, country
+            ):
+                result = DecisionResult("unauthorized", country, number)
+                return
             choices = state.setdefault("control_decision_choices", {})
+            if toggle and number is not None:
+                selection = choices.get(country)
+                if (
+                    isinstance(selection, dict)
+                    and _integer(selection.get("move"), -1) == current_move(state)
+                    and _integer(selection.get("number"), -1) == number
+                ):
+                    choices.pop(country, None)
+                    result = DecisionResult("cleared", country, number)
+                    return
             if number is None:
                 choices.pop(country, None)
                 result = DecisionResult("cleared", country)

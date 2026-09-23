@@ -17,17 +17,14 @@ from ..keyboards import main_menu
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import Country
 from ..presentation import describe_country
-from ..utils import (
-    build_country,
-    format_resource_label,
-    player_country,
-)
+from ..utils import build_country, format_resource_label
+from ..domain.ownership import is_registered_player, player_countries
 from .auth import is_admin, is_sysadmin
 from . import decisions as decision_workflow
+from . import player_country_context as country_context
 from .common import (
     PURCHASABLE_BUILDINGS,
     _building_label_parts,
-    _current_move_number,
     _deal_purchase_count,
     _normalise_deal_entry,
     _resource_emoji,
@@ -42,13 +39,70 @@ from .common import (
 game_logger = get_game_logger()
 
 
-async def show_country_view(query, context, config: BotConfig, db: Database) -> None:
+async def _show_country_selector(
+    query, context, countries: tuple[str, ...], *,
+    page: int = 0, token: str | None = None,
+) -> None:
+    translate = _get_translator(context, query.from_user.id)
+    if token is None:
+        token = country_context.create(context, query, countries=countries)
+    pages = max(1, (len(countries) + 5) // 6)
+    page = max(0, min(page, pages - 1))
+    rows = [
+        [InlineKeyboardButton(text=name, callback_data=f"country:choose:{token}:{index}")]
+        for index, name in enumerate(countries)
+        if page * 6 <= index < (page + 1) * 6
+    ]
+    if pages > 1:
+        navigation = []
+        if page:
+            navigation.append(
+                InlineKeyboardButton(
+                    text=translate("admin_list_navigation", "prev", default="⬅️ Prev"),
+                    callback_data=f"country:choose:{token}:page:{page - 1}",
+                )
+            )
+        if page + 1 < pages:
+            navigation.append(
+                InlineKeyboardButton(
+                    text=translate("admin_list_navigation", "next", default="Next ➡️"),
+                    callback_data=f"country:choose:{token}:page:{page + 1}",
+                )
+            )
+        rows.append(navigation)
+    rows.append([
+        InlineKeyboardButton(
+            text=translate("general", "back", default="⬅️ Back"),
+            callback_data=f"country:choose:{token}:back",
+        )
+    ])
+    await query.edit_message_text(
+        translate("country_view", "choose_country", default="Choose a country:"),
+        reply_markup=InlineKeyboardMarkup(rows),
+    )
+
+
+async def show_country_view(
+    query, context, config: BotConfig, db: Database, *,
+    country_name: str | None = None, flow_token: str | None = None,
+) -> None:
     snapshot = db.snapshot()
     user_id = query.from_user.id
     translate = _get_translator(context, user_id)
     admin_user = is_admin(user_id, config, db)
     sysadmin_user = is_sysadmin(user_id, config, db)
-    country_name = player_country(snapshot, user_id)
+    owned = (
+        player_countries(snapshot, user_id)
+        if is_registered_player(snapshot, user_id)
+        else ()
+    )
+    if country_name is None and len(owned) > 1:
+        await _show_country_selector(query, context, owned)
+        return
+    if country_name is None and len(owned) == 1:
+        country_name = owned[0]
+    if country_name not in owned or country_name not in snapshot.get("countries", {}):
+        country_name = None
     if not country_name:
         await query.edit_message_text(
             translate(
@@ -87,6 +141,11 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
             "country_view", "wars_heading", default="⚔️ War status"
         )
         text = f"{text}\n\n{war_heading}\n" + "\n".join(war_lines)
+    if flow_token is None:
+        flow_token = country_context.create(
+            context, query, country=country_name,
+            deals=tuple(deal.id for deal in country.deals),
+        )
     keyboard = _build_country_view_keyboard(
         config,
         country,
@@ -96,6 +155,7 @@ async def show_country_view(query, context, config: BotConfig, db: Database) -> 
         ),
         resource_emojis=emoji_map,
         has_control_decisions=bool(decisions),
+        flow_token=flow_token,
     )
     await query.edit_message_text(
         text,
@@ -112,6 +172,7 @@ def _build_country_view_keyboard(
     resource_emojis: Optional[Dict[str, str]] = None,
     has_control_decisions: bool = False,
     effective_modifiers: Optional[Dict[str, float]] = None,
+    flow_token: str | None = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     disabled_resources = set(country.disabled_resources)
@@ -124,7 +185,7 @@ def _build_country_view_keyboard(
                         "control_decisions",
                         default="🧭 Control decisions",
                     ),
-                    callback_data="country:decisions",
+                    callback_data=f"country:{flow_token}:decisions" if flow_token else "country:decisions",
                 )
             ]
         )
@@ -154,11 +215,11 @@ def _build_country_view_keyboard(
             [
                 InlineKeyboardButton(
                     text=label,
-                    callback_data=f"country:buy:{resource}",
+                    callback_data=f"country:{flow_token}:buy:{resource}" if flow_token else f"country:buy:{resource}",
                 )
             ]
         )
-    for deal in country.deals:
+    for deal_index, deal in enumerate(country.deals):
         if deal.resource in disabled_resources:
             continue
         cost = deal.price_per_unit
@@ -177,7 +238,7 @@ def _build_country_view_keyboard(
             [
                 InlineKeyboardButton(
                     text=label,
-                    callback_data=f"country:deal:{deal.id}",
+                    callback_data=f"country:{flow_token}:deal:{deal_index}" if flow_token else f"country:deal:{deal.id}",
                 )
             ]
         )
@@ -191,7 +252,7 @@ def _build_country_view_keyboard(
         "main_menu_button",
         default="🏠 Main Menu",
     )
-    rows.append([InlineKeyboardButton(text=back_text, callback_data="country:back")])
+    rows.append([InlineKeyboardButton(text=back_text, callback_data=f"country:{flow_token}:back" if flow_token else "country:back")])
     rows.append(
         [InlineKeyboardButton(text=main_menu_text, callback_data="menu:main")]
     )
@@ -230,7 +291,44 @@ async def handle_country_actions(
 ) -> None:
     if not parts:
         return
-    action = parts[0]
+    if parts[0] == "choose" and len(parts) >= 3:
+        token = parts[1]
+        flow = country_context.resolve(context, query, db, token, selector=True)
+        if flow is None:
+            await _stale_country(query, context)
+            return
+        if parts[2] == "page" and len(parts) == 4:
+            try:
+                page = int(parts[3])
+            except ValueError:
+                await _stale_country(query, context)
+                return
+            await _show_country_selector(query, context,
+                                         flow["countries"], page=page, token=token)
+            return
+        if parts[2] == "back":
+            await menu_handler(query, "main", context, config, db, record_history=False)
+            return
+        try:
+            index = int(parts[2])
+            if index < 0:
+                raise IndexError
+            country_name = flow["countries"][index]
+        except (ValueError, IndexError):
+            await _stale_country(query, context)
+            return
+        await show_country_view(query, context, config, db, country_name=country_name)
+        return
+    if len(parts) < 2:
+        await _stale_country(query, context)
+        return
+    token, action = parts[0], parts[1]
+    flow = country_context.resolve(context, query, db, token)
+    if flow is None:
+        await _stale_country(query, context)
+        return
+    country_name = flow["country"]
+    args = parts[2:]
     if action == "back":
         history = context.user_data.get("menu_history", [])
         while history and history[-1] == "my_country":
@@ -245,17 +343,27 @@ async def handle_country_actions(
             record_history=False,
         )
         return
-    if action == "buy" and len(parts) > 1:
-        await _handle_country_purchase(query, parts[1], context, config, db)
+    if action == "buy" and args:
+        await _handle_country_purchase(query, args[0], context, config, db,
+                                       country_name=country_name, flow_token=token)
         return
-    if action == "deal" and len(parts) > 1:
-        await _handle_country_deal_purchase(query, parts[1], context, config, db)
+    if action == "deal" and args:
+        try:
+            index = int(args[0])
+            if index < 0:
+                raise IndexError
+            deal_id = flow["deals"][index]
+        except (ValueError, IndexError):
+            await _stale_country(query, context)
+            return
+        await _handle_country_deal_purchase(query, deal_id, context, config, db,
+                                            country_name=country_name, flow_token=token)
         return
     if action == "decisions":
         page = 0
-        if len(parts) > 2 and parts[1] == "page":
+        if len(args) > 1 and args[0] == "page":
             try:
-                page = int(parts[2])
+                page = int(args[1])
             except (TypeError, ValueError):
                 page = 0
         await decision_workflow.show_country_decisions(
@@ -265,29 +373,41 @@ async def handle_country_actions(
             db,
             page=page,
             country_view=show_country_view,
+            country_name=country_name,
+            flow_token=token,
         )
         return
-    if action == "decision_select" and len(parts) > 1:
+    if action == "decision_select" and args:
         page = 0
-        if len(parts) > 3 and parts[2] == "page":
+        if len(args) > 2 and args[1] == "page":
             try:
-                page = int(parts[3])
+                page = int(args[2])
             except (TypeError, ValueError):
                 page = 0
         await decision_workflow.select_country_decision(
             query,
-            parts[1],
+            args[0],
             context,
             config,
             db,
             page=page,
             country_view=show_country_view,
+            country_name=country_name,
+            flow_token=token,
         )
         return
     if action == "decisions_back":
-        await show_country_view(query, context, config, db)
+        await show_country_view(query, context, config, db,
+                                country_name=country_name, flow_token=token)
         return
     await query.answer()
+
+
+async def _stale_country(query, context) -> None:
+    translate = _get_translator(context, query.from_user.id)
+    await query.answer(translate("country_view", "stale_flow",
+                                 default="This country screen has expired. Open My Country again."),
+                       show_alert=True)
 
 
 async def _handle_country_purchase(
@@ -296,6 +416,7 @@ async def _handle_country_purchase(
     context,
     config: BotConfig,
     db: Database,
+    *, country_name: str, flow_token: str,
 ) -> None:
     translate = _get_translator(context, query.from_user.id)
     if resource not in PURCHASABLE_BUILDINGS:
@@ -310,18 +431,6 @@ async def _handle_country_purchase(
         return
     user_id = query.from_user.id
     snapshot = db.snapshot()
-    country_name = player_country(snapshot, user_id)
-    if not country_name:
-        await query.answer(
-            translate(
-                "country_purchase",
-                "not_assigned",
-                default="You are not assigned to any country.",
-            ),
-            show_alert=True,
-        )
-        await show_country_view(query, context, config, db)
-        return
     country_record = snapshot.get("countries", {}).get(country_name)
     if not country_record:
         await query.answer(
@@ -332,7 +441,7 @@ async def _handle_country_purchase(
             ),
             show_alert=True,
         )
-        await show_country_view(query, context, config, db)
+        await _stale_country(query, context)
         return
     country = build_country(country_record)
     if resource in set(country.disabled_resources):
@@ -344,7 +453,7 @@ async def _handle_country_purchase(
             ),
             show_alert=True,
         )
-        await show_country_view(query, context, config, db)
+        await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
         return
     effective_modifiers = resolve_effective_modifiers(
         snapshot, country_name, country.modifiers
@@ -368,7 +477,8 @@ async def _handle_country_purchase(
 
     actor = actor_from_user(query.from_user)
     timestamp = time.time()
-    purchase = CountryService(db).purchase_building(
+    purchase = CountryService(db).purchase_building_for_player(
+        actor_user_id=user_id,
         country=country_name,
         resource=resource,
         base_prices=config.purchase_prices.dict(),
@@ -409,6 +519,12 @@ async def _handle_country_purchase(
                 ),
             )
             await query.message.reply_text(reply_text)
+    elif status == "unauthorized":
+        stale_text = translate(
+            "country_view", "stale_flow",
+            default="This country screen has expired. Open My Country again.",
+        )
+        await query.answer(stale_text, show_alert=True)
     elif status == "missing":
         await query.answer(
             translate(
@@ -472,7 +588,9 @@ async def _handle_country_purchase(
             logger=game_logger,
         )
 
-    await show_country_view(query, context, config, db)
+    if status == "unauthorized":
+        return
+    await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
 
 
 async def _handle_country_deal_purchase(
@@ -481,22 +599,11 @@ async def _handle_country_deal_purchase(
     context,
     config: BotConfig,
     db: Database,
+    *, country_name: str, flow_token: str,
 ) -> None:
     translate = _get_translator(context, query.from_user.id)
     user_id = query.from_user.id
     snapshot = db.snapshot()
-    country_name = player_country(snapshot, user_id)
-    if not country_name:
-        await query.answer(
-            translate(
-                "country_purchase",
-                "not_assigned",
-                default="You are not assigned to any country.",
-            ),
-            show_alert=True,
-        )
-        await show_country_view(query, context, config, db)
-        return
     country_record = snapshot.get("countries", {}).get(country_name)
     if not country_record:
         await query.answer(
@@ -507,7 +614,7 @@ async def _handle_country_deal_purchase(
             ),
             show_alert=True,
         )
-        await show_country_view(query, context, config, db)
+        await _stale_country(query, context)
         return
     raw_deals = country_record.get("deals", [])
     deal = None
@@ -525,7 +632,7 @@ async def _handle_country_deal_purchase(
             ),
             show_alert=True,
         )
-        await show_country_view(query, context, config, db)
+        await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
         return
     resource = deal["resource"]
     disabled = set(country_record.get("disabled_resources", []))
@@ -538,7 +645,7 @@ async def _handle_country_deal_purchase(
             ),
             show_alert=True,
         )
-        await show_country_view(query, context, config, db)
+        await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
         return
     price_per_unit = int(deal.get("price_per_unit", 0))
     if price_per_unit <= 0:
@@ -550,7 +657,7 @@ async def _handle_country_deal_purchase(
             ),
             show_alert=True,
         )
-        await show_country_view(query, context, config, db)
+        await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
         return
     max_per_move = int(deal.get("max_per_move", 0))
     if price_per_unit < 200:
@@ -565,7 +672,7 @@ async def _handle_country_deal_purchase(
                 ),
                 show_alert=True,
             )
-            await show_country_view(query, context, config, db)
+            await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
             return
         resource_label = format_resource_label(
             resource, _resource_emojis(context), translator=translate
@@ -584,6 +691,8 @@ async def _handle_country_deal_purchase(
         context.user_data["deal_purchase"] = {
             "country": country_name,
             "deal_id": deal_id,
+            "flow_token": flow_token,
+            "user_id": user_id,
         }
         _set_awaiting_input(
             context,
@@ -601,6 +710,7 @@ async def _handle_country_deal_purchase(
         quantity=1,
         query=query,
         config=config,
+        flow_token=flow_token,
     )
 
 
@@ -614,6 +724,7 @@ async def _process_country_deal_purchase(
     config: BotConfig,
     query=None,
     message: Optional[Message] = None,
+    flow_token: str | None = None,
 ) -> None:
     user_id = None
     if query is not None and getattr(query, "from_user", None):
@@ -622,6 +733,8 @@ async def _process_country_deal_purchase(
         user_id = message.from_user.id
     translate = _get_translator(context, user_id) if user_id is not None else None
     translator = translate or (lambda *args, **kwargs: "")
+    if user_id is None:
+        return
     snapshot = db.snapshot()
     country_record = snapshot.get("countries", {}).get(country_name)
     if not country_record:
@@ -687,15 +800,17 @@ async def _process_country_deal_purchase(
         getattr(query, "from_user", None) or getattr(message, "from_user", None)
     )
     timestamp = time.time()
-    current_move = _current_move_number(snapshot)
-    purchase = CountryService(db).purchase_deal(
-        country=country_name, deal_id=deal_id, quantity=quantity, move=current_move
+    purchase = CountryService(db).purchase_deal_for_player(
+        actor_user_id=user_id, country=country_name, deal_id=deal_id,
+        quantity=quantity,
     )
     status = purchase.status
+    if purchase.cost:
+        price_per_unit = purchase.cost // quantity
     emoji_map = _resource_emojis(context)
     resource_label = format_resource_label(resource, emoji_map, translator=translate)
     money_label = format_resource_label("money", emoji_map, translator=translate)
-    cost_display = f"{price_per_unit * quantity} {money_label}".strip()
+    cost_display = f"{purchase.cost} {money_label}".strip()
     if status == "insufficient":
         alert_text = translator(
             "country_deals",
@@ -767,6 +882,15 @@ async def _process_country_deal_purchase(
                     default="❌ You can only buy {remaining} more this move for {label}.",
                 )
             )
+    elif status == "unauthorized":
+        stale_text = translator(
+            "country_view", "stale_flow",
+            default="This country screen has expired. Open My Country again.",
+        )
+        if query is not None:
+            await query.answer(stale_text, show_alert=True)
+        if message is not None:
+            await message.reply_text(stale_text)
     elif status == "missing":
         if query is not None:
             await query.answer(
@@ -858,8 +982,9 @@ async def _process_country_deal_purchase(
             logger=game_logger,
         )
 
-    if query is not None:
-        await show_country_view(query, context, config, db)
+    if query is not None and status != "unauthorized":
+        await show_country_view(query, context, config, db,
+                                country_name=country_name, flow_token=flow_token)
 
 
 async def handle_deal_quantity_input(update, context) -> bool:
@@ -895,14 +1020,18 @@ async def handle_deal_quantity_input(update, context) -> bool:
     purchase_state = context.user_data.get("deal_purchase", {})
     deal_id = purchase_state.get("deal_id")
     country_name = purchase_state.get("country")
+    flow_token = purchase_state.get("flow_token")
     context.user_data.pop("awaiting_input", None)
     context.user_data.pop("deal_purchase", None)
-    if not deal_id or not country_name:
+    if (not deal_id or not country_name or not flow_token
+            or purchase_state.get("user_id") != update.effective_user.id
+            or not country_context.resolve_text(
+                context, update.effective_user.id, db, flow_token, country_name
+            )):
         await message.reply_text(
             translate(
-                "country_deals",
-                "deal_missing_alert",
-                default="Deal not available.",
+                "country_view", "stale_flow",
+                default="This country screen has expired. Open My Country again.",
             )
         )
         return True
@@ -914,5 +1043,6 @@ async def handle_deal_quantity_input(update, context) -> bool:
         quantity=quantity,
         config=config,
         message=message,
+        flow_token=flow_token,
     )
     return True

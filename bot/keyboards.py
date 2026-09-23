@@ -834,7 +834,9 @@ def control_decision_player_keyboard(
     translate: Optional[Translator] = None,
     page: int = 0,
     total_pages: int = 1,
+    flow_token: str | None = None,
 ) -> InlineKeyboardMarkup:
+    prefix = f"country:{flow_token}" if flow_token else "country"
     def status_icon(value: Optional[str]) -> str:
         defaults = {
             "available": "⚪️",
@@ -903,21 +905,21 @@ def control_decision_player_keyboard(
             [
                 InlineKeyboardButton(
                     text=option_label,
-                    callback_data=f"country:decision_select:{number}:page:{page}",
+                    callback_data=f"{prefix}:decision_select:{number}:page:{page}",
                 )
             ]
         )
     if total_pages > 1:
         rows.append(
             _build_player_pagination_row(
-                "country:decisions", page, total_pages, translate=translate
+                f"{prefix}:decisions", page, total_pages, translate=translate
             )
         )
     rows.append(
         [
             InlineKeyboardButton(
                 text=_resolve_text(translate, "general", "back", "⬅️ Back"),
-                callback_data="country:decisions_back",
+                callback_data=f"{prefix}:decisions_back",
             )
         ]
     )
