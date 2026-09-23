@@ -65,6 +65,8 @@ def test_handle_trade_amount_input_refreshes_localized_keyboard(tmp_path):
     user_id = 42
 
     draft = {
+        "actor": user_id,
+        "id": "test-draft",
         "origin": "Alpha",
         "target": "Bravo",
         "offer_from": defaultdict(int),
@@ -74,7 +76,7 @@ def test_handle_trade_amount_input_refreshes_localized_keyboard(tmp_path):
         application=SimpleNamespace(bot_data={"i18n": manager, "db": db, "resource_emojis": {}}),
         bot=SimpleNamespace(edit_message_text=AsyncMock()),
         user_data={
-            "awaiting_amount": {"side": "from", "resource": "steel"},
+            "awaiting_amount": {"side": "from", "resource": "steel", "draft_id": "test-draft", "actor": user_id},
             "trade_draft": draft,
             "trade_message": {"chat_id": 1, "message_id": 2},
         },

@@ -63,6 +63,7 @@ def test_broadcast_trade_localizes_summary(tmp_path):
         created_at=0.0,
         expires_at=100.0,
     )
+    db.upsert_trade(trade.trade_id, utils_module.trade_to_record(trade))
 
     send_message = AsyncMock()
     send_message.return_value = SimpleNamespace(

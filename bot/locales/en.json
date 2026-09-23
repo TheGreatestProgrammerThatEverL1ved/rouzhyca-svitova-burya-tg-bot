@@ -819,6 +819,7 @@
     "open_trade": "Open Trade #{trade_id}",
     "retract_signature": "↩️ Retract Signature",
     "select_country": "🤝 Select a Country to Trade With:",
+    "select_origin": "From which country are you sending the trade? Example: if you control A and B, choose A to send to B. One Sign covers both your sides; other controllers still sign.",
     "select_resource_side": "📦 Select Resource for Side {side}:",
     "send_trade": "📨 Send Trade",
     "send_trade_disabled": "📨 Send Trade ✖",
@@ -839,10 +840,14 @@
     "unknown_country": "Unknown"
   },
   "trade_errors": {
+    "draft_invalid": "Trade draft is no longer valid. Start again.",
     "draft_incomplete": "Add resources before sending the trade.",
     "invalid_resource": "Invalid resource",
-    "not_part_of_trade": "You are not part of this trade.",
+    "missing_country": "A trade country is missing.",
+    "not_part_of_trade": "You are not a current required signer for this trade.",
+    "stale_selection": "This selection has expired. Start again.",
     "status_only": "Status only",
+    "trade_expired": "Trade expired",
     "trade_missing": "Trade no longer exists"
   },
   "trade_flow": {

@@ -117,7 +117,8 @@ def test_simulation_is_repeatable_and_preserves_fixture(tmp_path: Path) -> None:
         "global-tension-pulse": 3,
     }
     assert first.operation_counts["telegram_updates"] == 15
-    assert first.operation_counts["local_database_saves"] == 19
+    # Final signature and transfer now share one durable save.
+    assert first.operation_counts["local_database_saves"] == 18
     assert first.operation_counts["remote_downloads"] == 0
     assert first.operation_counts["remote_uploads"] == 0
     assert first.total_duration_ns > 0

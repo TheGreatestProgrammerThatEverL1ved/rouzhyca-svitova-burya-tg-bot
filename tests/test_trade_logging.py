@@ -67,6 +67,7 @@ def test_execute_trade_logs_audit(tmp_path):
         expires_at=0,
         notifications=[],
     )
+    db.upsert_trade(trade.trade_id, trade_workflow.trade_to_record(trade))
 
     logger_mock = Mock()
     trade_workflow.game_logger = logger_mock

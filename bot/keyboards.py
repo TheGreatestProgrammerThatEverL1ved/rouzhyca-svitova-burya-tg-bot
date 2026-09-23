@@ -283,6 +283,12 @@ def build_language_keyboard(
 
 
 def signature_buttons(signatures: dict, players_lookup: dict) -> List[InlineKeyboardButton]:
+    if any(isinstance(value, dict) for value in signatures.values()):
+        by_player: dict[int, list[bool]] = {}
+        for players in signatures.values():
+            for player_id, signed in players.items():
+                by_player.setdefault(player_id, []).append(signed)
+        signatures = {player_id: all(values) for player_id, values in by_player.items()}
     buttons: List[InlineKeyboardButton] = []
     for player_id, signed in signatures.items():
         name = players_lookup.get(player_id, str(player_id))

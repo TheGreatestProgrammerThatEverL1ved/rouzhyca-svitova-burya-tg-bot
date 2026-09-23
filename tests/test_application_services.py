@@ -162,14 +162,16 @@ def test_trade_service_owns_creation_signatures_and_expiry(tmp_path):
     db.register_player(2, name="Two")
     db.assign_player(1, "A")
     db.assign_player(2, "B")
-    service = TradeService(db, clock=lambda: 10.0)
+    now = [10.0]
+    service = TradeService(db, clock=lambda: now[0])
 
     trade = service.create(from_country="A", to_country="B", offer_from={"money": 1}, offer_to={}, trade_type="silent", timeout_seconds=30)
-    status, signed = service.toggle_signature(trade_id=trade.trade_id, user_id=1, country="A")
+    signed = service.sign(trade_id=trade.trade_id, user_id=1, caps={})
+    now[0] = 41.0
     expired = service.expire(trade.trade_id)
 
     assert trade.created_at == 10.0 and trade.expires_at == 40.0
-    assert status == "signed" and signed.signatures["A"][1] is True
+    assert signed.status == "signed" and signed.trade.signatures["A"][1] is True
     assert expired.trade_id == trade.trade_id
     assert trade.trade_id not in db.snapshot()["trades"]
 

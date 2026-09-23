@@ -619,25 +619,19 @@ def run_game_simulation(
         trade_type="standard",
         timeout_seconds=3600,
     )
-    for country in (_PRIMARY_COUNTRY, _TRADE_COUNTRY):
-        for player_id in database.snapshot()["countries"][country]["players"]:
-            status, signed_trade = trade_service.toggle_signature(
-                trade_id=trade.trade_id,
-                user_id=player_id,
-                country=country,
-            )
-            _require(
-                status == "signed" and signed_trade is not None,
-                "Standard trade signature failed",
-            )
-            trade = signed_trade
+    trade_result = None
+    for player_id in {player for players in trade.signatures.values() for player in players}:
+        signature = trade_service.sign(trade_id=trade.trade_id, user_id=player_id, caps=caps)
+        _require(signature.status in {"signed", "success"}, "Standard trade signature failed")
+        trade = signature.trade
+        if signature.execution is not None:
+            trade_result = signature.execution
     _require(
         trade.is_fully_signed(),
         "Standard trade did not collect every participant signature",
     )
-    trade_result = trade_service.execute(trade, caps=caps)
     trade_duration = perf_counter_ns() - trade_started
-    _require(trade_result.status == "success", "Standard trade did not execute")
+    _require(trade_result is not None and trade_result.status == "success", "Standard trade did not execute")
     _require(
         trade_result.after[_PRIMARY_COUNTRY]["steel"] == 16,
         "Standard trade did not transfer Aurelia steel",

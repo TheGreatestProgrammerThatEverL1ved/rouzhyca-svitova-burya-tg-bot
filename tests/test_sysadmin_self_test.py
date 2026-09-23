@@ -541,7 +541,7 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
         assert "PASS" in result
         assert "25 countries / 50 players" in result
         assert "3 moves" in result
-        assert "19 local saves" in result
+        assert "18 local saves" in result
         assert "remote uploads/downloads 0/0" in result
         assert "e55a80495b8fac7" in result
 

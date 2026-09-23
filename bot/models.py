@@ -69,13 +69,6 @@ class Trade:
     notifications: List[Dict[str, int]] = field(default_factory=list)
     broadcasted_at: Optional[float] = None
 
-    def mark_signature(self, user_id: int, country: str, signed: bool) -> None:
-        if country not in self.signatures:
-            return
-        if user_id not in self.signatures[country]:
-            return
-        self.signatures[country][user_id] = signed
-
     def is_fully_signed(self) -> bool:
         return all(all(status for status in players.values()) for players in self.signatures.values())
 

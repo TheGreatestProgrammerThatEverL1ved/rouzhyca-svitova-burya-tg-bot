@@ -14,6 +14,8 @@ class TradeState(Protocol):
 
 def validate_trade(state: Mapping[str, Any], trade: TradeState) -> str | None:
     countries = state.get("countries", {})
+    if trade.from_country == trade.to_country:
+        return "invalid_countries"
     origin = countries.get(trade.from_country)
     target = countries.get(trade.to_country)
     if not origin or not target:
@@ -22,6 +24,8 @@ def validate_trade(state: Mapping[str, Any], trade: TradeState) -> str | None:
         return "no_resources_exchanged"
     for country, offer in ((origin, trade.offer_from), (target, trade.offer_to)):
         for resource, amount in offer.items():
+            if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+                return "invalid_offers"
             if resource_value(country, resource) < amount:
                 return "insufficient_resources"
     return None
