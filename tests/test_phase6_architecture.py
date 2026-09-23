@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Step 1.3 adds bounded trade origin/target selectors and their Back button.
+    # Explicit Sign/Revoke changes the notification callback expression.
     assert len(expressions) == 277
-    assert fingerprint == "6e42e08fbbaab7b98116ae442b61471a638cf64f797f7095a17fe5097cfed3a9"
+    assert fingerprint == "4978eb27c1c45cd6246e25648c91518ba16d6e840a849800e4f241b9d08da254"
 
 
 def test_domain_and_application_remain_telegram_independent():

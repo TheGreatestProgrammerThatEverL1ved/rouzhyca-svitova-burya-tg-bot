@@ -44,10 +44,10 @@ def test_dual_side_sign_revoke_mixed_and_other_controllers(tmp_path):
     trade = _create(db)
     assert trade.signatures == {"A": {1: False, 2: False}, "B": {1: False, 3: False}}
     db.commit(lambda state: state["trades"][trade.trade_id]["signatures"]["A"].update({"1": True}))
-    result = service.sign(trade_id=trade.trade_id, user_id=1, caps={})
+    result = service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={})
     assert result.status == "signed"
     assert result.trade.signatures == {"A": {1: True, 2: False}, "B": {1: True, 3: False}}
-    result = service.sign(trade_id=trade.trade_id, user_id=1, caps={})
+    result = service.set_signature(trade_id=trade.trade_id, user_id=1, signed=False, caps={})
     assert result.status == "revoked"
     assert result.trade.signatures["A"][1] is result.trade.signatures["B"][1] is False
     assert db.snapshot()["countries"]["A"]["resources"]["money"] == 20
@@ -57,6 +57,110 @@ def test_signature_controls_aggregate_mixed_state_once():
     buttons = signature_buttons({"A": {1: True, 2: False}, "B": {1: False, 3: True}},
                                 {1: "One", 2: "Two", 3: "Three"})
     assert [button.text for button in buttons] == ["❌ One", "❌ Two", "✅ Three"]
+
+
+def test_empty_target_electorate_rejects_creation_without_state_change(tmp_path):
+    db = Database(path=tmp_path / "trade.json")
+    db.create_country("A", _country("A", 20))
+    db.create_country("B", _country("B"))
+    db.register_player(1, name="One")
+    db.assign_player(1, "A")
+    before = db.snapshot()
+    with pytest.raises(ValueError, match="empty_electorate"):
+        _create(db)
+    assert db.snapshot() == before
+
+
+@pytest.mark.anyio
+async def test_empty_target_electorate_has_localized_player_error(tmp_path):
+    db = Database(path=tmp_path / "trade.json")
+    db.create_country("A", _country("A", 20))
+    db.create_country("B", _country("B"))
+    db.register_player(1, name="One")
+    db.assign_player(1, "A")
+    config, context = _telegram_context(db)
+    draft = telegram_trades.ensure_trade_draft(context, 1, "A")
+    draft["target"] = "B"
+    draft["offer_from"]["money"] = 1
+    query = _query()
+    await telegram_trades.finalize_trade(query, context, config, db, draft)
+    assert "no signing controllers" in query.answer.await_args.args[0]
+    assert query.answer.await_args.kwargs["show_alert"] is True
+    assert db.snapshot()["trades"] == {}
+
+
+@pytest.mark.parametrize("signatures", [
+    {"A": {1: True}, "B": {}},
+    {"A": {1: True}},
+    {"A": {1: True}, "B": {2: "false"}},
+    {"A": {1: True}, "B": {2: True}, "C": {3: True}},
+])
+def test_malformed_legacy_electorate_remains_pending_without_transfer(tmp_path, signatures):
+    db = _database(tmp_path)
+    legacy = Trade("legacy", "A", "B", {"money": 5}, {}, signatures, 1.0, 40.0)
+    db.upsert_trade(legacy.trade_id, trade_to_record(legacy))
+    reloaded = trade_from_record(Database(path=tmp_path / "trade.json").snapshot()["trades"][legacy.trade_id])
+    assert reloaded.is_fully_signed() is False
+    before = db.snapshot()
+    service = TradeService(db, clock=lambda: 10.0)
+    assert service.set_signature(trade_id=legacy.trade_id, user_id=1, signed=True, caps={}).status == "stale_electorate"
+    assert service.execute(legacy, caps={}).status == "stale_electorate"
+    assert db.snapshot() == before
+
+
+def test_non_mapping_legacy_signature_side_loads_as_stale(tmp_path):
+    db = _database(tmp_path)
+    record = trade_to_record(Trade("bad", "A", "B", {"money": 5}, {}, {"A": {1: True}, "B": {}}, 1, 40))
+    record["signatures"]["B"] = []
+    db.upsert_trade("bad", record)
+    reloaded = trade_from_record(Database(path=tmp_path / "trade.json").snapshot()["trades"]["bad"])
+    assert reloaded.is_fully_signed() is False
+    assert TradeService(db, clock=lambda: 10.0).set_signature(
+        trade_id="bad", user_id=1, signed=True, caps={}
+    ).status == "stale_electorate"
+    assert db.snapshot()["trades"]["bad"]["signatures"]["B"] == []
+
+
+def test_valid_legacy_and_dual_only_controller_trades_complete(tmp_path):
+    db = _database(tmp_path)
+    service = TradeService(db, clock=lambda: 10.0)
+    legacy = Trade("legacy", "A", "B", {"money": 5}, {}, {"A": {2: False}, "B": {3: False}}, 1.0, 40.0)
+    db.upsert_trade(legacy.trade_id, trade_to_record(legacy))
+    assert service.set_signature(trade_id="legacy", user_id=2, signed=True, caps={}).status == "signed"
+    assert service.set_signature(trade_id="legacy", user_id=3, signed=True, caps={}).status == "success"
+    db.commit(lambda state: (state["players"]["2"]["countries"].clear(), state["players"]["3"]["countries"].clear()))
+    dual = _create(db)
+    assert dual.signatures == {"A": {1: False}, "B": {1: False}}
+    assert service.set_signature(trade_id=dual.trade_id, user_id=1, signed=True, caps={}).status == "success"
+
+
+def test_explicit_sign_and_revoke_are_idempotent(tmp_path):
+    db = _database(tmp_path)
+    service = TradeService(db, clock=lambda: 10.0)
+    trade = _create(db)
+    for _ in range(2):
+        result = service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={})
+        assert result.status == "signed"
+        assert result.trade.signatures["A"][1] is True
+        assert result.trade.signatures["B"][1] is True
+    db.commit(lambda state: state["trades"][trade.trade_id]["signatures"]["B"].update({"1": False}))
+    result = service.set_signature(trade_id=trade.trade_id, user_id=1, signed=False, caps={})
+    assert result.trade.signatures["A"][1] is result.trade.signatures["B"][1] is False
+    for _ in range(2):
+        result = service.set_signature(trade_id=trade.trade_id, user_id=1, signed=False, caps={})
+        assert result.status == "revoked"
+        assert result.trade.signatures["A"][1] is result.trade.signatures["B"][1] is False
+
+
+def test_concurrent_duplicate_sign_commands_do_not_flip(tmp_path):
+    db = _database(tmp_path)
+    trade = _create(db)
+    service = TradeService(db, clock=lambda: 10.0)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        statuses = list(pool.map(lambda _: service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={}).status, range(2)))
+    assert statuses == ["signed", "signed"]
+    signatures = trade_from_record(db.snapshot()["trades"][trade.trade_id]).signatures
+    assert signatures["A"][1] is signatures["B"][1] is True
 
 
 def test_creation_authorization_and_snapshot_membership(tmp_path):
@@ -71,9 +175,9 @@ def test_creation_authorization_and_snapshot_membership(tmp_path):
     db.register_player(4, name="Four")
     db.assign_player(4, "A")
     service = TradeService(db, clock=lambda: 10.0)
-    assert service.sign(trade_id=trade.trade_id, user_id=2, caps={}).status == "not_participant"
-    assert service.sign(trade_id=trade.trade_id, user_id=4, caps={}).status == "not_participant"
-    assert service.sign(trade_id=trade.trade_id, user_id=1, caps={}).status == "signed"
+    assert service.set_signature(trade_id=trade.trade_id, user_id=2, signed=True, caps={}).status == "not_participant"
+    assert service.set_signature(trade_id=trade.trade_id, user_id=4, signed=True, caps={}).status == "not_participant"
+    assert service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={}).status == "signed"
     persisted = trade_from_record(db.snapshot()["trades"][trade.trade_id])
     assert persisted.signatures == {"A": {1: True, 2: False}, "B": {1: True, 3: False}}
 
@@ -82,10 +186,10 @@ def test_atomic_last_signature_replay_deadline_and_notification(tmp_path):
     db = _database(tmp_path)
     trade = _create(db, trade_type="standard")
     service = TradeService(db, clock=lambda: 10.0)
-    service.sign(trade_id=trade.trade_id, user_id=1, caps={})
-    service.sign(trade_id=trade.trade_id, user_id=2, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=2, signed=True, caps={})
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(lambda _: service.sign(trade_id=trade.trade_id, user_id=3, caps={}).status, range(2)))
+        results = list(pool.map(lambda _: service.set_signature(trade_id=trade.trade_id, user_id=3, signed=True, caps={}).status, range(2)))
     assert sorted(results) == ["missing", "success"]
     state = db.snapshot()
     assert state["countries"]["A"]["resources"]["money"] == 15
@@ -97,7 +201,7 @@ def test_atomic_last_signature_replay_deadline_and_notification(tmp_path):
     assert trade.trade_id not in db.snapshot()["trades"]
 
     expiring = _create(db)
-    late = TradeService(db, clock=lambda: 41.0).sign(trade_id=expiring.trade_id, user_id=1, caps={})
+    late = TradeService(db, clock=lambda: 41.0).set_signature(trade_id=expiring.trade_id, user_id=1, signed=True, caps={})
     assert late.status == "expired"
     assert TradeService(db).add_notification(expiring.trade_id, chat_id=1, message_id=2) is False
     service.mark_broadcasted(expiring.trade_id, 42.0)
@@ -108,12 +212,12 @@ def test_failed_save_rolls_back_last_signature_and_transfer(tmp_path):
     db = _database(tmp_path)
     trade = _create(db)
     service = TradeService(db, clock=lambda: 10.0)
-    service.sign(trade_id=trade.trade_id, user_id=1, caps={})
-    service.sign(trade_id=trade.trade_id, user_id=2, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=2, signed=True, caps={})
     before = db.snapshot()
     db._store.save = Mock(side_effect=OSError("save failed"))
     with pytest.raises(OSError, match="save failed"):
-        service.sign(trade_id=trade.trade_id, user_id=3, caps={})
+        service.set_signature(trade_id=trade.trade_id, user_id=3, signed=True, caps={})
     assert db.snapshot() == before
 
 
@@ -122,7 +226,7 @@ def test_notification_metadata_merges_without_overwriting_signature(tmp_path):
     trade = _create(db)
     stale = trade_to_record(trade)
     service = TradeService(db, clock=lambda: 10.0)
-    service.sign(trade_id=trade.trade_id, user_id=1, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={})
     assert service.add_notification(trade.trade_id, chat_id=1, message_id=8)
     current = db.snapshot()["trades"][trade.trade_id]
     assert current["signatures"]["A"]["1"] is True
@@ -238,9 +342,9 @@ def test_resource_change_and_legacy_round_trip(tmp_path):
     service = TradeService(db, clock=lambda: 10.0)
     trade = _create(db)
     db.commit(lambda state: state["countries"]["A"]["resources"].update(money=0))
-    service.sign(trade_id=trade.trade_id, user_id=1, caps={})
-    service.sign(trade_id=trade.trade_id, user_id=2, caps={})
-    result = service.sign(trade_id=trade.trade_id, user_id=3, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=2, signed=True, caps={})
+    result = service.set_signature(trade_id=trade.trade_id, user_id=3, signed=True, caps={})
     assert result.status == "insufficient_resources"
     assert trade.trade_id not in db.snapshot()["trades"]
     legacy = Trade("legacy", "A", "B", {"money": 1}, {}, {"A": {2: False}, "B": {3: True}}, 1, 40)
@@ -253,10 +357,10 @@ def test_country_disappears_before_final_signature(tmp_path):
     db = _database(tmp_path)
     trade = _create(db)
     service = TradeService(db, clock=lambda: 10.0)
-    service.sign(trade_id=trade.trade_id, user_id=1, caps={})
-    service.sign(trade_id=trade.trade_id, user_id=2, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=2, signed=True, caps={})
     db.commit(lambda state: state["countries"].pop("B"))
-    result = service.sign(trade_id=trade.trade_id, user_id=3, caps={})
+    result = service.set_signature(trade_id=trade.trade_id, user_id=3, signed=True, caps={})
     assert result.status == "missing_country"
     assert db.snapshot()["countries"]["A"]["resources"]["money"] == 20
 
@@ -265,11 +369,11 @@ def test_last_signature_races_revoke_and_expiry(tmp_path):
     db = _database(tmp_path)
     trade = _create(db)
     service = TradeService(db, clock=lambda: 10.0)
-    service.sign(trade_id=trade.trade_id, user_id=1, caps={})
-    service.sign(trade_id=trade.trade_id, user_id=2, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=2, signed=True, caps={})
     with ThreadPoolExecutor(max_workers=2) as pool:
-        one = pool.submit(service.sign, trade_id=trade.trade_id, user_id=3, caps={})
-        two = pool.submit(service.sign, trade_id=trade.trade_id, user_id=1, caps={})
+        one = pool.submit(service.set_signature, trade_id=trade.trade_id, user_id=3, signed=True, caps={})
+        two = pool.submit(service.set_signature, trade_id=trade.trade_id, user_id=1, signed=False, caps={})
         statuses = {one.result().status, two.result().status}
     state = db.snapshot()
     if "success" in statuses:
@@ -282,10 +386,10 @@ def test_last_signature_races_revoke_and_expiry(tmp_path):
     second = _create(db)
     live = TradeService(db, clock=lambda: 10.0)
     expired = TradeService(db, clock=lambda: 41.0)
-    live.sign(trade_id=second.trade_id, user_id=1, caps={})
-    live.sign(trade_id=second.trade_id, user_id=2, caps={})
+    live.set_signature(trade_id=second.trade_id, user_id=1, signed=True, caps={})
+    live.set_signature(trade_id=second.trade_id, user_id=2, signed=True, caps={})
     with ThreadPoolExecutor(max_workers=2) as pool:
-        sign = pool.submit(live.sign, trade_id=second.trade_id, user_id=3, caps={})
+        sign = pool.submit(live.set_signature, trade_id=second.trade_id, user_id=3, signed=True, caps={})
         timeout = pool.submit(expired.expire, second.trade_id)
         signed, timed_out = sign.result(), timeout.result()
     assert (signed.status == "success") != (timed_out is not None)
@@ -298,13 +402,13 @@ def test_peace_trade_ends_war_and_silent_has_no_public_pending(tmp_path):
     service = TradeService(db, clock=lambda: 10.0)
     peace = _create(db, trade_type="peace")
     for user_id in (1, 2, 3):
-        result = service.sign(trade_id=peace.trade_id, user_id=user_id, caps={})
+        result = service.set_signature(trade_id=peace.trade_id, user_id=user_id, signed=True, caps={})
     assert result.status == "success"
     assert result.execution.war_ended["end_reason"] == "peace_deal"
     assert db.snapshot()["settings"].get("pending_trade_broadcasts", []) == []
     silent = _create(db)
     for user_id in (1, 2, 3):
-        result = service.sign(trade_id=silent.trade_id, user_id=user_id, caps={})
+        result = service.set_signature(trade_id=silent.trade_id, user_id=user_id, signed=True, caps={})
     assert result.status == "success"
     assert db.snapshot()["settings"].get("pending_trade_broadcasts", []) == []
 
@@ -327,15 +431,55 @@ async def test_current_trades_and_open_show_dual_side_once(tmp_path):
 
 
 @pytest.mark.anyio
+async def test_new_and_removed_controllers_cannot_list_or_open_captured_trade(tmp_path):
+    db = _database(tmp_path)
+    trade = _create(db)
+    db.commit(lambda state: state["players"]["2"]["countries"].clear())
+    db.register_player(4, name="Four")
+    db.assign_player(4, "A")
+    config, context = _telegram_context(db)
+    for user_id in (2, 4):
+        query = _query(user_id)
+        await telegram_trades.handle_trade_actions(query, ["list"], context, config, db)
+        buttons = query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+        assert all(button.callback_data != f"trade:open:{trade.trade_id}" for row in buttons for button in row)
+        await telegram_trades.handle_trade_actions(query, ["open", trade.trade_id], context, config, db)
+        assert query.answer.await_args.kwargs["show_alert"] is True
+        assert TradeService(db, clock=lambda: 10.0).set_signature(
+            trade_id=trade.trade_id, user_id=user_id, signed=True, caps={}
+        ).status == "not_participant"
+    query = _query(1)
+    await telegram_trades.handle_trade_actions(query, ["list"], context, config, db)
+    buttons = query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+    assert sum(button.callback_data == f"trade:open:{trade.trade_id}" for row in buttons for button in row) == 1
+
+
+@pytest.mark.anyio
+async def test_old_sign_callback_replay_does_not_revoke(tmp_path):
+    db = _database(tmp_path)
+    trade = _create(db, now=time.time)
+    config, context = _telegram_context(db)
+    query = _query(1)
+    await telegram_trades.handle_trade_actions(query, ["sign", trade.trade_id], context, config, db)
+    await telegram_trades.handle_trade_actions(query, ["sign", trade.trade_id], context, config, db)
+    signatures = trade_from_record(db.snapshot()["trades"][trade.trade_id]).signatures
+    assert signatures["A"][1] is signatures["B"][1] is True
+    await telegram_trades.handle_trade_actions(query, ["revoke", trade.trade_id], context, config, db)
+    await telegram_trades.handle_trade_actions(query, ["revoke", trade.trade_id], context, config, db)
+    signatures = trade_from_record(db.snapshot()["trades"][trade.trade_id]).signatures
+    assert signatures["A"][1] is signatures["B"][1] is False
+
+
+@pytest.mark.anyio
 async def test_notification_failure_after_terminal_commit_keeps_transfer(tmp_path, monkeypatch):
     db = _database(tmp_path)
     trade = _create(db, now=time.time)
     service = TradeService(db)
-    service.sign(trade_id=trade.trade_id, user_id=1, caps={})
-    service.sign(trade_id=trade.trade_id, user_id=2, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={})
+    service.set_signature(trade_id=trade.trade_id, user_id=2, signed=True, caps={})
     config, context = _telegram_context(db)
     monkeypatch.setattr(telegram_trades, "notify_trade_state", AsyncMock(side_effect=RuntimeError("transport failed")))
     with pytest.raises(RuntimeError, match="transport failed"):
-        await telegram_trades.toggle_trade_signature(_query(3), context, config, db, trade.trade_id)
+        await telegram_trades.set_trade_signature(_query(3), context, config, db, trade.trade_id, signed=True)
     assert trade.trade_id not in db.snapshot()["trades"]
     assert db.snapshot()["countries"]["B"]["resources"]["money"] == 5

@@ -237,7 +237,8 @@ def trade_notification_keyboard(
         else _resolve_text(translate, "trade", "sign_trade", "✍️ Sign Trade")
     )
     keyboard_rows = [player_buttons]
-    keyboard_rows.append([InlineKeyboardButton(text=action_label, callback_data=f"trade:sign:{trade_id}")])
+    action = "revoke" if has_signed else "sign"
+    keyboard_rows.append([InlineKeyboardButton(text=action_label, callback_data=f"trade:{action}:{trade_id}")])
     return InlineKeyboardMarkup(keyboard_rows)
 
 

@@ -238,13 +238,28 @@ def trade_from_record(record: Dict) -> Trade:
             broadcasted_at = float(broadcasted_at)
         except (TypeError, ValueError):
             broadcasted_at = None
+    signatures = {}
+    raw_signatures = record.get("signatures", {})
+    if isinstance(raw_signatures, Mapping):
+        for country, players in raw_signatures.items():
+            if not isinstance(players, Mapping):
+                signatures[country] = {}
+                continue
+            entries = {}
+            for player_id, signed in players.items():
+                try:
+                    player_id = int(player_id)
+                except (TypeError, ValueError):
+                    pass
+                entries[player_id] = signed
+            signatures[country] = entries
     return Trade(
         trade_id=record["trade_id"],
         from_country=record["from_country"],
         to_country=record["to_country"],
         offer_from=dict(record.get("offer_from", {})),
         offer_to=dict(record.get("offer_to", {})),
-        signatures={country: {int(pid): bool(signed) for pid, signed in players.items()} for country, players in record.get("signatures", {}).items()},
+        signatures=signatures,
         created_at=float(record.get("created_at", time.time())),
         expires_at=float(record.get("expires_at", time.time())),
         trade_type=str(record.get("trade_type", "silent") or "silent"),

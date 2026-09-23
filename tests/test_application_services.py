@@ -140,7 +140,7 @@ def test_trade_service_has_one_commit_and_returns_audit_and_notification_data(tm
     db = Database(path=tmp_path / "database.json")
     db.create_country("A", _country("A", money=50))
     db.create_country("B", _country("B", oil=5))
-    trade = Trade("1", "A", "B", {"money": 20}, {"oil": 2}, {}, 1.0, 2.0, trade_type="standard")
+    trade = Trade("1", "A", "B", {"money": 20}, {"oil": 2}, {"A": {1: True}, "B": {2: True}}, 1.0, 2.0, trade_type="standard")
     db.upsert_trade("1", trade_to_record(trade))
     save = Mock(wraps=db._store.save)
     db._store.save = save
@@ -166,7 +166,7 @@ def test_trade_service_owns_creation_signatures_and_expiry(tmp_path):
     service = TradeService(db, clock=lambda: now[0])
 
     trade = service.create(from_country="A", to_country="B", offer_from={"money": 1}, offer_to={}, trade_type="silent", timeout_seconds=30)
-    signed = service.sign(trade_id=trade.trade_id, user_id=1, caps={})
+    signed = service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={})
     now[0] = 41.0
     expired = service.expire(trade.trade_id)
 

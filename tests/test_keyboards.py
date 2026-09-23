@@ -159,7 +159,9 @@ def test_trade_notification_keyboard_buttons_and_labels():
 
     action_row = keyboard.inline_keyboard[1]
     assert action_row[0].text == "trade:retract_signature"
-    assert action_row[0].callback_data == "trade:sign:abc"
+    assert action_row[0].callback_data == "trade:revoke:abc"
+    sign = keyboards.trade_notification_keyboard("abc", False, player_buttons, translator)
+    assert sign.inline_keyboard[1][0].callback_data == "trade:sign:abc"
 
 
 def test_build_language_keyboard_current_language_suffix_translation():

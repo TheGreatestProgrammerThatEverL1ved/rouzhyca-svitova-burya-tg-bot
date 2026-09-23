@@ -9,7 +9,7 @@ from ..domain.campaign_modifiers import resolve_all_effective_modifiers
 from ..domain.economy import enforce_caps
 from ..domain.ownership import player_controls_country
 from ..domain.resources import resource_value
-from ..domain.trades import apply_trade, validate_trade
+from ..domain.trades import apply_trade, participating_signature_sides, validate_trade
 from ..models import Trade
 from ..utils import trade_from_record, trade_to_record
 
@@ -58,9 +58,6 @@ class TradeService:
                 for amount in (*offer_from.values(), *offer_to.values())
             ):
                 raise ValueError("invalid_offers")
-            sequence = state.setdefault("sequence", {})
-            trade_id = str(sequence.setdefault("trade_id", 1))
-            sequence["trade_id"] = int(trade_id) + 1
             signatures = {
                 country: {
                     int(player_id): False
@@ -69,6 +66,11 @@ class TradeService:
                 }
                 for country in (from_country, to_country)
             }
+            if any(not signatures[country] for country in (from_country, to_country)):
+                raise ValueError("empty_electorate")
+            sequence = state.setdefault("sequence", {})
+            trade_id = str(sequence.setdefault("trade_id", 1))
+            sequence["trade_id"] = int(trade_id) + 1
             now = self._clock()
             trade = Trade(
                 trade_id, from_country, to_country, dict(offer_from), dict(offer_to),
@@ -80,9 +82,12 @@ class TradeService:
         assert trade is not None
         return trade
 
-    def sign(
-        self, *, trade_id: str, user_id: int, caps: Mapping[str, Any]
+    def set_signature(
+        self, *, trade_id: str, user_id: int, signed: bool,
+        caps: Mapping[str, Any],
     ) -> TradeSignatureResult:
+        if not isinstance(signed, bool):
+            raise ValueError("signed must be a boolean")
         result = TradeSignatureResult("missing")
 
         def mutate(state: dict[str, Any]) -> None:
@@ -95,21 +100,19 @@ class TradeService:
                 state["trades"].pop(trade_id, None)
                 result = TradeSignatureResult("expired", trade)
                 return
+            if not trade.has_valid_electorate():
+                result = TradeSignatureResult("stale_electorate", trade)
+                return
             if any(
                 country not in state.get("countries", {})
                 for country in (trade.from_country, trade.to_country)
             ):
                 result = TradeSignatureResult("missing_country", trade)
                 return
-            sides = [
-                country for country in (trade.from_country, trade.to_country)
-                if user_id in trade.signatures.get(country, {})
-                and player_controls_country(state, user_id, country)
-            ]
+            sides = participating_signature_sides(state, trade, user_id)
             if not sides:
                 result = TradeSignatureResult("not_participant", trade)
                 return
-            signed = not all(trade.signatures[country][user_id] for country in sides)
             for country in sides:
                 trade.signatures[country][user_id] = signed
             if signed and trade.is_fully_signed():
@@ -182,6 +185,10 @@ class TradeService:
     def _execute_in_state(
         self, state: dict[str, Any], trade: Trade, caps: Mapping[str, Any]
     ) -> TradeExecutionResult:
+        if not trade.has_valid_electorate():
+            return TradeExecutionResult("stale_electorate", trade, {}, {})
+        if not trade.is_fully_signed():
+            return TradeExecutionResult("not_fully_signed", trade, {}, {})
         error = validate_trade(state, trade)
         if error:
             state["trades"].pop(trade.trade_id, None)

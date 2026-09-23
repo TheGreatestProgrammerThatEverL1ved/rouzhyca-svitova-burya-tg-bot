@@ -69,8 +69,24 @@ class Trade:
     notifications: List[Dict[str, int]] = field(default_factory=list)
     broadcasted_at: Optional[float] = None
 
+    def has_valid_electorate(self) -> bool:
+        if self.from_country == self.to_country:
+            return False
+        if not isinstance(self.signatures, dict) or set(self.signatures) != {self.from_country, self.to_country}:
+            return False
+        return all(
+            isinstance(players, dict)
+            and bool(players)
+            and all(isinstance(player_id, int) and not isinstance(player_id, bool)
+                    and isinstance(signed, bool)
+                    for player_id, signed in players.items())
+            for players in self.signatures.values()
+        )
+
     def is_fully_signed(self) -> bool:
-        return all(all(status for status in players.values()) for players in self.signatures.values())
+        return self.has_valid_electorate() and all(
+            all(players.values()) for players in self.signatures.values()
+        )
 
 __all__ = [
     "Country",

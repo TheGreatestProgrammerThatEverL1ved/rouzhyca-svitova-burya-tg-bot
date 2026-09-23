@@ -125,7 +125,7 @@ def test_show_current_trades_lists_localized_summary(tmp_path):
     trade_record = utils_module.trade_to_record(trade)
 
     snapshot = {
-        "players": {"123": {"name": "Іван"}},
+        "players": {"123": {"name": "Іван", "registered": True, "countries": ["Alpha"]}},
         "countries": {
             "Alpha": {"flag": "🇦🇱", "name": "Alpha"},
             "Bravo": {"flag": "🇧🇷", "name": "Bravo"},
@@ -145,7 +145,7 @@ def test_show_current_trades_lists_localized_summary(tmp_path):
     )
 
     asyncio.run(
-        trade_workflow.show_current_trades(query, context, snapshot, "Alpha")
+        trade_workflow.show_current_trades(query, context, snapshot)
     )
 
     edit_call = query.edit_message_text.await_args

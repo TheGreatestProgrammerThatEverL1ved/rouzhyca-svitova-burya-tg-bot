@@ -621,7 +621,7 @@ def run_game_simulation(
     )
     trade_result = None
     for player_id in {player for players in trade.signatures.values() for player in players}:
-        signature = trade_service.sign(trade_id=trade.trade_id, user_id=player_id, caps=caps)
+        signature = trade_service.set_signature(trade_id=trade.trade_id, user_id=player_id, signed=True, caps=caps)
         _require(signature.status in {"signed", "success"}, "Standard trade signature failed")
         trade = signature.trade
         if signature.execution is not None:

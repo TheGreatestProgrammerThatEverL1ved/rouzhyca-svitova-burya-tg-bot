@@ -62,7 +62,7 @@ def test_execute_trade_logs_audit(tmp_path):
         to_country=second_country,
         offer_from={"steel": 2},
         offer_to={"oil": 1},
-        signatures={},
+        signatures={first_country: {1: True}, second_country: {2: True}},
         created_at=0,
         expires_at=0,
         notifications=[],

@@ -32,6 +32,7 @@ from ..utils import (
     trade_from_record,
 )
 from ..domain.ownership import player_countries, player_controls_country, is_registered_player
+from ..domain.trades import participating_signature_sides
 from .common import get_translator as _get_translator
 from .common import format_war_lines as _format_war_lines
 from .common import format_war_status_lines as _format_war_status_lines
@@ -232,8 +233,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             return
 
         trade = trade_from_record(trade_record)
-        sides = [country for country in (trade.from_country, trade.to_country)
-                 if user_id in trade.signatures.get(country, {}) and player_controls_country(snapshot, user_id, country)]
+        sides = participating_signature_sides(snapshot, trade, user_id)
         if not sides:
             await query.answer(
                 translate(
@@ -351,12 +351,12 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         return
 
     if action == "list":
-        await show_current_trades(query, context, snapshot, owned)
+        await show_current_trades(query, context, snapshot)
         return
 
-    if action == "sign" and len(parts) > 1:
+    if action in {"sign", "revoke"} and len(parts) > 1:
         trade_id = parts[1]
-        await toggle_trade_signature(query, context, config, db, trade_id)
+        await set_trade_signature(query, context, config, db, trade_id, signed=action == "sign")
         return
 
     if action == "noop":
@@ -503,8 +503,18 @@ async def finalize_trade(
             timeout_seconds=config.trade_timeout_seconds,
             actor_user_id=user_id,
         )
-    except ValueError:
-        await query.answer(translator("trade_errors", "draft_invalid", default="Trade draft is no longer valid. Start again."), show_alert=True)
+    except ValueError as exc:
+        if str(exc) == "empty_electorate":
+            message = translator(
+                "trade_errors", "empty_electorate",
+                default="Trade cannot be created: a country has no signing controllers.",
+            )
+        else:
+            message = translator(
+                "trade_errors", "draft_invalid",
+                default="Trade draft is no longer valid. Start again.",
+            )
+        await query.answer(message, show_alert=True)
         return
     trade_id = trade.trade_id
     context.user_data.pop("trade_draft", None)
@@ -716,10 +726,9 @@ async def notify_trade_state(
             logger.warning("Failed to edit message for trade %s: %s", trade.trade_id, exc)
 
 
-async def show_current_trades(query, context, snapshot: Dict, owned_countries) -> None:
+async def show_current_trades(query, context, snapshot: Dict) -> None:
     translate = _get_translator(context, query.from_user.id)
-    if isinstance(owned_countries, str):
-        owned_countries = (owned_countries,)
+    owned_countries = player_countries(snapshot, query.from_user.id) if is_registered_player(snapshot, query.from_user.id) else ()
     if not owned_countries:
         await query.edit_message_text(
             translate(
@@ -736,8 +745,8 @@ async def show_current_trades(query, context, snapshot: Dict, owned_countries) -
     player_names = _collect_player_names(snapshot)
     emoji_map = _resource_emojis(context)
     for trade_record in snapshot.get("trades", {}).values():
-        if any(country in trade_record.get("signatures", {}) for country in owned_countries):
-            trade = trade_from_record(trade_record)
+        trade = trade_from_record(trade_record)
+        if participating_signature_sides(snapshot, trade, query.from_user.id):
             relevant.append(
                 (
                     trade,
@@ -798,10 +807,10 @@ async def show_current_trades(query, context, snapshot: Dict, owned_countries) -
     await query.edit_message_text(text, reply_markup=reply_markup)
 
 
-async def toggle_trade_signature(query, context, config: BotConfig, db: Database, trade_id: str) -> None:
+async def set_trade_signature(query, context, config: BotConfig, db: Database, trade_id: str, *, signed: bool) -> None:
     translate = _get_translator(context, query.from_user.id)
-    result = TradeService(db).sign(
-        trade_id=trade_id, user_id=query.from_user.id,
+    result = TradeService(db).set_signature(
+        trade_id=trade_id, user_id=query.from_user.id, signed=signed,
         caps=_runtime_resource_caps(context, config, db),
     )
     if result.status == "expired" and result.trade is not None:
@@ -820,13 +829,19 @@ async def toggle_trade_signature(query, context, config: BotConfig, db: Database
         )
         return
 
-    if result.status in {"not_participant", "missing_country"}:
+    if result.status in {"not_participant", "missing_country", "stale_electorate"}:
+        key = {
+            "not_participant": "not_part_of_trade",
+            "missing_country": "missing_country",
+            "stale_electorate": "stale_electorate",
+        }[result.status]
+        default = {
+            "not_participant": "You are not a current required signer for this trade.",
+            "missing_country": "A trade country is missing.",
+            "stale_electorate": "This trade has no valid signer list and cannot be completed.",
+        }[result.status]
         await query.answer(
-            translate(
-                "trade_errors",
-                "not_part_of_trade" if result.status == "not_participant" else "missing_country",
-                default="You are not part of this trade." if result.status == "not_participant" else "A trade country is missing.",
-            ),
+            translate("trade_errors", key, default=default),
             show_alert=True,
         )
         return

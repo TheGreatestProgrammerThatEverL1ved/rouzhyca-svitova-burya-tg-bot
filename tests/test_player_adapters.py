@@ -257,9 +257,9 @@ async def test_trade_draft_signing_execution_expiry_and_navigation(tmp_path, mon
 
     first_query = query(1)
     second_query = query(2)
-    await trades.toggle_trade_signature(first_query, context, config, db, trade_id)
+    await trades.set_trade_signature(first_query, context, config, db, trade_id, signed=True)
     assert db.snapshot()["trades"][trade_id]["signatures"]["Alpha"]["1"] is True
-    await trades.toggle_trade_signature(second_query, context, config, db, trade_id)
+    await trades.set_trade_signature(second_query, context, config, db, trade_id, signed=True)
     assert trade_id not in db.snapshot()["trades"]
     assert db.snapshot()["countries"]["Alpha"]["resources"]["money"] == 6
     assert db.snapshot()["countries"]["Bravo"]["resources"]["money"] == 4

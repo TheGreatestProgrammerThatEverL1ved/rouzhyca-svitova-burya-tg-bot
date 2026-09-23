@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any, Mapping, Protocol
 
 from .resources import apply_resource_change, resource_value
+from .ownership import player_controls_country
 
 
 class TradeState(Protocol):
@@ -10,6 +11,14 @@ class TradeState(Protocol):
     to_country: str
     offer_from: dict[str, int]
     offer_to: dict[str, int]
+
+
+def participating_signature_sides(state: Mapping[str, Any], trade: Any, user_id: int) -> tuple[str, ...]:
+    return tuple(
+        country for country in (trade.from_country, trade.to_country)
+        if user_id in trade.signatures.get(country, {})
+        and player_controls_country(state, user_id, country)
+    )
 
 
 def validate_trade(state: Mapping[str, Any], trade: TradeState) -> str | None:

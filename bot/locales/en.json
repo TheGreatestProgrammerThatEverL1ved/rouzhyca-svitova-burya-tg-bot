@@ -842,9 +842,11 @@
   "trade_errors": {
     "draft_invalid": "Trade draft is no longer valid. Start again.",
     "draft_incomplete": "Add resources before sending the trade.",
+    "empty_electorate": "Trade cannot be created: a country has no signing controllers.",
     "invalid_resource": "Invalid resource",
     "missing_country": "A trade country is missing.",
     "not_part_of_trade": "You are not a current required signer for this trade.",
+    "stale_electorate": "This trade has no valid signer list and cannot be completed.",
     "stale_selection": "This selection has expired. Start again.",
     "status_only": "Status only",
     "trade_expired": "Trade expired",

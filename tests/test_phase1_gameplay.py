@@ -119,7 +119,7 @@ async def test_trade_execution_transfers_configured_custom_resource(tmp_path, mo
     database.create_country("A", origin)
     database.create_country("B", _country("B"))
     database.set_resource_cap("uranium", {"max": 3})
-    trade = Trade("8", "A", "B", {"uranium": 4}, {}, {}, 1.0, 2.0)
+    trade = Trade("8", "A", "B", {"uranium": 4}, {}, {"A": {1: True}, "B": {2: True}}, 1.0, 2.0)
     database.upsert_trade(trade.trade_id, trade_to_record(trade))
     config = _config(tradable_resources=["uranium"])
     context = _context(config, database)
@@ -139,7 +139,7 @@ async def test_trade_notification_failure_does_not_revert_committed_state(tmp_pa
     database = Database(path=tmp_path / "database.json")
     database.create_country("A", _country("A", money=20))
     database.create_country("B", _country("B"))
-    trade = Trade("9", "A", "B", {"money": 5}, {}, {}, 1.0, 2.0)
+    trade = Trade("9", "A", "B", {"money": 5}, {}, {"A": {1: True}, "B": {2: True}}, 1.0, 2.0)
     database.upsert_trade(trade.trade_id, trade_to_record(trade))
     context = _context(_config(), database)
     monkeypatch.setattr(
