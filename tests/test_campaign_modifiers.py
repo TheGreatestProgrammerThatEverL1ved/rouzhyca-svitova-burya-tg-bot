@@ -679,7 +679,7 @@ async def test_purchase_handler_charges_current_conditional_cost(
 
     await country_workflow._handle_country_purchase(
         query, "factories", context, config, db,
-        country_name="A", flow_token="test-flow",
+        country_name="A",
     )
 
     snapshot = db.snapshot()

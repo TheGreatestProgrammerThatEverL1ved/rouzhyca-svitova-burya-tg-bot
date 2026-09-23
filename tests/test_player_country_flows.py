@@ -1,6 +1,6 @@
 """Country callbacks keep the rendered actor country through navigation and writes."""
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -171,7 +171,9 @@ async def test_decisions_per_country_shared_slot_and_live_service_authorization(
 
 
 @pytest.mark.anyio
-async def test_deal_quantity_keeps_country_and_reprices_at_commit(tmp_path):
+async def test_deal_quantity_keeps_country_and_reports_live_deal_at_commit(
+    tmp_path, monkeypatch
+):
     db, config, context = _setup(tmp_path, ["A", "B"])
     a = _query(message_id=10)
     b = _query(message_id=11)
@@ -183,14 +185,22 @@ async def test_deal_quantity_keeps_country_and_reprices_at_commit(tmp_path):
 
     def change_price(state):
         state["countries"]["A"]["deals"][0]["price_per_unit"] = 30
+        state["countries"]["A"]["deals"][0]["resource"] = "oil"
     db.update(change_price)
+    log = Mock()
+    monkeypatch.setattr(country, "log_game_event", log)
     message = SimpleNamespace(text="2", from_user=a.from_user, reply_text=AsyncMock())
     update = SimpleNamespace(message=message, effective_user=a.from_user)
     assert await country.handle_deal_quantity_input(update, context)
     snapshot = db.snapshot()
     assert snapshot["countries"]["A"]["resources"]["money"] == 940
-    assert snapshot["countries"]["A"]["resources"]["steel"] == 2
+    assert snapshot["countries"]["A"]["resources"]["steel"] == 0
+    assert snapshot["countries"]["A"]["resources"]["oil"] == 2
     assert snapshot["countries"]["B"]["resources"]["steel"] == 0
+    assert "oil" in message.reply_text.await_args.args[0].lower()
+    assert "steel" not in message.reply_text.await_args.args[0].lower()
+    assert log.call_args.kwargs["metadata"]["resource"] == "oil"
+    assert log.call_args.kwargs["metadata"]["price_per_unit"] == 30
 
 
 @pytest.mark.anyio
@@ -263,3 +273,97 @@ def test_concurrent_decisions_for_distinct_countries(tmp_path):
         results = list(executor.map(select, ("A", "B")))
     assert results == ["saved", "saved"]
     assert set(db.snapshot()["control_decision_choices"]) == {"A", "B"}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("new_order", "new_first", "old_deal_survives"),
+    [
+        (("B", "A"), "B", True),
+        (("C", "A", "B"), "C", True),
+        (("B",), "B", False),
+    ],
+)
+async def test_deal_callbacks_keep_rendered_meaning_across_generations(
+    tmp_path, new_order, new_first, old_deal_survives
+):
+    db, config, context = _setup(tmp_path, ["A"])
+    labels = {
+        "A": "Договір 🇺🇦 " + "довга назва " * 12,
+        "B": "Oil deal",
+        "C": "Inserted deal",
+    }
+    resources = {"A": "steel", "B": "oil", "C": "food"}
+    deals = {
+        key: {"id": key, "label": label, "resource": resources[key],
+              "price_per_unit": 250, "max_per_move": 0}
+        for key, label in labels.items()
+    }
+    db.update(lambda state: state["countries"]["A"].update(
+        deals=[deals["A"], deals["B"]]
+    ))
+    db.upsert_control_decision("A", {"number": 1, "name": "Wait", "enabled": True})
+    query = _query()
+    await country.show_country_view(query, context, config, db)
+    old_buttons = _callbacks(query)
+    old_first = next(callback for label, callback in old_buttons if labels["A"] in label)
+    decisions_callback = next(callback for _, callback in old_buttons
+                              if callback.endswith(":decisions"))
+    assert len(old_first.encode()) <= 64
+    assert labels["A"] not in old_first
+
+    await _press(query, decisions_callback, context, config, db)
+    back = next(callback for _, callback in _callbacks(query)
+                if callback.endswith(":decisions_back"))
+    db.update(lambda state: state["countries"]["A"].update(
+        deals=[deals[key] for key in new_order]
+    ))
+    await _press(query, back, context, config, db)
+    new_buttons = _callbacks(query)
+    new_first_callback = next(callback for label, callback in new_buttons
+                              if labels[new_first] in label)
+    assert new_first_callback != old_first
+    assert all(len(callback.encode()) <= 64 and labels["A"] not in callback
+               for _, callback in new_buttons)
+
+    await _press(query, new_first_callback, context, config, db)
+    after_new = db.snapshot()["countries"]["A"]
+    assert after_new["resources"].get(resources[new_first],
+                                      after_new["extra_resources"].get(resources[new_first], 0)) == 1
+    await _press(query, old_first, context, config, db)
+    after_old = db.snapshot()["countries"]["A"]
+    assert after_old["resources"]["steel"] == int(old_deal_survives)
+    assert after_old["resources"]["money"] == (500 if old_deal_survives else 750)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("change", ["removed", "zero_price", "blank_resource", "new_limit"])
+async def test_open_deal_prompt_rechecks_live_definition(tmp_path, change):
+    db, config, context = _setup(tmp_path, ["A"])
+    query = _query()
+    await country.show_country_view(query, context, config, db)
+    callback = next(callback for _, callback in _callbacks(query) if ":deal:" in callback)
+    await _press(query, callback, context, config, db)
+
+    def mutate(state):
+        deals = state["countries"]["A"]["deals"]
+        if change == "removed":
+            deals.clear()
+        elif change == "zero_price":
+            deals[0]["price_per_unit"] = 0
+        elif change == "blank_resource":
+            deals[0]["resource"] = ""
+        else:
+            deals[0]["max_per_move"] = 1
+            deals[0]["label"] = "Updated Deal"
+
+    db.update(mutate)
+    message = SimpleNamespace(text="2", from_user=query.from_user, reply_text=AsyncMock())
+    update = SimpleNamespace(message=message, effective_user=query.from_user)
+    assert await country.handle_deal_quantity_input(update, context)
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 1000
+    assert db.snapshot()["countries"]["A"]["resources"]["steel"] == 0
+    assert db.snapshot().get("deal_purchases", {}) == {}
+    message.reply_text.assert_awaited()
+    if change == "new_limit":
+        assert "Updated Deal" in message.reply_text.await_args.args[0]

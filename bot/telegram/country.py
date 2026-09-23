@@ -84,7 +84,7 @@ async def _show_country_selector(
 
 async def show_country_view(
     query, context, config: BotConfig, db: Database, *,
-    country_name: str | None = None, flow_token: str | None = None,
+    country_name: str | None = None,
 ) -> None:
     snapshot = db.snapshot()
     user_id = query.from_user.id
@@ -141,11 +141,10 @@ async def show_country_view(
             "country_view", "wars_heading", default="⚔️ War status"
         )
         text = f"{text}\n\n{war_heading}\n" + "\n".join(war_lines)
-    if flow_token is None:
-        flow_token = country_context.create(
-            context, query, country=country_name,
-            deals=tuple(deal.id for deal in country.deals),
-        )
+    flow_token = country_context.create(
+        context, query, country=country_name,
+        deals=tuple(deal.id for deal in country.deals),
+    )
     keyboard = _build_country_view_keyboard(
         config,
         country,
@@ -345,7 +344,7 @@ async def handle_country_actions(
         return
     if action == "buy" and args:
         await _handle_country_purchase(query, args[0], context, config, db,
-                                       country_name=country_name, flow_token=token)
+                                       country_name=country_name)
         return
     if action == "deal" and args:
         try:
@@ -397,8 +396,7 @@ async def handle_country_actions(
         )
         return
     if action == "decisions_back":
-        await show_country_view(query, context, config, db,
-                                country_name=country_name, flow_token=token)
+        await show_country_view(query, context, config, db, country_name=country_name)
         return
     await query.answer()
 
@@ -416,7 +414,7 @@ async def _handle_country_purchase(
     context,
     config: BotConfig,
     db: Database,
-    *, country_name: str, flow_token: str,
+    *, country_name: str,
 ) -> None:
     translate = _get_translator(context, query.from_user.id)
     if resource not in PURCHASABLE_BUILDINGS:
@@ -453,7 +451,7 @@ async def _handle_country_purchase(
             ),
             show_alert=True,
         )
-        await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
+        await show_country_view(query, context, config, db, country_name=country_name)
         return
     effective_modifiers = resolve_effective_modifiers(
         snapshot, country_name, country.modifiers
@@ -590,7 +588,7 @@ async def _handle_country_purchase(
 
     if status == "unauthorized":
         return
-    await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
+    await show_country_view(query, context, config, db, country_name=country_name)
 
 
 async def _handle_country_deal_purchase(
@@ -632,7 +630,7 @@ async def _handle_country_deal_purchase(
             ),
             show_alert=True,
         )
-        await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
+        await show_country_view(query, context, config, db, country_name=country_name)
         return
     resource = deal["resource"]
     disabled = set(country_record.get("disabled_resources", []))
@@ -645,7 +643,7 @@ async def _handle_country_deal_purchase(
             ),
             show_alert=True,
         )
-        await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
+        await show_country_view(query, context, config, db, country_name=country_name)
         return
     price_per_unit = int(deal.get("price_per_unit", 0))
     if price_per_unit <= 0:
@@ -657,7 +655,7 @@ async def _handle_country_deal_purchase(
             ),
             show_alert=True,
         )
-        await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
+        await show_country_view(query, context, config, db, country_name=country_name)
         return
     max_per_move = int(deal.get("max_per_move", 0))
     if price_per_unit < 200:
@@ -672,7 +670,7 @@ async def _handle_country_deal_purchase(
                 ),
                 show_alert=True,
             )
-            await show_country_view(query, context, config, db, country_name=country_name, flow_token=flow_token)
+            await show_country_view(query, context, config, db, country_name=country_name)
             return
         resource_label = format_resource_label(
             resource, _resource_emojis(context), translator=translate
@@ -710,7 +708,6 @@ async def _handle_country_deal_purchase(
         quantity=1,
         query=query,
         config=config,
-        flow_token=flow_token,
     )
 
 
@@ -724,7 +721,6 @@ async def _process_country_deal_purchase(
     config: BotConfig,
     query=None,
     message: Optional[Message] = None,
-    flow_token: str | None = None,
 ) -> None:
     user_id = None
     if query is not None and getattr(query, "from_user", None):
@@ -735,67 +731,6 @@ async def _process_country_deal_purchase(
     translator = translate or (lambda *args, **kwargs: "")
     if user_id is None:
         return
-    snapshot = db.snapshot()
-    country_record = snapshot.get("countries", {}).get(country_name)
-    if not country_record:
-        if query is not None:
-            await query.answer(
-                translator(
-                    "country_purchase",
-                    "country_not_found",
-                    default="Country not found.",
-                ),
-                show_alert=True,
-            )
-        if message is not None and translate is not None:
-            await message.reply_text(
-                translate(
-                    "country_purchase",
-                    "country_not_found",
-                    default="Country not found.",
-                )
-            )
-        return
-    raw_deals = country_record.get("deals", [])
-    deal = None
-    for entry in raw_deals:
-        normalised = _normalise_deal_entry(entry) if isinstance(entry, dict) else None
-        if normalised and normalised["id"] == deal_id:
-            deal = normalised
-            break
-    if not deal:
-        if query is not None:
-            await query.answer(
-                translator(
-                    "country_deals",
-                    "deal_missing_alert",
-                    default="Deal not available.",
-                ),
-                show_alert=True,
-            )
-        if message is not None and translate is not None:
-            await message.reply_text(
-                translate(
-                    "country_deals",
-                    "deal_missing_alert",
-                    default="Deal not available.",
-                )
-            )
-        return
-    resource = deal["resource"]
-    price_per_unit = int(deal.get("price_per_unit", 0))
-    max_per_move = int(deal.get("max_per_move", 0))
-    if quantity <= 0:
-        if message is not None and translate is not None:
-            await message.reply_text(
-                translate(
-                    "country_deals",
-                    "quantity_invalid",
-                    default="Please enter a positive integer amount.",
-                )
-            )
-        return
-
     actor = actor_from_user(
         getattr(query, "from_user", None) or getattr(message, "from_user", None)
     )
@@ -805,10 +740,9 @@ async def _process_country_deal_purchase(
         quantity=quantity,
     )
     status = purchase.status
-    if purchase.cost:
-        price_per_unit = purchase.cost // quantity
+    price_per_unit = purchase.cost // quantity if quantity > 0 else 0
     emoji_map = _resource_emojis(context)
-    resource_label = format_resource_label(resource, emoji_map, translator=translate)
+    resource_label = format_resource_label(purchase.resource, emoji_map, translator=translate)
     money_label = format_resource_label("money", emoji_map, translator=translate)
     cost_display = f"{purchase.cost} {money_label}".strip()
     if status == "insufficient":
@@ -867,7 +801,7 @@ async def _process_country_deal_purchase(
                     translate(
                         "country_deals",
                         "limit_exceeded_reply",
-                        label=deal["label"],
+                        label=purchase.deal_label,
                         remaining=remaining,
                         default="❌ You can only buy {remaining} more this move for {label}.",
                     )
@@ -877,7 +811,7 @@ async def _process_country_deal_purchase(
                 translate(
                     "country_deals",
                     "limit_exceeded_reply",
-                    label=deal["label"],
+                    label=purchase.deal_label,
                     remaining=remaining,
                     default="❌ You can only buy {remaining} more this move for {label}.",
                 )
@@ -892,15 +826,13 @@ async def _process_country_deal_purchase(
         if message is not None:
             await message.reply_text(stale_text)
     elif status == "missing":
+        missing_text = translator(
+            "country_purchase", "country_missing_alert", default="Country not available."
+        )
         if query is not None:
-            await query.answer(
-                translator(
-                    "country_purchase",
-                    "country_missing_alert",
-                    default="Country not available.",
-                ),
-                show_alert=True,
-            )
+            await query.answer(missing_text, show_alert=True)
+        if message is not None:
+            await message.reply_text(missing_text)
     elif status == "success":
         alert_text = translator(
             "country_deals",
@@ -952,16 +884,29 @@ async def _process_country_deal_purchase(
                         default="That resource is currently disabled.",
                     )
                 )
-    else:
-        if query is not None:
-            await query.answer(
-                translator(
-                    "country_deals",
-                    "deal_unavailable_alert",
-                    default="This deal is not available.",
-                ),
-                show_alert=True,
+        if message is not None:
+            await message.reply_text(
+                translator("country_deals", "resource_disabled_alert",
+                           default="That resource is currently disabled.")
             )
+    elif status == "invalid":
+        invalid_text = translator(
+            "country_deals", "quantity_invalid",
+            default="Please enter a positive integer amount.",
+        )
+        if query is not None:
+            await query.answer(invalid_text, show_alert=True)
+        if message is not None:
+            await message.reply_text(invalid_text)
+    else:
+        unavailable_text = translator(
+            "country_deals", "deal_unavailable_alert",
+            default="This deal is not available.",
+        )
+        if query is not None:
+            await query.answer(unavailable_text, show_alert=True)
+        if message is not None:
+            await message.reply_text(unavailable_text)
 
     if purchase.before:
         log_game_event(
@@ -972,7 +917,7 @@ async def _process_country_deal_purchase(
             resources_after=purchase.after,
             metadata={
                 "deal_id": deal_id,
-                "resource": resource,
+                "resource": purchase.resource,
                 "price_per_unit": price_per_unit,
                 "quantity": quantity,
                 "status": status,
@@ -983,8 +928,7 @@ async def _process_country_deal_purchase(
         )
 
     if query is not None and status != "unauthorized":
-        await show_country_view(query, context, config, db,
-                                country_name=country_name, flow_token=flow_token)
+        await show_country_view(query, context, config, db, country_name=country_name)
 
 
 async def handle_deal_quantity_input(update, context) -> bool:
@@ -1043,6 +987,5 @@ async def handle_deal_quantity_input(update, context) -> bool:
         quantity=quantity,
         config=config,
         message=message,
-        flow_token=flow_token,
     )
     return True

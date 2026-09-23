@@ -21,6 +21,7 @@ class PurchaseResult:
     before: dict[str, int]
     after: dict[str, int]
     remaining: int | None = None
+    deal_label: str = ""
 
 
 class CountryService:
@@ -142,9 +143,20 @@ class CountryService:
             if not deal:
                 result = PurchaseResult("unavailable", country, "", quantity, 0, {}, {})
                 return
-            resource = str(deal.get("resource", "")).strip()
-            price = _integer(deal.get("price_per_unit"))
-            maximum = _integer(deal.get("max_per_move"))
+            resource = deal.get("resource")
+            price = _nonnegative_integer(deal.get("price_per_unit"))
+            maximum = _nonnegative_integer(deal.get("max_per_move", 0))
+            if (
+                not isinstance(resource, str) or not resource
+                or resource != resource.strip() or price is None or price == 0
+                or maximum is None
+            ):
+                result = PurchaseResult("unavailable", country, "", quantity, 0, {}, {})
+                return
+            if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+                result = PurchaseResult("invalid", country, resource, quantity, 0, {}, {})
+                return
+            label = str(deal.get("label", ""))
             cost = price * quantity
             if resource in set(record.get("disabled_resources", [])):
                 result = PurchaseResult("disabled", country, resource, quantity, cost, {}, {})
@@ -153,7 +165,7 @@ class CountryService:
             amount = resource_value(record, resource)
             before = {"money": money, resource: amount}
             purchase_move = current_move(state) if actor_user_id is not None else move
-            purchases = state.setdefault("deal_purchases", {}).setdefault(country, {}).setdefault(str(purchase_move), {})
+            purchases = state.get("deal_purchases", {}).get(country, {}).get(str(purchase_move), {})
             purchased = _integer(purchases.get(deal_id))
             error = deal_purchase_error(
                 quantity=quantity,
@@ -165,14 +177,18 @@ class CountryService:
             status = {"invalid_quantity": "invalid", "move_limit": "limit", "insufficient_money": "insufficient"}.get(error)
             if status:
                 remaining = max(0, maximum - purchased) if maximum > 0 else None
-                result = PurchaseResult(status, country, resource, quantity, cost, before, before, remaining)
+                result = PurchaseResult(status, country, resource, quantity, cost, before, before, remaining, label)
                 return
             record.setdefault("resources", {})["money"] = money - cost
-            resource_storage(record, resource)[resource] = amount + quantity
-            purchases[deal_id] = purchased + quantity
-            after = {"money": money - cost, resource: amount + quantity}
+            new_amount = money - cost + quantity if resource == "money" else amount + quantity
+            resource_storage(record, resource)[resource] = new_amount
+            state.setdefault("deal_purchases", {}).setdefault(country, {}).setdefault(
+                str(purchase_move), {}
+            )[deal_id] = purchased + quantity
+            after = {"money": new_amount if resource == "money" else money - cost,
+                     resource: new_amount}
             remaining = max(0, maximum - purchased - quantity) if maximum > 0 else None
-            result = PurchaseResult("success", country, resource, quantity, cost, before, after, remaining)
+            result = PurchaseResult("success", country, resource, quantity, cost, before, after, remaining, label)
 
         self._database.commit(mutate)
         assert result is not None
@@ -182,7 +198,24 @@ class CountryService:
 def _find_deal(entries: Any, deal_id: str) -> Mapping[str, Any] | None:
     if not isinstance(entries, list):
         return None
-    return next((entry for entry in entries if isinstance(entry, Mapping) and str(entry.get("id", "")) == deal_id), None)
+    matches = [
+        entry for entry in entries
+        if isinstance(entry, Mapping) and str(entry.get("id", "")) == deal_id
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _nonnegative_integer(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, str) and value.strip().isdecimal():
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
+    return None
 
 
 def _integer(value: Any) -> int:

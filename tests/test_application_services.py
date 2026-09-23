@@ -4,6 +4,8 @@ import ast
 from pathlib import Path
 from unittest.mock import Mock
 
+import pytest
+
 from bot.application import CountryService, DecisionWarService, MoveService, TradeService
 from bot.database import Database
 from bot.models import Trade
@@ -38,6 +40,100 @@ def test_country_service_coordinates_building_and_limited_deal_purchases(tmp_pat
     assert (building.status, deal_result.status, rejected.status) == ("success", "success", "limit")
     resources = db.snapshot()["countries"]["A"]["resources"]
     assert {key: resources[key] for key in ("money", "factories", "oil")} == {"money": 50, "factories": 1, "oil": 2}
+
+
+@pytest.mark.parametrize(
+    ("change", "quantity", "expected"),
+    [
+        ({"price_per_unit": 0}, 1, "unavailable"),
+        ({"price_per_unit": -1}, 1, "unavailable"),
+        ({"price_per_unit": "bad"}, 1, "unavailable"),
+        ({"price_per_unit": "²"}, 1, "unavailable"),
+        ({"price_per_unit": 1.5}, 1, "unavailable"),
+        ({"price_per_unit": True}, 1, "unavailable"),
+        ({"resource": ""}, 1, "unavailable"),
+        ({"resource": "  "}, 1, "unavailable"),
+        ({"resource": " oil "}, 1, "unavailable"),
+        ({"max_per_move": -1}, 1, "unavailable"),
+        ({"max_per_move": "bad"}, 1, "unavailable"),
+        ({}, 0, "invalid"),
+    ],
+)
+def test_player_deal_rejects_invalid_live_definition_without_mutation(
+    tmp_path, change, quantity, expected
+):
+    db = Database(path=tmp_path / "database.json")
+    deal = {"id": "oil", "resource": "oil", "price_per_unit": 10,
+            "max_per_move": 2}
+    deal.update(change)
+    db.create_country("A", _country("A", money=100, deals=[deal]))
+    db.register_player(1, name="Player")
+    db.add_player_country(1, "A")
+    before = db.snapshot()
+
+    result = CountryService(db).purchase_deal_for_player(
+        actor_user_id=1, country="A", deal_id="oil", quantity=quantity
+    )
+
+    assert result.status == expected
+    assert db.snapshot() == before
+
+
+def test_player_deal_checks_live_limit_balance_disabled_resource_and_price(tmp_path):
+    db = Database(path=tmp_path / "database.json")
+    db.create_country("A", _country("A", money=50, deals=[
+        {"id": "oil", "label": "Current oil", "resource": "oil",
+         "price_per_unit": "20", "max_per_move": 1}
+    ]))
+    db.register_player(1, name="Player")
+    db.add_player_country(1, "A")
+    service = CountryService(db)
+    assert service.purchase_deal_for_player(
+        actor_user_id=1, country="A", deal_id="oil", quantity=2
+    ).status == "limit"
+    assert service.purchase_deal_for_player(
+        actor_user_id=1, country="A", deal_id="oil", quantity=1
+    ).status == "success"
+    assert service.purchase_deal_for_player(
+        actor_user_id=1, country="A", deal_id="oil", quantity=1
+    ).status == "limit"
+    db.update(lambda state: state["countries"]["A"]["deals"][0].update(
+        max_per_move=0, price_per_unit=40
+    ))
+    assert service.purchase_deal_for_player(
+        actor_user_id=1, country="A", deal_id="oil", quantity=1
+    ).status == "insufficient"
+    db.update(lambda state: state["countries"]["A"].update(
+        disabled_resources=["oil"]
+    ))
+    assert service.purchase_deal_for_player(
+        actor_user_id=1, country="A", deal_id="oil", quantity=1
+    ).status == "disabled"
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 30
+
+
+def test_player_deal_rejects_ambiguous_id_and_accounts_for_money_resource(tmp_path):
+    db = Database(path=tmp_path / "database.json")
+    deal = {"id": "cash", "resource": "money", "price_per_unit": 2,
+            "max_per_move": 0}
+    db.create_country("A", _country("A", money=10, deals=[deal]))
+    db.register_player(1, name="Player")
+    db.add_player_country(1, "A")
+    service = CountryService(db)
+    result = service.purchase_deal_for_player(
+        actor_user_id=1, country="A", deal_id="cash", quantity=1
+    )
+    assert result.status == "success"
+    assert result.before == {"money": 10}
+    assert result.after == {"money": 9}
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 9
+
+    db.update(lambda state: state["countries"]["A"]["deals"].append(dict(deal)))
+    before = db.snapshot()
+    assert service.purchase_deal_for_player(
+        actor_user_id=1, country="A", deal_id="cash", quantity=1
+    ).status == "unavailable"
+    assert db.snapshot() == before
 
 
 def test_trade_service_has_one_commit_and_returns_audit_and_notification_data(tmp_path):
