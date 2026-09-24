@@ -2,6 +2,8 @@
 
 This is the authoritative tracker for **human-handled mechanics/effects/conditions** after the final country-mechanics audit.
 
+It is a planning tracker while the 1910 features are being implemented. After the final refinement pass, reconcile it with the actual bot and canonical country sources; the release operator checklist must contain only the portions still handled by humans then.
+
 It is derived from:
 - the original `Svitova_Burya_Countries.md`;
 - the corrected 1910 rulebook;

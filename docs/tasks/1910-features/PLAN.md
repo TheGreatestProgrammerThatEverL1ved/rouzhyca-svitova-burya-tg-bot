@@ -765,7 +765,15 @@ The refinement agent must:
 - after refinements, rerun focused affected tests, the full hermetic suite, deterministic simulations, compile/JSON checks, source-to-database fidelity checks, and relevant benchmark/performance checks;
 - perform one final independent diff/architecture review.
 
-Only after this high-end refinement pass receives PASS should the final history-hygiene/PR/merge gate proceed.
+Only after this high-end refinement pass receives PASS should the final manual-mechanics reconciliation proceed.
+
+## Final manual-mechanics reconciliation and operator checklist
+
+After all 1910 features and the final refinement pass are complete, reconcile the **actual implemented bot and imported data** against `docs/tasks/country-mechanics-audit/MANUAL_MECHANICS.md`, `docs/game-rules/Svitova_Burya_Countries.md`, and `docs/game-rules/Countries_to_implement.md`. For every tracked manual portion, verify whether it remains human-operated at release; check the canonical sources for omissions and resolve any disagreement with the implemented behavior. Do not carry forward temporary or low-priority labels as manual requirements if the corresponding behavior was implemented.
+
+Deliver `docs/game-rules/1910_MANUAL_OPERATOR_CHECKLIST.md` as the release-time operator checklist. Include only genuinely remaining human actions, with the mechanic/source, when the operator must act, and what they must do. Include intentional edge cases such as `Брати по короні` and still-deferred items; distinguish outside-bot actions from human approvals or choices handled through the bot. Verify the checklist against current code, imported data, and source text. Missing or contradictory entries hold final acceptance.
+
+Only after this reconciliation passes should the history-hygiene/PR/merge gate proceed.
 
 ## History hygiene gate
 

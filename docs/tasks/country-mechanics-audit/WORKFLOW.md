@@ -84,7 +84,7 @@ The old task “figure out the Austria-Hungary problem” is **removed**. The pr
 - trades first ask which controlled country is sending;
 - a player controlling both trade sides satisfies both of their controlled-side signatures;
 - country approvals consider all controllers;
-- Austria-Hungary/Hungary source-specific shared-control behavior must be implemented on top of this model.
+- Austria-Hungary and Hungary keep independent Control Decision slots. Under resolved Q2, the `Брати по короні` Austria-dominant conflict rule is manual: if selections conflict, the human game operator reverts Hungary's selection. No country-specific voting, priority role, or coupled-slot automation is required.
 
 ### 8. Create corrected canonical `Svitova_Burya_Countries.md` — DONE
 Add the original country dossier to the repository as a corrected canonical version.
@@ -222,4 +222,6 @@ Perform:
 - Admin discoverability/help audit;
 - complete hermetic suite.
 
-Only after independent PASS should the new country system be considered ready for live testing.
+After the refinement pass receives independent PASS, perform a final manual-mechanics reconciliation before history cleanup/PR. Compare the implemented bot and imported data with `MANUAL_MECHANICS.md`, `Svitova_Burya_Countries.md`, and `Countries_to_implement.md`. Produce `docs/game-rules/1910_MANUAL_OPERATOR_CHECKLIST.md` containing only the actions and mechanic portions that still require human operation at release, including intentional edge cases and deferred work. Remove tracker items that became automated, and distinguish outside-bot actions from in-bot human approvals. Verify each checklist entry against current behavior and source text; unresolved discrepancies hold final acceptance.
+
+Only after this reconciliation and independent PASS should the new country system be considered ready for live testing.

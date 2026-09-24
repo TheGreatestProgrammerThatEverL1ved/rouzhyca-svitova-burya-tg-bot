@@ -17,3 +17,5 @@ Phase 1 completion audit (Steps 1.1–1.4): ownership migration/conflict preserv
 Validation: focused Phase 1 set **121 passed**; `.venv/bin/python -m pytest -q` **425 passed**; `.venv/bin/python -m compileall -q bot scripts` passed; `.venv/bin/python scripts/run_game_simulation.py --json` **PASS** (25 countries, 50 players, three moves, 15 Telegram updates, zero remote I/O, final state digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`).
 
 Next bounded step after independent review: **2.1 — Decision consumption history and atomic move boundary**. Do not begin Phase 2 during this review checkpoint.
+
+Final validation now includes a manual-mechanics reconciliation **after** the final refinement pass: compare the implemented system with the tracker and canonical country sources, then deliver an accurate release operator checklist before history cleanup/PR.
