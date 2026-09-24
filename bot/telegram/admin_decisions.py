@@ -33,6 +33,7 @@ from .admin_common import (
 )
 from .admin_entities import _resource_emojis, _show_country_list, _sorted_countries
 from .admin_help import render_admin_help
+from .admin_primitives import parse_assignments, parse_conditions, render_effects_html
 from .admin_settings import _collect_tradable_resource_candidates
 from .common import (
     _control_decision_max_uses,
@@ -571,10 +572,24 @@ async def _render_control_decision_list(
                 if selected_number == number
                 else ""
             )
+            typed_text = render_effects_html(entry.get("effects", []), translate)
+            conditions = _normalise_condition_entries(entry.get("conditions"))
+            condition_text = ", ".join(
+                escape(_format_control_decision_condition(item, translate))
+                for item in conditions
+            )
+            condition_line = (
+                translate(
+                    "control_decisions", "conditions_line",
+                    default="Conditions: {conditions}", conditions=condition_text,
+                ) if condition_text else ""
+            )
             lines.append(
                 (
                     f"<b>#{number}</b> {name}{selected_flag}\n{description}\n"
                     f"{status_line}\n{uses_line}\n<code>{changes_text}</code>"
+                    + (f"\n{typed_text}" if typed_text else "")
+                    + (f"\n{condition_line}" if condition_line else "")
                 )
             )
     else:
@@ -626,6 +641,7 @@ async def _admin_control_decisions(
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id if query else None)
     state["translator"] = translate
+    _clear_awaiting_input(context)
     tr = lambda key, default, **kwargs: translate(
         "control_decisions", key, default=default, **kwargs
     )
@@ -636,7 +652,6 @@ async def _admin_control_decisions(
     )
 
     if params and params[0] == "help":
-        _clear_awaiting_input(context)
         destination = params[1] if len(params) > 1 else "list"
         has_country = (
             state.get("flow") == "control_decisions" and bool(state.get("country"))
@@ -829,6 +844,10 @@ async def _admin_control_decisions(
                     "Use Help in the Changes editor for the full grammar."
                 ),
             )
+            header += "\n" + translate(
+                "admin_help", "tree_prompt",
+                default="For AND/OR/NOT and typed predicates, send tree: followed by one JSON tree. See Help.",
+            )
             state.update(
                 {
                     "input_header": header,
@@ -844,6 +863,25 @@ async def _admin_control_decisions(
                     "input_type": "string",
                 },
             )
+            await _display_input_prompt(context, state, header, query=query)
+            return
+        if action == "exact":
+            header = translate(
+                "control_decisions", "prompt_exact",
+                default=(
+                    "Exact assignments, one per line: <code>set money=0</code> or "
+                    "<code>set Country.money=0</code>. Send <code>none</code> to clear. "
+                    "Colon entries remain deltas."
+                ),
+            )
+            state.update({
+                "input_header": header,
+                "input_back_callback": "admin:control_decisions:changes:editor",
+                "input_cancel_callback": "admin:panel:back",
+            })
+            _set_awaiting_input(context, {
+                "flow": "admin", "handler": "control_decision_exact", "input_type": "string",
+            })
             await _display_input_prompt(context, state, header, query=query)
             return
         if action == "resource":
@@ -1180,7 +1218,13 @@ async def _admin_control_decisions(
             return
         updated = dict(decision)
         updated["enabled"] = not bool(decision.get("enabled", True))
-        saved = db.upsert_control_decision(country, updated)
+        try:
+            saved = db.upsert_control_decision(
+                country, updated, expected_revision=decision.get("revision", 1)
+            )
+        except ValueError as exc:
+            await query.answer(str(exc), show_alert=True)
+            return
         highlight = tr(
             "toggle_enabled" if saved.get("enabled", True) else "toggle_disabled",
             default=(
@@ -1431,6 +1475,7 @@ async def _render_control_decision_changes_editor(
         emoji_map,
         translate,
     )
+    exact_text = render_effects_html(pending.get("effects", []), translate)
     if conditions:
         condition_labels = [
             _format_control_decision_condition(condition, translate)
@@ -1454,9 +1499,10 @@ async def _render_control_decision_changes_editor(
         lines.extend(["", highlight])
     if selection_line:
         lines.extend(["", selection_line])
-    lines.extend(
-        ["", instructions, "", f"<code>{escape(changes_text)}</code>", "", conditions_line]
-    )
+    lines.extend(["", instructions, "", f"<code>{escape(changes_text)}</code>"])
+    if exact_text:
+        lines.extend(["", exact_text])
+    lines.extend(["", conditions_line])
     text = "\n".join(lines)
     keyboard = control_decision_changes_editor_keyboard(
         has_selection=bool(scope and target),
@@ -1671,10 +1717,11 @@ async def _apply_control_decision_changes(
             user_id = user_message.from_user.id
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
-    if state.get("flow") != "control_decisions":
+    if (state.get("flow") != "control_decisions"
+            or not isinstance(state.get("pending_decision"), dict)):
         _clear_awaiting_input(context)
         return
-    pending = state.get("pending_decision") or {}
+    pending = state["pending_decision"]
     country = state.get("country")
     if not country:
         if user_message is not None:
@@ -1742,21 +1789,43 @@ async def _apply_control_decision_conditions(
             user_id = user_message.from_user.id
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
-    if state.get("flow") != "control_decisions":
+    if (state.get("flow") != "control_decisions"
+            or not isinstance(state.get("pending_decision"), dict)):
         _clear_awaiting_input(context)
         return
-    pending = state.get("pending_decision") or {}
-    raw = value_text.strip()
-    if raw.lower() in {"none", "clear"}:
-        conditions: List[str] = []
-    else:
-        conditions = [
-            entry.strip()
-            for entry in re.split(r"[,\n]+", raw)
-            if entry.strip()
-        ]
+    pending = state["pending_decision"]
+    try:
+        conditions = parse_conditions(value_text)
+    except ValueError as exc:
+        if user_message is not None:
+            await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+        await _display_input_prompt(context, state, state.get("input_header", "Conditions"))
+        return
     pending["conditions"] = conditions
     state["pending_decision"] = pending
+    _clear_awaiting_input(context)
+    await _render_control_decision_changes_editor(
+        context, state, db, user_message=user_message
+    )
+
+
+async def _apply_control_decision_exact(
+    context, db: Database, value_text: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    if state.get("flow") != "control_decisions" or not state.get("pending_decision"):
+        _clear_awaiting_input(context)
+        return
+    try:
+        effects = parse_assignments(value_text)
+    except ValueError as exc:
+        if user_message is not None:
+            await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+        await _display_input_prompt(
+            context, state, state.get("input_header", "Exact assignments")
+        )
+        return
+    state["pending_decision"]["effects"] = effects
     _clear_awaiting_input(context)
     await _render_control_decision_changes_editor(
         context, state, db, user_message=user_message
@@ -1820,7 +1889,14 @@ async def _apply_control_decision_uses(
             )
         _clear_admin_state(context)
         return
-    saved = db.upsert_control_decision(country, pending)
+    try:
+        saved = db.upsert_control_decision(
+            country, pending, expected_revision=pending.get("revision", 0)
+        )
+    except ValueError as exc:
+        if user_message is not None:
+            await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+        return
     highlight = translate(
         "control_decisions",
         "saved",

@@ -1,0 +1,155 @@
+"""Text authoring and presentation for validated Phase 2 primitives."""
+from __future__ import annotations
+
+import json
+import re
+from html import escape
+from typing import Any, Mapping
+
+from ..domain.effects import normalize_effects
+from ..domain.structured_conditions import normalize_conditions
+from ..i18n import Translator
+
+
+def parse_conditions(
+    text: str, *, global_only: bool = False
+) -> list[str | dict[str, Any]]:
+    raw = text.strip()
+    if raw.casefold() in {"none", "clear"}:
+        return []
+    if raw.lower().startswith("tree:"):
+        try:
+            tree = json.loads(raw[5:].strip())
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"Invalid tree JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
+            ) from exc
+        return normalize_conditions(tree, global_only=global_only)
+    return normalize_conditions(
+        [entry.strip() for entry in re.split(r"[,\n]+", raw) if entry.strip()],
+        global_only=global_only,
+    )
+
+
+_ASSIGNMENT = re.compile(r"^set\s+(.+?)\s*=\s*([+-]?\d+)\s*$", re.IGNORECASE)
+
+
+def parse_assignments(text: str) -> list[dict[str, Any]]:
+    """Parse exact assignments or a validated typed bundle; colons remain deltas."""
+    if text.strip().casefold() in {"none", "clear"}:
+        return []
+    if text.strip().lower().startswith("effects:"):
+        try:
+            return normalize_effects(json.loads(text.strip()[8:].strip()))
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"Invalid effects JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
+            ) from exc
+    result = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        match = _ASSIGNMENT.fullmatch(line.strip())
+        if not match:
+            raise ValueError(
+                "Use set resource=number or set Country.resource=number, one per line"
+            )
+        destination, value = match.groups()
+        if "." in destination:
+            country, resource = (part.strip() for part in destination.split(".", 1))
+            target: str | dict[str, str] = {"fixed": country}
+        else:
+            resource = destination.strip()
+            target = "acting"
+        result.append(
+            {"type": "set_resource", "target": target,
+             "resource": resource, "value": int(value)}
+        )
+    return normalize_effects(result)
+
+
+def _label(translate: Translator | None, key: str, default: str) -> str:
+    return translate("admin_primitives", key, default=default) if translate else default
+
+
+def _country(ref: Any, translate: Translator | None) -> str:
+    if ref == "acting":
+        return _label(translate, "acting", "acting country")
+    if "fixed" in ref:
+        return str(ref["fixed"])
+    return _label(translate, "target_binding", "target [{name}]").replace(
+        "{name}", ref["binding"]
+    )
+
+
+def _resource(ref: Any) -> str:
+    return str(ref) if isinstance(ref, str) else f"[{ref['binding']}]"
+
+
+def _operand(spec: Mapping[str, Any], translate: Translator | None) -> str:
+    tag, value = next(iter(spec.items()))
+    if tag == "number":
+        return str(value)
+    if tag == "global":
+        return f"global.{value}"
+    if tag == "move":
+        return _label(translate, f"move_{value}", value.replace("_", " ") + " move")
+    return f"{_country(value['country'], translate)}.{_resource(value['name'])}"
+
+
+def render_condition(
+    condition: str | Mapping[str, Any], translate: Translator | None = None
+) -> str:
+    if isinstance(condition, str):
+        return condition
+    tag, value = next(iter(condition.items()))
+    if tag in {"all", "any"}:
+        conjunction = "and" if tag == "all" else "or"
+        joiner = f" {_label(translate, conjunction, conjunction.upper())} "
+        return "(" + joiner.join(render_condition(child, translate) for child in value) + ")"
+    if tag == "not":
+        return _label(translate, "not", "NOT") + " " + render_condition(value, translate)
+    if tag == "compare":
+        return (
+            f"{_operand(value['left'], translate)} {value['op']} "
+            f"{_operand(value['right'], translate)}"
+        )
+    if tag == "war":
+        result = f"{_country(value['country'], translate)} {_label(translate, 'at_war', 'at war')}"
+        if "with" in value:
+            result += f" {_label(translate, 'with', 'with')} {_country(value['with'], translate)}"
+        return result
+    country = _country(value["country"], translate)
+    number = value.get("number")
+    reference = f" #{number}" if number is not None else ""
+    if value.get("definition_id"):
+        reference += f" [{value['definition_id']}]"
+    test = value["test"]
+    if test in {"count", "total_count"}:
+        return f"{country}{reference} {_label(translate, 'uses', 'uses')} {value['op']} {value['value']}"
+    if test == "used_in_move":
+        return (
+            f"{country}{reference} {_label(translate, 'used_in', 'used in')} "
+            f"{_operand(value['move'], translate)}"
+        )
+    return f"{country}{reference} {_label(translate, test, test.replace('_', ' '))}"
+
+
+def render_conditions_html(conditions: Any, translate: Translator | None = None) -> str:
+    return "\n".join(
+        f"• <code>{escape(render_condition(item, translate))}</code>"
+        for item in conditions
+    )
+
+
+def render_effects_html(effects: Any, translate: Translator | None = None) -> str:
+    lines = []
+    for item in effects:
+        if item["type"] == "add_global":
+            label = f"global.{item['name']}"
+        else:
+            label = f"{_country(item['target'], translate)}.{_resource(item['resource'])}"
+        verb = "set" if item["type"] == "set_resource" else "add"
+        action = _label(translate, verb, verb)
+        lines.append(f"• <code>{escape(action)} {escape(label)} = {item['value']}</code>")
+    return "\n".join(lines)

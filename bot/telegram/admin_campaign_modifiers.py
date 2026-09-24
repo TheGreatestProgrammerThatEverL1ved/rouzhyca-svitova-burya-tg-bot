@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from html import escape
-import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -14,7 +13,6 @@ from ..domain.campaign_modifiers import (
     CampaignModifier,
     SUPPORTED_MODIFIER_KEYS,
 )
-from ..domain.state_changes import condition_is_supported
 from ..i18n import Translator
 from ..presentation import modifier_label
 from .admin_common import (
@@ -30,6 +28,7 @@ from .admin_common import (
 )
 from .admin_entities import _sorted_countries
 from .admin_help import render_admin_help
+from .admin_primitives import parse_conditions, render_conditions_html
 from .common import _paginate, _set_awaiting_input
 
 
@@ -40,16 +39,6 @@ _KEY_NAMESPACE = "admin:campaign_modifiers:keys"
 
 def _tr(translate: Translator, key: str, default: str, **kwargs: Any) -> str:
     return translate("campaign_modifiers", key, default=default, **kwargs)
-
-
-def _parse_conditions(value: str) -> list[str]:
-    if value.strip().casefold() in {"none", "clear"}:
-        return []
-    return [
-        entry.strip()
-        for entry in re.split(r"[,\n]+", value)
-        if entry.strip()
-    ]
 
 
 def _modifier_text(modifier: Mapping[str, Any], translate: Translator) -> str:
@@ -67,9 +56,7 @@ def _modifier_text(modifier: Mapping[str, Any], translate: Translator) -> str:
         ) or _tr(translate, "none", "None")
     conditions = modifier.get("conditions", [])
     condition_text = (
-        "\n".join(
-            f"• <code>{escape(str(condition))}</code>" for condition in conditions
-        )
+        render_conditions_html(conditions, translate)
         if conditions
         else _tr(translate, "none", "None")
     )
@@ -519,7 +506,7 @@ async def _prompt_conditions(context, state: Dict[str, Any], *, query=None) -> N
     translate = state["translator"]
     current = state["draft"].get("conditions", [])
     current_text = (
-        "\n".join(f"<code>{escape(str(entry))}</code>" for entry in current)
+        render_conditions_html(current, translate)
         if current
         else _tr(translate, "none", "None")
     )
@@ -531,6 +518,10 @@ async def _prompt_conditions(context, state: Dict[str, Any], *, query=None) -> N
             "other-country resource, and <code>at war</code> conditions are supported. "
             "Send <code>none</code> for no conditions."
         ),
+    )
+    header += "\n" + translate(
+        "admin_help", "tree_prompt",
+        default="For AND/OR/NOT and typed predicates, send tree: followed by one JSON tree. See Help.",
     )
     header += "\n\n" + _tr(
         translate,
@@ -663,11 +654,9 @@ async def _apply_campaign_modifier_conditions(
     if draft is None:
         _clear_awaiting_input(context)
         return
-    entries = _parse_conditions(value)
-    unsupported = next(
-        (entry for entry in entries if not condition_is_supported(entry)), None
-    )
-    if unsupported:
+    try:
+        entries = parse_conditions(value)
+    except ValueError as exc:
         await _invalid_input(
             context,
             state,
@@ -675,14 +664,15 @@ async def _apply_campaign_modifier_conditions(
                 state["translator"],
                 "invalid_condition",
                 "Unsupported condition: <code>{condition}</code>",
-                condition=escape(unsupported),
+                condition=escape(str(exc)),
             ),
             user_message,
         )
         return
-    draft["conditions"] = entries
     try:
-        _preview_definition(state)
+        CampaignModifier.from_mapping(
+            dict(draft, conditions=entries, id=draft.get("id", "preview"))
+        )
     except ValueError as exc:
         await _invalid_input(
             context,
@@ -696,6 +686,7 @@ async def _apply_campaign_modifier_conditions(
             user_message,
         )
         return
+    draft["conditions"] = entries
     _clear_awaiting_input(context)
     await _render_preview(context, state)
 
@@ -793,9 +784,13 @@ async def _admin_campaign_modifiers(
             return
         detail_action = params[1] if len(params) > 1 else "view"
         if detail_action == "toggle":
-            updated = db.set_campaign_modifier_enabled(
-                modifier["id"], not bool(modifier.get("enabled", True))
-            )
+            try:
+                updated = db.set_campaign_modifier_enabled(
+                    modifier["id"], not bool(modifier.get("enabled", True))
+                )
+            except ValueError as exc:
+                await query.answer(str(exc), show_alert=True)
+                return
             assert updated is not None
             await _render_detail(query, context, state, updated)
             return
@@ -972,7 +967,9 @@ async def _admin_campaign_modifiers(
         if len(params) > 1 and params[1] == "save":
             try:
                 saved = (
-                    db.upsert_campaign_modifier(draft)
+                    db.upsert_campaign_modifier(
+                        draft, expected_revision=draft.get("revision", 1)
+                    )
                     if state.get("editing")
                     else db.create_campaign_modifier(draft)
                 )

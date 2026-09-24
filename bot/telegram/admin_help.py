@@ -18,7 +18,7 @@ AdminHelpTopic = Literal[
 
 
 def _condition_help(translate: Translator) -> str:
-    return translate(
+    legacy = translate(
         "admin_help",
         "condition_syntax",
         default=(
@@ -34,9 +34,11 @@ def _condition_help(translate: Translator) -> str:
             "Country matching is case-insensitive, but the country must exist. Resource and "
             "global names are case-insensitive; spaces, hyphens, and underscores normalize "
             "the same way. Send <code>none</code> to clear/no conditions where supported.\n"
-            "There is no OR, parentheses, arbitrary arithmetic, scripting, or code execution."
+            "No arithmetic, scripting, or code execution is available."
         ),
     )
+    structured = translate("admin_help", "phase2_conditions", default="")
+    return f"{legacy}\n\n{structured}" if structured else legacy
 
 
 def _global_condition_help(translate: Translator) -> str:
@@ -71,7 +73,8 @@ def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
                 "decision slot for the move; a trade starts by choosing its origin country."
             ),
         )
-        return f"{introduction}\n\n{_condition_help(translate)}"
+        exact = translate("admin_help", "phase2_exact", default="")
+        return f"{introduction}\n\n{_condition_help(translate)}\n\n{exact}"
     if topic == "campaign_effects":
         introduction = translate(
             "admin_help",
@@ -92,7 +95,8 @@ def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
         )
         return (
             f"{introduction}\n\n{_condition_help(translate)}\n\n"
-            f"{_global_condition_help(translate)}"
+            f"{_global_condition_help(translate)}\n\n"
+            f"{translate('admin_help', 'phase2_exact', default='')}"
         )
     if topic == "campaign_modifiers":
         introduction = translate(

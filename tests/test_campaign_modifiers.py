@@ -290,7 +290,7 @@ def test_campaign_modifier_database_crud_toggle_and_json_reload(tmp_path) -> Non
 
     reloaded = Database(path=path)
     assert reloaded.list_campaign_modifiers() == [
-        {**created, "name": "Edited", "enabled": False}
+        {**created, "name": "Edited", "enabled": False, "revision": 3}
     ]
     assert reloaded.delete_campaign_modifier(created["id"]) is True
     assert reloaded.delete_campaign_modifier(created["id"]) is False

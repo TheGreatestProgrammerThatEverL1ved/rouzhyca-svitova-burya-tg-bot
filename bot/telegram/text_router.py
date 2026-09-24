@@ -34,7 +34,7 @@ from .admin_deals import _apply_deal_label, _apply_deal_max, _apply_deal_price, 
 from .admin_decisions import (
     _apply_control_decision_change_value, _apply_control_decision_changes,
     _apply_control_decision_conditions, _apply_control_decision_description,
-    _apply_control_decision_name, _apply_control_decision_uses,
+    _apply_control_decision_exact, _apply_control_decision_name, _apply_control_decision_uses,
 )
 from .admin_localization import (
     _apply_edit_text_add_category, _apply_edit_text_add_key,
@@ -216,6 +216,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "control_decision_conditions":
             await _apply_control_decision_conditions(context, db, text_value, message)
+            return
+        if handler == "control_decision_exact":
+            await _apply_control_decision_exact(context, db, text_value, message)
             return
         if handler == "control_decision_uses":
             await _apply_control_decision_uses(context, db, int(parsed_value), message)

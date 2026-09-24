@@ -77,6 +77,7 @@ class ScheduledCampaignEffect:
     resource_changes: dict[str, int]
     global_changes: dict[str, int]
     effects: tuple[dict[str, Any], ...]
+    revision: int | None = None
 
     @classmethod
     def from_mapping(cls, raw: Mapping[str, Any]) -> "ScheduledCampaignEffect":
@@ -85,6 +86,9 @@ class ScheduledCampaignEffect:
         effect_id = str(raw.get("id") or "").strip()
         if not effect_id or len(effect_id) > 64:
             raise ValueError("scheduled effect id is required")
+        revision = _integer(raw["revision"], "revision") if "revision" in raw else None
+        if revision is not None and revision < 1:
+            raise ValueError("revision must be positive")
         name = str(raw.get("name") or "").strip()
         if not name or len(name) > 200:
             raise ValueError("scheduled effect name is required")
@@ -154,6 +158,7 @@ class ScheduledCampaignEffect:
             resource_changes=resource_changes,
             global_changes=global_changes,
             effects=effects,
+            revision=revision,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -173,6 +178,8 @@ class ScheduledCampaignEffect:
         }
         if self.effects:
             result["effects"] = list(self.effects)
+        if self.revision is not None:
+            result["revision"] = self.revision
         return result
 
     def is_due(self, move: int) -> bool:

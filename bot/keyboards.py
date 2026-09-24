@@ -1046,6 +1046,14 @@ def control_decision_changes_editor_keyboard(
             ),
         ]
     )
+    rows.append(
+        [InlineKeyboardButton(
+            text=_resolve_text(
+                translate, "control_decisions", "exact_button", "🎯 Exact assignments"
+            ),
+            callback_data="admin:control_decisions:changes:exact",
+        )]
+    )
     if allow_text_input:
         rows.append(
             [

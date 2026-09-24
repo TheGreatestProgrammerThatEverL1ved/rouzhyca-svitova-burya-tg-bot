@@ -73,6 +73,7 @@ class CampaignModifier:
     modifier_key: str
     multiplier: float
     conditions: tuple[str | dict[str, Any], ...]
+    revision: int | None = None
 
     @classmethod
     def from_mapping(cls, raw: Mapping[str, Any]) -> "CampaignModifier":
@@ -81,6 +82,9 @@ class CampaignModifier:
         modifier_id = str(raw.get("id") or "").strip()
         if not modifier_id or len(modifier_id) > 64:
             raise ValueError("campaign modifier id is required")
+        revision = raw.get("revision")
+        if revision is not None and (type(revision) is not int or revision < 1):
+            raise ValueError("revision must be a positive integer")
         name = str(raw.get("name") or "").strip()
         if not name or len(name) > 200:
             raise ValueError("campaign modifier name is required")
@@ -109,10 +113,11 @@ class CampaignModifier:
             modifier_key=modifier_key,
             multiplier=_multiplier(raw.get("multiplier")),
             conditions=_conditions(raw.get("conditions", [])),
+            revision=revision,
         )
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "id": self.id,
             "name": self.name,
             "enabled": self.enabled,
@@ -122,6 +127,9 @@ class CampaignModifier:
             "multiplier": self.multiplier,
             "conditions": list(self.conditions),
         }
+        if self.revision is not None:
+            result["revision"] = self.revision
+        return result
 
 
 def normalize_campaign_modifier(raw: Mapping[str, Any]) -> dict[str, Any]:

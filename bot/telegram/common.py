@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from html import escape
-import json
 import logging
 import math
 import re
@@ -21,6 +20,7 @@ from ..models import DEFAULT_TRADABLE_RESOURCES
 from ..presentation import render_markdown_html
 from ..runtime_config import runtime_config
 from ..utils import _humanize_resource_name, format_resource_label
+from .admin_primitives import render_condition
 
 
 ADMIN_PAGE_SIZE = 10
@@ -414,7 +414,7 @@ def _format_control_decision_condition(
     condition: str | Mapping[str, Any], translator: Optional[Translator]
 ) -> str:
     if isinstance(condition, Mapping):
-        return json.dumps(condition, ensure_ascii=False, sort_keys=True)
+        return render_condition(condition, translator)
     comparison = parse_condition_comparison(condition)
     if not comparison:
         return condition

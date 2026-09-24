@@ -498,16 +498,25 @@ class Database:
         payload["id"] = uuid.uuid4().hex
         return self.upsert_scheduled_effect(payload)
 
-    def upsert_scheduled_effect(self, effect: Dict[str, Any]) -> Dict[str, Any]:
+    def upsert_scheduled_effect(
+        self, effect: Dict[str, Any], *, expected_revision: Optional[int] = None
+    ) -> Dict[str, Any]:
         payload = normalize_scheduled_effect(effect)
 
         def mutator(data: Dict[str, Any]) -> None:
             effects = data.setdefault("scheduled_campaign_effects", [])
             for index, current in enumerate(effects):
                 if current.get("id") == payload["id"]:
+                    if (expected_revision is not None
+                            and int(current.get("revision", 1)) != expected_revision):
+                        raise ValueError("scheduled effect was changed by another Admin")
+                    payload["revision"] = int(current.get("revision", 1)) + 1
                     effects[index] = payload
                     break
             else:
+                if expected_revision not in (None, 0):
+                    raise ValueError("scheduled effect no longer exists")
+                payload["revision"] = 1
                 effects.append(payload)
 
         self.update(mutator)
@@ -520,7 +529,9 @@ class Database:
         if current is None:
             return None
         current["enabled"] = bool(enabled)
-        return self.upsert_scheduled_effect(current)
+        return self.upsert_scheduled_effect(
+            current, expected_revision=current.get("revision", 1)
+        )
 
     def delete_scheduled_effect(self, effect_id: str) -> bool:
         requested = str(effect_id or "").strip()
@@ -563,16 +574,25 @@ class Database:
         payload["id"] = uuid.uuid4().hex
         return self.upsert_campaign_modifier(payload)
 
-    def upsert_campaign_modifier(self, modifier: Dict[str, Any]) -> Dict[str, Any]:
+    def upsert_campaign_modifier(
+        self, modifier: Dict[str, Any], *, expected_revision: Optional[int] = None
+    ) -> Dict[str, Any]:
         payload = normalize_campaign_modifier(modifier)
 
         def mutator(data: Dict[str, Any]) -> None:
             modifiers = data.setdefault("campaign_modifiers", [])
             for index, current in enumerate(modifiers):
                 if current.get("id") == payload["id"]:
+                    if (expected_revision is not None
+                            and int(current.get("revision", 1)) != expected_revision):
+                        raise ValueError("campaign modifier was changed by another Admin")
+                    payload["revision"] = int(current.get("revision", 1)) + 1
                     modifiers[index] = payload
                     break
             else:
+                if expected_revision not in (None, 0):
+                    raise ValueError("campaign modifier no longer exists")
+                payload["revision"] = 1
                 modifiers.append(payload)
 
         self.update(mutator)
@@ -585,7 +605,9 @@ class Database:
         if current is None:
             return None
         current["enabled"] = bool(enabled)
-        return self.upsert_campaign_modifier(current)
+        return self.upsert_campaign_modifier(
+            current, expected_revision=current.get("revision", 1)
+        )
 
     def delete_campaign_modifier(self, modifier_id: str) -> bool:
         requested = str(modifier_id or "").strip()
@@ -617,7 +639,10 @@ class Database:
             numbers.extend(use["number"] for use in record["uses"] if use["country"] == country)
             return max(numbers, default=0) + 1
 
-    def upsert_control_decision(self, country: str, decision: Dict[str, Any]) -> Dict[str, Any]:
+    def upsert_control_decision(
+        self, country: str, decision: Dict[str, Any],
+        *, expected_revision: Optional[int] = None,
+    ) -> Dict[str, Any]:
         try:
             number = int(decision.get("number"))
         except (TypeError, ValueError) as exc:
@@ -727,12 +752,19 @@ class Database:
                 except (TypeError, ValueError):
                     entry_number = None
                 if entry_number == number:
+                    if (expected_revision is not None
+                            and int(entry.get("revision", 1)) != expected_revision):
+                        raise ValueError("control decision was changed by another Admin")
+                    if decision.get("id") and decision["id"] != entry.get("id"):
+                        raise ValueError("control decision identity changed")
                     payload["id"] = entry.get("id") or f"legacy:{country}:{number}"
                     payload["revision"] = int(entry.get("revision", 1)) + 1
                     entries[idx] = payload
                     replaced = True
                     break
             if not replaced:
+                if expected_revision not in (None, 0):
+                    raise ValueError("control decision no longer exists")
                 payload["id"] = uuid.uuid4().hex
                 payload["revision"] = 1
                 entries.append(payload)

@@ -12,6 +12,7 @@ from ..database import Database
 from ..domain.state_changes import condition_failures, projection_has_negative
 from ..domain.ownership import player_controls_country
 from ..keyboards import control_decision_player_keyboard
+from .admin_primitives import render_effects_html
 from .common import (
     _control_decision_is_available,
     _control_decision_max_uses,
@@ -174,8 +175,10 @@ async def show_country_decisions(
                     translate,
                 )
             )
+            typed_text = render_effects_html(entry.get("effects", []), translate)
             lines.append(
                 f"{status_icon} <b>#{number}</b> {name}\n{description}{reason_line}\n{conditions_line}\n<code>{changes_text}</code>"
+                + (f"\n{typed_text}" if typed_text else "")
             )
 
     header = translate(
