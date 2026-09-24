@@ -22,6 +22,8 @@ def state():
         },
         "global_variables": {"move_number": 4, "tension": 3},
         "wars": {"A|B": {"countries": ["A", "B"], "ended_at": None}},
+        "control_decisions": {"A": [{"number": 1, "id": "decision-1"},
+                                    {"number": 2, "id": "decision-2"}]},
         "control_decision_history": {
             "legacy_counts": {"A": {1: 2}},
             "uses": [{"id": "use-1", "country": "A", "number": 1,
@@ -88,10 +90,14 @@ def test_move_boundaries_and_dated_vs_undated_history():
                                           "test": "not_used"}}, data, context)
     assert evaluate_tree({"decision": {"country": "acting", "number": 1,
                                       "test": "used_in_move", "move": number(3)}}, data, context)
+    assert evaluate_tree({"decision": {"country": "acting", "number": 1,
+                                      "test": "used_in_move", "move": {"move": "source"}}}, data, context)
     assert not evaluate_tree({"decision": {"country": "acting", "number": 1,
                                           "test": "used_in_move", "move": {"move": "current"}}}, data, context)
     assert not evaluate_tree({"decision": {"country": "acting", "number": 2,
                                           "test": "used_in_move", "move": number(4)}}, data, context)
+    assert evaluate_tree({"decision": {"country": "acting", "number": 2,
+                                      "definition_id": "decision-2", "test": "not_used"}}, data, context)
     assert evaluate_tree(cmp({"move": "current"}, "<", number(5)), data, context)
     assert not evaluate_tree(cmp({"move": "current"}, "<", number(5)), data,
                              EvaluationContext("A", 5))
@@ -133,6 +139,8 @@ def test_bindings_are_explicit_and_context_is_immutable():
                   "definition_id": "x", "op": ">", "value": 0}},
     {"decision": {"country": "acting", "number": 1, "test": "used",
                   "definition_id": ""}},
+    {"decision": {"country": "acting", "number": 1, "test": "used_in_move",
+                  "move": {"move": "since_source"}}},
     {"war": {"country": "acting", "extra": 1}},
 ])
 def test_invalid_structures_are_rejected(tree):
@@ -162,6 +170,48 @@ def test_legacy_and_structured_conditions_and_global_restrictions():
         normalize_conditions([{"war": {"country": "acting"}}], global_only=True)
     with pytest.raises(ConditionError):
         normalize_conditions(["money > 1"], global_only=True)
+
+
+@pytest.mark.parametrize("reference", [
+    {"number": 99},
+    {"number": 1, "definition_id": "missing-id"},
+    {"number": 2, "definition_id": "decision-1"},
+])
+def test_invalid_decision_references_fail_inside_not_and_or(reference):
+    data = state()
+    context = EvaluationContext("A", 4)
+    invalid = {"decision": {"country": "acting", "test": "not_used", **reference}}
+    for tree in ({"not": invalid}, {"any": [cmp(number(1), "==", number(1)), invalid]}):
+        for selection in (False, True):
+            with pytest.raises(ConditionError, match="unknown decision reference"):
+                evaluate_tree(tree, data, context, selection=selection)
+
+    foreign = {"decision": {"country": {"fixed": "B"}, "number": 1,
+                            "test": "not_used", "definition_id": "decision-1"}}
+    with pytest.raises(ConditionError, match="unknown decision reference"):
+        evaluate_tree(foreign, data, context, selection=True)
+
+
+def test_used_in_move_accepts_only_absolute_current_or_source_moves():
+    data = state()
+    context = EvaluationContext("A", 4, source_move=3)
+    for operand in (number(3), {"move": "source"}):
+        assert evaluate_tree({"decision": {"country": "acting", "number": 1,
+                                          "test": "used_in_move", "move": operand}},
+                             data, context)
+    assert not evaluate_tree({"decision": {"country": "acting", "number": 1,
+                                          "test": "used_in_move", "move": {"move": "current"}}},
+                             data, context)
+    with pytest.raises(ConditionError, match="source move"):
+        evaluate_tree({"decision": {"country": "acting", "number": 1,
+                                    "test": "used_in_move", "move": {"move": "source"}}},
+                      data, EvaluationContext("A", 4))
+    with pytest.raises(ConditionError, match="absolute"):
+        evaluate_tree({"not": {"decision": {"country": "acting", "number": 1,
+                                                 "test": "used_in_move",
+                                                 "move": {"move": "since_source"}}}},
+                      data, context)
+    assert evaluate_tree(cmp({"move": "since_source"}, "==", number(1)), data, context)
 
 
 def test_decision_selection_and_execution_round_trip(tmp_path):
@@ -285,6 +335,7 @@ def test_specific_decision_identity_survives_edit_delete_and_number_reuse(tmp_pa
 def test_legacy_number_identity_does_not_fabricate_dates_or_attach_to_new_definition():
     snapshot = state()
     snapshot["control_decision_history"] = {"A": [1, 1, 2]}
+    snapshot["control_decisions"]["A"][0]["id"] = "new-id"
     context = EvaluationContext("A", 4)
     legacy_id = legacy_definition_id("A", 1)
     assert total_count(snapshot, "A") == 3
@@ -296,6 +347,9 @@ def test_legacy_number_identity_does_not_fabricate_dates_or_attach_to_new_defini
     assert not evaluate_tree({"decision": {"country": "acting", "number": 1,
                                           "definition_id": legacy_id, "test": "used_in_move",
                                           "move": number(4)}}, snapshot, context)
+    snapshot["control_decisions"]["A"] = []
+    assert evaluate_tree({"decision": {"country": "acting", "number": 2,
+                                      "test": "used"}}, snapshot, context)
     snapshot["control_decision_history"] = {
         "legacy_counts": {"A": {1: 2, 2: 1}},
         "uses": [{"id": "new-use", "country": "A", "number": 1,

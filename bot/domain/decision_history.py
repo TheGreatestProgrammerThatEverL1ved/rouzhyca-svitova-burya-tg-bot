@@ -90,6 +90,35 @@ def total_count(state: Mapping[str, Any], country: str) -> int:
     )
 
 
+def reference_exists(
+    state: Mapping[str, Any], country: str, number: int,
+    *, definition_id: str | None = None,
+) -> bool:
+    """Accept active definitions or retained history without rebinding an exact ID."""
+    for entry in state.get("control_decisions", {}).get(country, []):
+        if not isinstance(entry, Mapping):
+            continue
+        try:
+            entry_number = int(entry.get("number"))
+        except (TypeError, ValueError):
+            continue
+        if entry_number == number and (
+            definition_id is None
+            or str(entry.get("id") or legacy_definition_id(country, number)) == definition_id
+        ):
+            return True
+    record = history(state)
+    if record["legacy_counts"].get(country, {}).get(number, 0) and (
+        definition_id is None or definition_id == legacy_definition_id(country, number)
+    ):
+        return True
+    return any(
+        use["country"] == country and use["number"] == number
+        and (definition_id is None or use["definition_id"] == definition_id)
+        for use in record["uses"]
+    )
+
+
 def used(state: Mapping[str, Any], country: str, number: int,
          *, definition_id: str | None = None) -> bool:
     return count(state, country, number, definition_id=definition_id) > 0

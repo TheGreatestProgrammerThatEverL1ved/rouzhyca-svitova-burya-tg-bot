@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Mapping
 
-from .decision_history import count, total_count, used, used_in_move
+from .decision_history import count, reference_exists, total_count, used, used_in_move
 
 
 MAX_DEPTH = 12
@@ -177,6 +177,8 @@ def validate_tree(tree: Any, *, global_only: bool = False) -> int:
                 _operand(data["move"])
                 if "move" not in data["move"] and "number" not in data["move"]:
                     raise ConditionError("history move must be a move or number")
+                if data["move"].get("move") == "since_source":
+                    raise ConditionError("history move must be absolute")
                 if "number" in data["move"] and (
                     type(data["move"]["number"]) is not int or data["move"]["number"] < 1
                 ):
@@ -278,6 +280,8 @@ def evaluate_tree(tree: Mapping[str, Any], state: Mapping[str, Any], context: Ev
             else:
                 number = data["number"]
                 definition_id = data.get("definition_id")
+                if not reference_exists(state, country, number, definition_id=definition_id):
+                    raise ConditionError("unknown decision reference")
                 if test == "count":
                     result = _OPS[data["op"]](
                         count(state, country, number, definition_id=definition_id), data["value"]
