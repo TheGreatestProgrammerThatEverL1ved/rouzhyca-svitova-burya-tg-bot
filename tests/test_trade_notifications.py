@@ -152,3 +152,33 @@ def test_show_current_trades_lists_localized_summary(tmp_path):
     text = edit_call.args[0]
     assert "Надсилає" in text
     assert "Сталь" in text
+
+
+def test_former_controller_notification_has_no_trade_action(tmp_path):
+    config = _config()
+    db = database_module.Database(path=tmp_path / "db.json", remote_mirror=None)
+    for name in ("Alpha", "Bravo"):
+        db.create_country(name, {"name": name, "resources": {"money": 100}, "players": []})
+    db.register_player(123, "Former")
+    db.register_player(456, "Other")
+    db.add_player_country(123, "Alpha")
+    db.add_player_country(456, "Bravo")
+    trade = models_module.Trade(
+        trade_id="9", from_country="Alpha", to_country="Bravo",
+        offer_from={"money": 1}, offer_to={},
+        signatures={"Alpha": {123: False}, "Bravo": {456: False}},
+        created_at=0.0, expires_at=100.0,
+        notifications=[{"chat_id": 123, "message_id": 1}, {"chat_id": 456, "message_id": 2}],
+    )
+    db.upsert_trade(trade.trade_id, utils_module.trade_to_record(trade))
+    db.remove_player_country(123, "Alpha")
+    edit = AsyncMock()
+    context = SimpleNamespace(
+        application=SimpleNamespace(bot_data={"db": db, "i18n": i18n_module.I18nManager(config), "resource_emojis": {}}),
+        bot=SimpleNamespace(edit_message_text=edit),
+    )
+    asyncio.run(trade_workflow.update_trade_notifications(context, trade))
+    former_markup = edit.await_args_list[0].kwargs["reply_markup"]
+    other_markup = edit.await_args_list[1].kwargs["reply_markup"]
+    assert all(not button.callback_data.startswith("trade:sign:") for row in former_markup.inline_keyboard for button in row)
+    assert any(button.callback_data.startswith("trade:sign:") for row in other_markup.inline_keyboard for button in row)

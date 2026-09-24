@@ -873,8 +873,10 @@ async def update_trade_notifications(context, trade: Trade) -> None:
     for notification in trade.notifications:
         try:
             player_buttons = signature_buttons(trade.signatures, players_lookup)
-            participant_sides = [players[notification["chat_id"]] for players in trade.signatures.values() if notification["chat_id"] in players]
-            has_signed = bool(participant_sides) and all(participant_sides)
+            participant_sides = participating_signature_sides(snapshot, trade, notification["chat_id"])
+            has_signed = bool(participant_sides) and all(
+                trade.signatures[side][notification["chat_id"]] for side in participant_sides
+            )
             translator = _get_translator(context, notification["chat_id"])
             await context.bot.edit_message_text(
                 chat_id=notification["chat_id"],
@@ -886,9 +888,9 @@ async def update_trade_notifications(context, trade: Trade) -> None:
                     resource_emojis=emoji_map,
                     translator=translator,
                 ),
-                reply_markup=trade_notification_keyboard(
+                reply_markup=(trade_notification_keyboard(
                     trade.trade_id, has_signed, player_buttons, translator
-                ),
+                ) if participant_sides else InlineKeyboardMarkup([player_buttons])),
             )
         except Exception as exc:  # pragma: no cover
             logger.warning("Failed to refresh trade message %s: %s", trade.trade_id, exc)

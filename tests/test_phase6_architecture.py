@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Explicit Sign/Revoke changes the notification callback expression.
-    assert len(expressions) == 277
-    assert fingerprint == "4978eb27c1c45cd6246e25648c91518ba16d6e840a849800e4f241b9d08da254"
+    # Admin ownership actions add distinct add, replace, remove-one and remove-all callbacks.
+    assert len(expressions) == 283
+    assert fingerprint == "cc88a4de328df9b08ff635a3a3c01b48759346ce4d169b52d7f3347d95b78523"
 
 
 def test_domain_and_application_remain_telegram_independent():

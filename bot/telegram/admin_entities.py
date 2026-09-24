@@ -48,6 +48,7 @@ async def _show_country_list(
     translate: Optional[Translator] = None,
     empty_label: Optional[str] = None,
     countries_override: Optional[List[Dict[str, Any]]] = None,
+    token_prefix: str = "c",
 ) -> None:
     snapshot = db.snapshot()
     countries = list(countries_override) if countries_override is not None else _sorted_countries(snapshot)
@@ -74,7 +75,7 @@ async def _show_country_list(
         back_callback=back_callback,
         label_builder=_country_label_builder,
         empty_label=empty_label,
-        token_prefix="c",
+        token_prefix=token_prefix,
         back_label=back_label,
         translate=translator,
     )

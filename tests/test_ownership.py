@@ -12,11 +12,10 @@ from bot.database import (
     SeedPlayerOwnershipConflictError,
     initialise_from_config,
 )
-from bot.domain.ownership import OwnershipMigrationError
+from bot.domain.ownership import OwnershipMigrationError, is_registered_player, player_countries
 from bot.telegram.admin_entities import _build_player_keyboard, _sorted_players
 from bot.telegram.common import _all_player_ids
 from bot.telegram.sysadmin_roles import _role_assignment_keyboard
-from bot.utils import player_country
 
 
 def _write(path: Path, payload: dict) -> str:
@@ -98,7 +97,7 @@ def test_canonical_multiple_countries_are_unique_and_rebuild_reverse_index(tmp_p
     assert snapshot["players"]["7"]["countries"] == ["A", "B"]
     assert snapshot["countries"]["A"]["players"] == [7]
     assert snapshot["countries"]["B"]["players"] == [7]
-    assert player_country(snapshot, 7) is None
+    assert player_countries(snapshot, 7) == ("A", "B")
 
 
 def test_unresolved_legacy_conflict_preserves_original_json(tmp_path):
@@ -175,14 +174,14 @@ def test_reverse_only_reservation_does_not_register_or_broadcast_player(tmp_path
     assert reserved["registered"] is False
     assert database.is_player_registered(7) is False
     assert _all_player_ids(database) == set()
-    assert player_country(database.snapshot(), 7) is None
+    assert not is_registered_player(database.snapshot(), 7)
 
     database.register_player(7, name="Seven")
 
     assert database.is_player_registered(7) is True
     assert database.get_player_countries(7) == ["A"]
     assert _all_player_ids(database) == {7}
-    assert player_country(database.snapshot(), 7) == "A"
+    assert player_countries(database.snapshot(), 7) == ("A",)
 
 
 def test_zero_one_and_multiple_country_round_trips(tmp_path):

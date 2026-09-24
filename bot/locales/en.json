@@ -29,7 +29,12 @@
     "manual_entry_header": "Enter the Telegram user ID to assign to <b>{country}</b>.",
     "select_country_before_assign": "Select a country before assigning a player.",
     "select_country_first_alert": "Select a country first",
-    "select_country_prompt": "Select a country to assign a player to:"
+    "select_country_prompt": "Select a country to assign a player to:",
+    "action_prompt": "Choose how to assign <b>{player}</b> to <b>{country}</b>.",
+    "add_button": "➕ Add country",
+    "replace_button": "🔁 Replace all countries",
+    "current_countries": "Now controls: {countries}",
+    "selection_expired": "Selection expired. Start again."
   },
   "admin_check_country": {
     "country_missing": "Country not found",
@@ -244,7 +249,7 @@
     "campaign_effects": "<b>Scheduled Campaign Effects</b>\n• Country scope changes resources for one, selected, or all countries.\n• Global scope changes global variables once per eligible move.\n• <code>start_move</code> is the first eligible move; <code>end_move</code> is optional; <code>every_moves</code> is counted from the start.\nExample: start 2, every 3 → moves <code>2, 5, 8…</code>, while within the optional end move.\n• Changes use <code>name:delta</code>, one per line or comma.\n• Country effects use the normal condition grammar. Global effects use only the restricted global grammar below. With no conditions, an effect is always eligible when its schedule and target are eligible.",
     "campaign_modifiers": "<b>Conditional Campaign Modifiers</b>\n• A modifier applies one capability offered by the editor. It is active only while enabled, targeted to the country, and every condition passes.\n• There is no separate schedule. Use a condition such as <code>global.move_number &gt;= 5</code> when timing is needed.\n• <code>2</code> doubles, <code>0.5</code> halves, and <code>1</code> leaves the value unchanged.\n• The Base country modifier and every matching Campaign Modifier multiply together; matching modifiers do not override one another. Effective values are calculated temporarily and are not written into Base country modifiers.\nExample: all countries with <code>happiness &gt;= 100</code> get Factory Production ×2.",
     "condition_syntax": "<b>Condition syntax</b>\n• Put one condition on each line. Lines are AND: every condition must pass.\n• Operators: <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>==</code>, <code>!=</code>.\n• Local resource: <code>happiness &gt;= 100</code>\n• Global variable: <code>global.tension &gt;= 3</code>\n• Another country: <code>Germany.oil &lt; 10</code>\n• Compare countries: <code>France.money &lt; Germany.money</code>\n• War state: <code>at war</code> or <code>at war with Germany</code>\nCountry matching is case-insensitive, but the country must exist. Resource and global names are case-insensitive; spaces, hyphens, and underscores normalize the same way. Send <code>none</code> to clear/no conditions where supported.\nThere is no OR, parentheses, arbitrary arithmetic, scripting, or code execution.",
-    "control_decisions": "<b>Control Decisions</b>\n• A decision belongs to one country; its player selects it for the current move.\n• Enabled status, maximum uses, sufficient resources for costs, and conditions determine availability. All conditions must still pass when it is applied.\n\n<b>Changes</b> are the resource/global deltas applied by the decision. Prefer the button editor. Optional text input supports local and global deltas only: <code>money:100</code>, <code>oil:-5</code>, <code>global.tension:2</code>. Use the Country resources button for cross-country changes.\n\n<b>Conditions</b> only decide whether the configured changes may be applied.",
+    "control_decisions": "<b>Control Decisions</b>\n• A decision belongs to one country; its player selects it for the current move.\n• Enabled status, maximum uses, sufficient resources for costs, and conditions determine availability. All conditions must still pass when it is applied.\n\n<b>Changes</b> are the resource/global deltas applied by the decision. Prefer the button editor. Optional text input supports local and global deltas only: <code>money:100</code>, <code>oil:-5</code>, <code>global.tension:2</code>. Use the Country resources button for cross-country changes.\n\n<b>Conditions</b> only decide whether the configured changes may be applied.\n\nA player may control Austria and Hungary. Each country has its own decision slot for the move; a trade starts by choosing its origin country.",
     "global_condition_syntax": "<b>Global-effect restriction</b>\nOnly comparisons between numbers and <code>global.&lt;name&gt;</code> variables are valid. Country resources and war conditions are not available.",
     "resource_caps": "<b>Resource Caps</b>\n• Minimum is a floor; maximum is a fixed ceiling.\n• A per-resource ratio adds a dynamic ceiling: <code>target &lt;= base_resource × ratio</code>.\n• With several ratios, the tightest limit wins. With both fixed and dynamic maximums, the lower effective maximum wins.\n• Existing Division/Ship cap modifiers multiply the applicable dynamic ratio cap.\nExample: divisions per steel = <code>1.5</code>, steel = <code>20</code> → dynamic division cap = <code>30</code> before cap modifiers and any fixed maximum."
   },
@@ -358,7 +363,11 @@
   "admin_remove_player": {
     "back_button": "⬅️ Back",
     "errors.invalid_player": "Invalid player",
-    "prompt": "Select a player to unassign from their country:"
+    "prompt": "Select a player to unassign from their country:",
+    "action_prompt": "Remove ownership for <b>{player}</b>:",
+    "remove_one_button": "Remove {country}",
+    "no_countries": "Player controls no countries.",
+    "remove_all_button": "Remove all countries"
   },
   "admin_resource_adjust": {
     "action_added": "added to",
