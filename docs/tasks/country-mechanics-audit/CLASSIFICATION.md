@@ -46,7 +46,7 @@ Legend:
 
 ## Австро-Угорщина
 - **QUESTIONABLE + MANUAL** — Нац. дух `Кровні узи`: selected loyalty reward needs runtime own-resource target; battle win and political treaty count manual.
-- **QUESTIONABLE / DEFERRED** — `Брати по короні`: multi-country ownership/permissions and Austria-dominant voting.
+- **RESOLVED in `RECONCILIATION.md`** — `Брати по короні`: generic multi-country ownership is automated; Austria-dominant conflict handling is manual.
 - **QUESTIONABLE** — 1 `Галицьке питання`: player choice/runtime target branches Poland vs UNR.
 - **QUESTIONABLE** — 2 `Голос народів`: choose loyalty resource.
 - **QUESTIONABLE** — 4 `Віденській вальс`: select four countries; conditional effects for Romania/Serbia.

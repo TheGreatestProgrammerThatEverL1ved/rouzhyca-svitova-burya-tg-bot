@@ -252,7 +252,7 @@ Entire spirit is manual, including:
 - resulting manual rewards.
 
 ### `Брати по короні`
-Not classified as manual: this belongs to the planned multi-country ownership/permission implementation.
+Austria-dominant conflict resolution is manual. Austria-Hungary and Hungary have independent Control Decision slots. If their selections conflict, the human game operator manually reverts Hungary's Control Decision. General multi-country ownership remains automated; no country-specific voting or priority rule is required.
 
 ### 2. `Голос народів` — MIXED
 Manual:

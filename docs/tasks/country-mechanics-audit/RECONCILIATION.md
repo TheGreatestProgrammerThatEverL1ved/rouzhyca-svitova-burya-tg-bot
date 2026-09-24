@@ -34,7 +34,7 @@ Legend:
 
 ## Австро-Угорщина
 - `Кровні узи` — **MANUAL**.
-- `Брати по короні` — **AUTO in the planned multi-country ownership model**. Players may control one or multiple countries; Austria-side controllers are represented by players controlling Austria-Hungary only, while Hungary-side controllers may control Austria-Hungary and Hungary. Shared Austria-Hungary decision behavior must remain compatible with the source's Austria-dominant conflict rule.
+- `Брати по короні` — **MANUAL conflict rule**. General multi-country ownership lets players control Austria-Hungary and/or Hungary. Their Control Decision slots remain independent. If selections conflict, the human game operator manually reverts Hungary's Control Decision. The bot does not implement Austria-dominant voting, priority, special roles, or slot coupling.
 - `Галицьке питання` — **AUTO**.
 - `Голос народів` — **AUTO + MANUAL**: fixed finance/tension automatic; chosen loyalty +10 manual.
 - `Віденський вальс` — **AUTO + MANUAL**: selected four countries' +10 happiness and all conditional Romanian/Serbian loyalty effects are manual; other fixed numeric effects automatic.

@@ -512,7 +512,7 @@ The corrected dossier holds full text. These bullets are implementation override
 
 ## Austria-Hungary
 - `Кровні узи` manual.
-- `Брати по короні` uses the general multi-country ownership/controller model.
+- `Брати по короні` uses general multi-country ownership. Austria-Hungary and Hungary retain independent Control Decision slots; the human game operator manually reverts Hungary's selection if a conflict invokes Austria's priority. No country-specific bot priority rule is required.
 - `Галицьке питання` automatic branch.
 - `Голос народів`: fixed effects automatic, loyalty +10 manual.
 - `Віденський вальс`: four countries' +10 happiness and Romania/Serbia loyalty effects manual; fixed self effects automatic.

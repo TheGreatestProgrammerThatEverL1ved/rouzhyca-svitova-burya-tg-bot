@@ -64,8 +64,8 @@ Active implementation handoff:
 - `docs/tasks/1910-features/STATUS.md`
 
 ## Next workflow steps
-1. Phase 1 — multi-country ownership and controller model.
-2. Continue through the accepted implementation roadmap with independent review after each phase.
+1. Phase 1 — multi-country ownership and controller model is complete; `Брати по короні` conflict priority remains manual under resolved Q2. Independently review the Phase 1 checkpoint.
+2. Continue with Step 2.1 — decision consumption history and atomic move boundary — after that review, following the accepted roadmap's review gates.
 3. Import country data only after the required generic primitives are stable.
 4. Run final 1910 system validation.
 
