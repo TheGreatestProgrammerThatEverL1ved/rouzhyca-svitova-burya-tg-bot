@@ -83,6 +83,13 @@ def count(state: Mapping[str, Any], country: str, number: int,
                          and (definition_id is None or use["definition_id"] == definition_id)])
 
 
+def total_count(state: Mapping[str, Any], country: str) -> int:
+    record = history(state)
+    return sum(record["legacy_counts"].get(country, {}).values()) + sum(
+        use["country"] == country for use in record["uses"]
+    )
+
+
 def used(state: Mapping[str, Any], country: str, number: int,
          *, definition_id: str | None = None) -> bool:
     return count(state, country, number, definition_id=definition_id) > 0

@@ -1,4 +1,9 @@
-"""Validated, data-only predicates for decisions and campaign definitions."""
+"""Validated, data-only predicates for decisions and campaign definitions.
+
+``decision`` with ``definition_id`` refers to one stable Decision across edits;
+without it, ``number`` retains the legacy visible-number history meaning.
+``total_count`` omits ``number`` and counts every committed use for a country.
+"""
 from __future__ import annotations
 
 import math
@@ -8,7 +13,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Mapping
 
-from .decision_history import count, used, used_in_move
+from .decision_history import count, total_count, used, used_in_move
 
 
 MAX_DEPTH = 12
@@ -146,18 +151,26 @@ def validate_tree(tree: Any, *, global_only: bool = False) -> int:
             if not isinstance(data, Mapping):
                 raise ConditionError("invalid decision predicate")
             test = data.get("test")
-            expected = {"country", "number", "test"}
+            if test == "total_count":
+                expected = {"country", "test", "op", "value"}
+            else:
+                expected = {"country", "number", "test"}
+                if "definition_id" in data:
+                    expected.add("definition_id")
             if test == "count":
                 expected |= {"op", "value"}
             elif test == "used_in_move":
                 expected |= {"move"}
-            elif not isinstance(test, str) or test not in {"used", "not_used"}:
+            elif not isinstance(test, str) or test not in {"used", "not_used", "total_count"}:
                 raise ConditionError("unknown decision test")
             _keys(data, expected)
             _country_ref(data["country"])
-            if type(data["number"]) is not int or data["number"] < 1:
-                raise ConditionError("invalid decision number")
-            if test == "count":
+            if test != "total_count":
+                if type(data["number"]) is not int or data["number"] < 1:
+                    raise ConditionError("invalid decision number")
+                if "definition_id" in data:
+                    _name(data["definition_id"])
+            if test in {"count", "total_count"}:
                 if not isinstance(data["op"], str) or data["op"] not in _OPS or type(data["value"]) is not int or data["value"] < 0:
                     raise ConditionError("invalid decision count comparison")
             if test == "used_in_move":
@@ -259,20 +272,28 @@ def evaluate_tree(tree: Mapping[str, Any], state: Mapping[str, Any], context: Ev
             )
         else:
             country, foreign = _country(data["country"], state, context)
-            number = data["number"]
             test = data["test"]
-            if test == "count":
-                result = _OPS[data["op"]](count(state, country, number), data["value"])
-            elif test == "used":
-                result = used(state, country, number)
-            elif test == "not_used":
-                result = not used(state, country, number)
+            if test == "total_count":
+                result = _OPS[data["op"]](total_count(state, country), data["value"])
             else:
-                move, move_foreign = _value(data["move"], state, context)
-                foreign |= move_foreign
-                if (type(move) is float and not move.is_integer()) or move < 1:
-                    raise ConditionError("invalid history move")
-                result = used_in_move(state, country, number, int(move))
+                number = data["number"]
+                definition_id = data.get("definition_id")
+                if test == "count":
+                    result = _OPS[data["op"]](
+                        count(state, country, number, definition_id=definition_id), data["value"]
+                    )
+                elif test == "used":
+                    result = used(state, country, number, definition_id=definition_id)
+                elif test == "not_used":
+                    result = not used(state, country, number, definition_id=definition_id)
+                else:
+                    move, move_foreign = _value(data["move"], state, context)
+                    foreign |= move_foreign
+                    if (type(move) is float and not move.is_integer()) or move < 1:
+                        raise ConditionError("invalid history move")
+                    result = used_in_move(
+                        state, country, number, int(move), definition_id=definition_id
+                    )
         return None if selection and foreign else result
 
     return visit(tree)

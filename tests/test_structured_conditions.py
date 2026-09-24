@@ -6,6 +6,7 @@ from bot.application import DecisionWarService, MoveService
 from bot.database import Database
 from bot.domain.campaign_effects import ScheduledCampaignEffect, apply_scheduled_effects
 from bot.domain.campaign_modifiers import CampaignModifier, resolve_effective_modifiers
+from bot.domain.decision_history import count, legacy_definition_id, total_count, used_in_move
 from bot.domain.state_changes import condition_failures, conditions_pass
 from bot.domain.structured_conditions import (
     ConditionError, EvaluationContext, MAX_DEPTH, MAX_NODES,
@@ -74,6 +75,13 @@ def test_move_boundaries_and_dated_vs_undated_history():
     assert evaluate_tree(cmp({"move": "source"}, "==", number(3)), data, context)
     assert evaluate_tree({"decision": {"country": "acting", "number": 1,
                                       "test": "count", "op": ">=", "value": 3}}, data, context)
+    assert evaluate_tree({"decision": {"country": "acting", "test": "total_count",
+                                      "op": "==", "value": 3}}, data, context)
+    assert not evaluate_tree({"decision": {"country": {"fixed": "B"},
+                                          "test": "total_count", "op": ">", "value": 0}}, data, context)
+    assert evaluate_tree({"decision": {"country": {"fixed": "B"},
+                                      "test": "total_count", "op": ">", "value": 0}},
+                         data, context, selection=True) is None
     assert evaluate_tree({"decision": {"country": "acting", "number": 1,
                                       "test": "used"}}, data, context)
     assert not evaluate_tree({"decision": {"country": "acting", "number": 1,
@@ -119,6 +127,12 @@ def test_bindings_are_explicit_and_context_is_immutable():
     {"compare": {"left": number(float("inf")), "op": "==", "right": number(0)}},
     {"compare": {"left": number(True), "op": "==", "right": number(0)}},
     {"decision": {"country": "acting", "number": 1, "test": "count", "op": ">", "value": True}},
+    {"decision": {"country": "acting", "test": "total_count", "number": 1,
+                  "op": ">", "value": 0}},
+    {"decision": {"country": "acting", "test": "total_count",
+                  "definition_id": "x", "op": ">", "value": 0}},
+    {"decision": {"country": "acting", "number": 1, "test": "used",
+                  "definition_id": ""}},
     {"war": {"country": "acting", "extra": 1}},
 ])
 def test_invalid_structures_are_rejected(tree):
@@ -175,6 +189,125 @@ def test_decision_selection_and_execution_round_trip(tmp_path):
     assert DecisionWarService(loaded).select_decision(country="A", number=1).status == "saved"
     assert "A" in MoveService(loaded).progress(caps={}, expected_move=2).applied_decisions
     assert len(Database(path=db.path, remote_mirror=None).snapshot()["control_decision_history"]["uses"]) == 1
+
+
+def test_total_count_includes_repeatable_uses_and_legacy_counts_at_selection_and_execution(tmp_path):
+    db = Database(path=tmp_path / "database.json", remote_mirror=None)
+    db.create_country("A", {"resources": {"money": 0, "happiness": 0,
+                                            "factories": 0, "military_factories": 0,
+                                            "shipyards": 0, "divisions": 0, "ships": 0},
+                            "extra_resources": {}, "disabled_resources": [],
+                            "modifiers": {}, "players": [], "deals": []})
+    db.commit(lambda data: data.update(control_decision_history={"A": [9]}))
+    db.upsert_control_decision("A", {"number": 1, "name": "Repeat", "max_uses": 0})
+    aggregate = {"decision": {"country": "acting", "test": "total_count",
+                              "op": ">=", "value": 3}}
+    db.upsert_control_decision("A", {"number": 2, "name": "After three",
+                                      "conditions": [aggregate]})
+    service = DecisionWarService(db)
+    assert service.select_decision(country="A", number=2).status == "conditions_not_met"
+    for move in (1, 2):
+        assert service.select_decision(country="A", number=1).status == "saved"
+        MoveService(db).progress(caps={}, expected_move=move)
+    loaded = Database(path=db.path, remote_mirror=None)
+    snapshot = loaded.snapshot()
+    assert snapshot["control_decision_history"]["legacy_counts"] == {"A": {9: 1}}
+    assert len(snapshot["control_decision_history"]["uses"]) == 2
+    assert total_count(snapshot, "A") == 3
+    assert count(snapshot, "A", 1) == 2
+    assert count(snapshot, "A", 9) == 1
+    assert not used_in_move(snapshot, "A", 9, 1)
+    assert loaded.list_control_decisions("A")[1]["conditions"] == [aggregate]
+    assert DecisionWarService(loaded).select_decision(country="A", number=2).status == "saved"
+    result = MoveService(loaded).progress(caps={}, expected_move=3)
+    assert "A" in result.applied_decisions
+    assert total_count(Database(path=db.path, remote_mirror=None).snapshot(), "A") == 4
+
+
+def test_specific_decision_identity_survives_edit_delete_and_number_reuse(tmp_path):
+    db = Database(path=tmp_path / "database.json", remote_mirror=None)
+    db.create_country("A", {"resources": {"money": 0, "happiness": 0,
+                                            "factories": 0, "military_factories": 0,
+                                            "shipyards": 0, "divisions": 0, "ships": 0},
+                            "extra_resources": {}, "disabled_resources": [],
+                            "modifiers": {}, "players": [], "deals": []})
+    original = db.upsert_control_decision("A", {"number": 1, "name": "Original", "max_uses": 0})
+    exact_count = {"decision": {"country": "acting", "number": 1,
+                                "definition_id": original["id"], "test": "count",
+                                "op": "==", "value": 2}}
+    db.upsert_control_decision("A", {"number": 2, "name": "Requires original",
+                                      "conditions": [exact_count]})
+    service = DecisionWarService(db)
+    assert service.select_decision(country="A", number=2).status == "conditions_not_met"
+    for move in (1, 2):
+        assert service.select_decision(country="A", number=1).status == "saved"
+        MoveService(db).progress(caps={}, expected_move=move)
+        if move == 1:
+            edited = db.upsert_control_decision("A", {"number": 1, "name": "Edited", "max_uses": 0})
+            assert edited["id"] == original["id"]
+    assert db.delete_control_decision("A", 1)
+    replacement = db.upsert_control_decision("A", {"number": 1, "name": "Replacement", "max_uses": 0})
+    assert replacement["id"] != original["id"]
+    loaded = Database(path=db.path, remote_mirror=None)
+    snapshot = loaded.snapshot()
+    assert loaded.list_control_decisions("A")[1]["conditions"] == [exact_count]
+    assert count(snapshot, "A", 1, definition_id=original["id"]) == 2
+    assert count(snapshot, "A", 1, definition_id=replacement["id"]) == 0
+    assert evaluate_tree(exact_count, snapshot, EvaluationContext("A", 3)) is True
+    assert DecisionWarService(loaded).select_decision(country="A", number=2).status == "saved"
+    assert DecisionWarService(loaded).select_decision(country="A", number=1).status == "saved"
+    MoveService(loaded).progress(caps={}, expected_move=3)
+    snapshot = Database(path=db.path, remote_mirror=None).snapshot()
+    assert count(snapshot, "A", 1) == 3
+    assert count(snapshot, "A", 1, definition_id=original["id"]) == 2
+    assert count(snapshot, "A", 1, definition_id=replacement["id"]) == 1
+    assert evaluate_tree(exact_count, snapshot, EvaluationContext("A", 4)) is True
+    assert evaluate_tree({"decision": {"country": "acting", "number": 1,
+                                      "definition_id": original["id"], "test": "used"}},
+                         snapshot, EvaluationContext("A", 4)) is True
+    assert evaluate_tree({"decision": {"country": "acting", "number": 1,
+                                      "definition_id": replacement["id"], "test": "count",
+                                      "op": "==", "value": 1}},
+                         snapshot, EvaluationContext("A", 4)) is True
+    assert evaluate_tree({"decision": {"country": "acting", "number": 1,
+                                      "definition_id": original["id"], "test": "used_in_move",
+                                      "move": number(3)}},
+                         snapshot, EvaluationContext("A", 4)) is False
+    assert evaluate_tree({"decision": {"country": "acting", "number": 1,
+                                      "definition_id": replacement["id"], "test": "used_in_move",
+                                      "move": number(3)}},
+                         snapshot, EvaluationContext("A", 4)) is True
+    reloaded = Database(path=db.path, remote_mirror=None)
+    assert DecisionWarService(reloaded).select_decision(country="A", number=2).status == "saved"
+    assert "A" in MoveService(reloaded).progress(caps={}, expected_move=4).applied_decisions
+
+
+def test_legacy_number_identity_does_not_fabricate_dates_or_attach_to_new_definition():
+    snapshot = state()
+    snapshot["control_decision_history"] = {"A": [1, 1, 2]}
+    context = EvaluationContext("A", 4)
+    legacy_id = legacy_definition_id("A", 1)
+    assert total_count(snapshot, "A") == 3
+    assert evaluate_tree({"decision": {"country": "acting", "number": 1,
+                                      "definition_id": legacy_id, "test": "count",
+                                      "op": "==", "value": 2}}, snapshot, context)
+    assert evaluate_tree({"decision": {"country": "acting", "number": 1,
+                                      "definition_id": "new-id", "test": "not_used"}}, snapshot, context)
+    assert not evaluate_tree({"decision": {"country": "acting", "number": 1,
+                                          "definition_id": legacy_id, "test": "used_in_move",
+                                          "move": number(4)}}, snapshot, context)
+    snapshot["control_decision_history"] = {
+        "legacy_counts": {"A": {1: 2, 2: 1}},
+        "uses": [{"id": "new-use", "country": "A", "number": 1,
+                  "definition_id": "new-id", "revision": 1,
+                  "name": "Replacement", "source_move": 4}],
+    }
+    assert total_count(snapshot, "A") == 4
+    assert count(snapshot, "A", 1) == 3
+    assert count(snapshot, "A", 1, definition_id=legacy_id) == 2
+    assert count(snapshot, "A", 1, definition_id="new-id") == 1
+    assert not used_in_move(snapshot, "A", 1, 4, definition_id=legacy_id)
+    assert used_in_move(snapshot, "A", 1, 4, definition_id="new-id")
 
 
 def test_campaign_models_preserve_structured_conditions():
