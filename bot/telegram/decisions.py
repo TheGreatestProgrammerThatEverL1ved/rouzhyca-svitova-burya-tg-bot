@@ -74,7 +74,7 @@ async def show_country_decisions(
         for entry in visible_decisions:
             number = entry.get("number")
             local_failed, foreign_failed = condition_failures(
-                entry, snapshot, country_name
+                entry, snapshot, country_name, selection=True
             )
             resource_failed = projection_has_negative(snapshot, country_name, entry)
             available = _control_decision_is_available(entry, usage_counts)

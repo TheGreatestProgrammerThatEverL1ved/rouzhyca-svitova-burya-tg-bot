@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 from .state_changes import (
-    condition_is_supported,
     conditions_pass,
     match_country,
 )
@@ -47,22 +46,9 @@ def _target_countries(value: Any) -> tuple[str, ...]:
     return tuple(countries)
 
 
-def _conditions(value: Any) -> tuple[str, ...]:
-    if value is None:
-        entries: list[Any] = []
-    elif isinstance(value, str):
-        entries = [value]
-    elif isinstance(value, list):
-        entries = value
-    else:
-        raise ValueError("conditions must be a list")
-    result: list[str] = []
-    for raw_condition in entries:
-        condition = str(raw_condition or "").strip()
-        if not condition or not condition_is_supported(condition):
-            raise ValueError("unsupported condition")
-        result.append(condition)
-    return tuple(result)
+def _conditions(value: Any) -> tuple[str | dict[str, Any], ...]:
+    from .structured_conditions import normalize_conditions
+    return tuple(normalize_conditions(value))
 
 
 def _multiplier(value: Any) -> float:
@@ -86,7 +72,7 @@ class CampaignModifier:
     target_countries: tuple[str, ...]
     modifier_key: str
     multiplier: float
-    conditions: tuple[str, ...]
+    conditions: tuple[str | dict[str, Any], ...]
 
     @classmethod
     def from_mapping(cls, raw: Mapping[str, Any]) -> "CampaignModifier":

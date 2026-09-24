@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from html import escape
+import json
 import logging
 import math
 import re
@@ -410,8 +411,10 @@ def _format_condition_operand(token: str, translator: Optional[Translator]) -> s
 
 
 def _format_control_decision_condition(
-    condition: str, translator: Optional[Translator]
+    condition: str | Mapping[str, Any], translator: Optional[Translator]
 ) -> str:
+    if isinstance(condition, Mapping):
+        return json.dumps(condition, ensure_ascii=False, sort_keys=True)
     comparison = parse_condition_comparison(condition)
     if not comparison:
         return condition

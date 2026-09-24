@@ -688,19 +688,8 @@ class Database:
                     raise ValueError(
                         "country resource change values must be integers"
                     ) from exc
-        conditions: List[str] = []
-        raw_conditions = decision.get("conditions")
-        if isinstance(raw_conditions, str):
-            condition_text = raw_conditions.strip()
-            if condition_text:
-                conditions.append(condition_text)
-        elif isinstance(raw_conditions, list):
-            for condition in raw_conditions:
-                if condition is None:
-                    continue
-                condition_text = str(condition).strip()
-                if condition_text:
-                    conditions.append(condition_text)
+        from .domain.structured_conditions import normalize_conditions
+        conditions = normalize_conditions(decision.get("conditions"), validate_legacy=False)
         enabled = bool(decision.get("enabled", True))
         if "max_uses" in decision:
             max_uses_raw = decision.get("max_uses")

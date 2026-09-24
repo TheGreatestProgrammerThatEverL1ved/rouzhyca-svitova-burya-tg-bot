@@ -5,6 +5,7 @@ import re
 from typing import Any, Mapping, Optional
 
 from .resources import apply_resource_change, resource_value
+from .structured_conditions import EvaluationContext, evaluate_tree
 
 _OPERATORS = {
     ">": operator.gt,
@@ -23,19 +24,16 @@ def condition_key(token: str) -> str:
     return re.sub(r"\s+", "_", cleaned).strip("_")
 
 
-def conditions(value: Any) -> list[str]:
+def conditions(value: Any) -> list[str | dict[str, Any]]:
     entries = (
         [value]
-        if isinstance(value, str)
+        if isinstance(value, (str, Mapping))
         else value
         if isinstance(value, list)
         else []
     )
-    return [
-        str(entry).strip()
-        for entry in entries
-        if entry is not None and str(entry).strip()
-    ]
+    return [entry if isinstance(entry, Mapping) else str(entry).strip()
+            for entry in entries if entry is not None and (isinstance(entry, Mapping) or str(entry).strip())]
 
 
 def parse_condition_comparison(condition: str) -> Optional[tuple[str, str, str]]:
@@ -198,19 +196,33 @@ def global_condition_passes(condition: str, state: Mapping[str, Any]) -> bool:
 
 
 def global_conditions_pass(
-    definition: Mapping[str, Any], state: Mapping[str, Any]
+    definition: Mapping[str, Any], state: Mapping[str, Any],
+    *, context: EvaluationContext | None = None,
 ) -> bool:
-    return all(
-        global_condition_passes(entry, state)
+    context = context or EvaluationContext(None, int(state.get("global_variables", {}).get("move_number", 1)))
+    results = [
+        evaluate_tree(entry, state, context, global_only=True) if isinstance(entry, Mapping)
+        else global_condition_passes(entry, state)
         for entry in conditions(definition.get("conditions"))
-    )
+    ]
+    return all(results)
 
 
 def condition_failures(
-    definition: Mapping[str, Any], state: Mapping[str, Any], country: str
+    definition: Mapping[str, Any], state: Mapping[str, Any], country: str,
+    *, selection: bool = False, context: EvaluationContext | None = None,
 ) -> tuple[bool, bool]:
     local_failed = foreign_failed = False
+    context = context or EvaluationContext(country, int(state.get("global_variables", {}).get("move_number", 1)))
     for entry in conditions(definition.get("conditions")):
+        if isinstance(entry, Mapping):
+            result = evaluate_tree(entry, state, context, selection=selection)
+            local_failed |= result is False
+            foreign_failed |= result is None or (
+                not selection and result is False
+                and evaluate_tree(entry, state, context, selection=True) is None
+            )
+            continue
         if condition_passes(entry, state, country):
             continue
         comparison = parse_condition_comparison(entry)
@@ -229,9 +241,10 @@ def condition_failures(
 
 
 def conditions_pass(
-    definition: Mapping[str, Any], state: Mapping[str, Any], country: str
+    definition: Mapping[str, Any], state: Mapping[str, Any], country: str,
+    *, context: EvaluationContext | None = None,
 ) -> bool:
-    return not any(condition_failures(definition, state, country))
+    return not any(condition_failures(definition, state, country, context=context))
 
 
 def country_changes(raw: Any) -> dict[str, dict[str, int]]:

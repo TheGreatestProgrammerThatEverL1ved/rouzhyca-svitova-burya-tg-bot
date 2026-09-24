@@ -11,6 +11,7 @@ from .domain.campaign_effects import normalize_scheduled_effects
 from .domain.campaign_modifiers import normalize_campaign_modifiers
 from .domain.ownership import normalize_ownership
 from .domain.decision_history import legacy_definition_id, normalize_history
+from .domain.structured_conditions import normalize_conditions
 
 
 logger = logging.getLogger(__name__)
@@ -118,19 +119,10 @@ class DatabaseNormalizer:
                             continue
                     if parsed_resources:
                         country_resource_changes[target_country_name] = parsed_resources
-                conditions: List[str] = []
-                raw_conditions = entry.get("conditions")
-                if isinstance(raw_conditions, str):
-                    condition_text = raw_conditions.strip()
-                    if condition_text:
-                        conditions.append(condition_text)
-                elif isinstance(raw_conditions, list):
-                    for condition in raw_conditions:
-                        if condition is None:
-                            continue
-                        condition_text = str(condition).strip()
-                        if condition_text:
-                            conditions.append(condition_text)
+                try:
+                    conditions = normalize_conditions(entry.get("conditions"), validate_legacy=False)
+                except ValueError:
+                    continue
                 cleaned.append(
                     {
                         "id": str(entry.get("id") or legacy_definition_id(str(country), number)),

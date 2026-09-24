@@ -7,12 +7,12 @@ from typing import Any, Mapping, Optional
 from .state_changes import (
     apply_changes,
     apply_global_changes,
-    condition_is_supported,
     conditions_pass,
     global_conditions_pass,
     match_country,
     projection_has_negative,
 )
+from .structured_conditions import EvaluationContext
 
 
 COUNTRY_SCOPE = "country"
@@ -40,24 +40,9 @@ def _changes(value: Any, field_name: str) -> dict[str, int]:
     return result
 
 
-def _conditions(value: Any, *, global_only: bool) -> tuple[str, ...]:
-    if value is None:
-        entries: list[Any] = []
-    elif isinstance(value, str):
-        entries = [value]
-    elif isinstance(value, list):
-        entries = value
-    else:
-        raise ValueError("conditions must be a list")
-    result: list[str] = []
-    for raw_condition in entries:
-        condition = str(raw_condition or "").strip()
-        if not condition or not condition_is_supported(
-            condition, global_only=global_only
-        ):
-            raise ValueError("unsupported condition")
-        result.append(condition)
-    return tuple(result)
+def _conditions(value: Any, *, global_only: bool) -> tuple[str | dict[str, Any], ...]:
+    from .structured_conditions import normalize_conditions
+    return tuple(normalize_conditions(value, global_only=global_only))
 
 
 def _target_countries(value: Any) -> tuple[str, ...]:
@@ -89,7 +74,7 @@ class ScheduledCampaignEffect:
     start_move: int
     end_move: Optional[int]
     every_moves: int
-    conditions: tuple[str, ...]
+    conditions: tuple[str | dict[str, Any], ...]
     resource_changes: dict[str, int]
     global_changes: dict[str, int]
 
@@ -250,7 +235,8 @@ def apply_scheduled_effects(
             continue
         evaluation_state = deepcopy(state)
         if effect.scope == GLOBAL_SCOPE:
-            if not global_conditions_pass(effect.to_dict(), evaluation_state):
+            if not global_conditions_pass(effect.to_dict(), evaluation_state,
+                                          context=EvaluationContext(None, move)):
                 _skip(result, effect, "conditions")
                 continue
             globals_map = state.get("global_variables", {})
@@ -292,7 +278,8 @@ def apply_scheduled_effects(
             "resource_changes": effect.resource_changes,
         }
         for _, country in resolved_targets:
-            if not conditions_pass(definition, evaluation_state, country):
+            if not conditions_pass(definition, evaluation_state, country,
+                                   context=EvaluationContext(country, move)):
                 _skip(result, effect, "conditions", country=country)
                 continue
             if projection_has_negative(evaluation_state, country, definition):

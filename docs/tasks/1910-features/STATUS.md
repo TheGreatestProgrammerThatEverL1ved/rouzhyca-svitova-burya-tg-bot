@@ -2,11 +2,15 @@
 
 Branch: `features-for-1910`.
 
-**Step 2.1 — Decision consumption history and atomic move boundary is complete. Stop for independent review before Step 2.2.**
+**Step 2.2 — Structured predicates and evaluation context is complete. Stop for independent review before Step 2.3.**
+
+Validated JSON condition trees now support nested `all`/`any`/`not`, typed country/global/move comparisons, wars, and dated/count Decision history. An immutable context supplies acting country, evaluation/source moves, source occurrence ID, and explicit target/resource bindings. Missing bindings/references raise condition errors; selection defers only unresolved foreign leaves and execution evaluates the full tree. Legacy string conditions, old persisted definitions, global-only restrictions, and Decision selection behavior remain supported. Structured definitions round-trip through Decisions, Scheduled Effects, and Conditional Modifiers; the current Admin text editor remains a Step 2.4 concern. No country-specific predicate or Step 2.3 effect was added.
+
+Step 2.2 validation: focused condition/Decision/campaign suites **91 passed**, full hermetic suite **454 passed**, compile check passed, deterministic simulation **PASS** (25 countries, 50 players, three moves, 15 Telegram updates, zero remote I/O, final state digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`). Round-trip, non-mutation, legacy unknown strings, no invented dated history, invalid trees/bindings, selection/execution, and move boundaries are covered.
 
 Control Decision history now stores undated legacy counts and immutable dated use occurrences with country, number, stable definition ID, revision, source label, move, and unique use ID. Selection and rendering use one history query API; pending choices remain separate. Edited definitions keep their ID and increment their revision; deleted numbers can be reused only with a new ID, and new Admin numbering skips historical numbers. Move resolution, expected-move validation, and selection of persisted resource caps run in one database commit; static config caps remain the fallback when no persisted caps exist. Admin Next Move buttons carry their rendered move and stale callbacks report an already-advanced result without broadcasting. Production → decision → scheduled effects → caps order is unchanged. The atomic lock covers one Database instance/process; cross-process writers still require deployment serialization.
 
-Step 2.1 validation: focused decision/move/history/cap tests **70 passed**, full hermetic suite **437 passed**, compile check passed, deterministic simulation **PASS** (25 countries, 50 players, three moves, 15 Telegram updates, zero remote I/O, final state digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`). Save failure/retry, reload, stale and concurrent move requests, pre-commit writes including cap edits, static fallback, failed decisions, and definition reuse are covered. No Step 2.2 work started.
+Step 2.1 validation: focused decision/move/history/cap tests **70 passed**, full hermetic suite **437 passed**, compile check passed, deterministic simulation **PASS** (25 countries, 50 players, three moves, 15 Telegram updates, zero remote I/O, final state digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`). Save failure/retry, reload, stale and concurrent move requests, pre-commit writes including cap edits, static fallback, failed decisions, and definition reuse are covered.
 
 Phase 1 remains complete:
 
@@ -22,6 +26,6 @@ Phase 1 completion audit (Steps 1.1–1.4): ownership migration/conflict preserv
 
 Validation: focused Phase 1 set **121 passed**; `.venv/bin/python -m pytest -q` **425 passed**; `.venv/bin/python -m compileall -q bot scripts` passed; `.venv/bin/python scripts/run_game_simulation.py --json` **PASS** (25 countries, 50 players, three moves, 15 Telegram updates, zero remote I/O, final state digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`).
 
-Next bounded step after independent review: **2.2 — Structured predicates and evaluation context**. Do not begin it during this review checkpoint.
+Next bounded step after independent review: **2.3 — Transactional typed effects and exact assignment**. Do not begin it during this review checkpoint.
 
 Final validation now includes a manual-mechanics reconciliation **after** the final refinement pass: compare the implemented system with the tracker and canonical country sources, then deliver an accurate release operator checklist before history cleanup/PR.

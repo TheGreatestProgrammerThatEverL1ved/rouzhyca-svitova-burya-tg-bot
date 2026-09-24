@@ -70,7 +70,7 @@ class DecisionWarService:
             if decision.get("enabled", True) is False:
                 result = DecisionResult("disabled", country, number)
                 return
-            local_failed, _ = condition_failures(decision, state, country)
+            local_failed, _ = condition_failures(decision, state, country, selection=True)
             if local_failed or projection_has_negative(state, country, decision):
                 result = DecisionResult("conditions_not_met", country, number)
                 return
