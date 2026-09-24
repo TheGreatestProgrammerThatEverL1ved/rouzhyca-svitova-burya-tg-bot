@@ -479,10 +479,10 @@ async def _exercise_telegram(
     )
 
 
-def _move_timing(database: Database, caps: Mapping[str, Any]) -> tuple[Any, MoveSimulationTiming]:
+def _move_timing(database: Database) -> tuple[Any, MoveSimulationTiming]:
     move_number = int(database.snapshot()["global_variables"]["move_number"])
     started = perf_counter_ns()
-    result = MoveService(database).progress(caps=caps, expected_move=move_number)
+    result = MoveService(database).progress(caps={}, expected_move=move_number)
     timing = MoveSimulationTiming(
         move_number=move_number,
         duration_ns=perf_counter_ns() - started,
@@ -642,7 +642,7 @@ def run_game_simulation(
 
     move_results: list[Any] = []
     move_timings: list[MoveSimulationTiming] = []
-    move_one, timing = _move_timing(database, caps)
+    move_one, timing = _move_timing(database)
     move_results.append(move_one)
     move_timings.append(timing)
     _require(
@@ -661,7 +661,7 @@ def run_game_simulation(
         "Tension-triggered Campaign Modifier did not activate after move 1",
     )
 
-    move_two, timing = _move_timing(database, caps)
+    move_two, timing = _move_timing(database)
     move_results.append(move_two)
     move_timings.append(timing)
     before_reload = database.snapshot()
@@ -706,7 +706,7 @@ def run_game_simulation(
         "Wartime construction modifier leaked after peace",
     )
 
-    move_three, timing = _move_timing(reloaded_database, caps)
+    move_three, timing = _move_timing(reloaded_database)
     move_results.append(move_three)
     move_timings.append(timing)
     final_state = reloaded_database.snapshot()

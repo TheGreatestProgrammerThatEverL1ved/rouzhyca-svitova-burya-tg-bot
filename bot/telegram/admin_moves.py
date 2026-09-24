@@ -9,7 +9,7 @@ from telegram.constants import ParseMode
 
 from ..application import MoveService
 from ..application.moves import StaleMoveError
-from ..config import BotConfig
+from ..config import BotConfig, resource_caps_to_dict
 from ..database import Database
 from ..keyboards import main_menu
 from ..logging_utils import get_game_logger, log_game_event, system_actor
@@ -21,7 +21,6 @@ from .common import (
     _current_move_number,
     _format_decision_changes,
     _normalise_country_resource_changes,
-    _runtime_resource_caps,
     format_war_status_lines as _format_war_status_lines,
     get_translator as _get_translator,
     welcome_intro_text as _welcome_intro_text,
@@ -84,7 +83,7 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
     applied_decisions: Dict[str, Dict[str, Any]] = {}
     failed_decisions: Dict[str, Dict[str, Any]] = {}
 
-    caps = _runtime_resource_caps(context, config, db)
+    caps = resource_caps_to_dict(config.resource_caps)
     move_result = MoveService(db).progress(caps=caps, expected_move=expected_move)
     applied_decisions = move_result.applied_decisions
     failed_decisions = move_result.failed_decisions

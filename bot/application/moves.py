@@ -15,13 +15,20 @@ class MoveService:
         self._database = database
 
     def progress(self, *, caps: Mapping[str, Any], expected_move: int) -> MoveResult:
+        """Use persisted caps from the committed state; ``caps`` is a static fallback."""
         result: MoveResult | None = None
 
         def commit(state: dict[str, Any]) -> None:
             nonlocal result
             if current_move(state) != expected_move:
                 raise StaleMoveError(f"Move {expected_move} has already advanced")
-            result = resolve_move(state, caps=caps)
+            persisted_caps = state.get("resource_caps")
+            effective_caps = (
+                persisted_caps
+                if isinstance(persisted_caps, Mapping) and persisted_caps
+                else caps
+            )
+            result = resolve_move(state, caps=effective_caps)
             state.clear()
             state.update(result.state)
 

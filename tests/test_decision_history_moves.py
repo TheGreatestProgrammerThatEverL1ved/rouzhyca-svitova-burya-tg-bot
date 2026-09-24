@@ -176,6 +176,43 @@ def test_move_uses_writes_that_arrive_before_its_commit(tmp_path):
     assert count(state, "A", 1) == 1
 
 
+def test_move_uses_cap_edit_committed_before_its_transaction(tmp_path):
+    db = _db(tmp_path)
+    db.commit(lambda state: state["countries"]["A"]["resources"].update(factories=1))
+    db.set_resource_cap("money", {"max": 100})
+    caps_read_before_commit = db.get_resource_caps()
+    original_commit = db.commit
+
+    def commit_after_cap_edit(mutator, **kwargs):
+        db.commit = original_commit
+        db.set_resource_cap("money", {"max": 20})
+        return original_commit(mutator, **kwargs)
+
+    db.commit = commit_after_cap_edit
+    MoveService(db).progress(caps=caps_read_before_commit, expected_move=1)
+    state = db.snapshot()
+    assert state["resource_caps"]["money"]["max"] == 20
+    assert state["countries"]["A"]["resources"]["money"] == 20
+
+
+def test_static_cap_fallback_after_last_persisted_cap_is_removed(tmp_path):
+    db = _db(tmp_path)
+    db.commit(lambda state: state["countries"]["A"]["resources"].update(factories=1))
+    db.set_resource_cap("money", {"max": 10})
+    original_commit = db.commit
+
+    def commit_after_cap_removal(mutator, **kwargs):
+        db.commit = original_commit
+        db.delete_resource_cap("money")
+        return original_commit(mutator, **kwargs)
+
+    db.commit = commit_after_cap_removal
+    MoveService(db).progress(caps={"money": {"max": 35}}, expected_move=1)
+    state = db.snapshot()
+    assert state["resource_caps"] == {}
+    assert state["countries"]["A"]["resources"]["money"] == 35
+
+
 def test_concurrent_expected_move_requests_have_one_winner(tmp_path):
     db = _db(tmp_path)
     db.upsert_control_decision("A", {"number": 1, "name": "Manual"})
@@ -210,3 +247,20 @@ async def test_old_admin_move_button_reports_stale_without_broadcast(tmp_path, m
         "This move has already advanced. Open Admin Panel again.", show_alert=True,
     )
     context.bot.send_message.assert_not_awaited()
+
+
+@pytest.mark.anyio("asyncio")
+async def test_admin_move_static_fallback_ignores_stale_cap_cache(tmp_path, monkeypatch):
+    db = _db(tmp_path)
+    db.commit(lambda state: state["countries"]["A"]["resources"].update(factories=1))
+    config = BotConfig(bot_token="token", resource_caps={"money": {"max": 30}})
+    context = SimpleNamespace(
+        application=SimpleNamespace(bot_data={"resource_caps": {"money": {"max": 5}}}),
+        bot=AsyncMock(),
+    )
+    monkeypatch.setattr(admin_moves, "_broadcast_to_all_players", AsyncMock())
+    monkeypatch.setattr(admin_moves.trade_workflow, "broadcast_standard_trades", AsyncMock())
+
+    await admin_moves.perform_next_move(context, config, db, expected_move=1)
+
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 30
