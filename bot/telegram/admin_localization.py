@@ -1529,5 +1529,5 @@ async def _apply_registration_password(
             confirmation,
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )

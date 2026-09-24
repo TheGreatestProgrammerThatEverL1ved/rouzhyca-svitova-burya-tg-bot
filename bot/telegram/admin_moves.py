@@ -8,6 +8,7 @@ from typing import Any, Dict
 from telegram.constants import ParseMode
 
 from ..application import MoveService
+from ..application.moves import StaleMoveError
 from ..config import BotConfig
 from ..database import Database
 from ..keyboards import main_menu
@@ -31,8 +32,21 @@ logger = logging.getLogger(__name__)
 game_logger = get_game_logger()
 
 
-async def _admin_next_move(query, context, config: BotConfig, db: Database) -> None:
-    await perform_next_move(context, config, db)
+async def _admin_next_move(query, params, context, config: BotConfig, db: Database) -> None:
+    try:
+        expected_move = int(params[0]) if len(params) == 1 else None
+    except ValueError:
+        expected_move = None
+    if expected_move is None:
+        translate = _get_translator(context, query.from_user.id)
+        await query.answer(translate("admin", "next_move_stale", default="This move has already advanced. Open Admin Panel again."), show_alert=True)
+        return
+    try:
+        await perform_next_move(context, config, db, expected_move=expected_move)
+    except StaleMoveError:
+        translate = _get_translator(context, query.from_user.id)
+        await query.answer(translate("admin", "next_move_stale", default="This move has already advanced. Open Admin Panel again."), show_alert=True)
+        return
     message = query.message
     chat_id = message.chat_id if message else query.from_user.id
     translate = _get_translator(context, query.from_user.id)
@@ -62,31 +76,24 @@ async def _admin_next_move(query, context, config: BotConfig, db: Database) -> N
     )
 
 
-async def perform_next_move(context, config: BotConfig, db: Database) -> None:
+async def perform_next_move(context, config: BotConfig, db: Database, *, expected_move: int) -> None:
     timestamp = time.time()
     actor = system_actor("next_move")
-    before_snapshot = db.snapshot()
     tracked_resources = {"money", "divisions", "ships"}
-    before_states: Dict[str, Dict[str, int]] = {}
-    for name, info in before_snapshot.get("countries", {}).items():
-        resources = info.get("resources", {}) if isinstance(info, dict) else {}
-        before_states[name] = {
-            key: int(resources.get(key, 0)) for key in tracked_resources
-        }
 
     applied_decisions: Dict[str, Dict[str, Any]] = {}
     failed_decisions: Dict[str, Dict[str, Any]] = {}
 
     caps = _runtime_resource_caps(context, config, db)
-    move_result = MoveService(db).progress(caps=caps)
+    move_result = MoveService(db).progress(caps=caps, expected_move=expected_move)
     applied_decisions = move_result.applied_decisions
     failed_decisions = move_result.failed_decisions
 
-    final_snapshot = db.snapshot()
+    final_snapshot = move_result.state
     for name, info in final_snapshot.get("countries", {}).items():
         resources = info.get("resources", {}) if isinstance(info, dict) else {}
         after_values = {key: int(resources.get(key, 0)) for key in tracked_resources}
-        before_values = before_states.get(name, {key: 0 for key in tracked_resources})
+        before_values = move_result.before_resources.get(name, {key: 0 for key in tracked_resources})
         metadata = {"handler": "perform_next_move"}
         if name in applied_decisions:
             metadata["applied_decision"] = applied_decisions[name]

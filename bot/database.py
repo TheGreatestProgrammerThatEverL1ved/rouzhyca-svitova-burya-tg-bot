@@ -34,6 +34,7 @@ from .domain.ownership import (
     replace_countries,
     singular_player_country,
 )
+from .domain.decision_history import count as decision_use_count, history as decision_history
 from .storage import R2Storage
 from .persistence import (
     DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
@@ -72,7 +73,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "resource_caps": {},
     "control_decisions": {},
     "control_decision_choices": {},
-    "control_decision_history": {},
+    "control_decision_history": {"legacy_counts": {}, "uses": []},
     "scheduled_campaign_effects": [],
     "campaign_modifiers": [],
     "wars": {},
@@ -608,10 +609,13 @@ class Database:
             return deepcopy(sorted(decisions, key=lambda item: item.get("number", 0)))
 
     def next_control_decision_number(self, country: str) -> int:
-        decisions = self.list_control_decisions(country)
-        if not decisions:
-            return 1
-        return int(max(int(entry.get("number", 0)) for entry in decisions) + 1)
+        with self._lock:
+            decisions = self._data.setdefault("control_decisions", {}).get(country, [])
+            record = decision_history(self._data)
+            numbers = [int(entry.get("number", 0)) for entry in decisions]
+            numbers.extend(record["legacy_counts"].get(country, {}))
+            numbers.extend(use["number"] for use in record["uses"] if use["country"] == country)
+            return max(numbers, default=0) + 1
 
     def upsert_control_decision(self, country: str, decision: Dict[str, Any]) -> Dict[str, Any]:
         try:
@@ -731,10 +735,14 @@ class Database:
                 except (TypeError, ValueError):
                     entry_number = None
                 if entry_number == number:
+                    payload["id"] = entry.get("id") or f"legacy:{country}:{number}"
+                    payload["revision"] = int(entry.get("revision", 1)) + 1
                     entries[idx] = payload
                     replaced = True
                     break
             if not replaced:
+                payload["id"] = uuid.uuid4().hex
+                payload["revision"] = 1
                 entries.append(payload)
             entries.sort(key=lambda item: item.get("number", 0))
 
@@ -779,29 +787,11 @@ class Database:
                 return ControlDecisionChoiceResult.NOT_FOUND
             if entry.get("enabled", True) is False:
                 return ControlDecisionChoiceResult.NOT_FOUND
-            history = self._data.setdefault("control_decision_history", {})
-            raw_counts = history.get(country, {})
-            counts: Dict[int, int] = {}
-            if isinstance(raw_counts, dict):
-                for key, value in raw_counts.items():
-                    try:
-                        count_number = int(key)
-                        count_value = int(value)
-                    except (TypeError, ValueError):
-                        continue
-                    counts[count_number] = count_value
-            elif isinstance(raw_counts, list):
-                for value in raw_counts:
-                    try:
-                        count_number = int(value)
-                    except (TypeError, ValueError):
-                        continue
-                    counts[count_number] = counts.get(count_number, 0) + 1
             try:
                 max_uses = int(entry.get("max_uses", 1))
             except (TypeError, ValueError):
                 max_uses = 1
-            if max_uses > 0 and counts.get(int(number), 0) >= max_uses:
+            if max_uses > 0 and decision_use_count(self._data, country, int(number), definition_id=entry.get("id") or f"legacy:{country}:{number}") >= max_uses:
                 return ControlDecisionChoiceResult.ALREADY_USED
 
             def mutator(data: Dict[str, Any]) -> None:

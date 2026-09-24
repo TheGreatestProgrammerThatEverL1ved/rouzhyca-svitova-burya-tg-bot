@@ -8,6 +8,7 @@ import pytest
 
 from bot.application import CountryService, DecisionWarService, MoveService, TradeService
 from bot.database import Database
+from bot.domain.decision_history import count as decision_use_count
 from bot.models import Trade
 from bot.utils import trade_to_record
 
@@ -216,7 +217,7 @@ def test_control_decision_named_war_condition_remains_compatible(tmp_path):
 
     assert service.select_decision(country="A", number=1).status == "saved"
 
-    result = MoveService(db).progress(caps={})
+    result = MoveService(db).progress(caps={}, expected_move=1)
 
     assert result.applied_decisions["A"]["number"] == 1
     assert db.snapshot()["countries"]["A"]["resources"]["money"] == 1
@@ -245,7 +246,7 @@ def test_decision_selection_defers_foreign_failure_until_move_resolution(tmp_pat
 
     assert DecisionWarService(db).select_decision(country="A", number=1).status == "saved"
 
-    result = MoveService(db).progress(caps={})
+    result = MoveService(db).progress(caps={}, expected_move=1)
     snapshot = db.snapshot()
     assert result.failed_decisions["A"]["number"] == 1
     assert snapshot["countries"]["A"]["resources"]["money"] == 10
@@ -299,7 +300,7 @@ def test_move_service_resolves_and_commits_once(tmp_path):
     save = Mock(wraps=db._store.save)
     db._store.save = save
 
-    result = MoveService(db).progress(caps={})
+    result = MoveService(db).progress(caps={}, expected_move=1)
 
     assert save.call_count == 1
     assert result.move_number == 1
@@ -307,7 +308,7 @@ def test_move_service_resolves_and_commits_once(tmp_path):
     assert snapshot["countries"]["A"]["resources"]["money"] == 4
     assert snapshot["countries"]["B"]["resources"]["oil"] == 3
     assert snapshot["global_variables"] == {"move_number": 2, "tension": 2}
-    assert snapshot["control_decision_history"]["A"][1] == 1
+    assert decision_use_count(snapshot, "A", 1) == 1
     assert snapshot["control_decision_choices"] == {}
 
 

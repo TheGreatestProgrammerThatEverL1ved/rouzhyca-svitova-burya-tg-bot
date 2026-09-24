@@ -314,7 +314,8 @@ async def _handle_custom_country_input(
                 _admin_translator(
                     context,
                     update.effective_user.id if update and update.effective_user else None,
-                )
+                ),
+                move_number=int(db.snapshot()["global_variables"]["move_number"]),
             ),
         )
         await message.reply_text(
@@ -692,7 +693,7 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
                 country=escape(template.name),
             ),
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
         return
 
@@ -740,7 +741,7 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
                 country=escape(candidate),
             ),
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
         return
 
@@ -929,7 +930,7 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
                 country=escape(country_name),
             ),
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
         return
 
@@ -1310,7 +1311,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             await query.edit_message_text(
                 confirmation,
                 parse_mode=ParseMode.HTML,
-                reply_markup=admin_panel_keyboard(translate),
+                reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
             )
             return
         if len(params) > 1 and params[1] == "back":
@@ -1452,7 +1453,7 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
         )
         await query.edit_message_text(
             confirmation,
-            parse_mode=ParseMode.HTML, reply_markup=admin_panel_keyboard(translate),
+            parse_mode=ParseMode.HTML, reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
         return
 
@@ -4434,7 +4435,7 @@ async def _apply_resource_adjustment(
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
     elif user_message is not None:
         await user_message.reply_text(result_text, parse_mode=ParseMode.HTML)
@@ -4959,7 +4960,7 @@ async def _apply_admin_promotion(
         await query.edit_message_text(
             text,
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
         _clear_admin_state(context)
         return
@@ -4973,7 +4974,7 @@ async def _apply_admin_promotion(
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
     elif message is not None:
         await message.reply_text(text, parse_mode=ParseMode.HTML)

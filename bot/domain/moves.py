@@ -9,12 +9,14 @@ from .campaign_modifiers import resolve_all_effective_modifiers
 from .state_changes import apply_changes, condition_failures, projection_has_negative
 from .economy import calculate_production, enforce_caps
 from .resources import BASE_RESOURCES, apply_resource_change
+from .decision_history import append_use, count as decision_use_count, legacy_definition_id
 
 
 @dataclass
 class MoveResult:
     state: dict[str, Any]
     move_number: int
+    before_resources: dict[str, dict[str, int]] = field(default_factory=dict)
     applied_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
     failed_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
     applied_scheduled_effects: list[dict[str, Any]] = field(default_factory=list)
@@ -50,12 +52,18 @@ def resolve_move(
 ) -> MoveResult:
     state = deepcopy(source)
     move = current_move(state)
-    result = MoveResult(state=state, move_number=move)
+    tracked = ("money", "divisions", "ships")
+    result = MoveResult(
+        state=state,
+        move_number=move,
+        before_resources={name: {key: int(info.get("resources", {}).get(key, 0))
+                                 for key in tracked}
+                          for name, info in state.get("countries", {}).items()},
+    )
     countries = state.setdefault("countries", {})
     globals_map = state.setdefault("global_variables", {})
     decisions = state.setdefault("control_decisions", {})
     choices = state.setdefault("control_decision_choices", {})
-    history = state.setdefault("control_decision_history", {})
     production_snapshot = deepcopy(state)
     production_modifiers = resolve_all_effective_modifiers(production_snapshot)
 
@@ -75,17 +83,17 @@ def resolve_move(
         entry = next((item for item in decisions.get(name, []) if int(item.get("number", -1)) == number), None)
         if not entry:
             continue
+        definition_id = entry.get("id") or legacy_definition_id(name, number)
+        maximum = int(entry.get("max_uses", 1))
+        if maximum > 0 and decision_use_count(state, name, number, definition_id=definition_id) >= maximum:
+            continue
         local_failed, foreign_failed = condition_failures(entry, state, name)
         if local_failed or foreign_failed or projection_has_negative(state, name, entry):
             if foreign_failed or projection_has_negative(state, name, entry):
                 result.failed_decisions[name] = {"number": entry.get("number"), "name": entry.get("name")}
             continue
         apply_changes(state, name, entry)
-        usage = history.setdefault(name, {})
-        if not isinstance(usage, dict):
-            usage = {}
-            history[name] = usage
-        usage[number] = int(usage.get(number, 0)) + 1
+        append_use(state, name, entry, move)
         result.applied_decisions[name] = {
             key: entry.get(key, {} if key.endswith("changes") else None)
             for key in ("number", "name", "resource_changes", "global_changes", "country_resource_changes")

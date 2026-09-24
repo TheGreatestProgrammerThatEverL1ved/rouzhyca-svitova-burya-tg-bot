@@ -298,7 +298,7 @@ def signature_buttons(signatures: dict, players_lookup: dict) -> List[InlineKeyb
     return buttons
 
 
-def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboardMarkup:
+def admin_panel_keyboard(translate: Optional[Translator] = None, *, move_number: int) -> InlineKeyboardMarkup:
     rows = [
         [
             InlineKeyboardButton(
@@ -463,7 +463,7 @@ def admin_panel_keyboard(translate: Optional[Translator] = None) -> InlineKeyboa
             ),
             InlineKeyboardButton(
                 text=_resolve_text(translate, "admin_panel", "next_move", "⏭️ Next move"),
-                callback_data="admin:next_move",
+                callback_data=f"admin:next_move:{move_number}",
             ),
         ],
         [

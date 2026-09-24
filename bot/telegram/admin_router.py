@@ -50,7 +50,7 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         _admin_state(context)["translator"] = translate
         await query.edit_message_text(
             translate("admin_panel", "heading", default="Admin panel"),
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
             parse_mode=ParseMode.HTML,
         )
         return
@@ -222,7 +222,7 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         return
 
     if command == "next_move":
-        await _admin_next_move(query, context, config, db)
+        await _admin_next_move(query, parts[1:], context, config, db)
         return
 
     await query.answer()

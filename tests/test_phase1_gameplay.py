@@ -6,6 +6,7 @@ import pytest
 
 from bot.config import BotConfig
 from bot.database import Database
+from bot.domain.decision_history import count as decision_use_count
 from bot.domain.state_changes import condition_failures, conditions_pass, country_at_war
 from bot.i18n import I18nManager
 from bot.models import Trade
@@ -278,7 +279,7 @@ async def test_move_ignores_legacy_campaign_fields_and_keeps_core_order(
     save = Mock(wraps=database._store.save)
     monkeypatch.setattr(database._store, "save", save)
 
-    await admin_moves.perform_next_move(context, config, database)
+    await admin_moves.perform_next_move(context, config, database, expected_move=1)
 
     assert save.call_count == 1
     snapshot = database.snapshot()
@@ -286,7 +287,7 @@ async def test_move_ignores_legacy_campaign_fields_and_keeps_core_order(
     assert snapshot["global_variables"]["tension"] == 2
     assert snapshot["global_variables"]["move_number"] == 2
     assert snapshot["control_decision_choices"] == {}
-    assert snapshot["control_decision_history"]["A"][1] == 1
+    assert decision_use_count(snapshot, "A", 1) == 1
     assert snapshot["rules"]["broadcast_standard_trades"]["enabled"] is False
     assert snapshot["passive_effects"][0]["per_building"] == {"factories": 2.0}
     await broadcasts["move decisions"](123)

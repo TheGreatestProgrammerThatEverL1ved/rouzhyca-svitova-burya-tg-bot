@@ -2,7 +2,13 @@
 
 Branch: `features-for-1910`.
 
-**Phase 1 — Multi-country ownership and controller model is complete. Stop for independent review before Step 2.1.**
+**Step 2.1 — Decision consumption history and atomic move boundary is complete. Stop for independent review before Step 2.2.**
+
+Control Decision history now stores undated legacy counts and immutable dated use occurrences with country, number, stable definition ID, revision, source label, move, and unique use ID. Selection and rendering use one history query API; pending choices remain separate. Edited definitions keep their ID and increment their revision; deleted numbers can be reused only with a new ID, and new Admin numbering skips historical numbers. Move resolution and expected-move validation run in one database commit. Admin Next Move buttons carry their rendered move and stale callbacks report an already-advanced result without broadcasting. Production → decision → scheduled effects → caps order is unchanged. The atomic lock covers one Database instance/process; cross-process writers still require deployment serialization.
+
+Step 2.1 validation: focused decision/move/history tests, full hermetic suite **434 passed**, compile check passed, deterministic simulation **PASS** (25 countries, 50 players, three moves, 15 Telegram updates, zero remote I/O, final state digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`). Save failure/retry, reload, stale and concurrent move requests, pre-commit writes, failed decisions, and definition reuse are covered. No Step 2.2 work started.
+
+Phase 1 remains complete:
 
 Admin assignment now offers distinct add and replace actions from both the player button and manual-ID paths. Removal offers one selected country or all countries. Actions recheck Admin authority and live records; short-lived action tokens reject stale buttons. Player and role selectors display every controlled country. Assignment, unassignment, and country deletion logs include previous and new ownership sets. Ownership changes refresh pending trade notifications, removing Sign/Revoke buttons from former controllers. EN/UK prompts and contextual Help cover two-country ownership, per-country decisions, and trade origin.
 
@@ -16,6 +22,6 @@ Phase 1 completion audit (Steps 1.1–1.4): ownership migration/conflict preserv
 
 Validation: focused Phase 1 set **121 passed**; `.venv/bin/python -m pytest -q` **425 passed**; `.venv/bin/python -m compileall -q bot scripts` passed; `.venv/bin/python scripts/run_game_simulation.py --json` **PASS** (25 countries, 50 players, three moves, 15 Telegram updates, zero remote I/O, final state digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`).
 
-Next bounded step after independent review: **2.1 — Decision consumption history and atomic move boundary**. Do not begin Phase 2 during this review checkpoint.
+Next bounded step after independent review: **2.2 — Structured predicates and evaluation context**. Do not begin it during this review checkpoint.
 
 Final validation now includes a manual-mechanics reconciliation **after** the final refinement pass: compare the implemented system with the tracker and canonical country sources, then deliver an accurate release operator checklist before history cleanup/PR.

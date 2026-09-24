@@ -188,7 +188,7 @@ def test_build_language_keyboard_current_language_suffix_translation():
 def test_admin_panel_keyboard_layout_and_callbacks():
     translator = StubTranslator()
 
-    keyboard = keyboards.admin_panel_keyboard(translator)
+    keyboard = keyboards.admin_panel_keyboard(translator, move_number=7)
 
     expected_action_callbacks = [
         ["admin:create_country", "admin:remove_country"],
@@ -202,7 +202,7 @@ def test_admin_panel_keyboard_layout_and_callbacks():
         ["admin:deals", "admin:tradable_resources"],
         ["admin:control_decisions", "admin:campaign_effects"],
         ["admin:campaign_modifiers", "admin:wars"],
-        ["admin:globals", "admin:next_move"],
+        ["admin:globals", "admin:next_move:7"],
         ["admin:announcement", "admin:edit_texts"],
     ]
     actual_action_callbacks = [

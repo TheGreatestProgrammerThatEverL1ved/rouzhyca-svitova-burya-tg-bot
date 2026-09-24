@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Admin ownership actions add distinct add, replace, remove-one and remove-all callbacks.
+    # Admin move callbacks include the rendered move number for replay protection.
     assert len(expressions) == 283
-    assert fingerprint == "cc88a4de328df9b08ff635a3a3c01b48759346ce4d169b52d7f3347d95b78523"
+    assert fingerprint == "8ec0033bb7d102e2d6d870a033879846c843639fa2e2d31034e0091c233b9fd0"
 
 
 def test_domain_and_application_remain_telegram_independent():

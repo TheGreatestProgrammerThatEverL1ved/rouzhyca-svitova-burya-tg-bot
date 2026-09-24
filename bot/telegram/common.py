@@ -421,26 +421,13 @@ def _format_control_decision_condition(
     return f"{left_text} {operator_token} {right_text}"
 
 
-def _control_decision_usage_counts(history_entry: Any) -> Dict[int, int]:
-    counts: Dict[int, int] = {}
-    if isinstance(history_entry, dict):
-        for key, value in history_entry.items():
-            try:
-                number = int(key)
-                count = int(value)
-            except (TypeError, ValueError):
-                continue
-            if count <= 0:
-                continue
-            counts[number] = count
-    elif isinstance(history_entry, list):
-        for value in history_entry:
-            try:
-                number = int(value)
-            except (TypeError, ValueError):
-                continue
-            counts[number] = counts.get(number, 0) + 1
-    return counts
+def _control_decision_usage_counts(state: Mapping[str, Any], country: str, decisions: list[dict[str, Any]]) -> Dict[int, int]:
+    from ..domain.decision_history import count, legacy_definition_id
+
+    return {int(entry["number"]): count(
+        state, country, int(entry["number"]),
+        definition_id=entry.get("id") or legacy_definition_id(country, int(entry["number"])),
+    ) for entry in decisions}
 
 
 def _control_decision_max_uses(entry: Mapping[str, Any]) -> int:

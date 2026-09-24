@@ -503,8 +503,7 @@ async def _render_control_decision_list(
     decisions = db.list_control_decisions(country)
     move_number = _current_move_number(snapshot)
     selection = snapshot.get("control_decision_choices", {}).get(country)
-    history_entry = snapshot.get("control_decision_history", {}).get(country, {})
-    usage_counts = _control_decision_usage_counts(history_entry)
+    usage_counts = _control_decision_usage_counts(snapshot, country, decisions)
     selected_number: Optional[int] = None
     if selection and int(selection.get("move", 0)) == move_number:
         try:

@@ -6,6 +6,7 @@ from typing import Any, Callable
 
 from ..database import Database
 from ..domain.moves import current_move
+from ..domain.decision_history import count as decision_use_count, legacy_definition_id
 from ..domain.ownership import player_controls_country
 from ..domain.state_changes import condition_failures, projection_has_negative
 
@@ -73,7 +74,7 @@ class DecisionWarService:
             if local_failed or projection_has_negative(state, country, decision):
                 result = DecisionResult("conditions_not_met", country, number)
                 return
-            count = _usage_count(state.get("control_decision_history", {}).get(country, {}), number)
+            count = decision_use_count(state, country, number, definition_id=decision.get("id") or legacy_definition_id(country, number))
             maximum = _integer(decision.get("max_uses"), 1)
             if maximum > 0 and count >= maximum:
                 result = DecisionResult("already_used", country, number)
@@ -131,14 +132,6 @@ class DecisionWarService:
 def _markers(state: dict[str, Any], *countries: str) -> dict[str, dict[str, int]]:
     choices = state.get("control_decision_choices", {})
     return {country: {key: int(value) for key, value in choices[country].items() if key in {"number", "move"}} for country in countries if isinstance(choices.get(country), dict) and "number" in choices[country]}
-
-
-def _usage_count(value: Any, number: int) -> int:
-    if isinstance(value, dict):
-        return _integer(value.get(number, value.get(str(number))), 0)
-    if isinstance(value, list):
-        return sum(_integer(item, -1) == number for item in value)
-    return 0
 
 
 def _integer(value: Any, default: int) -> int:

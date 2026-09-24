@@ -19,6 +19,7 @@ from ..application import DecisionWarService, MoveService, TradeService
 from ..config import BotConfig
 from ..database import Database
 from ..domain.campaign_modifiers import resolve_effective_modifiers
+from ..domain.decision_history import counts_for_country
 from ..i18n import I18nManager
 
 
@@ -481,7 +482,7 @@ async def _exercise_telegram(
 def _move_timing(database: Database, caps: Mapping[str, Any]) -> tuple[Any, MoveSimulationTiming]:
     move_number = int(database.snapshot()["global_variables"]["move_number"])
     started = perf_counter_ns()
-    result = MoveService(database).progress(caps=caps)
+    result = MoveService(database).progress(caps=caps, expected_move=move_number)
     timing = MoveSimulationTiming(
         move_number=move_number,
         duration_ns=perf_counter_ns() - started,
@@ -517,9 +518,7 @@ def _stable_projection(state: Mapping[str, Any], move_results: list[Any]) -> dic
         "aurelia_resources": dict(primary["resources"]),
         "aurelia_extra_resources": dict(primary["extra_resources"]),
         "borealis_resources": dict(trade_country["resources"]),
-        "decision_history": dict(
-            state["control_decision_history"].get(_PRIMARY_COUNTRY, {})
-        ),
+        "decision_history": counts_for_country(state, _PRIMARY_COUNTRY),
         "decision_choices": dict(state["control_decision_choices"]),
         "deal_purchases": dict(state.get("deal_purchases", {}).get(_PRIMARY_COUNTRY, {})),
         "active_trades": sorted(state["trades"]),
@@ -651,7 +650,7 @@ def run_game_simulation(
         "Selected Control Decision did not execute on move 1",
     )
     _require(
-        database.snapshot()["control_decision_history"][_PRIMARY_COUNTRY] == {1: 1},
+        counts_for_country(database.snapshot(), _PRIMARY_COUNTRY) == {1: 1},
         "Control Decision usage history was not persisted",
     )
     _require_close(

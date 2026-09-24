@@ -1,6 +1,7 @@
 {
   "admin": {
-    "next_move_executed": "Next move executed for all countries."
+    "next_move_executed": "Next move executed for all countries.",
+    "next_move_stale": "This move has already advanced. Open Admin Panel again."
   },
   "move_broadcast": {
     "header": "Move {move} control decisions:",

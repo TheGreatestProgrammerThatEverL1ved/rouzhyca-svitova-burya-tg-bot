@@ -51,8 +51,7 @@ async def show_country_decisions(
     )
     emoji_map = _resource_emojis(context)
     current_move = _current_move_number(snapshot)
-    history_entry = snapshot.get("control_decision_history", {}).get(country_name, {})
-    usage_counts = _control_decision_usage_counts(history_entry)
+    usage_counts = _control_decision_usage_counts(snapshot, country_name, decisions)
     selection = snapshot.get("control_decision_choices", {}).get(country_name)
     selected_number = None
     if selection and int(selection.get("move", 0)) == current_move:

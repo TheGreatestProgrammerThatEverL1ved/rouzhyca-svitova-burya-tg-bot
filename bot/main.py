@@ -225,7 +225,7 @@ async def handle_menu_actions(
             return
         await query.edit_message_text(
             translate("menu", "admin_panel", default="🛠️ Admin Panel"),
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
             parse_mode=ParseMode.HTML,
         )
         return

@@ -1643,7 +1643,7 @@ async def _apply_modifier_update(
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
     elif user_message is not None:
         await user_message.reply_text(text, parse_mode=ParseMode.HTML)

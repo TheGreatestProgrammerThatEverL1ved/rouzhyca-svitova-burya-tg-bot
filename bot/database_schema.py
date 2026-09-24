@@ -10,6 +10,7 @@ from .config import parse_resource_caps, resource_cap_to_dict
 from .domain.campaign_effects import normalize_scheduled_effects
 from .domain.campaign_modifiers import normalize_campaign_modifiers
 from .domain.ownership import normalize_ownership
+from .domain.decision_history import legacy_definition_id, normalize_history
 
 
 logger = logging.getLogger(__name__)
@@ -44,6 +45,10 @@ class DatabaseNormalizer:
                     number = int(entry.get("number"))
                 except (TypeError, ValueError):
                     continue
+                try:
+                    revision = max(1, int(entry.get("revision", 1)))
+                except (TypeError, ValueError):
+                    revision = 1
                 name = str(entry.get("name", "")).strip()
                 description = str(entry.get("description", "")).strip()
                 enabled = bool(entry.get("enabled", True))
@@ -128,6 +133,8 @@ class DatabaseNormalizer:
                             conditions.append(condition_text)
                 cleaned.append(
                     {
+                        "id": str(entry.get("id") or legacy_definition_id(str(country), number)),
+                        "revision": revision,
                         "number": number,
                         "name": name,
                         "description": description,
@@ -146,34 +153,8 @@ class DatabaseNormalizer:
 
     def _normalise_control_decision_history(
         self, raw: Optional[Dict[str, Any]]
-    ) -> Dict[str, Dict[int, int]]:
-        if not isinstance(raw, dict):
-            return {}
-        normalised: Dict[str, Dict[int, int]] = {}
-        for country, entries in raw.items():
-            counts: Dict[int, int] = {}
-            if isinstance(entries, dict):
-                for key, value in entries.items():
-                    try:
-                        number = int(key)
-                        count = int(value)
-                    except (TypeError, ValueError):
-                        continue
-                    if count <= 0:
-                        continue
-                    counts[number] = count
-            elif isinstance(entries, list):
-                for value in entries:
-                    try:
-                        number = int(value)
-                    except (TypeError, ValueError):
-                        continue
-                    counts[number] = counts.get(number, 0) + 1
-            else:
-                continue
-            if counts:
-                normalised[str(country)] = dict(sorted(counts.items()))
-        return normalised
+    ) -> Dict[str, Any]:
+        return normalize_history(raw)
 
     def _normalise_decision_markers(
         self, markers: Optional[Dict[str, Dict[str, Any]]]
