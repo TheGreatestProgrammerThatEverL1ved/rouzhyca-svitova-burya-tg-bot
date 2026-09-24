@@ -990,17 +990,21 @@ async def _refresh_player_trade_notifications(context, db: Database, user_id: in
             await update_trade_notifications(context, trade)
 
 
-async def _perform_player_assignment(context, config, db, user_id, country, mode, actor_user):
+async def _perform_player_assignment(
+    context, config, db, user_id, country, mode, actor_user, *, allow_unknown=False
+):
     snapshot = db.snapshot()
     player = snapshot.get("players", {}).get(str(user_id))
-    if country not in snapshot.get("countries", {}) or not player or player.get("registered") is not True:
+    if country not in snapshot.get("countries", {}):
+        return None
+    if not allow_unknown and (not player or player.get("registered") is not True):
         return None
     previous = db.get_player_countries(user_id)
     try:
         chat = await context.bot.get_chat(user_id)
         name = chat.full_name
     except Exception:
-        name = player.get("name") or str(user_id)
+        name = (player or {}).get("name") or str(user_id)
     service = OwnershipService(db, can_manage=lambda candidate: is_admin(candidate, config, db))
     if mode == "add":
         result = service.assign_one(actor_id=actor_user.id, user_id=user_id, country=country, name=name)
@@ -1101,6 +1105,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                     "stage": "player",
                     "country": country,
                     "player_page": 0,
+                    "player_generation": secrets.token_urlsafe(5),
                 }
             )
             state["translator"] = translate
@@ -1115,8 +1120,8 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             keyboard = _build_player_keyboard(
                 players,
                 page=0,
-                prefix="admin:add_player:player",
-                back_callback="admin:add_player:country:back",
+                prefix=f"admin:add_player:player:{state['player_generation']}",
+                back_callback=f"admin:add_player:country:back:{state['player_generation']}",
                 include_manual=True,
                 manual_label=translate(
                     "admin_assign_player",
@@ -1133,8 +1138,12 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             )
             return
         if len(params) > 1 and params[1] == "back":
+            if len(params) < 3 or params[2] != state.get("player_generation"):
+                await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+                return
             state.pop("country", None)
             state.pop("player_page", None)
+            state.pop("player_generation", None)
             state["stage"] = "country"
             page = state.get("country_page", 0)
             await _show_country_list(
@@ -1154,6 +1163,10 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
         return
 
     if stage == "player":
+        if len(params) < 2 or params[1] != state.get("player_generation"):
+            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+            return
+        params = [stage, *params[2:]]
         if state.get("stage") != "player" and not (state.get("stage") == "manual" and len(params) > 1 and params[1] == "back"):
             await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
             return
@@ -1185,8 +1198,8 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             keyboard = _build_player_keyboard(
                 players,
                 page=page,
-                prefix="admin:add_player:player",
-                back_callback="admin:add_player:country:back",
+                prefix=f"admin:add_player:player:{state['player_generation']}",
+                back_callback=f"admin:add_player:country:back:{state['player_generation']}",
                 include_manual=True,
                 manual_label=translate(
                     "admin_assign_player",
@@ -1227,7 +1240,8 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                     show_alert=True,
                 )
                 return
-            state.update({"stage": "action", "selected_player": user_id, "assignment_token": secrets.token_urlsafe(6)})
+            state.update({"stage": "action", "selected_player": user_id, "manual_entry": False,
+                          "assignment_token": secrets.token_urlsafe(6)})
             await query.edit_message_text(
                 translate("admin_assign_player", "action_prompt", default="Choose how to assign <b>{player}</b> to <b>{country}</b>.", player=escape(player_info.get("name") or str(user_id)), country=escape(country)),
                 parse_mode=ParseMode.HTML,
@@ -1244,8 +1258,9 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 country=escape(country),
             )
             state.update({"stage": "manual", "selected_player": None,
+                          "manual_entry": True,
                           "input_header": header,
-                          "input_back_callback": "admin:add_player:player:back",
+                          "input_back_callback": f"admin:add_player:player:{state['player_generation']}:back",
                           "input_cancel_callback": "admin:panel:back"})
             _set_awaiting_input(context, {"flow": "admin", "handler": "add_player_manual", "input_type": "int"})
             await _display_input_prompt(context, state, header, query=query)
@@ -1254,6 +1269,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             _clear_awaiting_input(context)
             state.pop("country", None)
             state.pop("player_page", None)
+            state.pop("player_generation", None)
             state["stage"] = "country"
             page = state.get("country_page", 0)
             await _show_country_list(
@@ -1269,7 +1285,10 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             return
         if len(params) > 1 and params[1] in {"add", "replace"}:
             user_id = state["selected_player"]
-            result = await _perform_player_assignment(context, config, db, user_id, state["country"], params[1], query.from_user)
+            result = await _perform_player_assignment(
+                context, config, db, user_id, state["country"], params[1],
+                query.from_user, allow_unknown=state.get("manual_entry") is True,
+            )
             if result is None:
                 await query.answer(translate("admin_assign_player", "country_unavailable_alert", default="Country not available"), show_alert=True)
                 return
@@ -1296,7 +1315,11 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             return
         if len(params) > 1 and params[1] == "back":
             state["stage"] = "player"
-            await _admin_add_player(query, ["player", "page", str(state.get("player_page", 0))], context, config, db)
+            await _admin_add_player(
+                query,
+                ["player", state["player_generation"], "page", str(state.get("player_page", 0))],
+                context, config, db,
+            )
             return
 
     if stage == "manual":
@@ -4797,16 +4820,19 @@ async def _apply_player_assignment(
             )
         return
     player = db.snapshot().get("players", {}).get(str(user_id))
-    if not player or player.get("registered") is not True or country not in db.snapshot().get("countries", {}):
-        await user_message.reply_text(translate("admin_assign_player", "invalid_player_alert", default="Invalid player or country"))
+    if country not in db.snapshot().get("countries", {}):
+        await user_message.reply_text(
+            translate("admin_assign_player", "country_unavailable_alert", default="Country not available")
+        )
         return
-    state.update({"stage": "action", "selected_player": user_id, "assignment_token": secrets.token_urlsafe(6)})
+    state.update({"stage": "action", "selected_player": user_id,
+                  "manual_entry": True, "assignment_token": secrets.token_urlsafe(6)})
     _clear_awaiting_input(context)
     message_context = state.get("message_context")
     text = translate(
         "admin_assign_player", "action_prompt",
         default="Choose how to assign <b>{player}</b> to <b>{country}</b>.",
-        player=escape(player.get("name") or str(user_id)),
+        player=escape((player or {}).get("name") or str(user_id)),
         country=escape(country),
     )
     if message_context:

@@ -58,7 +58,7 @@ def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
             "control_decisions",
             default=(
                 "<b>Control Decisions</b>\n"
-                "• A decision belongs to one country; its player selects it for the current move.\n"
+                "• A decision belongs to one country; its controllers select it for the current move.\n"
                 "• Enabled status, maximum uses, sufficient resources for costs, and conditions "
                 "determine availability. All conditions must still pass when it is applied.\n\n"
                 "<b>Changes</b> are the resource/global deltas applied by the decision. Prefer "
@@ -66,7 +66,9 @@ def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
                 "<code>money:100</code>, <code>oil:-5</code>, "
                 "<code>global.tension:2</code>. Use the Country resources button for "
                 "cross-country changes.\n\n"
-                "<b>Conditions</b> only decide whether the configured changes may be applied."
+                "<b>Conditions</b> only decide whether the configured changes may be applied.\n\n"
+                "A player may control Austria-Hungary and Hungary. Each country has its own "
+                "decision slot for the move; a trade starts by choosing its origin country."
             ),
         )
         return f"{introduction}\n\n{_condition_help(translate)}"

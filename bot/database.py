@@ -1099,7 +1099,7 @@ class Database:
         return list(player_countries(self.snapshot(), user_id))
 
     def get_player_country(self, user_id: int) -> Optional[str]:
-        """Temporary singular adapter, scheduled for removal in step 1.4."""
+        """Compatibility query: return a country only for exactly one owned country."""
 
         return singular_player_country(self.snapshot(), user_id)
 
