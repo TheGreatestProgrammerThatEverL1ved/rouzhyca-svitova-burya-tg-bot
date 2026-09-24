@@ -111,5 +111,5 @@ def resolve_move(
     for name, selection in list(choices.items()):
         if int(selection.get("move", 0)) == move:
             choices.pop(name, None)
-    globals_map["move_number"] = move + 1
+    state["global_variables"]["move_number"] = move + 1
     return result

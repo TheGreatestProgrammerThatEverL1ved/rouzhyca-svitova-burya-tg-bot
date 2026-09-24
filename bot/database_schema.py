@@ -12,6 +12,7 @@ from .domain.campaign_modifiers import normalize_campaign_modifiers
 from .domain.ownership import normalize_ownership
 from .domain.decision_history import legacy_definition_id, normalize_history
 from .domain.structured_conditions import normalize_conditions
+from .domain.effects import normalize_effects
 
 
 logger = logging.getLogger(__name__)
@@ -121,6 +122,7 @@ class DatabaseNormalizer:
                         country_resource_changes[target_country_name] = parsed_resources
                 try:
                     conditions = normalize_conditions(entry.get("conditions"), validate_legacy=False)
+                    effects = normalize_effects(entry.get("effects", []))
                 except ValueError:
                     continue
                 cleaned.append(
@@ -135,6 +137,7 @@ class DatabaseNormalizer:
                         "resource_changes": changes,
                         "global_changes": global_changes,
                         "country_resource_changes": country_resource_changes,
+                        "effects": effects,
                         "conditions": conditions,
                     }
                 )

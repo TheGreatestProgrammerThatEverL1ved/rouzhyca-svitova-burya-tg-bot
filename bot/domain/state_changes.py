@@ -4,7 +4,7 @@ import operator
 import re
 from typing import Any, Mapping, Optional
 
-from .resources import apply_resource_change, resource_value
+from .resources import resource_value
 from .structured_conditions import EvaluationContext, evaluate_tree
 
 _OPERATORS = {
@@ -268,6 +268,17 @@ def country_changes(raw: Any) -> dict[str, dict[str, int]]:
 def projection_has_negative(
     state: Mapping[str, Any], country: str, definition: Mapping[str, Any]
 ) -> bool:
+    if definition.get("effects"):
+        from copy import deepcopy
+        from .effects import apply_effects, EffectError
+        try:
+            move = int(state.get("global_variables", {}).get("move_number", 1))
+            apply_effects(deepcopy(state), definition, EvaluationContext(country, move))
+        except EffectError as exc:
+            if str(exc).startswith("negative resource:"):
+                return True
+            raise
+        return False
     changes = {country: dict(definition.get("resource_changes", {}))}
     for target, values in country_changes(
         definition.get("country_resource_changes")
@@ -287,22 +298,15 @@ def projection_has_negative(
 
 def apply_changes(
     state: dict[str, Any], country: str, definition: Mapping[str, Any]
-) -> None:
-    for resource, delta in definition.get("resource_changes", {}).items():
-        apply_resource_change(state["countries"][country], resource, int(delta))
-    for target, values in country_changes(
-        definition.get("country_resource_changes")
-    ).items():
-        if target not in state["countries"]:
-            continue
-        for resource, delta in values.items():
-            apply_resource_change(state["countries"][target], resource, delta)
-    apply_global_changes(state, definition.get("global_changes", {}))
+) -> list[dict[str, Any]]:
+    from .effects import apply_effects
+    move = int(state.get("global_variables", {}).get("move_number", 1))
+    return apply_effects(state, definition, EvaluationContext(country, move))
 
 
 def apply_global_changes(
     state: dict[str, Any], changes: Mapping[str, Any]
 ) -> None:
-    globals_map = state.setdefault("global_variables", {})
-    for name, delta in changes.items():
-        globals_map[name] = int(globals_map.get(name, 0)) + int(delta)
+    from .effects import apply_effects
+    move = int(state.get("global_variables", {}).get("move_number", 1))
+    apply_effects(state, {"global_changes": changes}, EvaluationContext(None, move))

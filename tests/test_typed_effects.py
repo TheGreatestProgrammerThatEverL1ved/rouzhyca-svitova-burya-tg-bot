@@ -1,0 +1,194 @@
+from copy import deepcopy
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import Mock
+
+import pytest
+
+from bot.database import Database
+from bot.application.moves import MoveService
+from bot.domain.effects import EffectError, apply_effects, normalize_effects
+from bot.domain.campaign_effects import apply_scheduled_effects, normalize_scheduled_effect
+from bot.domain.moves import resolve_move
+from bot.domain.structured_conditions import EvaluationContext
+
+
+def _state():
+    def country(money):
+        return {"resources": {"money": money}, "extra_resources": {"ore": 3},
+                "disabled_resources": []}
+    return {"countries": {"A": country(10), "B": country(5)},
+            "global_variables": {"move_number": 1, "tension": 2}}
+
+
+def _op(kind, target="acting", resource="money", value=0):
+    return {"type": kind, "target": target, "resource": resource, "value": value}
+
+
+def test_exact_zero_order_targets_and_outcomes():
+    state = _state()
+    definition = {"effects": [
+        _op("set_resource", value=0), _op("add_resource", value=4),
+        _op("add_resource", {"fixed": "b"}, "money", 2),
+        _op("set_resource", {"binding": "recipient"}, {"binding": "pool"}, 0),
+        {"type": "add_global", "name": "tension", "value": -1},
+    ]}
+    context = EvaluationContext("A", 1, target_bindings={"recipient": "B"},
+                                resource_bindings={"pool": "ore"})
+    outcomes = apply_effects(state, definition, context)
+    assert state["countries"]["A"]["resources"]["money"] == 4
+    assert state["countries"]["B"]["resources"]["money"] == 7
+    assert state["countries"]["B"]["extra_resources"]["ore"] == 0
+    assert state["global_variables"]["tension"] == 1
+    assert outcomes[0]["before"] == 10 and outcomes[0]["after"] == 0
+    assert outcomes[1]["before"] == 0 and outcomes[1]["after"] == 4
+
+
+def test_later_assignment_replaces_earlier_add_and_legacy_delta():
+    state = _state()
+    apply_effects(state, {"resource_changes": {"money": -3}, "effects": [
+        _op("add_resource", value=5), _op("set_resource", value=0)]},
+        EvaluationContext("A", 1))
+    assert state["countries"]["A"]["resources"]["money"] == 0
+
+
+@pytest.mark.parametrize("bad", [
+    _op("set_resource", {"fixed": "missing"}),
+    _op("add_resource", {"binding": "missing"}),
+    _op("set_resource", resource={"binding": "missing"}),
+    _op("add_resource", resource="unconfigured"),
+    _op("set_resource", value=-1),
+    _op("add_resource", value=-14),
+    {"type": "add_global", "name": "absent", "value": 1},
+    {"type": "add_global", "name": "tension", "value": 1.5},
+])
+def test_invalid_typed_sibling_rolls_back(bad):
+    state = _state()
+    before = deepcopy(state)
+    with pytest.raises(EffectError):
+        apply_effects(state, {"effects": [_op("add_resource", value=3), bad]},
+                      EvaluationContext("A", 1))
+    assert state == before
+
+
+def test_duplicate_assignments_rejected_at_authoring_and_resolution():
+    first = _op("set_resource", value=0)
+    with pytest.raises(EffectError, match="duplicate"):
+        normalize_effects([first, first])
+    state = _state()
+    before = deepcopy(state)
+    with pytest.raises(EffectError, match="duplicate"):
+        apply_effects(state, {"effects": [first, _op("set_resource", {"fixed": "a"})]},
+                      EvaluationContext("A", 1))
+    assert state == before
+
+
+def test_legacy_deltas_and_missing_foreign_target_remain_compatible():
+    state = _state()
+    apply_effects(state, {"resource_changes": {"money": -2},
+                          "country_resource_changes": {"Gone": {"money": 3}, "B": {"ore": 2}},
+                          "global_changes": {"new_variable": 4}}, EvaluationContext("A", 1))
+    assert state["countries"]["A"]["resources"]["money"] == 8
+    assert state["countries"]["B"]["extra_resources"]["ore"] == 5
+    assert state["global_variables"]["new_variable"] == 4
+
+
+def test_commit_uses_current_state_and_save_failure_is_retryable(tmp_path):
+    db = Database(path=tmp_path / "game.json")
+    db.commit(lambda state: state.update(_state()))
+    definition = {"effects": [_op("add_resource", value=-8),
+                              _op("set_resource", {"fixed": "B"}, "money", 0)]}
+    original_save = db._store.save
+    db._store.save = Mock(side_effect=OSError("disk failure"))
+    with pytest.raises(OSError):
+        db.commit(lambda state: apply_effects(state, definition, EvaluationContext("A", 1)))
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 10
+    db._store.save = original_save
+    db.commit(lambda state: state["countries"]["A"]["resources"].update(money=7))
+    with pytest.raises(EffectError, match="negative"):
+        db.commit(lambda state: apply_effects(state, definition, EvaluationContext("A", 1)))
+    assert db.snapshot()["countries"]["B"]["resources"]["money"] == 5
+    db.commit(lambda state: state["countries"]["A"]["resources"].update(money=10))
+    db.commit(lambda state: apply_effects(state, definition, EvaluationContext("A", 1)))
+    assert Database(path=tmp_path / "game.json").snapshot()["countries"]["B"]["resources"]["money"] == 0
+
+
+def test_decision_bundle_applies_through_move_after_production():
+    state = _state()
+    state.update(control_decisions={"A": [{"number": 1, "name": "reset", "max_uses": 1,
+                                            "effects": [_op("set_resource", value=0)]}]},
+                 control_decision_choices={"A": {"number": 1, "move": 1}},
+                 control_decision_history={})
+    result = resolve_move(state, caps={})
+    assert result.state["countries"]["A"]["resources"]["money"] == 0
+    assert result.state["global_variables"]["move_number"] == 2
+
+
+def test_scheduled_typed_effect_round_trip_and_failure():
+    raw = {"id": "zero", "name": "Zero", "enabled": True, "scope": "country",
+           "target_mode": "one", "target_countries": ["A"], "start_move": 1,
+           "end_move": None, "every_moves": 1, "conditions": [],
+           "resource_changes": {}, "global_changes": {},
+           "effects": [_op("set_resource", value=0)]}
+    normalized = normalize_scheduled_effect(raw)
+    assert normalize_scheduled_effect(normalized) == normalized
+    state = _state()
+    result = apply_scheduled_effects(state, 1, [normalized])
+    assert len(result.applied) == 1
+    assert state["countries"]["A"]["resources"]["money"] == 0
+    invalid = dict(normalized, effects=[_op("set_resource", {"fixed": "missing"})])
+    with pytest.raises(EffectError):
+        apply_scheduled_effects(_state(), 1, [invalid])
+    with pytest.raises(EffectError, match="unknown country"):
+        apply_scheduled_effects(_state(), 1, [dict(normalized, target_countries=["Gone"])])
+
+
+def test_decision_typed_effect_survives_database_reload(tmp_path):
+    path = tmp_path / "game.json"
+    db = Database(path=path)
+    db.create_country("A", _state()["countries"]["A"])
+    effect = _op("set_resource", value=0)
+    saved = db.upsert_control_decision("A", {"number": 1, "name": "reset", "effects": [effect]})
+    assert saved["effects"] == [effect]
+    assert Database(path=path).list_control_decisions("A")[0]["effects"] == [effect]
+    with pytest.raises(EffectError):
+        db.upsert_control_decision("A", {"number": 2, "name": "bad", "effects": [effect, effect]})
+    assert len(db.list_control_decisions("A")) == 1
+
+
+def test_move_service_typed_bundle_save_failure_then_retry(tmp_path):
+    path = tmp_path / "game.json"
+    db = Database(path=path)
+    db.create_country("A", _state()["countries"]["A"])
+    db.upsert_control_decision("A", {"number": 1, "name": "reset",
+                                      "effects": [_op("set_resource", value=0)]})
+    db.commit(lambda state: state["control_decision_choices"].update(
+        A={"number": 1, "move": 1}))
+    save = db._store.save
+    db._store.save = Mock(side_effect=OSError("disk failure"))
+    with pytest.raises(OSError):
+        MoveService(db).progress(caps={}, expected_move=1)
+    assert db.snapshot()["global_variables"]["move_number"] == 1
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 10
+    db._store.save = save
+    MoveService(db).progress(caps={}, expected_move=1)
+    loaded = Database(path=path).snapshot()
+    assert loaded["countries"]["A"]["resources"]["money"] == 0
+    assert loaded["global_variables"]["move_number"] == 2
+
+
+def test_concurrent_effect_commits_validate_against_latest_resources(tmp_path):
+    db = Database(path=tmp_path / "game.json")
+    db.commit(lambda state: state.update(_state()))
+    definition = {"effects": [_op("add_resource", value=-8)]}
+
+    def debit():
+        try:
+            db.commit(lambda state: apply_effects(state, definition, EvaluationContext("A", 1)))
+            return "applied"
+        except EffectError:
+            return "rejected"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda _: debit(), range(2)))
+    assert sorted(outcomes) == ["applied", "rejected"]
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 2

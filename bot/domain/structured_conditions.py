@@ -190,7 +190,8 @@ def validate_tree(tree: Any, *, global_only: bool = False) -> int:
     return nodes
 
 
-def _country(ref: Any, state: Mapping[str, Any], context: EvaluationContext) -> tuple[str, bool]:
+def resolve_country(ref: Any, state: Mapping[str, Any], context: EvaluationContext) -> tuple[str, bool]:
+    _country_ref(ref)
     if ref == "acting":
         name = context.acting_country
     elif "fixed" in ref:
@@ -205,6 +206,17 @@ def _country(ref: Any, state: Mapping[str, Any], context: EvaluationContext) -> 
     if resolved is None:
         raise ConditionError(f"unknown country: {name}")
     return resolved, bool(context.acting_country and resolved.casefold() != context.acting_country.casefold())
+
+
+def resolve_resource(name: Any, context: EvaluationContext) -> str:
+    _resource_name(name)
+    if isinstance(name, Mapping):
+        binding = name["binding"]
+        if binding not in context.resource_bindings:
+            raise ConditionError(f"missing resource binding: {binding}")
+        name = context.resource_bindings[binding]
+    _name(name)
+    return name
 
 
 def _value(spec: Mapping[str, Any], state: Mapping[str, Any], context: EvaluationContext) -> tuple[int | float, bool]:
@@ -225,13 +237,8 @@ def _value(spec: Mapping[str, Any], state: Mapping[str, Any], context: Evaluatio
             raise ConditionError(f"unknown global value: {data}")
         value = values[data]
     else:
-        country, foreign = _country(data["country"], state, context)
-        name = data["name"]
-        if isinstance(name, Mapping):
-            binding = name["binding"]
-            if binding not in context.resource_bindings:
-                raise ConditionError(f"missing resource binding: {binding}")
-            name = context.resource_bindings[binding]
+        country, foreign = resolve_country(data["country"], state, context)
+        name = resolve_resource(data["name"], context)
         info = state["countries"][country]
         values = (info.get("resources", {}), info.get("extra_resources", {}))
         matches = [mapping[name] for mapping in values if name in mapping]
@@ -263,17 +270,17 @@ def evaluate_tree(tree: Mapping[str, Any], state: Mapping[str, Any], context: Ev
             result = _OPS[data["op"]](left, right)
             foreign = left_foreign or right_foreign
         elif tag == "war":
-            country, foreign = _country(data["country"], state, context)
+            country, foreign = resolve_country(data["country"], state, context)
             opponent = None
             if "with" in data:
-                opponent, _ = _country(data["with"], state, context)
+                opponent, _ = resolve_country(data["with"], state, context)
             result = any(
                 war.get("ended_at") is None and country in war.get("countries", [])
                 and (opponent is None or opponent in war.get("countries", []))
                 for war in state.get("wars", {}).values()
             )
         else:
-            country, foreign = _country(data["country"], state, context)
+            country, foreign = resolve_country(data["country"], state, context)
             test = data["test"]
             if test == "total_count":
                 result = _OPS[data["op"]](total_count(state, country), data["value"])

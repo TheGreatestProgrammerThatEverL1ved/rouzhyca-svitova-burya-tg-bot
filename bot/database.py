@@ -689,7 +689,9 @@ class Database:
                         "country resource change values must be integers"
                     ) from exc
         from .domain.structured_conditions import normalize_conditions
+        from .domain.effects import normalize_effects
         conditions = normalize_conditions(decision.get("conditions"), validate_legacy=False)
+        effects = normalize_effects(decision.get("effects", []))
         enabled = bool(decision.get("enabled", True))
         if "max_uses" in decision:
             max_uses_raw = decision.get("max_uses")
@@ -712,6 +714,7 @@ class Database:
             "resource_changes": changes,
             "global_changes": global_changes,
             "country_resource_changes": country_resource_changes,
+            "effects": effects,
             "conditions": conditions,
         }
 
