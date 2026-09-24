@@ -92,6 +92,38 @@ def test_legacy_deltas_and_missing_foreign_target_remain_compatible():
     assert state["global_variables"]["new_variable"] == 4
 
 
+@pytest.mark.parametrize("existing", ["2", 2.5, True, False, None])
+def test_typed_global_requires_existing_integer_and_rolls_back_siblings(existing):
+    state = _state()
+    state["global_variables"]["tension"] = existing
+    original = deepcopy(state)
+    with pytest.raises(EffectError, match="invalid global value: tension"):
+        apply_effects(state, {"effects": [
+            _op("add_resource", value=3),
+            {"type": "add_global", "name": "tension", "value": 1},
+        ]}, EvaluationContext("A", 1))
+    assert state == original
+
+
+@pytest.mark.parametrize(("existing", "expected"), [("2", 3), (2.5, 3), (True, 2)])
+def test_legacy_global_delta_keeps_historical_coercion(existing, expected):
+    state = _state()
+    state["global_variables"]["tension"] = existing
+    apply_effects(state, {"global_changes": {"tension": 1}}, EvaluationContext("A", 1))
+    assert state["global_variables"]["tension"] == expected
+
+
+def test_typed_global_cannot_use_a_legacy_delta_to_coerce_current_state():
+    state = _state()
+    state["global_variables"]["tension"] = "2"
+    original = deepcopy(state)
+    with pytest.raises(EffectError, match="invalid global value: tension"):
+        apply_effects(state, {"global_changes": {"tension": 1}, "effects": [
+            {"type": "add_global", "name": "tension", "value": 1},
+        ]}, EvaluationContext("A", 1))
+    assert state == original
+
+
 def test_commit_uses_current_state_and_save_failure_is_retryable(tmp_path):
     db = Database(path=tmp_path / "game.json")
     db.commit(lambda state: state.update(_state()))
@@ -174,6 +206,26 @@ def test_move_service_typed_bundle_save_failure_then_retry(tmp_path):
     loaded = Database(path=path).snapshot()
     assert loaded["countries"]["A"]["resources"]["money"] == 0
     assert loaded["global_variables"]["move_number"] == 2
+
+
+def test_move_transaction_rolls_back_prior_effect_for_invalid_typed_global(tmp_path):
+    db = Database(path=tmp_path / "game.json")
+    db.create_country("A", _state()["countries"]["A"])
+    db.create_scheduled_effect({
+        "id": "ignored", "name": "gain", "scope": "country", "target_mode": "one",
+        "target_countries": ["A"], "start_move": 1, "every_moves": 1,
+        "resource_changes": {"money": 3},
+    })
+    db.create_scheduled_effect({
+        "id": "ignored", "name": "global", "scope": "global", "start_move": 1,
+        "every_moves": 1, "effects": [{"type": "add_global", "name": "tension", "value": 1}],
+    })
+    db.commit(lambda state: state["global_variables"].update(tension="2"))
+    before = db.snapshot()
+    with pytest.raises(EffectError, match="invalid global value: tension"):
+        MoveService(db).progress(caps={}, expected_move=1)
+    assert db.snapshot() == before
+    assert Database(path=tmp_path / "game.json").snapshot() == before
 
 
 def test_concurrent_effect_commits_validate_against_latest_resources(tmp_path):

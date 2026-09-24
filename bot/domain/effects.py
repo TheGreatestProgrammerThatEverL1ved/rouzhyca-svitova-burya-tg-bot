@@ -71,6 +71,15 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
     an add after a set modifies that assignment, while a later set replaces earlier adds.
     """
     typed = normalize_effects(definition.get("effects", []))
+    source_globals = state.get("global_variables", {})
+    for operation in typed:
+        if operation["type"] != "add_global":
+            continue
+        name = operation["name"]
+        if name not in source_globals:
+            raise EffectError(f"unknown global value: {name}")
+        if type(source_globals[name]) is not int:
+            raise EffectError(f"invalid global value: {name}")
     staged = deepcopy(state)
     outcomes: list[dict[str, Any]] = []
     assignments: set[tuple[str, str]] = set()
@@ -82,12 +91,15 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
         if kind == "add_global":
             globals_map = staged.setdefault("global_variables", {})
             name = operation["name"]
-            if "legacy" not in operation and name not in globals_map:
-                raise EffectError(f"unknown global value: {name}")
-            try:
-                before = int(globals_map.get(name, 0))
-            except (TypeError, ValueError) as exc:
-                raise EffectError(f"invalid global value: {name}") from exc
+            if operation.get("legacy"):
+                try:
+                    before = int(globals_map.get(name, 0))
+                except (TypeError, ValueError) as exc:
+                    raise EffectError(f"invalid global value: {name}") from exc
+            else:
+                before = globals_map[name]
+                if type(before) is not int:
+                    raise EffectError(f"invalid global value: {name}")
             after = before + value
             globals_map[name] = after
             changed_globals = True
