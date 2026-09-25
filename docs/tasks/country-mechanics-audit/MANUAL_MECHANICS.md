@@ -77,14 +77,15 @@ Where a Control Decision has a manual prerequisite but deterministic bot effects
 
 ### Country Approval — IN-BOT HUMAN APPROVAL
 - Prompt appears on the next move.
-- **All players controlling the target country must accept**.
-- One decline rejects the offer.
-- Multi-country controllers participate for every country they control.
-- If one player controls both sides of a trade, their signature satisfies both controlled sides for that trade.
+- **One authorized player controlling the target country may accept or decline**.
+- That single valid response resolves the approval; other controllers do not need to sign or confirm.
+- Multi-country controllers may respond for any country they currently control, subject to the final ownership-timing rule.
+- Trade signatures are a separate workflow; their signature rules do not apply to Country Approval.
 
 ### Player branches — IN-BOT HUMAN CHOICE
 - Branch prompts are deferred to the next move.
-- For a country with multiple controllers, all controllers must confirm the same branch before it resolves.
+- **One authorized controller chooses the branch**, and that valid response resolves it.
+- Do not collect confirmations or votes from the country's other controllers.
 - Branch machinery should be reusable beyond Control Decisions so Trigger v2/National Spirits can use it later.
 
 
@@ -109,7 +110,7 @@ These mechanics require a human decision **inside the bot**, even where all resu
 - Poland — `Освоєння територій`: adjudicate territorial-recognition prerequisite.
 - Italy — `Тиша перед бурею`: adjudicate the negotiated political precondition.
 
-### Country Approval — all controllers of the named country must accept
+### Country Approval — one authorized controller of the named country is enough
 - Austria-Hungary — `Компроміс зерна і сталі`: Germany.
 - Ottoman Empire — `Золота залізниця`: Germany.
 - France — `Американській друг`: USA.

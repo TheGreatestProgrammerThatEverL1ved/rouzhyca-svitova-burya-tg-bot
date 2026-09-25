@@ -132,7 +132,7 @@ Trade signatures remain country/controller based.
 If one player controls both countries in a trade, one sign action should satisfy that player's signature on both controlled sides. Other controllers still must sign where required.
 
 ## Country approvals
-All controllers of the target country must accept. One decline rejects.
+Country Approval is not a trade-signature workflow. One authorized controller of the target country may accept or decline; that single valid response resolves the approval. Do not wait for confirmations from the country's other controllers. Trade signatures remain separate and unchanged.
 
 ---
 
@@ -170,8 +170,8 @@ A resolution must persist enough to survive restart:
 - available move;
 - resolution type;
 - branches/effects;
-- required actors/controllers;
-- responses;
+- responder authorization scope;
+- the accepted response when present;
 - final outcome;
 - resolution metadata.
 
@@ -182,15 +182,16 @@ It must not behave like a second Control Decision in move N.
 
 ## Player-choice branch
 For predefined alternatives (factory vs military factory, Arab vs non-Arab, French vs Dutch, etc.):
-- prompt controllers;
-- all controllers of that country must confirm the same branch;
-- conflicting choices remain unresolved until reconciled;
-- no majority voting.
+- any one authorized controller of that country may choose;
+- one valid response resolves the branch immediately;
+- do not collect confirmations, signatures, votes, or a majority from the other controllers;
+- concurrent conflicting responses must serialize so exactly one result commits.
 
 ## Country Approval
 For a named playable country:
-- all controllers must accept;
-- one decline rejects.
+- any one authorized controller may accept or decline;
+- one valid response resolves immediately;
+- do not reuse trade-signature collection semantics.
 
 ## Admin Approval
 Player-facing name remains **Admin Approval**.
@@ -476,7 +477,7 @@ Provide discoverable in-bot Help for:
 - deferred resolutions;
 - Admin Approval;
 - Country Approval;
-- all-controller semantics;
+- single-responder branch/approval semantics and the distinction from trade signatures;
 - failure/default failure;
 - complex conditions/history;
 - Trigger v1;
@@ -493,7 +494,7 @@ Help must:
 - say what remains manual;
 - preserve workflow drafts/selections where practical.
 
-Players must be able to see pending next-move choices/approvals, who still needs to answer, and final outcome.
+Players must be able to see pending next-move choices/approvals, who is eligible to answer, and the final outcome.
 
 All normal user-visible text stays under EN/UK i18n contract.
 

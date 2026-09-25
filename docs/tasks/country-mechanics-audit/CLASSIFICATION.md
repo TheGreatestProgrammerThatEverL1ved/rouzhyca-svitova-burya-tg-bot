@@ -15,7 +15,7 @@ Legend:
 ## Cross-cutting BOT+ requirements
 
 - Deferred next-move resolution queue for country approvals, SysAdmin adjudication and player-choice branches.
-- All controllers of a target country must accept; all controllers of the acting country must confirm the same choice branch.
+- Control Decision branches and Country Approvals are single-responder workflows: one authorized controller of the acting/target country is sufficient. Do not reuse trade-signature unanimity.
 - Runtime target selection for one/multiple countries and selected own extra resources.
 - Condition grammar: NOT / OR / any-of, decision history, foreign-country war predicates.
 - Relative timers/cooldowns/deadlines and causal event-history counters.

@@ -16,14 +16,14 @@ Legend:
 - Add a generic **Trigger** system in two stages: **Trigger v1** supports Control-Decision-driven triggers/timers only, but its data model/API must be designed with Trigger v2 in mind; **Trigger v2** replaces/extends v1 to National Spirits and other persistent/event-driven mechanics.
 - Add **cap-exempt soldiers/ships**, untradable and hidden while zero.
 - Add player-choice branches as a reusable resolution primitive. The branch/approval machinery should not be hard-wired to Control Decisions, even though Trigger v1 initially targets Control Decisions.
-- Add country approval branches; every controller of that country must approve. **Admin Approval** remains the player-facing name, but inside the bot it is resolved by **one SysAdmin approval**; there is no separate Main Commandant bot role.
+- Add country approval branches; **one authorized controller of that country is enough to accept or decline**. Do not collect approvals from every controller as if this were a trade. **Admin Approval** remains the player-facing name, but inside the bot it is resolved by **one SysAdmin approval**; there is no separate Main Commandant bot role.
 - A manually adjudicated Control Decision condition generally becomes **Admin Approval**, unless the only nontrivial condition is a specific playable country's accept/decline. Game-rule references to the Main Commandant do not create a new bot role: SysAdmin remains the highest bot role.
 - Approval/choice prompts appear on the **next move**, after the originating Control Decision is already consumed for its move.
 - **Admin Approval lifecycle:** one SysAdmin approval is sufficient. Rejection does not restore the Control Decision. If a specific decision defines a failure branch, that failure branch resolves; otherwise rejection simply consumes the decision with no effects. Do **not** add a special persistent `Rejected by SysAdmins` decision state. If a rejection was a mistake, SysAdmin can hot-fix by increasing the decision's allowed uses.
 - Named National Spirits should become stateful objects so active/inactive can be tested.
 - Add per-country **`can_trade`**, Admin-editable. When false it blocks both initiating/sending and accepting/signing trades. USA starts false and becomes true at the start of move 5.
 - Preserve descriptions for every political/combat/manual effect even when the bot does not execute it.
-- General multi-country player ownership is a required implementation phase, but the product behavior is already decided: `player -> [countries]`, country selection before country menus/trades, all controllers participate in country approvals, and one controller who owns both sides of a trade signs for both sides.
+- General multi-country player ownership is a required implementation phase, but the product behavior is already decided: `player -> [countries]`, country selection before country menus/trades, one authorized controller is sufficient for a Control Decision branch or Country Approval, and one controller who owns both sides of a trade signs for both sides. Trade signatures remain a separate workflow and may still require their own signatures.
 
 ## Німецька імперія
 - `Спадщина Німецької промисловості` — **MANUAL**.
