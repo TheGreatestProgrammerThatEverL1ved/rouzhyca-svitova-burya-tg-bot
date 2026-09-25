@@ -15,6 +15,7 @@ from ..keyboards import main_menu
 from ..logging_utils import get_game_logger, log_game_event, system_actor
 from . import trades as trade_workflow
 from .admin_entities import _resource_emojis
+from .admin_primitives import render_effects_text
 from .auth import is_admin, is_sysadmin
 from .common import (
     _broadcast_to_all_players,
@@ -149,14 +150,22 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
                 continue
             decision_number = decision.get("number")
             decision_name = decision.get("name") or ""
-            changes = _format_decision_changes(
-                decision.get("resource_changes", {}),
-                decision.get("global_changes", {}),
-                _normalise_country_resource_changes(
-                    decision.get("country_resource_changes")
-                ),
-                resource_emojis,
-                translator,
+            resource_changes = decision.get("resource_changes", {})
+            global_changes = decision.get("global_changes", {})
+            country_changes = _normalise_country_resource_changes(
+                decision.get("country_resource_changes")
+            )
+            changes = (
+                _format_decision_changes(
+                    resource_changes, global_changes, country_changes,
+                    resource_emojis, translator,
+                )
+                if resource_changes or global_changes or country_changes
+                else ""
+            )
+            typed_changes = render_effects_text(decision.get("effects") or [], translator)
+            changes = ", ".join(part for part in (changes, typed_changes) if part) or _format_decision_changes(
+                {}, {}, {}, resource_emojis, translator,
             )
             decision_label = f"#{decision_number}" if decision_number is not None else "#?"
             name_suffix = f" {decision_name}".rstrip()

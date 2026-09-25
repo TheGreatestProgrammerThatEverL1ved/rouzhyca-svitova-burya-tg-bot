@@ -142,7 +142,7 @@ def render_conditions_html(conditions: Any, translate: Translator | None = None)
     )
 
 
-def render_effects_html(effects: Any, translate: Translator | None = None) -> str:
+def _effect_labels(effects: Any, translate: Translator | None) -> list[str]:
     lines = []
     for item in effects:
         if item["type"] == "add_global":
@@ -151,5 +151,13 @@ def render_effects_html(effects: Any, translate: Translator | None = None) -> st
             label = f"{_country(item['target'], translate)}.{_resource(item['resource'])}"
         verb = "set" if item["type"] == "set_resource" else "add"
         action = _label(translate, verb, verb)
-        lines.append(f"• <code>{escape(action)} {escape(label)} = {item['value']}</code>")
-    return "\n".join(lines)
+        lines.append(f"{action} {label} = {item['value']}")
+    return lines
+
+
+def render_effects_text(effects: Any, translate: Translator | None = None) -> str:
+    return ", ".join(_effect_labels(effects, translate))
+
+
+def render_effects_html(effects: Any, translate: Translator | None = None) -> str:
+    return "\n".join(f"• <code>{escape(line)}</code>" for line in _effect_labels(effects, translate))

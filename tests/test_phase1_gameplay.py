@@ -6,6 +6,7 @@ import pytest
 
 from bot.config import BotConfig
 from bot.database import Database
+from bot.application import DecisionWarService
 from bot.domain.decision_history import count as decision_use_count
 from bot.domain.state_changes import condition_failures, conditions_pass, country_at_war
 from bot.i18n import I18nManager
@@ -293,6 +294,89 @@ async def test_move_ignores_legacy_campaign_fields_and_keeps_core_order(
     await broadcasts["move decisions"](123)
     assert "обрала рішення #1 Stimulus" in context.bot.send_message.await_args.kwargs["text"]
     broadcast_trades.assert_awaited_once()
+
+
+@pytest.mark.anyio("asyncio")
+async def test_typed_only_decision_broadcast_and_audit_keep_exact_zero(tmp_path, monkeypatch):
+    database = Database(path=tmp_path / "database.json", remote_mirror=None)
+    database.create_country("A", _country("A", money=10))
+    effects = [{"type": "set_resource", "target": "acting", "resource": "money", "value": 0}]
+    database.upsert_control_decision("A", {"number": 1, "name": "Reset", "effects": effects})
+    assert DecisionWarService(database).select_decision(country="A", number=1).status == "saved"
+    config = _config(default_language="en")
+    context = _context(config, database)
+    broadcasts = {}
+
+    async def capture_broadcast(_context, _database, sender, *, label):
+        broadcasts[label] = sender
+
+    monkeypatch.setattr(admin_moves, "_broadcast_to_all_players", capture_broadcast)
+    monkeypatch.setattr(trade_workflow, "broadcast_standard_trades", AsyncMock())
+    audit = Mock()
+    monkeypatch.setattr(admin_moves, "game_logger", audit)
+
+    await admin_moves.perform_next_move(context, config, database, expected_move=1)
+    await broadcasts["move decisions"](123)
+
+    assert database.snapshot()["countries"]["A"]["resources"]["money"] == 0
+    message = context.bot.send_message.await_args.kwargs["text"]
+    assert "set acting country.money = 0" in message
+    assert "#1 Reset: None" not in message
+    assert "{'type'" not in message
+    applied = audit.info.call_args.kwargs["extra"]["event"]["metadata"]["applied_decision"]
+    assert applied["effects"] == effects
+    assert applied["resource_changes"] == {}
+
+
+@pytest.mark.anyio("asyncio")
+async def test_mixed_decision_broadcast_includes_legacy_foreign_and_global_effects(
+    tmp_path, monkeypatch
+):
+    database = Database(path=tmp_path / "database.json", remote_mirror=None)
+    database.create_country("A", _country("A", money=10))
+    database.create_country("B", _country("B", money=9))
+    database.update(lambda state: state["global_variables"].update(tension=1))
+    effects = [
+        {"type": "add_resource", "target": "acting", "resource": "money", "value": 5},
+        {"type": "set_resource", "target": {"fixed": "B"}, "resource": "money", "value": 0},
+        {"type": "add_global", "name": "tension", "value": 3},
+    ]
+    database.upsert_control_decision("A", {
+        "number": 1, "name": "Combined", "resource_changes": {"steel": 2},
+        "effects": effects,
+    })
+    assert DecisionWarService(database).select_decision(country="A", number=1).status == "saved"
+    config = _config(default_language="en")
+    context = _context(config, database)
+    broadcasts = {}
+
+    async def capture_broadcast(_context, _database, sender, *, label):
+        broadcasts[label] = sender
+
+    monkeypatch.setattr(admin_moves, "_broadcast_to_all_players", capture_broadcast)
+    monkeypatch.setattr(trade_workflow, "broadcast_standard_trades", AsyncMock())
+    audit = Mock()
+    monkeypatch.setattr(admin_moves, "game_logger", audit)
+
+    await admin_moves.perform_next_move(context, config, database, expected_move=1)
+    await broadcasts["move decisions"](123)
+
+    snapshot = database.snapshot()
+    assert snapshot["countries"]["A"]["resources"]["steel"] == 2
+    assert snapshot["countries"]["A"]["resources"]["money"] == 15
+    assert snapshot["countries"]["B"]["resources"]["money"] == 0
+    assert snapshot["global_variables"]["tension"] == 4
+    message = context.bot.send_message.await_args.kwargs["text"]
+    assert "Steel: +2" in message
+    assert "add acting country.money = 5" in message
+    assert "set B.money = 0" in message
+    assert "add global.tension = 3" in message
+    assert "{'type'" not in message
+    applied = next(call.kwargs["extra"]["event"]["metadata"]["applied_decision"]
+                   for call in audit.info.call_args_list
+                   if "applied_decision" in call.kwargs["extra"]["event"]["metadata"])
+    assert applied["resource_changes"] == {"steel": 2}
+    assert applied["effects"] == effects
 
 
 def test_decision_conditions_wars_and_role_sources_are_characterized(tmp_path):

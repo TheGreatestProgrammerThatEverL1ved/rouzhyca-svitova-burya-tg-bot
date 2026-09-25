@@ -176,8 +176,12 @@ async def show_country_decisions(
                 )
             )
             typed_text = render_effects_html(entry.get("effects", []), translate)
+            changes_line = f"\n<code>{changes_text}</code>" if not typed_text or any((
+                entry.get("resource_changes"), entry.get("global_changes"),
+                entry.get("country_resource_changes"),
+            )) else ""
             lines.append(
-                f"{status_icon} <b>#{number}</b> {name}\n{description}{reason_line}\n{conditions_line}\n<code>{changes_text}</code>"
+                f"{status_icon} <b>#{number}</b> {name}\n{description}{reason_line}\n{conditions_line}{changes_line}"
                 + (f"\n{typed_text}" if typed_text else "")
             )
 

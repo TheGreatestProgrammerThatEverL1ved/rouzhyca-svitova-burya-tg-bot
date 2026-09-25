@@ -96,7 +96,7 @@ def resolve_move(
         append_use(state, name, entry, move)
         result.applied_decisions[name] = {
             key: entry.get(key, {} if key.endswith("changes") else None)
-            for key in ("number", "name", "resource_changes", "global_changes", "country_resource_changes")
+            for key in ("number", "name", "resource_changes", "global_changes", "country_resource_changes", "effects")
         }
 
     scheduled_result = apply_scheduled_effects(

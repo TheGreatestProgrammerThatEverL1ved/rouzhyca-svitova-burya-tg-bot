@@ -573,6 +573,10 @@ async def _render_control_decision_list(
                 else ""
             )
             typed_text = render_effects_html(entry.get("effects", []), translate)
+            changes_line = f"\n<code>{changes_text}</code>" if not typed_text or any((
+                entry.get("resource_changes"), entry.get("global_changes"),
+                entry.get("country_resource_changes"),
+            )) else ""
             conditions = _normalise_condition_entries(entry.get("conditions"))
             condition_text = ", ".join(
                 escape(_format_control_decision_condition(item, translate))
@@ -587,7 +591,7 @@ async def _render_control_decision_list(
             lines.append(
                 (
                     f"<b>#{number}</b> {name}{selected_flag}\n{description}\n"
-                    f"{status_line}\n{uses_line}\n<code>{changes_text}</code>"
+                    f"{status_line}\n{uses_line}{changes_line}"
                     + (f"\n{typed_text}" if typed_text else "")
                     + (f"\n{condition_line}" if condition_line else "")
                 )
@@ -1476,6 +1480,7 @@ async def _render_control_decision_changes_editor(
         translate,
     )
     exact_text = render_effects_html(pending.get("effects", []), translate)
+    has_legacy_changes = bool(resource_changes or global_changes or country_resource_changes)
     if conditions:
         condition_labels = [
             _format_control_decision_condition(condition, translate)
@@ -1499,7 +1504,9 @@ async def _render_control_decision_changes_editor(
         lines.extend(["", highlight])
     if selection_line:
         lines.extend(["", selection_line])
-    lines.extend(["", instructions, "", f"<code>{escape(changes_text)}</code>"])
+    lines.extend(["", instructions])
+    if has_legacy_changes or not exact_text:
+        lines.extend(["", f"<code>{escape(changes_text)}</code>"])
     if exact_text:
         lines.extend(["", exact_text])
     lines.extend(["", conditions_line])
