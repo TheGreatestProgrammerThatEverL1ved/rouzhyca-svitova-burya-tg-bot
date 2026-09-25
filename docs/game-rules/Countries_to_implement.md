@@ -132,7 +132,7 @@ Trade signatures remain country/controller based.
 If one player controls both countries in a trade, one sign action should satisfy that player's signature on both controlled sides. Other controllers still must sign where required.
 
 ## Country approvals
-Country Approval is not a trade-signature workflow. One authorized controller of the target country may accept or decline; that single valid response resolves the approval. Do not wait for confirmations from the country's other controllers. Trade signatures remain separate and unchanged.
+Country Approval is not a trade-signature workflow. One authorized controller of the target country may accept or decline; that single valid response resolves the approval. Authorization uses the **current** controller set when the response is submitted, so ownership changes do not require rewriting pending requests. If the target country currently has zero controllers, one SysAdmin may accept or decline as a fallback; that fallback disappears as soon as the country has a controller again. Do not wait for confirmations from the country's other controllers. Trade signatures remain separate and unchanged.
 
 ---
 
@@ -182,8 +182,10 @@ It must not behave like a second Control Decision in move N.
 
 ## Player-choice branch
 For predefined alternatives (factory vs military factory, Arab vs non-Arab, French vs Dutch, etc.):
-- any one authorized controller of that country may choose;
+- any one **current** authorized controller of that country may choose;
 - one valid response resolves the branch immediately;
+- ownership is checked at response time; removed controllers lose eligibility and newly assigned controllers gain it without rewriting the request;
+- if the country currently has zero controllers, one SysAdmin may choose as a fallback until a controller exists again;
 - do not collect confirmations, signatures, votes, or a majority from the other controllers;
 - concurrent conflicting responses must serialize so exactly one result commits.
 

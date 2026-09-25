@@ -23,7 +23,7 @@ Legend:
 - Named National Spirits should become stateful objects so active/inactive can be tested.
 - Add per-country **`can_trade`**, Admin-editable. When false it blocks both initiating/sending and accepting/signing trades. USA starts false and becomes true at the start of move 5.
 - Preserve descriptions for every political/combat/manual effect even when the bot does not execute it.
-- General multi-country player ownership is a required implementation phase, but the product behavior is already decided: `player -> [countries]`, country selection before country menus/trades, one authorized controller is sufficient for a Control Decision branch or Country Approval, and one controller who owns both sides of a trade signs for both sides. Trade signatures remain a separate workflow and may still require their own signatures.
+- General multi-country player ownership is a required implementation phase, but the product behavior is already decided: `player -> [countries]`, country selection before country menus/trades, one authorized controller is sufficient for a Control Decision branch or Country Approval, and eligibility is checked from current ownership when the response is submitted. Pending requests are not rewritten when ownership changes. If the relevant country has zero controllers, one SysAdmin may respond as a temporary fallback until a controller exists again. One controller who owns both sides of a trade signs for both sides; trade signatures remain a separate workflow and may still require their own signatures.
 
 ## Німецька імперія
 - `Спадщина Німецької промисловості` — **MANUAL**.

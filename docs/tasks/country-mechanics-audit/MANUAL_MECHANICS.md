@@ -77,14 +77,18 @@ Where a Control Decision has a manual prerequisite but deterministic bot effects
 
 ### Country Approval — IN-BOT HUMAN APPROVAL
 - Prompt appears on the next move.
-- **One authorized player controlling the target country may accept or decline**.
+- **One current authorized player controlling the target country may accept or decline**.
 - That single valid response resolves the approval; other controllers do not need to sign or confirm.
-- Multi-country controllers may respond for any country they currently control, subject to the final ownership-timing rule.
+- Eligibility is checked when the response is submitted, so removed controllers lose access and newly assigned controllers can respond without changing the persisted request.
+- If the target country currently has zero controllers, **one SysAdmin may accept or decline as fallback**. The fallback no longer applies once a controller exists again.
+- Multi-country controllers may respond for any country they currently control.
 - Trade signatures are a separate workflow; their signature rules do not apply to Country Approval.
 
 ### Player branches — IN-BOT HUMAN CHOICE
 - Branch prompts are deferred to the next move.
-- **One authorized controller chooses the branch**, and that valid response resolves it.
+- **One current authorized controller chooses the branch**, and that valid response resolves it.
+- Eligibility is checked at response time; pending requests are not rewritten on ownership changes.
+- If the acting country currently has zero controllers, **one SysAdmin may choose the branch as fallback** until a controller exists again.
 - Do not collect confirmations or votes from the country's other controllers.
 - Branch machinery should be reusable beyond Control Decisions so Trigger v2/National Spirits can use it later.
 
