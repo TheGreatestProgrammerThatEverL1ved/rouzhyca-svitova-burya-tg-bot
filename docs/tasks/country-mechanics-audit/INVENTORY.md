@@ -57,7 +57,7 @@ Only:
 
 The audit established the following generic additions as the likely implementation set:
 - next-move deferred approval/adjudication/player-choice resolution;
-- single-responder Control Decision branches and Country Approvals (not trade-style unanimity);
+- single-responder Control Decision branches and Country Approvals, using live ownership and a zero-controller SysAdmin fallback (not trade-style unanimity);
 - runtime one/multi-country and own-resource target selection;
 - NOT / OR / any-of, decision-history and foreign-war conditions;
 - event-history triggers and relative timers/cooldowns/deadlines;

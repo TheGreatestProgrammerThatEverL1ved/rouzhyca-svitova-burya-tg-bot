@@ -83,7 +83,7 @@ The old task “figure out the Austria-Hungary problem” is **removed**. The pr
 - `My country` first asks which controlled country to open;
 - trades first ask which controlled country is sending;
 - a player controlling both trade sides satisfies both of their controlled-side signatures;
-- Control Decision branches and country approvals require only one authorized controller response; trade signatures remain separate;
+- Control Decision branches and country approvals require only one current controller response, with a SysAdmin fallback while the country has zero controllers; trade signatures remain separate;
 - Austria-Hungary and Hungary keep independent Control Decision slots. Under resolved Q2, the `Брати по короні` Austria-dominant conflict rule is manual: if selections conflict, the human game operator reverts Hungary's selection. No country-specific voting, priority role, or coupled-slot automation is required.
 
 ### 8. Create corrected canonical `Svitova_Burya_Countries.md` — DONE
@@ -118,7 +118,7 @@ It must explain:
 - how mixed effects are represented;
 - Admin Approval / country approval / player-branch lifecycle;
 - next-move resolution semantics;
-- single-responder branch/approval semantics, distinct from trade signatures;
+- single-responder live-controller semantics and zero-controller SysAdmin fallback, distinct from trade signatures;
 - failure branches and default failure behavior;
 - no persistent “Rejected by SysAdmins” state;
 - multi-country ownership;

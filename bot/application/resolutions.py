@@ -1,0 +1,411 @@
+"""Atomic creation, response, and recovery queries for persisted resolutions."""
+from __future__ import annotations
+
+import time
+import uuid
+from copy import deepcopy
+from dataclasses import dataclass
+from typing import Any, Callable, Mapping
+
+from ..config import BotConfig
+from ..database import Database
+from ..domain.effects import apply_effects
+from ..domain.moves import current_move
+from ..domain.ownership import player_controls_country
+from ..domain.resolutions import ResolutionError, localized, normalize_resolution
+from ..domain.resources import BASE_RESOURCES
+from ..domain.structured_conditions import EvaluationContext
+from ..roles import role_ids_from_state
+
+
+@dataclass(frozen=True)
+class ResolutionResult:
+    status: str
+    resolution: dict[str, Any] | None = None
+
+
+def _collection(state: Mapping[str, Any]) -> dict[str, Any]:
+    records = state.get("resolutions")
+    if not isinstance(records, dict):
+        raise ResolutionError("resolutions collection must be an object")
+    return records
+
+
+def _controllers(state: Mapping[str, Any], country: str) -> set[int]:
+    players = state.get("players", {})
+    if not isinstance(players, Mapping):
+        return set()
+    result: set[int] = set()
+    for raw_id in players:
+        try:
+            actor_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if player_controls_country(state, actor_id, country):
+            result.add(actor_id)
+    return result
+
+
+def _current_option(record: Mapping[str, Any], option_id: str) -> dict[str, Any] | None:
+    return next((option for option in record["stages"][record["current_stage"]]["options"]
+                 if option["id"] == option_id), None)
+
+
+def _configuration_issues(
+    state: Mapping[str, Any], record: Mapping[str, Any], *,
+    selected_options: list[Mapping[str, Any]] | None = None,
+) -> list[str]:
+    countries = state.get("countries", {})
+    if not isinstance(countries, Mapping):
+        return ["countries collection is invalid"]
+    issues: list[str] = []
+    def exact_country(name: str) -> None:
+        if name not in countries:
+            issues.append(f"missing country target: {name}")
+        elif next((key for key in countries if key.casefold() == name.casefold()), None) != name:
+            issues.append(f"ambiguous country target: {name}")
+
+    source_country = record["source"]["country"]
+    if source_country not in countries:
+        issues.append(f"missing source country: {source_country}")
+    else:
+        exact_country(source_country)
+    stages = (record["stages"] if selected_options is None else
+              [record["stages"][record["current_stage"]]])
+    for stage in stages:
+        scope = stage["scope"]
+        if scope["kind"] == "country" and scope["country"] not in countries:
+            issues.append(f"missing responder country: {scope['country']}")
+        elif scope["kind"] == "country":
+            exact_country(scope["country"])
+    options = (selected_options if selected_options is not None else
+               [option for stage in record["stages"] for option in stage["options"]])
+    for option in options:
+        for effect in option["effects"]:
+            if effect["type"] == "add_global":
+                globals_map = state.get("global_variables", {})
+                if (not isinstance(globals_map, Mapping)
+                        or effect["name"] not in globals_map
+                        or type(globals_map[effect["name"]]) is not int):
+                    issues.append(f"invalid global target: {effect['name']}")
+                continue
+            target = effect["target"]
+            if target == "acting":
+                country = source_country
+            elif "fixed" in target:
+                country = target["fixed"]
+                if country not in countries:
+                    issues.append(f"missing fixed target: {country}")
+            else:
+                binding = target["binding"]
+                country = record["target_bindings"]["countries"].get(binding)
+                if country is None:
+                    issues.append(f"missing country binding: {binding}")
+                elif country not in countries:
+                    issues.append(f"missing bound country: {country}")
+            if country in countries:
+                exact_country(country)
+            resource = effect["resource"]
+            if isinstance(resource, str):
+                resource_name = resource
+            else:
+                binding = resource["binding"]
+                resource_name = record["target_bindings"]["resources"].get(binding)
+                if resource_name is None:
+                    issues.append(f"missing resource binding: {binding}")
+            if country in countries and resource_name:
+                country_record = countries[country]
+                if not isinstance(country_record, Mapping):
+                    issues.append(f"invalid target country record: {country}")
+                elif not isinstance(country_record.get("extra_resources", {}), Mapping):
+                    issues.append(f"invalid extra resources: {country}")
+                elif (resource_name not in BASE_RESOURCES
+                      and resource_name not in country_record.get("extra_resources", {})):
+                    issues.append(f"missing target resource: {country}.{resource_name}")
+                elif not isinstance(country_record.get("disabled_resources", []), list):
+                    issues.append(f"invalid disabled resources: {country}")
+                elif resource_name in country_record.get("disabled_resources", []):
+                    issues.append(f"disabled target resource: {country}.{resource_name}")
+    if selected_options is None:
+        for target in record["target_bindings"]["countries"].values():
+            if target not in countries:
+                issues.append(f"missing bound country: {target}")
+            else:
+                exact_country(target)
+    return sorted(set(issues))
+
+
+def create_resolution_in_state(
+    state: dict[str, Any], candidate: Mapping[str, Any]
+) -> ResolutionResult:
+    """Insert an accepted request inside the caller's existing Database.commit."""
+    record = normalize_resolution(candidate)
+    if record["status"] != "pending" or record["responses"]:
+        raise ResolutionError("new resolution must be pending without responses")
+    records = _collection(state)
+    source = record["source"]
+    for existing in records.values():
+        if not isinstance(existing, Mapping):
+            continue
+        old_source = existing.get("source")
+        if isinstance(old_source, Mapping) and all(
+            old_source.get(key) == source[key] for key in ("kind", "id", "country", "use_id")
+        ):
+            return ResolutionResult("already_exists", deepcopy(existing))
+    if record["id"] in records:
+        return ResolutionResult("id_conflict")
+    issues = _configuration_issues(state, record)
+    if issues:
+        raise ResolutionError("; ".join(issues))
+    records[record["id"]] = deepcopy(record)
+    return ResolutionResult("created", deepcopy(record))
+
+
+class ResolutionService:
+    """Resolve one stage per authorized response; defer branch effects until success."""
+
+    def __init__(
+        self, database: Database, *, config: BotConfig | None = None,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._database = database
+        self._config = config
+        self._clock = clock
+
+    def create(
+        self, *, source_kind: str, source_id: str, source_country: str,
+        source_use_id: str, source_move: int, available_move: int,
+        source_definition: Mapping[str, Any], title: str | Mapping[str, str],
+        description: str | Mapping[str, str], stages: list[dict[str, Any]],
+        target_bindings: Mapping[str, Any] | None = None,
+        resolution_id: str | None = None,
+    ) -> ResolutionResult:
+        now = self._clock()
+        candidate = normalize_resolution({
+            "id": resolution_id or uuid.uuid4().hex,
+            "revision": 1,
+            "source": {"kind": source_kind, "id": source_id, "country": source_country,
+                       "use_id": source_use_id, "move": source_move,
+                       "definition": source_definition, "title": title,
+                       "description": description},
+            "available_move": available_move,
+            "stages": stages,
+            "current_stage": 0,
+            "stage_revision": 1,
+            "responses": [],
+            "target_bindings": target_bindings or {"countries": {}, "resources": {}},
+            "status": "pending",
+            "outcome": None,
+            "audit": {"created_at": now, "updated_at": now,
+                      "resolved_at": None, "resolved_move": None},
+        })
+        result: ResolutionResult | None = None
+
+        def mutate(state: dict[str, Any]) -> None:
+            nonlocal result
+            result = create_resolution_in_state(state, candidate)
+
+        self._database.commit(mutate)
+        assert result is not None
+        return result
+
+    def respond(
+        self, *, resolution_id: str, expected_revision: int,
+        stage_id: str, expected_stage_revision: int,
+        option_id: str, actor_user_id: int,
+    ) -> ResolutionResult:
+        result: ResolutionResult | None = None
+
+        def mutate(state: dict[str, Any]) -> None:
+            nonlocal result
+            try:
+                raw = _collection(state).get(resolution_id)
+            except ResolutionError:
+                result = ResolutionResult("invalid_configuration")
+                return
+            if raw is None:
+                result = ResolutionResult("not_found")
+                return
+            try:
+                record = normalize_resolution(raw)
+                if record["id"] != resolution_id:
+                    raise ResolutionError("resolution key differs from id")
+            except (ResolutionError, TypeError, ValueError):
+                result = ResolutionResult("invalid_configuration", deepcopy(raw))
+                return
+            if record["status"] == "resolved":
+                result = ResolutionResult("already_resolved", deepcopy(record))
+                return
+            if record["revision"] != expected_revision:
+                result = ResolutionResult("stale_revision", deepcopy(record))
+                return
+            stage = record["stages"][record["current_stage"]]
+            if stage["id"] != stage_id or record["stage_revision"] != expected_stage_revision:
+                result = ResolutionResult("stale_stage", deepcopy(record))
+                return
+            move = current_move(state)
+            if move < record["available_move"]:
+                result = ResolutionResult("unavailable", deepcopy(record))
+                return
+            option = _current_option(record, option_id)
+            if option is None:
+                result = ResolutionResult("invalid_option", deepcopy(record))
+                return
+            selected = [option]
+            if option["result"] == "success":
+                selected = [
+                    next(choice for choice in record["stages"][index]["options"]
+                         if choice["id"] == previous["option_id"])
+                    for index, previous in enumerate(record["responses"])
+                ] + selected
+            issues = _configuration_issues(state, record, selected_options=selected)
+            if issues:
+                result = ResolutionResult("invalid_configuration", deepcopy(record))
+                return
+            if type(actor_user_id) is not int or actor_user_id < 1:
+                result = ResolutionResult("invalid_actor", deepcopy(record))
+                return
+            scope = stage["scope"]
+            sysadmins = role_ids_from_state("sysadmin", self._config, state)
+            if scope["kind"] == "sysadmin":
+                actor_role = "sysadmin" if actor_user_id in sysadmins else None
+            else:
+                controllers = _controllers(state, scope["country"])
+                if controllers:
+                    actor_role = "controller" if actor_user_id in controllers else None
+                else:
+                    actor_role = "sysadmin" if actor_user_id in sysadmins else None
+            if actor_role is None:
+                result = ResolutionResult("unauthorized", deepcopy(record))
+                return
+            now = self._clock()
+            response = {"stage_id": stage_id, "stage_revision": expected_stage_revision,
+                        "option_id": option_id, "actor_id": actor_user_id,
+                        "actor_role": actor_role, "move": move, "at": now}
+            if option["result"] == "continue":
+                record["responses"].append(response)
+                record["current_stage"] += 1
+                record["stage_revision"] += 1
+                record["revision"] += 1
+                record["audit"]["updated_at"] = now
+                status = "advanced"
+            else:
+                effects: list[dict[str, Any]] = []
+                context = EvaluationContext(
+                    acting_country=record["source"]["country"],
+                    evaluation_move=move,
+                    source_move=record["source"]["move"],
+                    source_occurrence_id=record["source"]["use_id"],
+                    target_bindings=record["target_bindings"]["countries"],
+                    resource_bindings=record["target_bindings"]["resources"],
+                )
+                for choice in selected:
+                    if choice["effects"]:
+                        effects.extend(apply_effects(state, {"effects": choice["effects"]}, context))
+                record["responses"].append(response)
+                record["status"] = "resolved"
+                record["outcome"] = {"status": option["result"], "effects": effects}
+                record["revision"] += 1
+                record["audit"].update(updated_at=now, resolved_at=now, resolved_move=move)
+                status = "resolved"
+            _collection(state)[resolution_id] = record
+            result = ResolutionResult(status, deepcopy(record))
+
+        self._database.commit(mutate)
+        assert result is not None
+        return result
+
+    def get(self, resolution_id: str) -> dict[str, Any] | None:
+        records = self._database.snapshot().get("resolutions", {})
+        return deepcopy(records.get(resolution_id)) if isinstance(records, dict) else None
+
+    def view(self, resolution_id: str, *, language: str = "en") -> dict[str, Any] | None:
+        return self._view_from_state(self._database.snapshot(), resolution_id, language)
+
+    def _view_from_state(
+        self, state: Mapping[str, Any], resolution_id: str, language: str
+    ) -> dict[str, Any] | None:
+        records = state.get("resolutions", {})
+        raw = records.get(resolution_id) if isinstance(records, dict) else None
+        if raw is None:
+            return None
+        try:
+            record = normalize_resolution(raw)
+            if record["id"] != resolution_id:
+                raise ResolutionError("resolution key differs from id")
+        except (ResolutionError, TypeError, ValueError):
+            return {"id": resolution_id, "status": "invalid_configuration",
+                    "issues": ["malformed persisted resolution"]}
+        issues = _configuration_issues(state, record)
+        stage = record["stages"][record["current_stage"]]
+        scope = stage["scope"]
+        if scope["kind"] == "country" and scope["country"] in state.get("countries", {}):
+            controllers = _controllers(state, scope["country"])
+            eligible = controllers or role_ids_from_state("sysadmin", self._config, state)
+            fallback = not controllers
+        elif scope["kind"] == "sysadmin":
+            eligible = role_ids_from_state("sysadmin", self._config, state)
+            fallback = False
+        else:
+            eligible = set()
+            fallback = False
+        return {
+            "id": record["id"], "revision": record["revision"],
+            "status": record["status"], "outcome": deepcopy(record["outcome"]),
+            "available_move": record["available_move"],
+            "available": current_move(state) >= record["available_move"],
+            "source": {"kind": record["source"]["kind"], "id": record["source"]["id"],
+                       "country": record["source"]["country"], "use_id": record["source"]["use_id"]},
+            "target_bindings": deepcopy(record["target_bindings"]),
+            "responses": deepcopy(record["responses"]),
+            "title": localized(record["source"]["title"], language),
+            "description": localized(record["source"]["description"], language),
+            "stage": {"id": stage["id"], "revision": record["stage_revision"],
+                      "kind": stage["kind"], "scope": deepcopy(scope),
+                      "options": [{"id": option["id"], "label": localized(option["label"], language),
+                                   "effects": deepcopy(option["effects"])}
+                                  for option in stage["options"]]},
+            "eligible_actor_ids": sorted(eligible) if record["status"] == "pending" else [],
+            "sysadmin_fallback": fallback if record["status"] == "pending" else False,
+            "issues": issues,
+        }
+
+    def list_pending(self, *, available_only: bool = False, language: str = "en") -> list[dict[str, Any]]:
+        state = self._database.snapshot()
+        records = state.get("resolutions", {})
+        if not isinstance(records, dict):
+            return []
+        views: list[dict[str, Any]] = []
+        for resolution_id in records:
+            view = self._view_from_state(state, resolution_id, language)
+            if view and view["status"] == "pending" and (not available_only or view["available"]):
+                views.append(view)
+        return views
+
+    def diagnose(self) -> list[dict[str, Any]]:
+        state = self._database.snapshot()
+        records = state.get("resolutions", {})
+        if not isinstance(records, dict):
+            return [{"id": None, "issues": ["resolutions collection is not an object"]}]
+        reports: list[dict[str, Any]] = []
+        for resolution_id, raw in records.items():
+            try:
+                record = normalize_resolution(raw)
+                if record["id"] != resolution_id:
+                    raise ResolutionError("resolution key differs from id")
+            except (ResolutionError, TypeError, ValueError) as exc:
+                reports.append({"id": resolution_id, "issues": [str(exc)]})
+                continue
+            if record["status"] != "pending":
+                continue
+            issues = _configuration_issues(state, record)
+            stage = record["stages"][record["current_stage"]]
+            scope = stage["scope"]
+            if scope["kind"] == "country" and scope["country"] in state.get("countries", {}):
+                if not _controllers(state, scope["country"]) and not role_ids_from_state("sysadmin", self._config, state):
+                    issues.append("no eligible responder: country has no controllers or SysAdmins")
+            elif scope["kind"] == "sysadmin" and not role_ids_from_state("sysadmin", self._config, state):
+                issues.append("no eligible SysAdmin")
+            if issues:
+                reports.append({"id": resolution_id, "issues": sorted(set(issues))})
+        return reports

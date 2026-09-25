@@ -479,7 +479,7 @@ Provide discoverable in-bot Help for:
 - deferred resolutions;
 - Admin Approval;
 - Country Approval;
-- single-responder branch/approval semantics and the distinction from trade signatures;
+- single-responder live-controller eligibility, zero-controller SysAdmin fallback, and the distinction from trade signatures;
 - failure/default failure;
 - complex conditions/history;
 - Trigger v1;

@@ -13,6 +13,7 @@ from .domain.ownership import normalize_ownership
 from .domain.decision_history import legacy_definition_id, normalize_history
 from .domain.structured_conditions import normalize_conditions
 from .domain.effects import normalize_effects
+from .domain.resolutions import normalize_resolutions
 
 
 logger = logging.getLogger(__name__)
@@ -388,6 +389,14 @@ class DatabaseNormalizer:
         if control_decision_history != data.get("control_decision_history"):
             pending_write = True
         data["control_decision_history"] = control_decision_history
+        if "resolutions" not in data:
+            data["resolutions"] = {}
+            pending_write = True
+        else:
+            resolutions = normalize_resolutions(data["resolutions"])
+            if resolutions != data["resolutions"]:
+                pending_write = True
+            data["resolutions"] = resolutions
         scheduled_effects = normalize_scheduled_effects(
             data.get("scheduled_campaign_effects")
         )
