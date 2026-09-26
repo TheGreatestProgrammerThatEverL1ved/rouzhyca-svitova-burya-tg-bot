@@ -598,6 +598,102 @@ async def test_admin_branch_draft_effects_and_help_back(tmp_path):
 
 
 @pytest.mark.anyio("asyncio")
+@pytest.mark.parametrize("option_count", [2, 3])
+async def test_routed_admin_branch_removal_updates_draft_and_survives_help_and_save(
+    tmp_path, option_count,
+):
+    db, config = _world(tmp_path)
+    branch = _branch()
+    if option_count == 3:
+        branch["options"].append({
+            "id": "global", "label": {"en": "Global", "uk": "Глобально"},
+            "effects": [{"type": "add_global", "name": "tension", "value": 1}],
+        })
+    db.upsert_control_decision("A", {"number": 1, "name": "Build",
+                                     "player_branch": branch})
+    original = db.list_control_decisions("A")[0]
+    context = _context(db, config)
+    context.user_data["admin_state"] = {
+        "flow": "control_decisions", "country": "A",
+        "translator": I18nManager(config).get_translator("en"),
+        "pending_decision": deepcopy(original),
+    }
+    await _route(context, 90, "admin:control_decisions:branch:list")
+    removed_id = "factory" if option_count == 2 else "military"
+    remaining = [option for option in original["player_branch"]["options"]
+                 if option["id"] != removed_id]
+    deleted = await _route(context, 90, f"admin:control_decisions:branch:remove:{removed_id}")
+    draft = context.user_data["admin_state"]["pending_decision"]
+    assert draft["player_branch"]["options"] == remaining
+    assert removed_id not in deleted.edit_message_text.await_args.args[0]
+    assert all(removed_id not in button.callback_data for button in _buttons(deleted))
+    assert [option["id"] for option in draft["player_branch"]["options"]] == [
+        option["id"] for option in remaining]
+
+    stale_before = deepcopy(draft)
+    stale = await _route(context, 90, f"admin:control_decisions:branch:remove:{removed_id}")
+    assert stale.answer.await_args.kwargs["show_alert"] is True
+    assert context.user_data["admin_state"]["pending_decision"] == stale_before
+    assert stale.edit_message_text.await_count == 0
+    await _route(context, 90, "admin:control_decisions:help:branch")
+    back = await _route(context, 90, "admin:control_decisions:branch:list")
+    assert context.user_data["admin_state"]["pending_decision"] == stale_before
+    assert all(removed_id not in button.callback_data for button in _buttons(back))
+
+    if option_count == 3:
+        message = SimpleNamespace(from_user=SimpleNamespace(id=90), reply_text=AsyncMock())
+        await _apply_control_decision_uses(context, db, 1, message)
+        restored = Database(path=db.path, remote_mirror=None)
+        assert restored.list_control_decisions("A")[0]["player_branch"]["options"] == remaining
+    else:
+        last_id = remaining[0]["id"]
+        await _route(context, 90, f"admin:control_decisions:branch:remove:{last_id}")
+        assert context.user_data["admin_state"]["pending_decision"]["player_branch"] is None
+
+
+@pytest.mark.anyio("asyncio")
+async def test_routed_admin_invalid_branch_stays_clearable_and_valid_option_editable(tmp_path):
+    db, config = _world(tmp_path)
+    context = _context(db, config)
+    context.user_data["admin_state"] = {
+        "flow": "control_decisions", "country": "A",
+        "translator": I18nManager(config).get_translator("en"),
+        "pending_decision": {"number": 1, "name": "Build",
+                             "player_branch": {"options": "invalid"}},
+    }
+    listing = await _route(context, 90, "admin:control_decisions:branch:list")
+    assert "invalid" in listing.edit_message_text.await_args.args[0]
+    assert any(button.callback_data.endswith("branch:clear") for button in _buttons(listing))
+    assert not any(":branch:edit:" in button.callback_data for button in _buttons(listing))
+    rejected = await _route(context, 90, "admin:control_decisions:branch:edit:factory")
+    assert rejected.answer.await_args.kwargs["show_alert"] is True
+    assert context.user_data["admin_state"]["pending_decision"]["player_branch"] == {
+        "options": "invalid"}
+    await _route(context, 90, "admin:control_decisions:branch:clear")
+    assert context.user_data["admin_state"]["pending_decision"]["player_branch"] is None
+
+    context.user_data["admin_state"]["pending_decision"]["player_branch"] = {
+        "options": [deepcopy(_branch()["options"][0]), None]}
+    malformed_list = await _route(context, 90, "admin:control_decisions:branch:list")
+    assert not any(button.callback_data.endswith("branch:add")
+                   for button in _buttons(malformed_list))
+    rejected_add = await _route(context, 90, "admin:control_decisions:branch:add")
+    assert rejected_add.answer.await_args.kwargs["show_alert"] is True
+    await _route(context, 90, "admin:control_decisions:branch:clear")
+    context.user_data["admin_state"]["pending_decision"]["player_branch"] = _branch()
+    edited = await _route(context, 90, "admin:control_decisions:branch:edit:factory")
+    assert edited.edit_message_text.await_count == 1
+    assert context.user_data["admin_state"]["branch_option_id"] == "factory"
+    message = SimpleNamespace(from_user=SimpleNamespace(id=90), reply_text=AsyncMock())
+    await _apply_control_decision_branch_name(context, db, "Updated | Оновлено", message)
+    await _apply_control_decision_branch_effects(context, db, "add factories:2", message)
+    options = context.user_data["admin_state"]["pending_decision"]["player_branch"]["options"]
+    assert [option["id"] for option in options] == ["factory", "military"]
+    assert options[0]["label"] == {"en": "Updated", "uk": "Оновлено"}
+    assert options[0]["effects"] == parse_branch_effects("add factories:2")
+
+
+@pytest.mark.anyio("asyncio")
 @pytest.mark.parametrize("kind", ["country", "resource"])
 async def test_admin_effects_json_rejects_bindings_and_keeps_draft(tmp_path, kind):
     db, config = _world(tmp_path)

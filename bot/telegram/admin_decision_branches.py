@@ -46,7 +46,11 @@ async def _render_control_decision_branch(context, state, db, *, query=None, use
         text=f"✏️ {option['label'].get(language) or option['label']['en']}",
         callback_data=f"admin:control_decisions:branch:edit:{option['id']}")]
         for option in options]
-    if len(options) < 8:
+    branch = pending.get("player_branch")
+    editable_options = (branch is None or
+                        isinstance(branch, Mapping) and isinstance(branch.get("options"), list)
+                        and len(branch["options"]) == len(options))
+    if editable_options and len(options) < 8:
         rows.append([InlineKeyboardButton(
             text=translate("resolution", "add_option", default="➕ Add option"),
             callback_data="admin:control_decisions:branch:add")])
@@ -96,6 +100,7 @@ async def _handle_control_decision_branch(query, params, context, db, state) -> 
         branch = pending.get("player_branch")
         if branch is not None and (
             not isinstance(branch, Mapping) or not isinstance(branch.get("options"), list)
+            or len(branch["options"]) != len(options)
         ):
             await query.answer(translate("resolution", "invalid_branch_edit",
                                          default="Remove the invalid choice before adding options."),
@@ -123,8 +128,9 @@ async def _handle_control_decision_branch(query, params, context, db, state) -> 
                                          default="Option no longer exists."), show_alert=True)
             return
         if action == "remove":
-            options.remove(option)
-            if not options:
+            branch_options = pending["player_branch"]["options"]
+            branch_options.remove(option)
+            if not branch_options:
                 pending["player_branch"] = None
         else:
             state["branch_option_id"] = option_id
