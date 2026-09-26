@@ -70,10 +70,11 @@ def parse_assignments(text: str) -> list[dict[str, Any]]:
     return normalize_effects(result)
 
 
-def parse_branch_effects(text: str) -> list[dict[str, Any]]:
+def parse_branch_effects(text: str, *, allow_country_bindings: bool = False) -> list[dict[str, Any]]:
     """Use the Phase 2 typed operations with short add/set authoring syntax."""
     if text.strip().casefold() in {"none", "clear"} or text.strip().lower().startswith("effects:"):
-        return normalize_player_branch_effects(parse_assignments(text))
+        return normalize_player_branch_effects(parse_assignments(text),
+                                               allow_country_bindings=allow_country_bindings)
     operations = []
     for line in text.splitlines():
         if not line.strip():
@@ -99,7 +100,8 @@ def parse_branch_effects(text: str) -> list[dict[str, Any]]:
             target, resource = "acting", destination.strip()
         operations.append({"type": kind, "target": target,
                            "resource": resource, "value": int(value)})
-    return normalize_player_branch_effects(operations)
+    return normalize_player_branch_effects(operations,
+                                           allow_country_bindings=allow_country_bindings)
 
 
 def _label(translate: Translator | None, key: str, default: str) -> str:

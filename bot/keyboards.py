@@ -1066,6 +1066,10 @@ def control_decision_changes_editor_keyboard(
         text=_resolve_text(translate, "resolution", "approval_editor_button", "✅ Approval stages"),
         callback_data="admin:control_decisions:approval:list",
     )])
+    rows.append([InlineKeyboardButton(
+        text=_resolve_text(translate, "resolution", "slots_editor_button", "🏳️ Next-move targets"),
+        callback_data="admin:control_decisions:slots:list",
+    )])
     if allow_text_input:
         rows.append(
             [

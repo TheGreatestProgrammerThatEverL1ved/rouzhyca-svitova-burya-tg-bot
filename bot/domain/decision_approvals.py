@@ -7,7 +7,8 @@ from typing import Any, Mapping
 from .decision_branches import normalize_player_branch_effects
 
 
-def normalize_approval_stages(raw: Any, *, countries: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+def normalize_approval_stages(raw: Any, *, countries: Mapping[str, Any] | None = None,
+                              allow_country_bindings: bool = False) -> list[dict[str, Any]]:
     if not isinstance(raw, list) or not 1 <= len(raw) <= 8:
         raise ValueError("approval_stages requires 1–8 stages")
     result = []
@@ -36,8 +37,10 @@ def normalize_approval_stages(raw: Any, *, countries: Mapping[str, Any] | None =
             if countries is not None and country not in countries:
                 raise ValueError(f"missing approval country: {country}")
             normalized["country"] = country
-        normalized["accept_effects"] = normalize_player_branch_effects(stage["accept_effects"])
-        normalized["decline_effects"] = normalize_player_branch_effects(stage["decline_effects"])
+        normalized["accept_effects"] = normalize_player_branch_effects(
+            stage["accept_effects"], allow_country_bindings=allow_country_bindings)
+        normalized["decline_effects"] = normalize_player_branch_effects(
+            stage["decline_effects"], allow_country_bindings=allow_country_bindings)
         total_effects += len(normalized["accept_effects"]) + len(normalized["decline_effects"])
         if total_effects > 20:
             raise ValueError("approval stages support at most 20 effects total")

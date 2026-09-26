@@ -210,7 +210,7 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
             )
             decision_label = f"#{decision_number}" if decision_number is not None else "#?"
             name_suffix = f" {decision_name}".rstrip()
-            if decision.get("approval_pending"):
+            if decision.get("approval_pending") and not decision.get("choice_pending"):
                 lines.append(translator(
                     "move_broadcast", "decision_approval_consumed",
                     default="Country ({country}) consumed decision {decision}: immediate changes {changes}; approval stages available next move.",

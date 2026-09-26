@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import re
+from copy import deepcopy
 from html import escape
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -13,9 +14,11 @@ from ..config import BotConfig
 from ..database import Database
 from ..domain.effects import EffectError
 from ..domain.ownership import player_controls_country
+from ..domain.target_slots import selected_effects, validate_selected_countries
 from ..roles import role_ids_from_state
 from .admin_primitives import render_effects_html
 from .common import get_translator
+from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 
 
 logger = logging.getLogger(__name__)
@@ -49,6 +52,21 @@ def _may_view(db: Database, config: BotConfig, view: dict, actor_id: int) -> boo
             for stage in view["stages"][:len(view["responses"])]):
         return True
     return False
+
+
+def _present_effects(effects: list[dict], view: dict, translate) -> str:
+    resolved = deepcopy(selected_effects(effects, view["target_slots"],
+                                         view["target_bindings"]["countries"]))
+    bindings = view["target_bindings"]["countries"]
+    for effect in resolved:
+        if effect["type"] == "add_global":
+            continue
+        target = effect["target"]
+        if target == "acting":
+            effect["target"] = {"fixed": view["source"]["country"]}
+        elif isinstance(target, dict) and "binding" in target and target["binding"] in bindings:
+            effect["target"] = {"fixed": bindings[target["binding"]]}
+    return render_effects_html(resolved, translate)
 
 
 async def show_inbox(query, context, config: BotConfig, db: Database,
@@ -119,13 +137,18 @@ async def show_detail(query, context, config: BotConfig, db: Database,
                        default="The Control Decision was consumed in move {move}. This choice is available from move {available}.",
                        move=service.get(resolution_id)["source"]["move"],
                        available=view["available_move"])]
+    if view["target_slots"] and any("target_bindings" in response for response in view["responses"]):
+        bound = view["target_bindings"]["countries"]
+        lines.append(translate("resolution", "accepted_targets", default="Accepted targets:"))
+        lines.extend(f"• {escape(name)} → {escape(country)}" for name, country in bound.items())
     rows = []
     for index, response in enumerate(view["responses"][:-1] if view["status"] == "resolved" else view["responses"]):
         previous = view["stages"][index]
         chosen = next(option for option in previous["options"] if option["id"] == response["option_id"])
         lines.append(translate("resolution", "prior_stage", default="Stage {stage}: {option}",
                                stage=index + 1, option=escape(chosen["label"])))
-        prior_effects = render_effects_html(chosen["effects"], translate)
+        prior_effects = (_present_effects(chosen["effects"], view, translate)
+                         if view["target_slots"] else render_effects_html(chosen["effects"], translate))
         if prior_effects and view["outcome"] and view["outcome"]["status"] == "failure":
             lines.append(translate("resolution", "discarded_effects",
                                    default="Earlier successful-path effects were not applied."))
@@ -138,9 +161,29 @@ async def show_detail(query, context, config: BotConfig, db: Database,
         if not view["available"]:
             lines.append(translate("resolution", "not_yet_available",
                                    default="Wait until the available move."))
+        slots = view["target_slots"] if view["stage"]["kind"] == "choice" else []
+        bindings = view["target_bindings"]["countries"]
+        if slots:
+            for index, slot in enumerate(slots):
+                selected = [bindings[name] for name in slot["bindings"] if name in bindings]
+                lines.append(f"{escape('/'.join(slot['bindings']))} "
+                             f"({slot['min']}–{slot['max']}): " +
+                             (", ".join(escape(name) for name in selected) or "—"))
+                if view["available"] and actor_id in view["eligible_actor_ids"]:
+                    callback = f"r:x:{view['id']}:{index}:{view['revision']}:p:0"
+                    if len(callback.encode("utf-8")) <= 64:
+                        rows.append([InlineKeyboardButton(
+                            text=f"🏳️ {', '.join(selected) or '/'.join(slot['bindings'])}"[:60],
+                            callback_data=callback)])
+            complete = not validate_selected_countries(
+                slots, bindings, view["source"]["country"], db.snapshot().get("countries", {}),
+                complete=True)
+        else:
+            complete = True
         for option in view["stage"]["options"]:
             label = escape(option["label"])
-            effects = render_effects_html(option["effects"], translate)
+            effects = (_present_effects(option["effects"], view, translate)
+                       if view["target_slots"] else render_effects_html(option["effects"], translate))
             lines.append(f"\n• <b>{label}</b>" + (f"\n{effects}" if effects else ""))
             if option["result"] == "continue" and effects:
                 lines.append(translate("resolution", "deferred_effects",
@@ -151,11 +194,25 @@ async def show_detail(query, context, config: BotConfig, db: Database,
                 lines.append(translate("resolution", "single_response", default="One current controller response is enough; SysAdmin may respond only with no controllers."))
             if view["stage"]["kind"] == "admin_approval" and option["id"] == "accept":
                 lines.append(translate("resolution", "single_sysadmin", default="One SysAdmin response is enough."))
-            callback = (f"r:p:{view['id']}:{option['id']}:{view['revision']}:"
+            callback = (f"r:o:{view['id']}:{option['id']}:{view['revision']}" if slots and
+                        len(view["stage"]["options"]) > 1 else
+                        f"r:p:{view['id']}:{option['id']}:{view['revision']}:"
                         f"{view['stage']['revision']}:{view['stage']['id']}")
-            if view["available"] and actor_id in view["eligible_actor_ids"] and len(callback.encode("utf-8")) <= 64:
+            if view["available"] and actor_id in view["eligible_actor_ids"] and (
+                    not slots or len(view["stage"]["options"]) > 1 or complete) and len(callback.encode("utf-8")) <= 64:
                 rows.append([InlineKeyboardButton(text=option["label"][:60],
                                                   callback_data=callback)])
+        if slots and len(view["stage"]["options"]) > 1 and view["proposal_option_id"]:
+            option = next(item for item in view["stage"]["options"]
+                          if item["id"] == view["proposal_option_id"])
+            lines.append(translate("resolution", "proposed_option", default="Proposed: {option}",
+                                   option=escape(option["label"])))
+            if complete and view["available"] and actor_id in view["eligible_actor_ids"]:
+                callback = (f"r:p:{view['id']}:{option['id']}:{view['revision']}:"
+                            f"{view['stage']['revision']}:{view['stage']['id']}")
+                if len(callback.encode("utf-8")) <= 64:
+                    rows.append([InlineKeyboardButton(translate("resolution", "confirm_proposal",
+                                                         default="✅ Confirm proposal"), callback_data=callback)])
     else:
         selected_id = view["responses"][-1]["option_id"]
         selected = next(option for option in view["stage"]["options"]
@@ -178,12 +235,17 @@ async def show_detail(query, context, config: BotConfig, db: Database,
             lines.append(translate("resolution", "no_effects", default="No numeric effects."))
     rows.append([InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
                                       callback_data="r:i")])
+    if view["target_slots"]:
+        rows.insert(-1, [InlineKeyboardButton(
+            text=translate("admin_help", "button", default="❓ Help"),
+            callback_data=f"r:h:{view['id']}")])
     await query.edit_message_text("\n".join(lines), parse_mode=ParseMode.HTML,
                                   reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def handle_actions(query, parts: list[str], context, config: BotConfig,
                          db: Database) -> None:
+    translate = get_translator(context, query.from_user.id)
     if parts == ["i"]:
         await show_inbox(query, context, config, db)
         return
@@ -192,6 +254,79 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
         return
     if len(parts) == 2 and parts[0] == "v" and _ID.fullmatch(parts[1]):
         await show_detail(query, context, config, db, parts[1])
+        return
+    if len(parts) == 2 and parts[0] == "h" and _ID.fullmatch(parts[1]):
+        view = ResolutionService(db, config=config).view(parts[1])
+        if not _is_player_choice(view) or not _may_view(db, config, view, query.from_user.id):
+            await query.answer(translate("resolution", "not_available",
+                                         default="This request is unavailable to you."), show_alert=True)
+            return
+        await query.edit_message_text(translate("resolution", "target_help", default=(
+            "Choose the required countries in this next-move Resolution, then confirm the whole proposal. "
+            "Selections are saved and can be reopened after Back, Help, or restart. "
+            "The choice applies only if current targets and resources remain valid when it resolves.")),
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                translate("general", "back", default="⬅️ Back"), callback_data=f"r:v:{parts[1]}")]]))
+        return
+    if (len(parts) == 4 and parts[0] == "o" and _ID.fullmatch(parts[1])
+            and _OPTION.fullmatch(parts[2]) and parts[3].isdigit()):
+        result = ResolutionService(db, config=config).edit_proposal(
+            resolution_id=parts[1], option_id=parts[2],
+            expected_revision=int(parts[3]), actor_user_id=query.from_user.id)
+        if result.status == "updated":
+            await show_detail(query, context, config, db, parts[1])
+        else:
+            await query.answer(translate("resolution", "stale_proposal",
+                                         default="Proposal changed or is unavailable. Reopen it."), show_alert=True)
+        return
+    if (len(parts) == 6 and parts[0] == "x" and _ID.fullmatch(parts[1])
+            and parts[2].isdigit() and parts[3].isdigit() and parts[4] in {"p", "s"}):
+        resolution_id, slot_index, revision = parts[1], int(parts[2]), int(parts[3])
+        service = ResolutionService(db, config=config)
+        view = service.view(resolution_id)
+        if (not _is_player_choice(view) or view["status"] != "pending"
+                or view["revision"] != revision or view["stage"]["kind"] != "choice"
+                or query.from_user.id not in view["eligible_actor_ids"]
+                or not view["available"] or slot_index >= len(view["target_slots"])):
+            await query.answer(translate("resolution", "stale_proposal",
+                                         default="Proposal changed or is unavailable. Reopen it."), show_alert=True)
+            return
+        slot = view["target_slots"][slot_index]
+        countries = db.snapshot().get("countries", {})
+        selected = [view["target_bindings"]["countries"][name] for name in slot["bindings"]
+                    if name in view["target_bindings"]["countries"]]
+        eligible = sorted(set(key for key in countries if slot["allow_self"]
+                              or key != view["source"]["country"]) | set(selected))
+        if parts[4] == "s":
+            country = resolve_selector(eligible, parts[5])
+            if country is None:
+                await query.answer(translate("resolution", "stale_target",
+                                             default="Country changed. Reopen the selector."), show_alert=True)
+                return
+            result = service.edit_proposal(
+                resolution_id=resolution_id, expected_revision=revision,
+                actor_user_id=query.from_user.id,
+                slot_binding=slot["bindings"][0], target_country=country)
+            if result.status == "updated":
+                await show_detail(query, context, config, db, resolution_id)
+            else:
+                await query.answer(translate("resolution", "invalid_target",
+                                             default="Proposal changed or target is unavailable."), show_alert=True)
+            return
+        if not parts[5].isdigit():
+            await query.answer(translate("resolution", "invalid_page",
+                                         default="Invalid selector page."), show_alert=True)
+            return
+        markup = selector_keyboard(
+            eligible, page=int(parts[5]),
+            prefix=f"r:x:{resolution_id}:{slot_index}:{revision}",
+            back=f"r:v:{resolution_id}", selected=selected,
+            labels={key: (countries[key].get("name", key) if key in countries else
+                          translate("resolution", "removed_target", default="{name} (removed)", name=key))
+                    for key in eligible})
+        await query.edit_message_text(translate("resolution", "select_targets",
+                                                default="Select countries; tap a selected country to remove it."),
+                                      reply_markup=markup)
         return
     if (len(parts) == 6 and parts[0] == "p" and _ID.fullmatch(parts[1])
             and _OPTION.fullmatch(parts[2]) and parts[3].isdigit()

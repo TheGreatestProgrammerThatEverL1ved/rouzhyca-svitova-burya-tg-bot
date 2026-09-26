@@ -9,11 +9,11 @@ from ..domain.resolutions import localized
 from .admin_primitives import render_effects_html
 
 
-def branch_summary(branch: Any, language: str, translate) -> str:
+def branch_summary(branch: Any, language: str, translate, *, allow_country_bindings: bool = False) -> str:
     if branch is None:
         return ""
     try:
-        branch = normalize_player_branch(branch)
+        branch = normalize_player_branch(branch, allow_country_bindings=allow_country_bindings)
     except (TypeError, ValueError) as exc:
         heading = translate("resolution", "invalid_definition",
                             default="Player choice configuration is invalid: {detail}",

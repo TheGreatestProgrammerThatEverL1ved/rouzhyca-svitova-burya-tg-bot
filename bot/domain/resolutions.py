@@ -7,6 +7,7 @@ from copy import deepcopy
 from typing import Any, Mapping
 
 from .effects import normalize_effects
+from .target_slots import normalize_target_slots
 
 
 class ResolutionError(ValueError):
@@ -76,7 +77,7 @@ def normalize_resolution(raw: Any) -> dict[str, Any]:
         "id", "revision", "source", "available_move", "stages", "current_stage",
         "stage_revision", "responses", "target_bindings", "status", "outcome", "audit",
     }
-    if not required <= set(raw) or set(raw) - required - {"delivery"}:
+    if not required <= set(raw) or set(raw) - required - {"delivery", "target_slots", "proposal_option_id"}:
         raise ResolutionError("invalid resolution fields")
     resolution_id = _name(raw["id"], "resolution id")
     revision = _positive(raw["revision"], "resolution revision")
@@ -161,12 +162,25 @@ def normalize_resolution(raw: Any) -> dict[str, Any]:
     expected_responses = current_stage if status == "pending" else current_stage + 1
     if len(responses) != expected_responses:
         raise ResolutionError("responses do not match current stage")
-    if revision != len(responses) + 1 or stage_revision != current_stage + 1:
+    slots = normalize_target_slots(raw["target_slots"]) if "target_slots" in raw else []
+    if slots and (normalized_stages[0]["kind"] != "choice"
+                  or any(stage["kind"] == "choice" for stage in normalized_stages[1:])):
+        raise ResolutionError("target slots require one initial choice stage")
+    if ((revision < len(responses) + 1 if slots else revision != len(responses) + 1)
+            or stage_revision != current_stage + 1):
         raise ResolutionError("resolution revisions do not match accepted responses")
+    if "proposal_option_id" in raw and not slots:
+        raise ResolutionError("proposal requires target slots")
+    proposal_option_id = raw.get("proposal_option_id")
+    if proposal_option_id is not None and (
+            not isinstance(proposal_option_id, str) or status != "pending"
+            or normalized_stages[current_stage]["kind"] != "choice"
+            or proposal_option_id not in {option["id"] for option in normalized_stages[current_stage]["options"]}):
+        raise ResolutionError("invalid proposal option")
     normalized_responses: list[dict[str, Any]] = []
     for index, response in enumerate(responses):
         fields = {"stage_id", "stage_revision", "option_id", "actor_id", "actor_role", "move", "at"}
-        if not isinstance(response, Mapping) or set(response) != fields:
+        if not isinstance(response, Mapping) or set(response) - fields - {"target_bindings"} or not fields <= set(response):
             raise ResolutionError("invalid response fields")
         stage = normalized_stages[index]
         if response["stage_id"] != stage["id"] or response["option_id"] not in {option["id"] for option in stage["options"]}:
@@ -183,6 +197,12 @@ def normalize_resolution(raw: Any) -> dict[str, Any]:
                                      "actor_id": _positive(response["actor_id"], "response actor"),
                                      "actor_role": response["actor_role"],
                                      "move": _positive(response["move"], "response move"), "at": at})
+        if "target_bindings" in response:
+            if not slots or stage["kind"] != "choice":
+                raise ResolutionError("unexpected accepted target bindings")
+            normalized_responses[-1]["target_bindings"] = _bindings(response["target_bindings"])
+        elif slots and stage["kind"] == "choice":
+            raise ResolutionError("accepted choice lacks target snapshot")
         if normalized_responses[-1]["stage_revision"] != index + 1:
             raise ResolutionError("response stage revision is inconsistent")
         if normalized_responses[-1]["move"] < available_move:
@@ -217,6 +237,13 @@ def normalize_resolution(raw: Any) -> dict[str, Any]:
         "responses": normalized_responses, "target_bindings": _bindings(raw["target_bindings"]),
         "status": status, "outcome": normalized_outcome, "audit": dict(audit),
     }
+    if slots:
+        normalized["target_slots"] = slots
+        normalized["proposal_option_id"] = proposal_option_id
+        accepted = next((response["target_bindings"] for response in normalized_responses
+                         if "target_bindings" in response), None)
+        if accepted is not None and accepted != normalized["target_bindings"]:
+            raise ResolutionError("accepted targets differ from resolution bindings")
     if "delivery" in raw:
         if not isinstance(raw["delivery"], Mapping):
             raise ResolutionError("delivery must be an object")

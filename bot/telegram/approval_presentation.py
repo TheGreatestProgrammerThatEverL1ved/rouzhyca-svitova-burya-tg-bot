@@ -7,11 +7,11 @@ from ..domain.decision_approvals import normalize_approval_stages
 from .admin_primitives import render_effects_html
 
 
-def approval_summary(value, translate) -> str:
+def approval_summary(value, translate, *, allow_country_bindings: bool = False) -> str:
     if value is None:
         return ""
     try:
-        stages = normalize_approval_stages(value)
+        stages = normalize_approval_stages(value, allow_country_bindings=allow_country_bindings)
     except (TypeError, ValueError) as exc:
         return translate("resolution", "invalid_approvals",
                          default="Invalid approval configuration: {detail}", detail=escape(str(exc)))

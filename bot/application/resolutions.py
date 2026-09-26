@@ -15,6 +15,7 @@ from ..domain.ownership import player_controls_country
 from ..domain.resolutions import ResolutionError, localized, normalize_resolution
 from ..domain.resources import BASE_RESOURCES
 from ..domain.structured_conditions import EvaluationContext
+from ..domain.target_slots import selected_effects, validate_selected_countries, validate_slot_effects
 from ..roles import role_ids_from_state
 
 
@@ -46,13 +47,29 @@ def _controllers(state: Mapping[str, Any], country: str) -> set[int]:
     return result
 
 
+def _actor_role(state: Mapping[str, Any], record: Mapping[str, Any], actor_id: int,
+                config: BotConfig | None) -> str | None:
+    if type(actor_id) is not int or actor_id < 1:
+        return None
+    scope = record["stages"][record["current_stage"]]["scope"]
+    sysadmins = role_ids_from_state("sysadmin", config, state)
+    if scope["kind"] == "sysadmin":
+        return "sysadmin" if actor_id in sysadmins else None
+    controllers = _controllers(state, scope["country"])
+    if controllers:
+        return "controller" if actor_id in controllers else None
+    return "sysadmin" if actor_id in sysadmins else None
+
+
 def _current_option(record: Mapping[str, Any], option_id: str) -> dict[str, Any] | None:
     return next((option for option in record["stages"][record["current_stage"]]["options"]
                  if option["id"] == option_id), None)
 
 
-def _selected_effects(options: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
-    return [effect for option in options for effect in option["effects"]]
+def _selected_effects(options: list[Mapping[str, Any]], record: Mapping[str, Any]) -> list[dict[str, Any]]:
+    return [effect for option in options for effect in selected_effects(
+        option["effects"], record.get("target_slots", []),
+        record["target_bindings"]["countries"])]
 
 
 def _effect_context(record: Mapping[str, Any], move: int) -> EvaluationContext:
@@ -75,6 +92,19 @@ def _configuration_issues(
     if not isinstance(countries, Mapping):
         return ["countries collection is invalid"]
     issues: list[str] = []
+    slots = record.get("target_slots", [])
+    optional_bindings = {name for slot in slots for name in slot["bindings"][slot["min"]:]}
+    if slots:
+        if record["target_bindings"]["resources"]:
+            issues.append("runtime resource bindings are unsupported")
+        try:
+            validate_slot_effects(slots, [option["effects"] for stage in record["stages"]
+                                          for option in stage["options"]])
+        except ValueError as exc:
+            issues.append(str(exc))
+        issues.extend(validate_selected_countries(slots, record["target_bindings"]["countries"],
+                                                  record["source"]["country"], countries,
+                                                  complete=selected_options is not None))
     def exact_country(name: str) -> None:
         if name not in countries:
             issues.append(f"missing country target: {name}")
@@ -98,6 +128,8 @@ def _configuration_issues(
                [option for stage in record["stages"] for option in stage["options"]])
     for option in options:
         for effect in option["effects"]:
+            if not selected_effects([effect], slots, record["target_bindings"]["countries"]):
+                continue
             if effect["type"] == "add_global":
                 globals_map = state.get("global_variables", {})
                 if (not isinstance(globals_map, Mapping)
@@ -116,7 +148,8 @@ def _configuration_issues(
                 binding = target["binding"]
                 country = record["target_bindings"]["countries"].get(binding)
                 if country is None:
-                    issues.append(f"missing country binding: {binding}")
+                    if (selected_options is not None and binding not in optional_bindings) or not slots:
+                        issues.append(f"missing country binding: {binding}")
                 elif country not in countries:
                     issues.append(f"missing bound country: {country}")
             if country in countries:
@@ -148,7 +181,10 @@ def _configuration_issues(
                 issues.append(f"missing bound country: {target}")
             else:
                 exact_country(target)
-    if check_current_bundles and not issues and record["status"] == "pending":
+    if check_current_bundles and not issues and record["status"] == "pending" and (
+            not slots or not validate_selected_countries(
+                slots, record["target_bindings"]["countries"], source_country,
+                countries, complete=True)):
         previous = [
             next(option for option in record["stages"][index]["options"]
                  if option["id"] == response["option_id"])
@@ -159,7 +195,7 @@ def _configuration_issues(
                 continue
             path = previous + [option] if option["result"] == "success" else [option]
             try:
-                apply_effects(deepcopy(dict(state)), {"effects": _selected_effects(path)},
+                apply_effects(deepcopy(dict(state)), {"effects": _selected_effects(path, record)},
                               _effect_context(record, current_move(state)))
             except EffectError as exc:
                 issues.append(f"invalid {option['id']} effect bundle: {exc}")
@@ -209,6 +245,7 @@ class ResolutionService:
         source_definition: Mapping[str, Any], title: str | Mapping[str, str],
         description: str | Mapping[str, str], stages: list[dict[str, Any]],
         target_bindings: Mapping[str, Any] | None = None,
+        target_slots: list[dict[str, Any]] | None = None,
         resolution_id: str | None = None,
     ) -> ResolutionResult:
         now = self._clock()
@@ -225,6 +262,8 @@ class ResolutionService:
             "stage_revision": 1,
             "responses": [],
             "target_bindings": target_bindings or {"countries": {}, "resources": {}},
+            **({"target_slots": target_slots, "proposal_option_id": None}
+               if target_slots else {}),
             "status": "pending",
             "outcome": None,
             "audit": {"created_at": now, "updated_at": now,
@@ -282,6 +321,10 @@ class ResolutionService:
             if option is None:
                 result = ResolutionResult("invalid_option", deepcopy(record))
                 return
+            if record.get("target_slots") and stage["kind"] == "choice" and (
+                    len(stage["options"]) > 1 and record.get("proposal_option_id") != option_id):
+                result = ResolutionResult("stale_proposal", deepcopy(record))
+                return
             selected = [option]
             if option["result"] == "success":
                 selected = [
@@ -293,26 +336,18 @@ class ResolutionService:
             if issues:
                 result = ResolutionResult("invalid_configuration", deepcopy(record))
                 return
-            if type(actor_user_id) is not int or actor_user_id < 1:
-                result = ResolutionResult("invalid_actor", deepcopy(record))
-                return
-            scope = stage["scope"]
-            sysadmins = role_ids_from_state("sysadmin", self._config, state)
-            if scope["kind"] == "sysadmin":
-                actor_role = "sysadmin" if actor_user_id in sysadmins else None
-            else:
-                controllers = _controllers(state, scope["country"])
-                if controllers:
-                    actor_role = "controller" if actor_user_id in controllers else None
-                else:
-                    actor_role = "sysadmin" if actor_user_id in sysadmins else None
+            actor_role = _actor_role(state, record, actor_user_id, self._config)
             if actor_role is None:
-                result = ResolutionResult("unauthorized", deepcopy(record))
+                result = ResolutionResult("invalid_actor" if type(actor_user_id) is not int or actor_user_id < 1
+                                          else "unauthorized", deepcopy(record))
                 return
             now = self._clock()
             response = {"stage_id": stage_id, "stage_revision": expected_stage_revision,
                         "option_id": option_id, "actor_id": actor_user_id,
                         "actor_role": actor_role, "move": move, "at": now}
+            if record.get("target_slots") and stage["kind"] == "choice":
+                response["target_bindings"] = deepcopy(record["target_bindings"])
+                record["proposal_option_id"] = None
             if option["result"] == "continue":
                 record["responses"].append(response)
                 record["current_stage"] += 1
@@ -321,7 +356,7 @@ class ResolutionService:
                 record["audit"]["updated_at"] = now
                 status = "advanced"
             else:
-                effects = apply_effects(state, {"effects": _selected_effects(selected)},
+                effects = apply_effects(state, {"effects": _selected_effects(selected, record)},
                                         _effect_context(record, move))
                 record["responses"].append(response)
                 record["status"] = "resolved"
@@ -331,6 +366,80 @@ class ResolutionService:
                 status = "resolved"
             _collection(state)[resolution_id] = record
             result = ResolutionResult(status, deepcopy(record))
+
+        self._database.commit(mutate)
+        assert result is not None
+        return result
+
+    def edit_proposal(self, *, resolution_id: str, expected_revision: int,
+                      actor_user_id: int, option_id: str | None = None,
+                      slot_binding: str | None = None,
+                      target_country: str | None = None) -> ResolutionResult:
+        result: ResolutionResult | None = None
+
+        def mutate(state: dict[str, Any]) -> None:
+            nonlocal result
+            raw = _collection(state).get(resolution_id)
+            if raw is None:
+                result = ResolutionResult("not_found")
+                return
+            try:
+                record = normalize_resolution(raw)
+            except (ResolutionError, ValueError, TypeError):
+                result = ResolutionResult("invalid_configuration")
+                return
+            if record["status"] != "pending" or record["revision"] != expected_revision:
+                result = ResolutionResult("stale_revision", deepcopy(record))
+                return
+            stage = record["stages"][record["current_stage"]]
+            if not record.get("target_slots") or stage["kind"] != "choice":
+                result = ResolutionResult("invalid_proposal", deepcopy(record))
+                return
+            if current_move(state) < record["available_move"]:
+                result = ResolutionResult("unavailable", deepcopy(record))
+                return
+            if _actor_role(state, record, actor_user_id, self._config) is None:
+                result = ResolutionResult("unauthorized", deepcopy(record))
+                return
+            if option_id is not None:
+                if slot_binding is not None or _current_option(record, option_id) is None:
+                    result = ResolutionResult("invalid_option", deepcopy(record))
+                    return
+                record["proposal_option_id"] = option_id
+            else:
+                slots = record["target_slots"]
+                slot = next((item for item in slots if item["bindings"][0] == slot_binding), None)
+                countries = state.get("countries", {})
+                if slot is None or not isinstance(countries, Mapping):
+                    result = ResolutionResult("invalid_target", deepcopy(record))
+                    return
+                bindings = record["target_bindings"]["countries"]
+                names = slot["bindings"]
+                selected = [bindings[name] for name in names if name in bindings]
+                if target_country not in countries and target_country not in selected:
+                    result = ResolutionResult("invalid_target", deepcopy(record))
+                    return
+                if target_country in selected:
+                    selected.remove(target_country)
+                elif slot["kind"] == "country":
+                    selected = [target_country]
+                elif len(selected) < slot["max"]:
+                    selected.append(target_country)
+                else:
+                    result = ResolutionResult("invalid_target", deepcopy(record))
+                    return
+                for name in names:
+                    bindings.pop(name, None)
+                bindings.update(dict(zip(names, selected)))
+                issues = validate_selected_countries(slots, bindings, record["source"]["country"],
+                                                     countries, complete=False)
+                if issues:
+                    result = ResolutionResult("invalid_target", deepcopy(raw))
+                    return
+            record["revision"] += 1
+            record["audit"]["updated_at"] = self._clock()
+            _collection(state)[resolution_id] = record
+            result = ResolutionResult("updated", deepcopy(record))
 
         self._database.commit(mutate)
         assert result is not None
@@ -378,6 +487,8 @@ class ResolutionService:
             "source": {"kind": record["source"]["kind"], "id": record["source"]["id"],
                        "country": record["source"]["country"], "use_id": record["source"]["use_id"]},
             "target_bindings": deepcopy(record["target_bindings"]),
+            "target_slots": deepcopy(record.get("target_slots", [])),
+            "proposal_option_id": record.get("proposal_option_id"),
             "responses": deepcopy(record["responses"]),
             "stages": [{"id": item["id"], "kind": item["kind"],
                         "scope": deepcopy(item["scope"]),

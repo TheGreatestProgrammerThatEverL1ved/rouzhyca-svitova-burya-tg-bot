@@ -7,7 +7,7 @@ from typing import Any, Mapping
 from .effects import normalize_effects
 
 
-def normalize_player_branch_effects(raw: Any) -> list[dict[str, Any]]:
+def normalize_player_branch_effects(raw: Any, *, allow_country_bindings: bool = False) -> list[dict[str, Any]]:
     effects = normalize_effects(raw)
     if len(effects) > 8:
         raise ValueError("player branch supports at most 8 effects per option")
@@ -15,7 +15,7 @@ def normalize_player_branch_effects(raw: Any) -> list[dict[str, Any]]:
         if effect["type"] == "add_global":
             continue
         target = effect["target"]
-        if isinstance(target, Mapping) and "binding" in target:
+        if isinstance(target, Mapping) and "binding" in target and not allow_country_bindings:
             raise ValueError("player choice target bindings require runtime target selection (Step 3.4)")
         resource = effect["resource"]
         if isinstance(resource, Mapping) and "binding" in resource:
@@ -23,7 +23,7 @@ def normalize_player_branch_effects(raw: Any) -> list[dict[str, Any]]:
     return effects
 
 
-def normalize_player_branch(raw: Any) -> dict[str, Any]:
+def normalize_player_branch(raw: Any, *, allow_country_bindings: bool = False) -> dict[str, Any]:
     if not isinstance(raw, Mapping) or set(raw) != {"options"}:
         raise ValueError("player_branch must contain options")
     options = raw["options"]
@@ -47,7 +47,8 @@ def normalize_player_branch(raw: Any) -> dict[str, Any]:
                        for value in label.values())):
             raise ValueError("branch option label requires EN and UK text")
         ids.add(option_id)
-        effects = normalize_player_branch_effects(option["effects"])
+        effects = normalize_player_branch_effects(option["effects"],
+                                                  allow_country_bindings=allow_country_bindings)
         total_effects += len(effects)
         if total_effects > 20:
             raise ValueError("player branch supports at most 20 effects total")

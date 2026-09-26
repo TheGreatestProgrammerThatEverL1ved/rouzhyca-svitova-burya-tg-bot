@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes approval-stage authoring and the shared Resolution response buttons.
-    assert len(expressions) == 313
-    assert fingerprint == "7c7b95410b2286a4fea9f34d06e41a856cdbb3b5dfbeae6ae8f6d7f7764114da"
+    # Includes target-slot authoring, bounded effect controls, selectors, and proposal confirmation.
+    assert len(expressions) == 340
+    assert fingerprint == "6e0af49f128fd2ef8246dbbb321f2dd07e715137d57358e17e89f4c50eb4d8ec"
 
 
 def test_domain_and_application_remain_telegram_independent():

@@ -13,6 +13,7 @@ AdminHelpTopic = Literal[
     "control_decisions",
     "decision_branches",
     "decision_approvals",
+    "decision_targets",
     "campaign_effects",
     "campaign_modifiers",
     "resource_caps",
@@ -56,6 +57,15 @@ def _global_condition_help(translate: Translator) -> str:
 
 
 def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
+    if topic == "decision_targets":
+        return translate("admin_help", "target_slots", default=(
+            "<b>Next-move targets</b>\n"
+            "• Declare one country or a group of distinct countries. Choose the minimum and maximum; effects on optional bindings apply only when selected.\n"
+            "• A controller selects targets in the N+1 Resolution, then confirms the complete branch and target proposal once. Help and Back keep the persisted selection.\n"
+            "• Self targeting is allowed by default and can be excluded per slot. Missing countries and disabled resources block final application.\n"
+            "• Add bound effects by choosing a declared binding, current resource, operation and amount; validated Phase 2 effect JSON remains available. Own-resource selection is unavailable.\n"
+            "• Costs and gains apply together after the last approval. Manual political, map, and combat outcomes stay descriptive."
+        ))
     if topic == "decision_approvals":
         return translate("admin_help", "decision_approvals", default=(
             "<b>Ordered approvals</b>\n"
@@ -76,7 +86,7 @@ def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
             "• Selection is replaceable until move N closes. Consumption uses the Decision in N; the choice opens in N+1.\n"
             "• Top-level effects are immediate. Branch gains and costs apply only when one current controller responds.\n"
             "• Removed controllers lose access, new controllers gain it. One SysAdmin may respond only while no controllers exist.\n"
-            "• Acting-country and explicit fixed-country effects are supported. Runtime country/resource bindings wait for target selection support in Step 3.4.\n"
+            "• Acting-country, fixed-country, and declared target-slot country bindings are supported. Runtime resource selection is not available.\n"
             "• A failed later choice does not refund the consumed use. Example: +1 factory or +1 military factory."
         ))
     if topic == "control_decisions":

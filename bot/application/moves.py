@@ -26,6 +26,12 @@ def _branch_request(entry: Mapping[str, Any], country: str, move: int,
                        "scope": {"kind": "country", "country": country},
                        "options": [{**option, "result": "continue" if approvals else "success"}
                                    for option in entry["player_branch"]["options"]]})
+    elif "target_slots" in entry:
+        stages.append({"id": "choice", "kind": "choice",
+                       "scope": {"kind": "country", "country": country},
+                       "options": [{"id": "confirm", "label": {"en": "Confirm targets", "uk": "Підтвердити цілі"},
+                                    "result": "continue" if approvals else "success",
+                                    "effects": entry.get("resolution_effects", [])}]})
     for index, approval in enumerate(approvals):
         scope = ({"kind": "country", "country": approval["country"]}
                  if approval["kind"] == "country_approval" else {"kind": "sysadmin"})
@@ -48,6 +54,8 @@ def _branch_request(entry: Mapping[str, Any], country: str, move: int,
         "stages": stages,
         "current_stage": 0, "stage_revision": 1, "responses": [],
         "target_bindings": {"countries": {}, "resources": {}},
+        **({"target_slots": entry["target_slots"], "proposal_option_id": None}
+           if "target_slots" in entry else {}),
         "status": "pending", "outcome": None,
         "audit": {"created_at": now, "updated_at": now,
                   "resolved_at": None, "resolved_move": None},

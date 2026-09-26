@@ -36,6 +36,9 @@ from .admin_help import render_admin_help
 from .admin_primitives import parse_assignments, parse_conditions, render_effects_html
 from .admin_decision_branches import _handle_control_decision_branch
 from .admin_decision_approvals import handle_editor as _handle_control_decision_approval
+from .admin_decision_slots import handle_editor as _handle_control_decision_slots
+from .admin_decision_slots import slot_summary
+from .admin_decision_bound_effects import handle as _handle_control_decision_binding
 from .approval_presentation import approval_summary
 from .branch_presentation import branch_summary
 from .admin_settings import _collect_tradable_resource_candidates
@@ -578,13 +581,17 @@ async def _render_control_decision_list(
             )
             typed_text = render_effects_html(entry.get("effects", []), translate)
             branch_text = branch_summary(entry.get("player_branch"), db.get_player_language(
-                query.from_user.id if query is not None else 0), translate)
-            approval_text = approval_summary(entry.get("approval_stages"), translate)
+                query.from_user.id if query is not None else 0), translate,
+                allow_country_bindings=bool(entry.get("target_slots")))
+            approval_text = approval_summary(entry.get("approval_stages"), translate,
+                                             allow_country_bindings=bool(entry.get("target_slots")))
+            slot_text = slot_summary(entry.get("target_slots"), translate)
+            delayed_text = render_effects_html(entry.get("resolution_effects") or [], translate)
             changes_line = f"\n<code>{changes_text}</code>" if not typed_text or any((
                 entry.get("resource_changes"), entry.get("global_changes"),
                 entry.get("country_resource_changes"),
             )) else ""
-            if branch_text or approval_text:
+            if branch_text or approval_text or slot_text:
                 changes_line = "\n<b>" + escape(translate(
                     "resolution", "immediate_heading", default="Immediate when consumed:")) + "</b>" + changes_line
             conditions = _normalise_condition_entries(entry.get("conditions"))
@@ -605,6 +612,8 @@ async def _render_control_decision_list(
                     + (f"\n{typed_text}" if typed_text else "")
                     + (f"\n{branch_text}" if branch_text else "")
                     + (f"\n{approval_text}" if approval_text else "")
+                    + (f"\n{escape(slot_text)}" if slot_text else "")
+                    + (f"\n{delayed_text}" if delayed_text else "")
                     + (f"\n{condition_line}" if condition_line else "")
                 )
             )
@@ -673,7 +682,7 @@ async def _admin_control_decisions(
             state.get("flow") == "control_decisions" and bool(state.get("country"))
         )
         has_editor = isinstance(state.get("pending_decision"), Mapping)
-        if not has_country or (destination in {"editor", "branch", "approval"} and not has_editor):
+        if not has_country or (destination in {"editor", "branch", "approval", "slots"} and not has_editor):
             await query.answer(
                 tr("country_missing", default="Country selection expired."),
                 show_alert=True,
@@ -687,13 +696,16 @@ async def _admin_control_decisions(
             if destination == "branch"
             else "admin:control_decisions:approval:list"
             if destination == "approval"
+            else "admin:control_decisions:slots:list"
+            if destination == "slots"
             else "admin:control_decisions:list"
         )
         await render_admin_help(
             query,
             translate,
             "decision_branches" if destination == "branch" else
-            "decision_approvals" if destination == "approval" else "control_decisions",
+            "decision_approvals" if destination == "approval" else
+            "decision_targets" if destination == "slots" else "control_decisions",
             back_callback=back_callback,
         )
         return
@@ -846,6 +858,12 @@ async def _admin_control_decisions(
         return
     if stage == "approval":
         await _handle_control_decision_approval(query, params[1:], context, db, state)
+        return
+    if stage == "slots":
+        await _handle_control_decision_slots(query, params[1:], context, db, state)
+        return
+    if stage == "binding":
+        await _handle_control_decision_binding(query, params[1:], context, db, state)
         return
 
     if stage == "changes":
@@ -1506,8 +1524,12 @@ async def _render_control_decision_changes_editor(
     exact_text = render_effects_html(pending.get("effects", []), translate)
     branch_text = branch_summary(pending.get("player_branch"), db.get_player_language(
         query.from_user.id if query is not None else user_message.from_user.id
-        if user_message is not None and getattr(user_message, "from_user", None) else 0), translate)
-    approval_text = approval_summary(pending.get("approval_stages"), translate)
+        if user_message is not None and getattr(user_message, "from_user", None) else 0), translate,
+        allow_country_bindings=bool(pending.get("target_slots")))
+    approval_text = approval_summary(pending.get("approval_stages"), translate,
+                                     allow_country_bindings=bool(pending.get("target_slots")))
+    slot_text = slot_summary(pending.get("target_slots"), translate)
+    delayed_text = render_effects_html(pending.get("resolution_effects") or [], translate)
     has_legacy_changes = bool(resource_changes or global_changes or country_resource_changes)
     if conditions:
         condition_labels = [
@@ -1533,7 +1555,7 @@ async def _render_control_decision_changes_editor(
     if selection_line:
         lines.extend(["", selection_line])
     lines.extend(["", instructions])
-    if branch_text or approval_text:
+    if branch_text or approval_text or slot_text:
         lines.extend(["", "<b>" + escape(translate(
             "resolution", "immediate_heading", default="Immediate when consumed:")) + "</b>"])
     if has_legacy_changes or not exact_text:
@@ -1542,6 +1564,10 @@ async def _render_control_decision_changes_editor(
         lines.extend(["", exact_text])
     if branch_text:
         lines.extend(["", branch_text])
+    if slot_text:
+        lines.extend(["", escape(slot_text)])
+    if delayed_text:
+        lines.extend(["", delayed_text])
     if approval_text:
         lines.extend(["", approval_text])
     lines.extend(["", conditions_line])

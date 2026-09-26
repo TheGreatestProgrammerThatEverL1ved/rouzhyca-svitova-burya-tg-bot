@@ -723,8 +723,7 @@ class Database:
                     ) from exc
         from .domain.structured_conditions import normalize_conditions
         from .domain.effects import normalize_effects
-        from .domain.decision_branches import normalize_player_branch
-        from .domain.decision_approvals import normalize_approval_stages
+        from .domain.target_slots import normalize_runtime_definition
         conditions = normalize_conditions(decision.get("conditions"), validate_legacy=False)
         effects = normalize_effects(decision.get("effects", []))
         enabled = bool(decision.get("enabled", True))
@@ -752,11 +751,20 @@ class Database:
             "effects": effects,
             "conditions": conditions,
         }
-        if decision.get("player_branch") is not None:
-            payload["player_branch"] = normalize_player_branch(decision["player_branch"])
-        if decision.get("approval_stages") is not None:
-            payload["approval_stages"] = normalize_approval_stages(
-                decision["approval_stages"], countries=self.snapshot().get("countries", {}))
+        runtime = normalize_runtime_definition(
+            {key: decision[key] for key in ("target_slots", "player_branch", "approval_stages",
+                                            "resolution_effects") if decision.get(key) is not None},
+            countries=self.snapshot().get("countries", {}))
+        if runtime["target_slots"] and any(
+            effect["type"] != "add_global" and (
+                isinstance(effect["target"], dict) and "binding" in effect["target"]
+                or isinstance(effect["resource"], dict) and "binding" in effect["resource"])
+            for effect in effects
+        ):
+            raise ValueError("immediate effects cannot use next-move target bindings")
+        for key, value in runtime.items():
+            if value:
+                payload[key] = value
 
         def mutator(data: Dict[str, Any]) -> None:
             entries = data.setdefault("control_decisions", {}).setdefault(country, [])

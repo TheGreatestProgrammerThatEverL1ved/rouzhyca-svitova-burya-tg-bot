@@ -10,11 +10,26 @@ from telegram.constants import ParseMode
 
 from ..domain.decision_approvals import normalize_approval_stages
 from .admin_common import (_clear_awaiting_input, _display_input_prompt,
-                           _resolve_keyboard_token, _store_message_context)
-from .admin_entities import _show_country_list
+                           _store_message_context)
 from .admin_primitives import parse_branch_effects
+from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 from .approval_presentation import approval_summary
 from .common import _set_awaiting_input
+from .admin_decision_bound_effects import start as start_bound_effect
+
+
+async def _show_country_selector(query, db, page, translate, selected=None):
+    countries = db.snapshot().get("countries", {})
+    prefix = "admin:control_decisions:approval:country"
+    markup = selector_keyboard(
+        list(countries), page=page, prefix=prefix,
+        back="admin:control_decisions:approval:list",
+        selected=[selected] if selected else [],
+        labels={key: f"{item.get('flag', '🏳️')} {item.get('name', key)}"
+                for key, item in countries.items()})
+    await query.edit_message_text(translate("resolution", "target_prompt",
+                                            default="Select the approving country:"),
+                                  parse_mode=ParseMode.HTML, reply_markup=markup)
 
 
 async def render_editor(context, state, db, *, query=None, user_message=None):
@@ -22,12 +37,12 @@ async def render_editor(context, state, db, *, query=None, user_message=None):
     pending = state["pending_decision"]
     raw = pending.get("approval_stages")
     try:
-        stages = normalize_approval_stages(raw) if raw is not None else []
+        stages = normalize_approval_stages(raw, allow_country_bindings=bool(pending.get("target_slots"))) if raw is not None else []
         valid = True
     except (TypeError, ValueError):
         stages, valid = [], False
     lines = [translate("resolution", "approval_editor_heading", default="<b>Ordered approvals</b>"),
-             approval_summary(raw, translate) or translate("resolution", "approval_empty", default="No approvals configured.")]
+             approval_summary(raw, translate, allow_country_bindings=bool(pending.get("target_slots"))) or translate("resolution", "approval_empty", default="No approvals configured.")]
     rows = []
     if valid:
         for index, stage in enumerate(stages):
@@ -36,6 +51,13 @@ async def render_editor(context, state, db, *, query=None, user_message=None):
                                               callback_data=f"admin:control_decisions:approval:effects:{stage['id']}:accept"),
                          InlineKeyboardButton(text=translate("resolution", "edit_decline", default="❌ {stage} Decline effects", stage=index + 1),
                                               callback_data=f"admin:control_decisions:approval:effects:{stage['id']}:decline")])
+            if pending.get("target_slots"):
+                rows.append([InlineKeyboardButton(
+                    text=translate("resolution", "add_bound_accept", default="➕ Bound Accept effect"),
+                    callback_data=f"admin:control_decisions:approval:bind:{stage['id']}:accept"),
+                    InlineKeyboardButton(
+                    text=translate("resolution", "add_bound_decline", default="➕ Bound Decline effect"),
+                    callback_data=f"admin:control_decisions:approval:bind:{stage['id']}:decline")])
             controls = []
             if stage["kind"] == "country_approval":
                 controls.append(InlineKeyboardButton(text=translate("resolution", "edit_target", default="🏳️ Target"),
@@ -81,7 +103,7 @@ async def handle_editor(query, params, context, db, state):
     action = params[0] if params else "list"
     raw = pending.get("approval_stages")
     try:
-        stages = normalize_approval_stages(raw) if raw is not None else []
+        stages = normalize_approval_stages(raw, allow_country_bindings=bool(pending.get("target_slots"))) if raw is not None else []
     except (TypeError, ValueError):
         stages = None
     if action == "clear":
@@ -97,14 +119,11 @@ async def handle_editor(query, params, context, db, state):
         if action == "addcountry":
             state["approval_target_id"] = stage_id
             state["approval_target_new"] = True
-            await _show_country_list(query, context, db, 0, "admin:control_decisions:approval:country",
-                                     "admin:control_decisions:approval:list",
-                                     translate("resolution", "target_prompt", default="Select the approving country:"),
-                                     translate=translate)
+            await _show_country_selector(query, db, 0, translate)
             return
         stages.append({"id": stage_id, "kind": "admin_approval", "accept_effects": [], "decline_effects": []})
         pending["approval_stages"] = stages
-    elif action in {"target", "remove", "up", "down", "effects"} and len(params) > 1:
+    elif action in {"target", "remove", "up", "down", "effects", "bind"} and len(params) > 1:
         if stages is None:
             await query.answer(translate("resolution", "invalid_approval_edit", default="Clear the invalid approval list first."), show_alert=True)
             return
@@ -115,10 +134,7 @@ async def handle_editor(query, params, context, db, state):
         if action == "target" and stages[index]["kind"] == "country_approval":
             state["approval_target_id"] = params[1]
             state["approval_target_new"] = False
-            await _show_country_list(query, context, db, 0, "admin:control_decisions:approval:country",
-                                     "admin:control_decisions:approval:list",
-                                     translate("resolution", "target_prompt", default="Select the approving country:"),
-                                     translate=translate)
+            await _show_country_selector(query, db, 0, translate, selected=stages[index]["country"])
             return
         if action == "remove":
             stages.pop(index)
@@ -131,25 +147,25 @@ async def handle_editor(query, params, context, db, state):
             pending["approval_stages"] = stages
         elif action == "effects" and len(params) == 3 and params[2] in {"accept", "decline"}:
             state["approval_effect_target"] = (params[1], params[2])
-            header = translate("resolution", "approval_effect_prompt",
-                               default="Enter {path} typed effects, one per line, or none. Fixed countries are allowed; runtime bindings are not.", path=params[2])
+            header = translate("resolution", "approval_effect_prompt_bindings" if pending.get("target_slots") else "approval_effect_prompt",
+                               default="Enter {path} typed effects, one per line, or none. Declared country target bindings are available when slots exist.", path=params[2])
             state.update(input_header=header, input_back_callback="admin:control_decisions:approval:list",
                          input_cancel_callback="admin:panel:back")
             _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_approval_effects",
                                           "input_type": "string"})
             await _display_input_prompt(context, state, header, query=query)
             return
+        elif action == "bind" and len(params) == 3 and params[2] in {"accept", "decline"}:
+            await start_bound_effect(context, state, db, query, kind="approval", key=params[1],
+                                     path=params[2], back="admin:control_decisions:approval:list")
+            return
     elif action == "country" and len(params) > 1:
         subaction = params[1]
-        if subaction == "page" and len(params) == 3 and params[2].isdigit():
-            await _show_country_list(query, context, db, int(params[2]),
-                                     "admin:control_decisions:approval:country",
-                                     "admin:control_decisions:approval:list",
-                                     translate("resolution", "target_prompt", default="Select the approving country:"),
-                                     translate=translate)
+        if subaction == "p" and len(params) == 3 and params[2].isdigit():
+            await _show_country_selector(query, db, int(params[2]), translate)
             return
-        if subaction == "select" and len(params) == 3 and stages is not None:
-            country = _resolve_keyboard_token(context, "admin:control_decisions:approval:country", params[2])
+        if subaction == "s" and len(params) == 3 and stages is not None:
+            country = resolve_selector(db.snapshot().get("countries", {}), params[2])
             if country not in db.snapshot().get("countries", {}):
                 await query.answer(translate("resolution", "stale_option", default="Country no longer exists."), show_alert=True)
                 return
@@ -184,8 +200,10 @@ async def apply_effects(context, db, value, user_message):
         _clear_awaiting_input(context)
         return
     try:
-        stage[f"{target[1]}_effects"] = parse_branch_effects(value)
-        normalize_approval_stages(candidate)
+        allow_bindings = bool(state["pending_decision"].get("target_slots"))
+        stage[f"{target[1]}_effects"] = parse_branch_effects(
+            value, allow_country_bindings=allow_bindings)
+        normalize_approval_stages(candidate, allow_country_bindings=allow_bindings)
     except ValueError as exc:
         await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
         return

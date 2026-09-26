@@ -16,6 +16,7 @@ from .domain.effects import normalize_effects
 from .domain.resolutions import normalize_resolutions
 from .domain.decision_branches import normalize_player_branch
 from .domain.decision_approvals import normalize_approval_stages
+from .domain.target_slots import normalize_runtime_definition
 
 
 logger = logging.getLogger(__name__)
@@ -155,6 +156,17 @@ class DatabaseNormalizer:
                         normalized_entry["approval_stages"] = normalize_approval_stages(entry["approval_stages"])
                     except (TypeError, ValueError):
                         normalized_entry["approval_stages"] = deepcopy(entry["approval_stages"])
+                for key in ("target_slots", "resolution_effects"):
+                    if key in entry:
+                        normalized_entry[key] = deepcopy(entry[key])
+                if "target_slots" in entry:
+                    try:
+                        runtime = normalize_runtime_definition(normalized_entry)
+                        for key in ("target_slots", "player_branch", "approval_stages", "resolution_effects"):
+                            if runtime[key] is not None:
+                                normalized_entry[key] = runtime[key]
+                    except (TypeError, ValueError):
+                        pass
                 cleaned.append(normalized_entry)
             if cleaned:
                 cleaned.sort(key=lambda item: item.get("number", 0))

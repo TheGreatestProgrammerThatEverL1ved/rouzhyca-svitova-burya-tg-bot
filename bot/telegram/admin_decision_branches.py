@@ -13,6 +13,7 @@ from .admin_common import (_admin_state, _clear_awaiting_input,
 from .admin_primitives import parse_branch_effects
 from .branch_presentation import branch_summary
 from .common import _set_awaiting_input
+from .admin_decision_bound_effects import start as start_bound_effect
 
 
 def _draft_options(pending) -> list[dict]:
@@ -39,13 +40,20 @@ async def _render_control_decision_branch(context, state, db, *, query=None, use
                        default="<b>Next-move player choice</b>"),
              translate("resolution", "editor_timing",
                        default="The Decision is consumed when this move closes. One current controller chooses in the next move. Branch gains and costs apply only then.")]
-    summary = branch_summary(pending.get("player_branch"), language, translate)
+    summary = branch_summary(pending.get("player_branch"), language, translate,
+                             allow_country_bindings=bool(pending.get("target_slots")))
     lines.extend(["", summary or translate("resolution", "editor_empty",
                                             default="No branch options configured.")])
     rows = [[InlineKeyboardButton(
         text=f"✏️ {option['label'].get(language) or option['label']['en']}",
         callback_data=f"admin:control_decisions:branch:edit:{option['id']}")]
         for option in options]
+    if pending.get("target_slots"):
+        for option in options:
+            rows.append([InlineKeyboardButton(
+                text=translate("resolution", "add_bound_to_option", default="➕ Bound effect for {name}",
+                               name=option["label"].get(language) or option["label"]["en"]),
+                callback_data=f"admin:control_decisions:branch:bind:{option['id']}")])
     branch = pending.get("player_branch")
     editable_options = (branch is None or
                         isinstance(branch, Mapping) and isinstance(branch.get("options"), list)
@@ -97,6 +105,11 @@ async def _handle_control_decision_branch(query, params, context, db, state) -> 
         pending["player_branch"] = None
         state.pop("branch_option_id", None)
     elif action == "add":
+        if pending.get("resolution_effects") is not None:
+            await query.answer(translate("resolution", "clear_standalone_effects",
+                                         default="Clear standalone delayed effects before adding branch options."),
+                               show_alert=True)
+            return
         branch = pending.get("player_branch")
         if branch is not None and (
             not isinstance(branch, Mapping) or not isinstance(branch.get("options"), list)
@@ -145,6 +158,14 @@ async def _handle_control_decision_branch(query, params, context, db, state) -> 
                                           "input_type": "string"})
             await _display_input_prompt(context, state, header, query=query)
             return
+    elif action == "bind" and len(params) == 2:
+        if not any(option["id"] == params[1] for option in options):
+            await query.answer(translate("resolution", "stale_option", default="Option no longer exists."),
+                               show_alert=True)
+            return
+        await start_bound_effect(context, state, db, query, kind="branch", key=params[1],
+                                 back="admin:control_decisions:branch:list")
+        return
     await _render_control_decision_branch(context, state, db, query=query)
 
 
@@ -166,8 +187,8 @@ async def _apply_control_decision_branch_name(context, db, value, user_message=N
         option = {"id": option_id, "label": {}, "effects": []}
         options.append(option)
     option["label"] = {"en": parts[0], "uk": parts[1]}
-    header = translate("resolution", "effects_prompt",
-                       default="Enter delayed typed effects, one per line: add money:-100, add factories:1, set military_factories=1, or effects: JSON. Send none for no effects. Explicit fixed-country targets work; country/resource bindings are unavailable until Step 3.4.")
+    header = translate("resolution", "effects_prompt_bindings" if pending.get("target_slots") else "effects_prompt",
+                       default="Enter delayed typed effects, one per line, or effects: JSON. Declared country target bindings are available when slots exist; runtime resource selection is unavailable.")
     state.update(input_header=header, input_back_callback="admin:control_decisions:branch:list")
     _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_branch_effects",
                                   "input_type": "string"})
@@ -177,7 +198,8 @@ async def _apply_control_decision_branch_name(context, db, value, user_message=N
 async def _apply_control_decision_branch_effects(context, db, value, user_message=None) -> None:
     state = _admin_state(context)
     try:
-        effects = parse_branch_effects(value)
+        effects = parse_branch_effects(value, allow_country_bindings=bool(
+            state["pending_decision"].get("target_slots")))
     except ValueError as exc:
         await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
         return

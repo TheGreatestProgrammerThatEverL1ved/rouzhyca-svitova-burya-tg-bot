@@ -34,6 +34,8 @@ from .admin_deals import _apply_deal_label, _apply_deal_max, _apply_deal_price, 
 from .admin_decision_branches import (_apply_control_decision_branch_effects,
                                       _apply_control_decision_branch_name)
 from .admin_decision_approvals import apply_effects as _apply_control_decision_approval_effects
+from .admin_decision_slots import apply_effects as _apply_control_decision_slot_effects
+from .admin_decision_bound_effects import apply_value as _apply_control_decision_bound_value
 from .admin_decisions import (
     _apply_control_decision_change_value, _apply_control_decision_changes,
     _apply_control_decision_conditions, _apply_control_decision_description,
@@ -231,6 +233,12 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "control_decision_approval_effects":
             await _apply_control_decision_approval_effects(context, db, text_value, message)
+            return
+        if handler == "control_decision_slot_effects":
+            await _apply_control_decision_slot_effects(context, db, text_value, message)
+            return
+        if handler == "control_decision_bound_value":
+            await _apply_control_decision_bound_value(context, db, int(parsed_value), message)
             return
         if handler == "control_decision_uses":
             await _apply_control_decision_uses(context, db, int(parsed_value), message)
