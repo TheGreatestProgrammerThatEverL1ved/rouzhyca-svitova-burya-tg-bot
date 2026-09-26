@@ -14,6 +14,7 @@ from .domain.decision_history import legacy_definition_id, normalize_history
 from .domain.structured_conditions import normalize_conditions
 from .domain.effects import normalize_effects
 from .domain.resolutions import normalize_resolutions
+from .domain.triggers import normalize_collection, normalize_definition, normalize_occurrence
 from .domain.decision_branches import normalize_player_branch
 from .domain.decision_approvals import normalize_approval_stages
 from .domain.target_slots import normalize_runtime_definition
@@ -423,6 +424,16 @@ class DatabaseNormalizer:
             if resolutions != data["resolutions"]:
                 pending_write = True
             data["resolutions"] = resolutions
+        for key, normalizer in (("trigger_definitions", normalize_definition),
+                                ("trigger_occurrences", normalize_occurrence)):
+            if key not in data:
+                data[key] = {}
+                pending_write = True
+            else:
+                normalized = normalize_collection(data[key], normalizer)
+                if normalized != data[key]:
+                    pending_write = True
+                data[key] = normalized
         scheduled_effects = normalize_scheduled_effects(
             data.get("scheduled_campaign_effects")
         )

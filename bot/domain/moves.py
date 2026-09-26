@@ -11,6 +11,7 @@ from .economy import calculate_production, enforce_caps
 from .resources import BASE_RESOURCES, apply_resource_change
 from .decision_history import append_use, count as decision_use_count, legacy_definition_id
 from .target_slots import normalize_runtime_definition
+from .triggers import schedule_decision_use
 
 
 @dataclass
@@ -21,6 +22,7 @@ class MoveResult:
     applied_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
     failed_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
     branch_uses: list[dict[str, Any]] = field(default_factory=list)
+    created_trigger_ids: list[str] = field(default_factory=list)
     created_resolution_ids: list[str] = field(default_factory=list)
     applied_scheduled_effects: list[dict[str, Any]] = field(default_factory=list)
     skipped_scheduled_effects: list[dict[str, Any]] = field(default_factory=list)
@@ -113,6 +115,9 @@ def resolve_move(
                 continue
         apply_changes(state, name, entry)
         use = append_use(state, name, entry, move)
+        result.created_trigger_ids.extend(
+            occurrence["id"] for occurrence in schedule_decision_use(state, use)
+        )
         if any(key in entry for key in ("player_branch", "approval_stages", "target_slots")):
             result.branch_uses.append({"country": name, "use": use,
                                        "definition": deepcopy(entry)})

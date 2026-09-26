@@ -75,6 +75,8 @@ DEFAULT_DB: Dict[str, Any] = {
     "control_decision_choices": {},
     "control_decision_history": {"legacy_counts": {}, "uses": []},
     "resolutions": {},
+    "trigger_definitions": {},
+    "trigger_occurrences": {},
     "scheduled_campaign_effects": [],
     "campaign_modifiers": [],
     "wars": {},

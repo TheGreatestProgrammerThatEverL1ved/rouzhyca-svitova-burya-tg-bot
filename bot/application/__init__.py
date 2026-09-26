@@ -6,6 +6,7 @@ from .moves import MoveService
 from .ownership import OwnershipResult, OwnershipService
 from .resolutions import ResolutionResult, ResolutionService
 from .trades import TradeExecutionResult, TradeService, TradeSignatureResult
+from .triggers import TriggerResult, TriggerService
 
 __all__ = [
     "CountryService",
@@ -20,4 +21,6 @@ __all__ = [
     "TradeExecutionResult",
     "TradeSignatureResult",
     "TradeService",
+    "TriggerResult",
+    "TriggerService",
 ]
