@@ -9,7 +9,7 @@ from typing import Any, Callable, Mapping
 
 from ..config import BotConfig
 from ..database import Database
-from ..domain.effects import apply_effects
+from ..domain.effects import EffectError, apply_effects
 from ..domain.moves import current_move
 from ..domain.ownership import player_controls_country
 from ..domain.resolutions import ResolutionError, localized, normalize_resolution
@@ -51,9 +51,25 @@ def _current_option(record: Mapping[str, Any], option_id: str) -> dict[str, Any]
                  if option["id"] == option_id), None)
 
 
+def _selected_effects(options: list[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    return [effect for option in options for effect in option["effects"]]
+
+
+def _effect_context(record: Mapping[str, Any], move: int) -> EvaluationContext:
+    return EvaluationContext(
+        acting_country=record["source"]["country"],
+        evaluation_move=move,
+        source_move=record["source"]["move"],
+        source_occurrence_id=record["source"]["use_id"],
+        target_bindings=record["target_bindings"]["countries"],
+        resource_bindings=record["target_bindings"]["resources"],
+    )
+
+
 def _configuration_issues(
     state: Mapping[str, Any], record: Mapping[str, Any], *,
     selected_options: list[Mapping[str, Any]] | None = None,
+    check_current_bundles: bool = False,
 ) -> list[str]:
     countries = state.get("countries", {})
     if not isinstance(countries, Mapping):
@@ -132,6 +148,21 @@ def _configuration_issues(
                 issues.append(f"missing bound country: {target}")
             else:
                 exact_country(target)
+    if check_current_bundles and not issues and record["status"] == "pending":
+        previous = [
+            next(option for option in record["stages"][index]["options"]
+                 if option["id"] == response["option_id"])
+            for index, response in enumerate(record["responses"])
+        ]
+        for option in record["stages"][record["current_stage"]]["options"]:
+            if option["result"] == "continue":
+                continue
+            path = previous + [option] if option["result"] == "success" else [option]
+            try:
+                apply_effects(deepcopy(dict(state)), {"effects": _selected_effects(path)},
+                              _effect_context(record, current_move(state)))
+            except EffectError as exc:
+                issues.append(f"invalid {option['id']} effect bundle: {exc}")
     return sorted(set(issues))
 
 
@@ -290,18 +321,8 @@ class ResolutionService:
                 record["audit"]["updated_at"] = now
                 status = "advanced"
             else:
-                effects: list[dict[str, Any]] = []
-                context = EvaluationContext(
-                    acting_country=record["source"]["country"],
-                    evaluation_move=move,
-                    source_move=record["source"]["move"],
-                    source_occurrence_id=record["source"]["use_id"],
-                    target_bindings=record["target_bindings"]["countries"],
-                    resource_bindings=record["target_bindings"]["resources"],
-                )
-                for choice in selected:
-                    if choice["effects"]:
-                        effects.extend(apply_effects(state, {"effects": choice["effects"]}, context))
+                effects = apply_effects(state, {"effects": _selected_effects(selected)},
+                                        _effect_context(record, move))
                 record["responses"].append(response)
                 record["status"] = "resolved"
                 record["outcome"] = {"status": option["result"], "effects": effects}
@@ -336,7 +357,7 @@ class ResolutionService:
         except (ResolutionError, TypeError, ValueError):
             return {"id": resolution_id, "status": "invalid_configuration",
                     "issues": ["malformed persisted resolution"]}
-        issues = _configuration_issues(state, record)
+        issues = _configuration_issues(state, record, check_current_bundles=True)
         stage = record["stages"][record["current_stage"]]
         scope = stage["scope"]
         if scope["kind"] == "country" and scope["country"] in state.get("countries", {}):
@@ -398,7 +419,7 @@ class ResolutionService:
                 continue
             if record["status"] != "pending":
                 continue
-            issues = _configuration_issues(state, record)
+            issues = _configuration_issues(state, record, check_current_bundles=True)
             stage = record["stages"][record["current_stage"]]
             scope = stage["scope"]
             if scope["kind"] == "country" and scope["country"] in state.get("countries", {}):

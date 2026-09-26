@@ -22,6 +22,10 @@ def _effect(value=5, target="acting"):
     return {"type": "add_resource", "target": target, "resource": "money", "value": value}
 
 
+def _set(value, target="acting"):
+    return {"type": "set_resource", "target": target, "resource": "money", "value": value}
+
+
 def _stage(*, kind="choice", country="A", options=None, stage_id="choice"):
     scope = {"kind": "sysadmin"} if kind == "admin_approval" else {"kind": "country", "country": country}
     return {"id": stage_id, "kind": kind, "scope": scope, "options": options or [
@@ -207,6 +211,116 @@ def test_staged_success_defers_effects_and_failure_omits_prior_branch_effects(wo
     assert db.snapshot()["countries"]["A"]["resources"]["money"] == 18
     reloaded = Database(path=db.path, remote_mirror=None)
     assert len(reloaded.snapshot()["resolutions"][second["id"]]["responses"]) == 2
+
+
+@pytest.mark.parametrize("terminal_target, bindings", [
+    ("acting", None),
+    ({"fixed": "A"}, None),
+    ({"binding": "recipient"}, {"countries": {"recipient": "A"}, "resources": {}}),
+])
+def test_staged_success_rejects_duplicate_resolved_assignment_atomically(
+    world, terminal_target, bindings
+):
+    db, service = world
+    stages = [
+        _stage(options=[{"id": "branch", "label": "Branch", "result": "continue",
+                         "effects": [_set(20)]}]),
+        _stage(kind="admin_approval", stage_id="approval", options=[
+            {"id": "yes", "label": "Yes", "result": "success",
+             "effects": [_set(30, terminal_target)]}
+        ]),
+    ]
+    accepted = _create(service, stages=stages, target_bindings=bindings)
+    advanced = _respond(service, accepted, option="branch").resolution
+    before = db.snapshot()
+    disk_before = json.loads(db.path.read_text(encoding="utf-8"))
+    assert any("duplicate" in issue for issue in service.view(accepted["id"])["issues"])
+    assert any("duplicate" in issue for issue in service.diagnose()[0]["issues"])
+
+    with pytest.raises(EffectError, match="duplicate"):
+        _respond(service, advanced, actor=90)
+    assert db.snapshot() == before
+    assert json.loads(db.path.read_text(encoding="utf-8")) == disk_before
+    assert service.get(accepted["id"]) == advanced
+
+
+@pytest.mark.parametrize("first, second, expected", [
+    (_effect(3), _set(7), 7),
+    (_set(7), _effect(3), 10),
+])
+def test_staged_success_preserves_ordered_add_and_set(world, first, second, expected):
+    db, service = world
+    accepted = _create(service, stages=[
+        _stage(options=[{"id": "branch", "label": "Branch", "result": "continue",
+                         "effects": [first]}]),
+        _stage(stage_id="approval", options=[
+            {"id": "yes", "label": "Yes", "result": "success", "effects": [second]}
+        ]),
+    ])
+    advanced = _respond(service, accepted, option="branch").resolution
+    resolved = _respond(service, advanced).resolution
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == expected
+    assert resolved["outcome"]["effects"] == [
+        {"type": first["type"], "country": "A", "resource": "money", "before": 10,
+         "after": first["value"] if first["type"] == "set_resource" else 10 + first["value"]},
+        {"type": second["type"], "country": "A", "resource": "money",
+         "before": first["value"] if first["type"] == "set_resource" else 10 + first["value"],
+         "after": expected},
+    ]
+
+
+def test_staged_success_commits_complete_nonconflicting_bundle(world):
+    db, service = world
+    accepted = _create(service, stages=[
+        _stage(options=[{"id": "branch", "label": "Branch", "result": "continue",
+                         "effects": [_effect(3), {"type": "add_global", "name": "tension", "value": 2}]}]),
+        _stage(stage_id="approval", options=[
+            {"id": "yes", "label": "Yes", "result": "success",
+             "effects": [_set(4, {"fixed": "B"})]}
+        ]),
+    ])
+    advanced = _respond(service, accepted, option="branch").resolution
+    resolved = _respond(service, advanced).resolution
+    assert resolved["outcome"]["effects"] == [
+        {"type": "add_resource", "country": "A", "resource": "money", "before": 10, "after": 13},
+        {"type": "add_global", "name": "tension", "before": 0, "after": 2},
+        {"type": "set_resource", "country": "B", "resource": "money", "before": 10, "after": 4},
+    ]
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 13
+    assert db.snapshot()["countries"]["B"]["resources"]["money"] == 4
+    assert db.snapshot()["global_variables"]["tension"] == 2
+    reloaded = Database(path=db.path, remote_mirror=None)
+    assert reloaded.snapshot()["resolutions"][accepted["id"]]["outcome"] == resolved["outcome"]
+
+
+def test_later_explicit_failure_bundle_is_atomic_and_excludes_continue_effects(world):
+    db, service = world
+    use = {"id": "use-1", "country": "A", "number": 1,
+           "definition_id": "decision-1", "revision": 1,
+           "name": "Accepted", "source_move": 1}
+    db.update(lambda state: state["control_decision_history"]["uses"].append(use))
+    accepted = _create(service, stages=[
+        _stage(options=[{"id": "branch", "label": "Branch", "result": "continue",
+                         "effects": [_effect(50)]}]),
+        _stage(stage_id="approval", options=[
+            {"id": "no", "label": "No", "result": "failure", "effects": [
+                {"type": "add_global", "name": "tension", "value": 2}, _effect(-100),
+            ]}
+        ]),
+    ])
+    advanced = _respond(service, accepted, option="branch").resolution
+    before = db.snapshot()
+    with pytest.raises(EffectError, match="negative resource"):
+        _respond(service, advanced, option="no")
+    assert db.snapshot() == before
+    db.update(lambda state: state["countries"]["A"]["resources"].update(money=100))
+    failed = _respond(service, advanced, option="no").resolution
+    assert failed["outcome"] == {"status": "failure", "effects": [
+        {"type": "add_global", "name": "tension", "before": 0, "after": 2},
+        {"type": "add_resource", "country": "A", "resource": "money", "before": 100, "after": 0},
+    ]}
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 0
+    assert db.snapshot()["control_decision_history"]["uses"] == [use]
 
 
 def test_source_snapshot_survives_definition_edit_delete_and_idempotent_create(world):
