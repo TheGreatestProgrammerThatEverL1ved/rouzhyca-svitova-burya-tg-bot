@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from typing import Any, Mapping
+from typing import Any, Callable, Iterator, Mapping
 from uuid import uuid4
 
 from .effects import normalize_effects
@@ -151,7 +151,23 @@ def normalize_occurrence(raw: Any) -> dict[str, Any]:
     }
 
 
-def normalize_collection(raw: Any, normalize_item: Any) -> Any:
+_INVALID_RECORD = (ValueError, TypeError, KeyError, AttributeError)
+
+
+def valid_records(raw: Any, normalize_item: Callable[[Any], dict[str, Any]]) -> Iterator[dict[str, Any]]:
+    """Only records whose payload and collection key agree may drive behavior."""
+    if not isinstance(raw, Mapping):
+        return
+    for key, value in raw.items():
+        try:
+            normalized = normalize_item(value)
+        except _INVALID_RECORD:
+            continue
+        if normalized["id"] == key:
+            yield normalized
+
+
+def normalize_collection(raw: Any, normalize_item: Callable[[Any], dict[str, Any]]) -> Any:
     if not isinstance(raw, dict):
         return raw
     result = {}
@@ -159,7 +175,7 @@ def normalize_collection(raw: Any, normalize_item: Any) -> Any:
         try:
             normalized = normalize_item(value)
             result[key] = normalized if normalized["id"] == key else value
-        except (ValueError, TypeError):
+        except _INVALID_RECORD:
             result[key] = value
     return result
 
@@ -168,15 +184,20 @@ def schedule_decision_use(state: dict[str, Any], use: Mapping[str, Any]) -> list
     """Accept snapshots only when the dated use is first appended in this transaction."""
     definitions = state.get("trigger_definitions", {})
     occurrences = state.setdefault("trigger_occurrences", {})
+    if not isinstance(occurrences, dict):
+        # There is nowhere to append without replacing the malformed collection.
+        return []
+    existing_pairs = {
+        (record["trigger"]["id"], record["trigger"]["revision"], record["source"]["use_id"])
+        for record in valid_records(occurrences, normalize_occurrence)
+    }
     created = []
-    for raw in definitions.values():
-        definition = normalize_definition(raw)
+    for definition in valid_records(definitions, normalize_definition):
         source = definition["source"]
         if not definition["enabled"] or source["country"] != use["country"] or source["decision_id"] != use["definition_id"]:
             continue
-        if any(record["trigger"]["id"] == definition["id"] and
-               record["trigger"]["revision"] == definition["revision"] and
-               record["source"]["use_id"] == use["id"] for record in occurrences.values()):
+        pair = definition["id"], definition["revision"], use["id"]
+        if pair in existing_pairs:
             continue
         occurrence_id = uuid4().hex
         record = normalize_occurrence({
@@ -197,5 +218,6 @@ def schedule_decision_use(state: dict[str, Any], use: Mapping[str, Any]) -> list
             "status": "pending", "result": None, "resolution_id": None,
         })
         occurrences[occurrence_id] = record
+        existing_pairs.add(pair)
         created.append(deepcopy(record))
     return created

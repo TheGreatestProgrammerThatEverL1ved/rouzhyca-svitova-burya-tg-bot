@@ -197,3 +197,119 @@ def test_normalizer_rejects_unknown_source_and_invalid_occurrence():
         normalize_definition(raw)
     with pytest.raises(TriggerError):
         normalize_occurrence({"id": "x"})
+
+
+def test_malformed_records_do_not_block_valid_occurrences_or_other_decisions(tmp_path):
+    db, decision = _setup(tmp_path)
+    db.create_country("B", _country())
+    other = db.upsert_control_decision("B", {
+        "number": 1, "name": "Other source", "resource_changes": {"money": 7},
+    })
+    service = TriggerService(db)
+    valid = service.save(actor_user_id=10, candidate=_candidate(decision)).definition
+    unrelated = service.save(actor_user_id=10, candidate=_candidate(
+        other, source={"kind": "decision_used", "country": "B", "decision_id": other["id"]},
+    )).definition
+    malformed_definition = {**_candidate(decision), "id": "broken", "revision": 1,
+                            "action": {"kind": "effects", "effects": [{"type": "unknown"}]}}
+    malformed_occurrence = {
+        "trigger": {"id": valid["id"], "revision": valid["revision"]},
+        "source": {"use_id": "untrusted"},
+    }
+
+    def inject(state):
+        state["trigger_definitions"]["broken"] = malformed_definition
+        state["trigger_definitions"]["not-an-object"] = "broken source"
+        state["trigger_occurrences"]["broken"] = malformed_occurrence
+        state["trigger_occurrences"]["not-an-object"] = "broken occurrence"
+
+    db.commit(inject)
+    assert DecisionWarService(db).select_decision(country="A", number=1).status == "saved"
+    assert DecisionWarService(db).select_decision(country="B", number=1).status == "saved"
+    result = MoveService(db).progress(caps={}, expected_move=1)
+    state = Database(path=db.path, remote_mirror=None).snapshot()
+    assert len(result.created_trigger_ids) == 2
+    assert {state["trigger_occurrences"][key]["trigger"]["id"]
+            for key in result.created_trigger_ids} == {valid["id"], unrelated["id"]}
+    assert state["countries"]["A"]["resources"]["money"] == 2
+    assert state["countries"]["B"]["resources"]["money"] == 7
+    assert {use["country"] for use in state["control_decision_history"]["uses"]} == {"A", "B"}
+    assert state["trigger_definitions"]["broken"] == malformed_definition
+    assert state["trigger_definitions"]["not-an-object"] == "broken source"
+    assert state["trigger_occurrences"]["broken"] == malformed_occurrence
+    assert state["trigger_occurrences"]["not-an-object"] == "broken occurrence"
+    assert service.list_definitions(actor_user_id=10)[-1] == "broken source"
+    assert service.list_occurrences(actor_user_id=10)[1] == "broken occurrence"
+
+
+def test_malformed_occurrence_cannot_suppress_or_duplicate_valid_pair(tmp_path):
+    db, decision = _setup(tmp_path)
+    definition = TriggerService(db).save(actor_user_id=10, candidate=_candidate(decision)).definition
+    db.commit(lambda state: state["trigger_occurrences"].update({
+        "fake": {"id": "fake", "trigger": {"id": definition["id"], "revision": 1},
+                 "source": {"use_id": "same-use"}},
+    }))
+    state = db.snapshot()
+    use = {"id": "same-use", "country": "A", "number": 1,
+           "definition_id": decision["id"], "revision": 1,
+           "name": "Source", "source_move": 1}
+    created = schedule_decision_use(state, use)
+    assert len(created) == 1
+    assert schedule_decision_use(state, use) == []
+    assert state["trigger_occurrences"]["fake"]["source"] == {"use_id": "same-use"}
+
+
+def test_unrelated_malformed_definition_is_not_authoritative(tmp_path):
+    db, decision = _setup(tmp_path)
+    valid = TriggerService(db).save(actor_user_id=10, candidate=_candidate(decision)).definition
+    unrelated = _candidate(decision, id="unrelated", revision=1, delay_moves=0,
+                           source={"kind": "decision_used", "country": "B",
+                                   "decision_id": "some-other-decision"})
+    mismatched_key = {**valid, "id": "different-from-key"}
+    db.commit(lambda state: state["trigger_definitions"].update({
+        "unrelated": unrelated, "wrong-key": mismatched_key,
+    }))
+    result = _consume(db, 1)
+    state = Database(path=db.path, remote_mirror=None).snapshot()
+    assert len(result.created_trigger_ids) == 1
+    assert state["trigger_occurrences"][result.created_trigger_ids[0]]["trigger"]["id"] == valid["id"]
+    assert state["trigger_definitions"]["unrelated"] == unrelated
+    assert state["trigger_definitions"]["wrong-key"] == mismatched_key
+
+
+@pytest.mark.parametrize("key, malformed", [
+    ("trigger_definitions", ["not definitions"]),
+    ("trigger_occurrences", ["not occurrences"]),
+    ("trigger_definitions", "invalid definitions collection"),
+    ("trigger_occurrences", "invalid occurrences collection"),
+])
+def test_malformed_top_level_collection_preserved_without_blocking_move(tmp_path, key, malformed):
+    db, decision = _setup(tmp_path)
+    TriggerService(db).save(actor_user_id=10, candidate=_candidate(decision))
+    db.commit(lambda state: state.__setitem__(key, malformed))
+    loaded = Database(path=db.path, remote_mirror=None)
+    assert loaded.snapshot()[key] == malformed
+    assert (TriggerService(loaded).list_definitions(actor_user_id=10) if key == "trigger_definitions"
+            else TriggerService(loaded).list_occurrences(actor_user_id=10)) == [malformed]
+    _consume(loaded, 1)
+    reloaded = Database(path=db.path, remote_mirror=None).snapshot()
+    assert reloaded[key] == malformed
+    assert reloaded["countries"]["A"]["resources"]["money"] == 2
+    assert len(reloaded["control_decision_history"]["uses"]) == 1
+
+
+def test_save_failure_with_malformed_evidence_still_rolls_back(tmp_path):
+    db, decision = _setup(tmp_path)
+    TriggerService(db).save(actor_user_id=10, candidate=_candidate(decision))
+    db.commit(lambda state: state["trigger_definitions"].update({"bad": "invalid"}))
+    DecisionWarService(db).select_decision(country="A", number=1)
+    before = db.snapshot()
+    real_save = db._store.save
+    db._store.save = Mock(side_effect=OSError("disk failure"))
+    with pytest.raises(OSError):
+        MoveService(db).progress(caps={}, expected_move=1)
+    assert db.snapshot() == before
+    assert Database(path=db.path, remote_mirror=None).snapshot() == before
+    db._store.save = real_save
+    _consume(db, 1)
+    assert len(db.snapshot()["trigger_occurrences"]) == 1

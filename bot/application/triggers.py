@@ -28,19 +28,19 @@ class TriggerService:
             "admin", self._config, state
         )
 
-    def list_definitions(self, *, actor_user_id: int) -> list[dict[str, Any]]:
+    def list_definitions(self, *, actor_user_id: int) -> list[Any]:
         state = self._database.snapshot()
         if not self._authorized(state, actor_user_id):
             raise PermissionError("Admin role required")
         records = state.get("trigger_definitions", {})
-        return deepcopy(list(records.values()))
+        return deepcopy(list(records.values()) if isinstance(records, Mapping) else [records])
 
-    def list_occurrences(self, *, actor_user_id: int) -> list[dict[str, Any]]:
+    def list_occurrences(self, *, actor_user_id: int) -> list[Any]:
         state = self._database.snapshot()
         if not self._authorized(state, actor_user_id):
             raise PermissionError("Admin role required")
         records = state.get("trigger_occurrences", {})
-        return deepcopy(list(records.values()))
+        return deepcopy(list(records.values()) if isinstance(records, Mapping) else [records])
 
     def save(self, *, actor_user_id: int, candidate: Mapping[str, Any],
              expected_revision: int = 0) -> TriggerResult:
