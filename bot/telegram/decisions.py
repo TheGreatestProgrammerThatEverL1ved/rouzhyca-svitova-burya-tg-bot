@@ -13,6 +13,7 @@ from ..domain.state_changes import condition_failures, projection_has_negative
 from ..domain.ownership import player_controls_country
 from ..keyboards import control_decision_player_keyboard
 from .admin_primitives import render_effects_html
+from .branch_presentation import branch_summary
 from .common import (
     _control_decision_is_available,
     _control_decision_max_uses,
@@ -176,13 +177,20 @@ async def show_country_decisions(
                 )
             )
             typed_text = render_effects_html(entry.get("effects", []), translate)
+            branch_text = branch_summary(entry.get("player_branch"),
+                                         db.get_player_language(query.from_user.id), translate)
             changes_line = f"\n<code>{changes_text}</code>" if not typed_text or any((
                 entry.get("resource_changes"), entry.get("global_changes"),
                 entry.get("country_resource_changes"),
             )) else ""
+            if branch_text:
+                immediate = translate("resolution", "immediate_heading",
+                                      default="Immediate when consumed:")
+                changes_line = f"\n<b>{escape(immediate)}</b>" + changes_line
             lines.append(
                 f"{status_icon} <b>#{number}</b> {name}\n{description}{reason_line}\n{conditions_line}{changes_line}"
                 + (f"\n{typed_text}" if typed_text else "")
+                + (f"\n{branch_text}" if branch_text else "")
             )
 
     header = translate(

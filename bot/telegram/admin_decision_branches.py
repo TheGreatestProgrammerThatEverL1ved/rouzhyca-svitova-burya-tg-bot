@@ -1,0 +1,166 @@
+"""Admin editor for next-move player-choice options."""
+from __future__ import annotations
+
+from html import escape
+from uuid import uuid4
+
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.constants import ParseMode
+
+from .admin_common import (_admin_state, _clear_awaiting_input,
+                           _display_input_prompt, _store_message_context)
+from .admin_primitives import parse_branch_effects
+from .branch_presentation import branch_summary
+from .common import _set_awaiting_input
+
+
+async def _render_control_decision_branch(context, state, db, *, query=None, user_message=None) -> None:
+    translate = state["translator"]
+    pending = state["pending_decision"]
+    options = (pending.get("player_branch") or {}).get("options", [])
+    user_id = (query.from_user.id if query is not None else
+               user_message.from_user.id if user_message is not None else 0)
+    language = db.get_player_language(user_id)
+    lines = [translate("resolution", "editor_heading",
+                       default="<b>Next-move player choice</b>"),
+             translate("resolution", "editor_timing",
+                       default="The Decision is consumed when this move closes. One current controller chooses in the next move. Branch gains and costs apply only then.")]
+    summary = branch_summary(pending.get("player_branch"), language, translate)
+    lines.extend(["", summary or translate("resolution", "editor_empty",
+                                            default="No branch options configured.")])
+    rows = [[InlineKeyboardButton(
+        text=f"✏️ {option['label'].get(language) or option['label']['en']}",
+        callback_data=f"admin:control_decisions:branch:edit:{option['id']}")]
+        for option in options]
+    if len(options) < 8:
+        rows.append([InlineKeyboardButton(
+            text=translate("resolution", "add_option", default="➕ Add option"),
+            callback_data="admin:control_decisions:branch:add")])
+    for option in options:
+        rows.append([InlineKeyboardButton(
+            text=f"🗑️ {option['label'].get(language) or option['label']['en']}",
+            callback_data=f"admin:control_decisions:branch:remove:{option['id']}")])
+    rows.append([InlineKeyboardButton(
+        text=translate("resolution", "remove_branch", default="🗑️ Remove entire choice"),
+        callback_data="admin:control_decisions:branch:clear")])
+    rows.append([InlineKeyboardButton(
+        text=translate("admin_help", "button", default="❓ Help"),
+        callback_data="admin:control_decisions:help:branch"),
+        InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
+                             callback_data="admin:control_decisions:changes:editor")])
+    markup = InlineKeyboardMarkup(rows)
+    if query is not None:
+        _store_message_context(state, query)
+        await query.edit_message_text("\n".join(lines), parse_mode=ParseMode.HTML,
+                                      reply_markup=markup)
+    elif state.get("message_context"):
+        destination = state["message_context"]
+        await context.bot.edit_message_text(chat_id=destination["chat_id"],
+                                            message_id=destination["message_id"],
+                                            text="\n".join(lines), parse_mode=ParseMode.HTML,
+                                            reply_markup=markup)
+    elif user_message is not None:
+        message = await user_message.reply_text("\n".join(lines),
+                                                parse_mode=ParseMode.HTML, reply_markup=markup)
+        state["message_context"] = {"chat_id": message.chat_id,
+                                    "message_id": message.message_id}
+
+
+async def _handle_control_decision_branch(query, params, context, db, state) -> None:
+    translate = state["translator"]
+    pending = state.get("pending_decision")
+    if not isinstance(pending, dict):
+        await query.answer(translate("control_decisions", "country_missing",
+                                     default="Decision editor expired."), show_alert=True)
+        return
+    action = params[0] if params else "list"
+    options = (pending.get("player_branch") or {}).get("options", [])
+    if action == "clear":
+        pending["player_branch"] = None
+        state.pop("branch_option_id", None)
+    elif action == "add":
+        if len(options) >= 8:
+            await query.answer(translate("resolution", "too_many_options",
+                                         default="At most eight choices are supported."), show_alert=True)
+            return
+        state["branch_option_id"] = uuid4().hex[:8]
+        header = translate("resolution", "name_prompt",
+                           default="Enter option name as EN | UK (each up to 120 characters).")
+        state.update(input_header=header,
+                     input_back_callback="admin:control_decisions:branch:list",
+                     input_cancel_callback="admin:panel:back")
+        _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_branch_name",
+                                      "input_type": "string"})
+        await _display_input_prompt(context, state, header, query=query)
+        return
+    elif action in {"edit", "remove"} and len(params) > 1:
+        option_id = params[1]
+        option = next((item for item in options if item["id"] == option_id), None)
+        if option is None:
+            await query.answer(translate("resolution", "stale_option",
+                                         default="Option no longer exists."), show_alert=True)
+            return
+        if action == "remove":
+            options.remove(option)
+            if not options:
+                pending["player_branch"] = None
+        else:
+            state["branch_option_id"] = option_id
+            label = option["label"]
+            header = translate("resolution", "name_edit_prompt",
+                               default="Enter option name as EN | UK. Current: {en} | {uk}",
+                               en=escape(label["en"]), uk=escape(label["uk"]))
+            state.update(input_header=header,
+                         input_back_callback="admin:control_decisions:branch:list",
+                         input_cancel_callback="admin:panel:back")
+            _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_branch_name",
+                                          "input_type": "string"})
+            await _display_input_prompt(context, state, header, query=query)
+            return
+    await _render_control_decision_branch(context, state, db, query=query)
+
+
+async def _apply_control_decision_branch_name(context, db, value, user_message=None) -> None:
+    state = _admin_state(context)
+    translate = state["translator"]
+    parts = [part.strip() for part in value.split("|", 1)]
+    if len(parts) != 2 or any(not part or len(part) > 120 for part in parts):
+        await user_message.reply_text(translate("resolution", "invalid_name",
+                                                default="Enter both EN and UK names as EN | UK (up to 120 characters each)."))
+        return
+    pending = state["pending_decision"]
+    if pending.get("player_branch") is None:
+        pending["player_branch"] = {"options": []}
+    options = pending["player_branch"]["options"]
+    option_id = state["branch_option_id"]
+    option = next((item for item in options if item["id"] == option_id), None)
+    if option is None:
+        option = {"id": option_id, "label": {}, "effects": []}
+        options.append(option)
+    option["label"] = {"en": parts[0], "uk": parts[1]}
+    header = translate("resolution", "effects_prompt",
+                       default="Enter delayed typed effects, one per line: add money:-100, add factories:1, set military_factories=1, or effects: JSON. Send none for no effects.")
+    state.update(input_header=header, input_back_callback="admin:control_decisions:branch:list")
+    _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_branch_effects",
+                                  "input_type": "string"})
+    await _display_input_prompt(context, state, header)
+
+
+async def _apply_control_decision_branch_effects(context, db, value, user_message=None) -> None:
+    state = _admin_state(context)
+    try:
+        effects = parse_branch_effects(value)
+        if len(effects) > 8:
+            raise ValueError("At most eight typed effects are supported per branch option")
+    except ValueError as exc:
+        await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+        return
+    options = state["pending_decision"]["player_branch"]["options"]
+    option = next((item for item in options if item["id"] == state["branch_option_id"]), None)
+    if option is None:
+        _clear_awaiting_input(context)
+        return
+    option["effects"] = effects
+    state.pop("branch_option_id", None)
+    _clear_awaiting_input(context)
+    await _render_control_decision_branch(context, state, db, user_message=user_message)

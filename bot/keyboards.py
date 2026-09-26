@@ -740,6 +740,10 @@ def sysadmin_panel_keyboard(
                     callback_data="sysadmin:app_logs",
                 ),
             ],
+            [InlineKeyboardButton(
+                text=_resolve_text(translate, "resolution", "fallback_button", "🔀 Pending player choices"),
+                callback_data="r:i",
+            )],
             [
                 InlineKeyboardButton(
                     text=_resolve_text(translate, "general", "back", "⬅️ Back"),
@@ -1054,6 +1058,10 @@ def control_decision_changes_editor_keyboard(
             callback_data="admin:control_decisions:changes:exact",
         )]
     )
+    rows.append([InlineKeyboardButton(
+        text=_resolve_text(translate, "control_decisions", "branch_button", "🔀 Next-move player choice"),
+        callback_data="admin:control_decisions:branch:list",
+    )])
     if allow_text_input:
         rows.append(
             [

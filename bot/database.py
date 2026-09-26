@@ -644,10 +644,17 @@ class Database:
         self, country: str, decision: Dict[str, Any],
         *, expected_revision: Optional[int] = None,
     ) -> Dict[str, Any]:
+        supplied = dict(decision)
         try:
             number = int(decision.get("number"))
         except (TypeError, ValueError) as exc:
             raise ValueError("decision number must be an integer") from exc
+        existing = next((entry for entry in self.list_control_decisions(country)
+                         if int(entry.get("number", -1)) == number), None)
+        if existing is not None:
+            decision = {**existing, **supplied}
+            if "one_time" in supplied and "max_uses" not in supplied:
+                decision.pop("max_uses", None)
         name = str(decision.get("name", "")).strip()
         description = str(decision.get("description", "")).strip()
         changes_raw = decision.get("resource_changes", {})
@@ -716,6 +723,7 @@ class Database:
                     ) from exc
         from .domain.structured_conditions import normalize_conditions
         from .domain.effects import normalize_effects
+        from .domain.decision_branches import normalize_player_branch
         conditions = normalize_conditions(decision.get("conditions"), validate_legacy=False)
         effects = normalize_effects(decision.get("effects", []))
         enabled = bool(decision.get("enabled", True))
@@ -743,6 +751,8 @@ class Database:
             "effects": effects,
             "conditions": conditions,
         }
+        if decision.get("player_branch") is not None:
+            payload["player_branch"] = normalize_player_branch(decision["player_branch"])
 
         def mutator(data: Dict[str, Any]) -> None:
             entries = data.setdefault("control_decisions", {}).setdefault(country, [])

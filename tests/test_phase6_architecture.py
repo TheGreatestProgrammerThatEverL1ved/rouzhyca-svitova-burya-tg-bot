@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes the Admin exact-assignment editor and move replay protection.
-    assert len(expressions) == 284
-    assert fingerprint == "c0b4bffe75e8a19173f6c8a5d1fc04c60d732b0cf9d413ace4fa1e2fc512b6b0"
+    # Includes the persisted player-choice inbox, response buttons, and Admin branch editor.
+    assert len(expressions) == 300
+    assert fingerprint == "f538b320bed6ba78cff0fbdfd2c03c1089a4266cd8626a259cd810271a315c0b"
 
 
 def test_domain_and_application_remain_telegram_independent():

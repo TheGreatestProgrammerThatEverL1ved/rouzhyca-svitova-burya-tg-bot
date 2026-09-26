@@ -31,6 +31,8 @@ from .admin_countries import (
     _apply_resource_adjustment, _handle_custom_country_input,
 )
 from .admin_deals import _apply_deal_label, _apply_deal_max, _apply_deal_price, _apply_deal_resource
+from .admin_decision_branches import (_apply_control_decision_branch_effects,
+                                      _apply_control_decision_branch_name)
 from .admin_decisions import (
     _apply_control_decision_change_value, _apply_control_decision_changes,
     _apply_control_decision_conditions, _apply_control_decision_description,
@@ -219,6 +221,12 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "control_decision_exact":
             await _apply_control_decision_exact(context, db, text_value, message)
+            return
+        if handler == "control_decision_branch_name":
+            await _apply_control_decision_branch_name(context, db, text_value, message)
+            return
+        if handler == "control_decision_branch_effects":
+            await _apply_control_decision_branch_effects(context, db, text_value, message)
             return
         if handler == "control_decision_uses":
             await _apply_control_decision_uses(context, db, int(parsed_value), message)

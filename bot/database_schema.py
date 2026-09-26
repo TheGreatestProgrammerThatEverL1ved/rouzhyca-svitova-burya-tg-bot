@@ -14,6 +14,7 @@ from .domain.decision_history import legacy_definition_id, normalize_history
 from .domain.structured_conditions import normalize_conditions
 from .domain.effects import normalize_effects
 from .domain.resolutions import normalize_resolutions
+from .domain.decision_branches import normalize_player_branch
 
 
 logger = logging.getLogger(__name__)
@@ -124,10 +125,11 @@ class DatabaseNormalizer:
                 try:
                     conditions = normalize_conditions(entry.get("conditions"), validate_legacy=False)
                     effects = normalize_effects(entry.get("effects", []))
+                    branch = (normalize_player_branch(entry["player_branch"])
+                              if "player_branch" in entry else None)
                 except ValueError:
                     continue
-                cleaned.append(
-                    {
+                normalized_entry = {
                         "id": str(entry.get("id") or legacy_definition_id(str(country), number)),
                         "revision": revision,
                         "number": number,
@@ -141,7 +143,9 @@ class DatabaseNormalizer:
                         "effects": effects,
                         "conditions": conditions,
                     }
-                )
+                if branch is not None:
+                    normalized_entry["player_branch"] = branch
+                cleaned.append(normalized_entry)
             if cleaned:
                 cleaned.sort(key=lambda item: item.get("number", 0))
                 normalised[country] = cleaned

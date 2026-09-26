@@ -21,6 +21,7 @@ from ..utils import build_country, format_resource_label
 from ..domain.ownership import is_registered_player, player_countries
 from .auth import is_admin, is_sysadmin
 from . import decisions as decision_workflow
+from . import resolutions as resolution_workflow
 from . import player_country_context as country_context
 from .common import (
     PURCHASABLE_BUILDINGS,
@@ -120,6 +121,11 @@ async def show_country_view(
     country = build_country(country_record)
     emoji_map = _resource_emojis(context)
     decisions = snapshot.get("control_decisions", {}).get(country_name, [])
+    pending_choices = [view for view in resolution_workflow.ResolutionService(
+        db, config=config).list_pending()
+        if resolution_workflow._is_player_choice(view)
+        and view["source"]["country"] == country_name
+        and user_id in view["eligible_actor_ids"]]
     text = describe_country(
         country,
         snapshot.get("global_variables", {}),
@@ -154,6 +160,7 @@ async def show_country_view(
         ),
         resource_emojis=emoji_map,
         has_control_decisions=bool(decisions),
+        has_pending_choices=bool(pending_choices),
         flow_token=flow_token,
     )
     await query.edit_message_text(
@@ -170,6 +177,7 @@ def _build_country_view_keyboard(
     *,
     resource_emojis: Optional[Dict[str, str]] = None,
     has_control_decisions: bool = False,
+    has_pending_choices: bool = False,
     effective_modifiers: Optional[Dict[str, float]] = None,
     flow_token: str | None = None,
 ) -> InlineKeyboardMarkup:
@@ -188,6 +196,11 @@ def _build_country_view_keyboard(
                 )
             ]
         )
+    if has_pending_choices:
+        rows.append([InlineKeyboardButton(
+            text=translate("resolution", "inbox_button", default="🔀 Pending player choices"),
+            callback_data=f"country:{flow_token}:pending" if flow_token else "r:i",
+        )])
     for resource in PURCHASABLE_BUILDINGS:
         if resource in disabled_resources:
             continue
@@ -375,6 +388,9 @@ async def handle_country_actions(
             country_name=country_name,
             flow_token=token,
         )
+        return
+    if action == "pending":
+        await resolution_workflow.show_inbox(query, context, config, db, country=country_name)
         return
     if action == "decision_select" and args:
         page = 0

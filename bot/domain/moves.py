@@ -19,6 +19,8 @@ class MoveResult:
     before_resources: dict[str, dict[str, int]] = field(default_factory=dict)
     applied_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
     failed_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    branch_uses: list[dict[str, Any]] = field(default_factory=list)
+    created_resolution_ids: list[str] = field(default_factory=list)
     applied_scheduled_effects: list[dict[str, Any]] = field(default_factory=list)
     skipped_scheduled_effects: list[dict[str, Any]] = field(default_factory=list)
 
@@ -83,6 +85,8 @@ def resolve_move(
         entry = next((item for item in decisions.get(name, []) if int(item.get("number", -1)) == number), None)
         if not entry:
             continue
+        if not entry.get("enabled", True):
+            continue
         definition_id = entry.get("id") or legacy_definition_id(name, number)
         maximum = int(entry.get("max_uses", 1))
         if maximum > 0 and decision_use_count(state, name, number, definition_id=definition_id) >= maximum:
@@ -93,11 +97,16 @@ def resolve_move(
                 result.failed_decisions[name] = {"number": entry.get("number"), "name": entry.get("name")}
             continue
         apply_changes(state, name, entry)
-        append_use(state, name, entry, move)
+        use = append_use(state, name, entry, move)
+        if "player_branch" in entry:
+            result.branch_uses.append({"country": name, "use": use,
+                                       "definition": deepcopy(entry)})
         result.applied_decisions[name] = {
             key: entry.get(key, {} if key.endswith("changes") else None)
             for key in ("number", "name", "resource_changes", "global_changes", "country_resource_changes", "effects")
         }
+        if "player_branch" in entry:
+            result.applied_decisions[name]["branch_pending"] = True
 
     scheduled_result = apply_scheduled_effects(
         state, move, state.get("scheduled_campaign_effects", [])

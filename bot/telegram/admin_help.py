@@ -11,6 +11,7 @@ from ..i18n import Translator
 
 AdminHelpTopic = Literal[
     "control_decisions",
+    "decision_branches",
     "campaign_effects",
     "campaign_modifiers",
     "resource_caps",
@@ -54,6 +55,14 @@ def _global_condition_help(translate: Translator) -> str:
 
 
 def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
+    if topic == "decision_branches":
+        return translate("admin_help", "branch_choices", default=(
+            "<b>Next-move player choices</b>\n"
+            "• Selection is replaceable until move N closes. Consumption uses the Decision in N; the choice opens in N+1.\n"
+            "• Top-level effects are immediate. Branch gains and costs apply only when one current controller responds.\n"
+            "• Removed controllers lose access, new controllers gain it. One SysAdmin may respond only while no controllers exist.\n"
+            "• A failed later choice does not refund the consumed use. Example: +1 factory or +1 military factory."
+        ))
     if topic == "control_decisions":
         introduction = translate(
             "admin_help",

@@ -28,6 +28,7 @@ from .logging_utils import configure_game_logger, shutdown_game_logger
 from .persistence import DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS
 from .runtime_config import RuntimeConfig
 from .telegram import country as country_workflow
+from .telegram import resolutions as resolution_workflow
 from .telegram import registration as registration_workflow
 from .telegram import trades as trade_workflow
 from .telegram.admin_router import handle_admin_actions
@@ -148,6 +149,12 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             config,
             db,
             menu_handler=handle_menu_actions,
+        )
+        return
+
+    if data.startswith("r:"):
+        await resolution_workflow.handle_actions(
+            query, data.split(":")[1:], context, config, db
         )
         return
 

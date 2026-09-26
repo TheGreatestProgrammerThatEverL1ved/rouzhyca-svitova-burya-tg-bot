@@ -246,7 +246,7 @@ def test_sysadmin_panel_keyboard_layout_and_text():
 
     keyboard = keyboards.sysadmin_panel_keyboard(translator)
 
-    assert [len(row) for row in keyboard.inline_keyboard] == [2, 2, 2, 2, 2, 2, 1]
+    assert [len(row) for row in keyboard.inline_keyboard] == [2, 2, 2, 2, 2, 2, 1, 1]
 
     first_row = keyboard.inline_keyboard[0]
     assert first_row[0].text == "sysadmin_panel:change_password"
@@ -263,6 +263,7 @@ def test_sysadmin_panel_keyboard_layout_and_text():
         ["sysadmin:database_delete", "sysadmin:database_upload"],
         ["sysadmin:assign_roles", "sysadmin:env"],
         ["sysadmin:logs", "sysadmin:app_logs"],
+        ["r:i"],
         ["menu:main"],
     ]
     assert keyboard.inline_keyboard[1][1].text == "sysadmin_panel:self_test"

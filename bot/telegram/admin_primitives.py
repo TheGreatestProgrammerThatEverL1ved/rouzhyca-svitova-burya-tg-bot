@@ -32,6 +32,7 @@ def parse_conditions(
 
 
 _ASSIGNMENT = re.compile(r"^set\s+(.+?)\s*=\s*([+-]?\d+)\s*$", re.IGNORECASE)
+_ADDITION = re.compile(r"^add\s+(.+?)\s*:\s*([+-]?\d+)\s*$", re.IGNORECASE)
 
 
 def parse_assignments(text: str) -> list[dict[str, Any]]:
@@ -66,6 +67,38 @@ def parse_assignments(text: str) -> list[dict[str, Any]]:
              "resource": resource, "value": int(value)}
         )
     return normalize_effects(result)
+
+
+def parse_branch_effects(text: str) -> list[dict[str, Any]]:
+    """Use the Phase 2 typed operations with short add/set authoring syntax."""
+    if text.strip().casefold() in {"none", "clear"} or text.strip().lower().startswith("effects:"):
+        return parse_assignments(text)
+    operations = []
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        addition = _ADDITION.fullmatch(line.strip())
+        if addition:
+            destination, value = addition.groups()
+            if destination.startswith("global."):
+                operations.append({"type": "add_global", "name": destination[7:].strip(),
+                                   "value": int(value)})
+                continue
+            kind = "add_resource"
+        else:
+            assignment = _ASSIGNMENT.fullmatch(line.strip())
+            if not assignment:
+                raise ValueError("Use add money:-5, add global.tension:2, set money=0, or effects: JSON")
+            destination, value = assignment.groups()
+            kind = "set_resource"
+        if "." in destination:
+            country, resource = (part.strip() for part in destination.split(".", 1))
+            target: str | dict[str, str] = {"fixed": country}
+        else:
+            target, resource = "acting", destination.strip()
+        operations.append({"type": kind, "target": target,
+                           "resource": resource, "value": int(value)})
+    return normalize_effects(operations)
 
 
 def _label(translate: Translator | None, key: str, default: str) -> str:

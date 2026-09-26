@@ -34,6 +34,8 @@ from .admin_common import (
 from .admin_entities import _resource_emojis, _show_country_list, _sorted_countries
 from .admin_help import render_admin_help
 from .admin_primitives import parse_assignments, parse_conditions, render_effects_html
+from .admin_decision_branches import _handle_control_decision_branch
+from .branch_presentation import branch_summary
 from .admin_settings import _collect_tradable_resource_candidates
 from .common import (
     _control_decision_max_uses,
@@ -573,10 +575,15 @@ async def _render_control_decision_list(
                 else ""
             )
             typed_text = render_effects_html(entry.get("effects", []), translate)
+            branch_text = branch_summary(entry.get("player_branch"), db.get_player_language(
+                query.from_user.id if query is not None else 0), translate)
             changes_line = f"\n<code>{changes_text}</code>" if not typed_text or any((
                 entry.get("resource_changes"), entry.get("global_changes"),
                 entry.get("country_resource_changes"),
             )) else ""
+            if branch_text:
+                changes_line = "\n<b>" + escape(translate(
+                    "resolution", "immediate_heading", default="Immediate when consumed:")) + "</b>" + changes_line
             conditions = _normalise_condition_entries(entry.get("conditions"))
             condition_text = ", ".join(
                 escape(_format_control_decision_condition(item, translate))
@@ -593,6 +600,7 @@ async def _render_control_decision_list(
                     f"<b>#{number}</b> {name}{selected_flag}\n{description}\n"
                     f"{status_line}\n{uses_line}{changes_line}"
                     + (f"\n{typed_text}" if typed_text else "")
+                    + (f"\n{branch_text}" if branch_text else "")
                     + (f"\n{condition_line}" if condition_line else "")
                 )
             )
@@ -661,7 +669,7 @@ async def _admin_control_decisions(
             state.get("flow") == "control_decisions" and bool(state.get("country"))
         )
         has_editor = isinstance(state.get("pending_decision"), Mapping)
-        if not has_country or (destination == "editor" and not has_editor):
+        if not has_country or (destination in {"editor", "branch"} and not has_editor):
             await query.answer(
                 tr("country_missing", default="Country selection expired."),
                 show_alert=True,
@@ -671,12 +679,14 @@ async def _admin_control_decisions(
         back_callback = (
             "admin:control_decisions:changes:editor"
             if destination == "editor"
+            else "admin:control_decisions:branch:list"
+            if destination == "branch"
             else "admin:control_decisions:list"
         )
         await render_admin_help(
             query,
             translate,
-            "control_decisions",
+            "decision_branches" if destination == "branch" else "control_decisions",
             back_callback=back_callback,
         )
         return
@@ -822,6 +832,10 @@ async def _admin_control_decisions(
             {"flow": "admin", "handler": "control_decision_name", "input_type": "string"},
         )
         await _display_input_prompt(context, state, header, query=query)
+        return
+
+    if stage == "branch":
+        await _handle_control_decision_branch(query, params[1:], context, db, state)
         return
 
     if stage == "changes":
@@ -1480,6 +1494,9 @@ async def _render_control_decision_changes_editor(
         translate,
     )
     exact_text = render_effects_html(pending.get("effects", []), translate)
+    branch_text = branch_summary(pending.get("player_branch"), db.get_player_language(
+        query.from_user.id if query is not None else user_message.from_user.id
+        if user_message is not None and getattr(user_message, "from_user", None) else 0), translate)
     has_legacy_changes = bool(resource_changes or global_changes or country_resource_changes)
     if conditions:
         condition_labels = [
@@ -1505,10 +1522,15 @@ async def _render_control_decision_changes_editor(
     if selection_line:
         lines.extend(["", selection_line])
     lines.extend(["", instructions])
+    if branch_text:
+        lines.extend(["", "<b>" + escape(translate(
+            "resolution", "immediate_heading", default="Immediate when consumed:")) + "</b>"])
     if has_legacy_changes or not exact_text:
         lines.extend(["", f"<code>{escape(changes_text)}</code>"])
     if exact_text:
         lines.extend(["", exact_text])
+    if branch_text:
+        lines.extend(["", branch_text])
     lines.extend(["", conditions_line])
     text = "\n".join(lines)
     keyboard = control_decision_changes_editor_keyboard(

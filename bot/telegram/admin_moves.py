@@ -5,9 +5,11 @@ import logging
 import time
 from typing import Any, Dict
 
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
 from ..application import MoveService
+from ..application.resolutions import ResolutionService
 from ..application.moves import StaleMoveError
 from ..config import BotConfig, resource_caps_to_dict
 from ..database import Database
@@ -90,6 +92,26 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
     failed_decisions = move_result.failed_decisions
 
     final_snapshot = move_result.state
+    resolution_service = ResolutionService(db, config=config)
+    for resolution_id in move_result.created_resolution_ids:
+        view = resolution_service.view(resolution_id)
+        if not view:
+            continue
+        for actor_id in view["eligible_actor_ids"]:
+            translator = _get_translator(context, actor_id)
+            try:
+                await context.bot.send_message(
+                    chat_id=actor_id,
+                    text=translator("resolution", "notification",
+                                    default="A player choice for {country} is available in move {move}. The Control Decision was consumed in the previous move.",
+                                    country=view["source"]["country"],
+                                    move=view["available_move"]),
+                    reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                        text=translator("resolution", "open_button", default="Open choice"),
+                        callback_data=f"r:v:{resolution_id}")]]),
+                )
+            except Exception as exc:
+                logger.warning("Failed to notify player-choice responder %s: %s", actor_id, exc)
     for name, info in final_snapshot.get("countries", {}).items():
         resources = info.get("resources", {}) if isinstance(info, dict) else {}
         after_values = {key: int(resources.get(key, 0)) for key in tracked_resources}
@@ -169,19 +191,27 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
             )
             decision_label = f"#{decision_number}" if decision_number is not None else "#?"
             name_suffix = f" {decision_name}".rstrip()
-            lines.append(
-                translator(
-                    "move_broadcast",
-                    "decision_selected",
-                    default=(
-                        "Country ({country}) selected decision "
-                        "{decision}: {changes}"
-                    ),
-                    country=country_label,
-                    decision=f"{decision_label}{name_suffix}",
+            if decision.get("branch_pending"):
+                lines.append(translator(
+                    "move_broadcast", "decision_branch_consumed",
+                    default="Country ({country}) consumed decision {decision}: immediate changes {changes}; player choice available next move.",
+                    country=country_label, decision=f"{decision_label}{name_suffix}",
                     changes=changes,
-                ).strip()
-            )
+                ).strip())
+            else:
+                lines.append(
+                    translator(
+                        "move_broadcast",
+                        "decision_selected",
+                        default=(
+                            "Country ({country}) selected decision "
+                            "{decision}: {changes}"
+                        ),
+                        country=country_label,
+                        decision=f"{decision_label}{name_suffix}",
+                        changes=changes,
+                    ).strip()
+                )
         await context.bot.send_message(chat_id=player_id, text="\n".join(lines))
 
     await _broadcast_to_all_players(
