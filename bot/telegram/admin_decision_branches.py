@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from html import escape
+from typing import Mapping
 from uuid import uuid4
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -14,10 +15,23 @@ from .branch_presentation import branch_summary
 from .common import _set_awaiting_input
 
 
+def _draft_options(pending) -> list[dict]:
+    branch = pending.get("player_branch")
+    if not isinstance(branch, Mapping) or not isinstance(branch.get("options"), list):
+        return []
+    return [option for option in branch["options"]
+            if isinstance(option, dict) and isinstance(option.get("id"), str)
+            and 1 <= len(option["id"]) <= 12 and option["id"].isascii()
+            and option["id"].isalnum()
+            and isinstance(option.get("label"), Mapping)
+            and all(isinstance(option["label"].get(language), str)
+                    for language in ("en", "uk"))]
+
+
 async def _render_control_decision_branch(context, state, db, *, query=None, user_message=None) -> None:
     translate = state["translator"]
     pending = state["pending_decision"]
-    options = (pending.get("player_branch") or {}).get("options", [])
+    options = _draft_options(pending)
     user_id = (query.from_user.id if query is not None else
                user_message.from_user.id if user_message is not None else 0)
     language = db.get_player_language(user_id)
@@ -74,11 +88,19 @@ async def _handle_control_decision_branch(query, params, context, db, state) -> 
                                      default="Decision editor expired."), show_alert=True)
         return
     action = params[0] if params else "list"
-    options = (pending.get("player_branch") or {}).get("options", [])
+    options = _draft_options(pending)
     if action == "clear":
         pending["player_branch"] = None
         state.pop("branch_option_id", None)
     elif action == "add":
+        branch = pending.get("player_branch")
+        if branch is not None and (
+            not isinstance(branch, Mapping) or not isinstance(branch.get("options"), list)
+        ):
+            await query.answer(translate("resolution", "invalid_branch_edit",
+                                         default="Remove the invalid choice before adding options."),
+                               show_alert=True)
+            return
         if len(options) >= 8:
             await query.answer(translate("resolution", "too_many_options",
                                          default="At most eight choices are supported."), show_alert=True)
@@ -139,7 +161,7 @@ async def _apply_control_decision_branch_name(context, db, value, user_message=N
         options.append(option)
     option["label"] = {"en": parts[0], "uk": parts[1]}
     header = translate("resolution", "effects_prompt",
-                       default="Enter delayed typed effects, one per line: add money:-100, add factories:1, set military_factories=1, or effects: JSON. Send none for no effects.")
+                       default="Enter delayed typed effects, one per line: add money:-100, add factories:1, set military_factories=1, or effects: JSON. Send none for no effects. Explicit fixed-country targets work; country/resource bindings are unavailable until Step 3.4.")
     state.update(input_header=header, input_back_callback="admin:control_decisions:branch:list")
     _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_branch_effects",
                                   "input_type": "string"})
@@ -150,8 +172,6 @@ async def _apply_control_decision_branch_effects(context, db, value, user_messag
     state = _admin_state(context)
     try:
         effects = parse_branch_effects(value)
-        if len(effects) > 8:
-            raise ValueError("At most eight typed effects are supported per branch option")
     except ValueError as exc:
         await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
         return

@@ -1,16 +1,54 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any, Mapping
 from time import time
 from uuid import uuid4
 
 from ..database import Database
 from ..domain.moves import MoveResult, current_move, resolve_move
+from ..domain.decision_history import legacy_definition_id
+from ..domain.state_changes import apply_changes
 from .resolutions import create_resolution_in_state
 
 
 class StaleMoveError(ValueError):
     """The requested move has already advanced."""
+
+
+def _branch_request(entry: Mapping[str, Any], country: str, move: int,
+                    use_id: str, now: float) -> dict[str, Any]:
+    number = int(entry["number"])
+    return {
+        "id": uuid4().hex, "revision": 1,
+        "source": {"kind": "control_decision",
+                   "id": entry.get("id") or legacy_definition_id(country, number),
+                   "country": country, "use_id": use_id,
+                   "move": move, "definition": entry,
+                   "title": entry["name"], "description": entry["description"]},
+        "available_move": move + 1,
+        "stages": [{"id": "choice", "kind": "choice",
+                    "scope": {"kind": "country", "country": country},
+                    "options": [{**option, "result": "success"}
+                                for option in entry["player_branch"]["options"]]}],
+        "current_stage": 0, "stage_revision": 1, "responses": [],
+        "target_bindings": {"countries": {}, "resources": {}},
+        "status": "pending", "outcome": None,
+        "audit": {"created_at": now, "updated_at": now,
+                  "resolved_at": None, "resolved_move": None},
+    }
+
+
+def _branch_creation_issue(state: dict[str, Any], country: str,
+                           entry: Mapping[str, Any], move: int) -> str | None:
+    trial = deepcopy(state)
+    try:
+        apply_changes(trial, country, entry)
+        preview = create_resolution_in_state(
+            trial, _branch_request(entry, country, move, uuid4().hex, time()))
+    except (KeyError, TypeError, ValueError) as exc:
+        return str(exc)
+    return None if preview.status == "created" else f"request {preview.status}"
 
 
 class MoveService:
@@ -31,31 +69,15 @@ class MoveService:
                 if isinstance(persisted_caps, Mapping) and persisted_caps
                 else caps
             )
-            result = resolve_move(state, caps=effective_caps)
+            result = resolve_move(state, caps=effective_caps,
+                                  validate_branch=_branch_creation_issue)
             state.clear()
             state.update(result.state)
             for branch_use in result.branch_uses:
-                entry = branch_use["definition"]
                 use = branch_use["use"]
-                country = branch_use["country"]
-                now = time()
-                created = create_resolution_in_state(state, {
-                    "id": uuid4().hex, "revision": 1,
-                    "source": {"kind": "control_decision", "id": use["definition_id"],
-                               "country": country, "use_id": use["id"],
-                               "move": expected_move, "definition": entry,
-                               "title": entry["name"], "description": entry["description"]},
-                    "available_move": expected_move + 1,
-                    "stages": [{"id": "choice", "kind": "choice",
-                                "scope": {"kind": "country", "country": country},
-                                "options": [{**option, "result": "success"}
-                                            for option in entry["player_branch"]["options"]]}],
-                    "current_stage": 0, "stage_revision": 1, "responses": [],
-                    "target_bindings": {"countries": {}, "resources": {}},
-                    "status": "pending", "outcome": None,
-                    "audit": {"created_at": now, "updated_at": now,
-                              "resolved_at": None, "resolved_move": None},
-                })
+                created = create_resolution_in_state(state, _branch_request(
+                    branch_use["definition"], branch_use["country"], expected_move,
+                    use["id"], time()))
                 if created.status != "created":
                     raise ValueError("duplicate resolution for consumed decision")
                 result.created_resolution_ids.append(created.resolution["id"])

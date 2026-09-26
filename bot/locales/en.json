@@ -8,7 +8,8 @@
     "control_decision_failed": "Country ({country}) control decision failed due to unmet foreign conditions",
     "decision_selected": "Country ({country}) selected decision {decision}: {changes}",
     "no_decision": "Country ({country}) didn't perform any control decision this move",
-    "decision_branch_consumed": "Country ({country}) consumed decision {decision}: immediate changes {changes}; player choice available next move."
+    "decision_branch_consumed": "Country ({country}) consumed decision {decision}: immediate changes {changes}; player choice available next move.",
+    "decision_branch_invalid": "Country ({country}) could not consume its Control Decision because the player choice is misconfigured; contact an Admin."
   },
   "admin_add_admin": {
     "already_admin_alert": "Already an admin",
@@ -277,7 +278,7 @@
     "phase2_exact": "<b>Exact resource assignment</b>\nUse <code>set money=0</code> or <code>set B.divisions=0</code> (one per line) for an ultimatum-style exact amount, including zero. Here A is the acting fixture country and B is a fixed foreign target. Existing <code>money:100</code> still means add 100; a colon never means assignment. Costs and all sibling effects apply in one transaction. Scheduled country effects accept local <code>set</code> lines alongside delta lines; global effects cannot assign country resources. For typed add_resource/add_global or bound targets/resources, send <code>effects:</code> followed by a JSON list of Step 2.3 operations; every operation is validated. A bound target/resource needs a workflow that supplies its binding at execution. Example for a typed local add: <code>effects: [{\"type\":\"add_resource\",\"target\":\"acting\",\"resource\":\"money\",\"value\":5}]</code>",
     "global_condition_syntax": "<b>Global-effect restriction</b>\nOnly comparisons between numbers and <code>global.&lt;name&gt;</code> variables are valid. Country resources and war conditions are not available.",
     "resource_caps": "<b>Resource Caps</b>\n• Minimum is a floor; maximum is a fixed ceiling.\n• A per-resource ratio adds a dynamic ceiling: <code>target &lt;= base_resource × ratio</code>.\n• With several ratios, the tightest limit wins. With both fixed and dynamic maximums, the lower effective maximum wins.\n• Existing Division/Ship cap modifiers multiply the applicable dynamic ratio cap.\nExample: divisions per steel = <code>1.5</code>, steel = <code>20</code> → dynamic division cap = <code>30</code> before cap modifiers and any fixed maximum.",
-    "branch_choices": "<b>Next-move player choices</b>\n• Selection remains replaceable until move N closes. Successful consumption records one use in N; the choice opens in N+1.\n• Top-level changes and typed effects apply immediately. Branch option effects, including gains and costs, apply only when a choice resolves.\n• One current controller response is enough. A removed controller loses access; a newly assigned controller gains access. If the country has zero controllers, one SysAdmin may respond until a controller exists again.\n• A later failed choice never refunds the consumed use. A choice cannot spend unavailable resources and remains pending.\n• Example: choose either +1 factory or +1 military factory in N+1.\n• Responses check current ownership and request revisions; a stale or duplicate button cannot apply twice."
+    "branch_choices": "<b>Next-move player choices</b>\n• Selection remains replaceable until move N closes. Successful consumption records one use in N; the choice opens in N+1.\n• Top-level changes and typed effects apply immediately. Branch option effects, including gains and costs, apply only when a choice resolves.\n• One current controller response is enough. A removed controller loses access; a newly assigned controller gains access. If the country has zero controllers, one SysAdmin may respond until a controller exists again.\n• A later failed choice never refunds the consumed use. A choice cannot spend unavailable resources and remains pending.\n• Example: choose either +1 factory or +1 military factory in N+1.\n• Responses check current ownership and request revisions; a stale or duplicate button cannot apply twice.\n• Acting-country and explicit fixed-country effects are supported. Country/resource bindings need runtime selection in Step 3.4 and cannot be used here."
   },
   "campaign_effects": {
     "confirm_delete": "Delete <b>{name}</b>? This cannot be undone.",
@@ -976,7 +977,7 @@
     "name_edit_prompt": "Enter option name as EN | UK. Current: {en} | {uk}",
     "stale_option": "Option no longer exists.",
     "invalid_name": "Enter both EN and UK names as EN | UK (up to 120 characters each).",
-    "effects_prompt": "Enter delayed typed effects, one per line: add money:-100, add factories:1, set military_factories=1, or effects: JSON. Send none for no effects.",
+    "effects_prompt": "Enter delayed typed effects, one per line: add money:-100, add factories:1, set military_factories=1, or effects: JSON. Send none for no effects. Explicit fixed-country targets work; country/resource bindings are unavailable until Step 3.4.",
     "inbox_heading": "<b>Pending player choices</b>",
     "available_move": "available move {move}",
     "inbox_empty": "No pending choices for you.",
@@ -993,6 +994,8 @@
     "fallback_button": "🔀 Pending player choices",
     "notification": "A player choice for {country} is available in move {move}. The Control Decision was consumed in the previous move.",
     "open_button": "Open choice",
-    "immediate_heading": "Immediate when consumed:"
+    "immediate_heading": "Immediate when consumed:",
+    "invalid_definition": "Player choice configuration is invalid: {detail}",
+    "invalid_branch_edit": "Remove the invalid choice before adding options."
   }
 }

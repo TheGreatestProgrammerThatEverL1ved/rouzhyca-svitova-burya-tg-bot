@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass, field
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from .campaign_effects import apply_scheduled_effects
 from .campaign_modifiers import resolve_all_effective_modifiers
@@ -10,6 +10,7 @@ from .state_changes import apply_changes, condition_failures, projection_has_neg
 from .economy import calculate_production, enforce_caps
 from .resources import BASE_RESOURCES, apply_resource_change
 from .decision_history import append_use, count as decision_use_count, legacy_definition_id
+from .decision_branches import normalize_player_branch
 
 
 @dataclass
@@ -51,6 +52,7 @@ def _country(
 
 def resolve_move(
     source: Mapping[str, Any], *, caps: Mapping[str, Any],
+    validate_branch: Callable[[dict[str, Any], str, Mapping[str, Any], int], str | None] | None = None,
 ) -> MoveResult:
     state = deepcopy(source)
     move = current_move(state)
@@ -96,6 +98,18 @@ def resolve_move(
             if foreign_failed or projection_has_negative(state, name, entry):
                 result.failed_decisions[name] = {"number": entry.get("number"), "name": entry.get("name")}
             continue
+        if "player_branch" in entry:
+            try:
+                normalize_player_branch(entry["player_branch"])
+                issue = validate_branch(state, name, entry, move) if validate_branch else None
+            except (TypeError, ValueError) as exc:
+                issue = str(exc)
+            if issue:
+                result.failed_decisions[name] = {
+                    "number": entry.get("number"), "name": entry.get("name"),
+                    "reason": "invalid_branch", "detail": issue,
+                }
+                continue
         apply_changes(state, name, entry)
         use = append_use(state, name, entry, move)
         if "player_branch" in entry:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from types import SimpleNamespace
@@ -23,6 +24,7 @@ from bot.telegram.admin_decision_branches import (_apply_control_decision_branch
 from bot.telegram.admin_decisions import _apply_control_decision_uses
 from bot.telegram.admin_primitives import parse_branch_effects
 from bot.telegram.admin_help import admin_help_text
+from bot.telegram.branch_presentation import branch_summary
 from bot.telegram.resolutions import show_detail
 
 
@@ -47,6 +49,16 @@ def _branch():
                      {"type": "add_resource", "target": "acting",
                       "resource": "military_factories", "value": 1}]},
     ]}
+
+
+def _binding_branch(kind):
+    branch = _branch()
+    effect = branch["options"][0]["effects"][0]
+    if kind == "country":
+        effect["target"] = {"binding": "recipient"}
+    else:
+        effect["resource"] = {"binding": "chosen_resource"}
+    return branch
 
 
 def _world(tmp_path, *, money=10):
@@ -134,6 +146,53 @@ def test_definition_reload_partial_edit_and_legacy_compatibility(tmp_path):
     assert "player_branch" not in cleared
 
 
+@pytest.mark.parametrize("kind", ["country", "resource"])
+def test_upsert_rejects_runtime_branch_bindings_but_phase2_keeps_them(tmp_path, kind):
+    db, _ = _world(tmp_path)
+    branch = _binding_branch(kind)
+    with pytest.raises(ValueError, match="runtime .* selection"):
+        db.upsert_control_decision("A", {"number": 1, "name": "Unsupported",
+                                         "player_branch": branch})
+    assert db.list_control_decisions("A") == []
+    # Phase 2 typed effects remain source-neutral for later workflows.
+    from bot.domain.effects import normalize_effects
+    assert normalize_effects(branch["options"][0]["effects"])
+
+
+def test_self_contained_acting_fixed_and_global_branch_effects_round_trip(tmp_path):
+    db, config = _world(tmp_path)
+    country_b = _country(10)
+    country_b["name"] = "B"
+    db.create_country("B", country_b)
+    branch = _branch()
+    branch["options"][0]["effects"] = [
+        {"type": "add_resource", "target": "acting", "resource": "factories", "value": 1},
+        {"type": "add_resource", "target": {"fixed": "B"}, "resource": "money", "value": 4},
+        {"type": "add_global", "name": "tension", "value": 2},
+    ]
+    saved = db.upsert_control_decision("A", {"number": 1, "name": "Choose",
+                                               "player_branch": branch})
+    restored = Database(path=db.path, remote_mirror=None)
+    assert restored.list_control_decisions("A")[0]["player_branch"] == saved["player_branch"]
+    DecisionWarService(restored).select_decision(country="A", number=1)
+    MoveService(restored).progress(caps={}, expected_move=1)
+    record = next(iter(restored.snapshot()["resolutions"].values()))
+    assert record["available_move"] == 2
+    assert record["target_bindings"] == {"countries": {}, "resources": {}}
+    assert all(effect["target"] == "acting" or "fixed" in effect["target"]
+               for option in record["stages"][0]["options"] for effect in option["effects"]
+               if effect["type"] != "add_global")
+    assert restored.snapshot()["countries"]["B"]["resources"]["money"] == 10
+    response = ResolutionService(restored, config=config).respond(
+        resolution_id=record["id"], expected_revision=1, stage_id="choice",
+        expected_stage_revision=1, option_id="factory", actor_user_id=11)
+    assert response.status == "resolved"
+    state = restored.snapshot()
+    assert state["countries"]["A"]["resources"]["factories"] == 1
+    assert state["countries"]["B"]["resources"]["money"] == 14
+    assert state["global_variables"]["tension"] == 2
+
+
 def test_consumption_timing_replay_reload_and_fresh_decision(tmp_path):
     db, config = _world(tmp_path)
     saved = _decision(db)
@@ -205,6 +264,103 @@ def test_failed_branched_source_eligibility_creates_no_request(tmp_path):
     MoveService(db).progress(caps={}, expected_move=1)
     assert uses(db.snapshot(), country="A") == []
     assert db.snapshot()["resolutions"] == {}
+
+
+@pytest.mark.parametrize("bad_branch", [
+    _binding_branch("country"),
+    _binding_branch("resource"),
+    {"options": "not a list"},
+    {"options": [
+        {"id": "fixed", "label": {"en": "Fixed", "uk": "Задана"},
+         "effects": [{"type": "add_resource", "target": {"fixed": "Missing"},
+                      "resource": "money", "value": 1}]},
+        {"id": "other", "label": {"en": "Other", "uk": "Інший"}, "effects": []},
+    ]},
+])
+def test_persisted_bad_branch_skips_only_its_decision_and_keeps_other_country(tmp_path, bad_branch):
+    db, _ = _world(tmp_path)
+    country_b = _country(7)
+    country_b["name"] = "B"
+    country_b["resources"]["factories"] = 1
+    db.create_country("B", country_b)
+    _decision(db)
+    db.upsert_control_decision("B", {"number": 1, "name": "Valid",
+                                     "resource_changes": {"money": 3}})
+    DecisionWarService(db).select_decision(country="A", number=1)
+    DecisionWarService(db).select_decision(country="B", number=1)
+    db.commit(lambda state: state["control_decisions"]["A"][0].update(
+        player_branch=deepcopy(bad_branch)))
+    restored = Database(path=db.path, remote_mirror=None)
+    persisted = restored.list_control_decisions("A")[0]
+    assert persisted["name"] == "Build"
+    assert persisted["resource_changes"] == {"money": 2}
+    assert persisted["effects"][0]["resource"] == "happiness"
+    assert persisted["player_branch"] == bad_branch
+    translate = I18nManager(BotConfig(bot_token="123:test", enable_i18n=True)).get_translator("en")
+    summary = branch_summary(persisted["player_branch"], "en", translate)
+    assert "invalid" in summary or "Missing.money" in summary
+    result = MoveService(restored).progress(caps={}, expected_move=1)
+    state = restored.snapshot()
+    assert result.failed_decisions["A"]["reason"] == "invalid_branch"
+    assert result.failed_decisions["A"]["detail"]
+    assert result.applied_decisions["B"]["number"] == 1
+    assert state["countries"]["A"]["resources"]["money"] == 10
+    assert state["countries"]["A"]["resources"]["happiness"] == 0
+    assert state["countries"]["A"]["resources"]["factories"] == 0
+    assert state["countries"]["B"]["resources"]["money"] == 60
+    assert state["countries"]["B"]["resources"]["factories"] == 1
+    assert uses(state, country="A") == []
+    assert len(uses(state, country="B")) == 1
+    assert state["resolutions"] == {}
+    assert state["global_variables"]["move_number"] == 2
+    repaired = restored.upsert_control_decision(
+        "A", {"number": 1, "player_branch": None}, expected_revision=persisted["revision"])
+    assert "player_branch" not in repaired
+    assert repaired["resource_changes"] == {"money": 2}
+    assert repaired["effects"][0]["resource"] == "happiness"
+
+
+@pytest.mark.parametrize("branched", [False, True])
+def test_disabling_selected_decision_before_close_prevents_consumption(tmp_path, branched):
+    db, _ = _world(tmp_path)
+    definition = {"number": 1, "name": "Can disable",
+                  "resource_changes": {"money": 2}}
+    if branched:
+        definition["player_branch"] = _branch()
+    db.upsert_control_decision("A", definition)
+    assert DecisionWarService(db).select_decision(country="A", number=1).status == "saved"
+    db.upsert_control_decision("A", {"number": 1, "enabled": False}, expected_revision=1)
+    result = MoveService(db).progress(caps={}, expected_move=1)
+    assert "A" not in result.applied_decisions
+    assert uses(db.snapshot(), country="A") == []
+    assert db.snapshot()["resolutions"] == {}
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 10
+
+
+@pytest.mark.anyio("asyncio")
+async def test_routed_next_move_reports_bad_branch_and_still_commits_other_country(tmp_path):
+    db, config = _world(tmp_path)
+    country_b = _country(7)
+    country_b["name"] = "B"
+    country_b["resources"]["factories"] = 1
+    db.create_country("B", country_b)
+    _decision(db)
+    db.upsert_control_decision("B", {"number": 1, "name": "Valid",
+                                     "resource_changes": {"money": 3}})
+    DecisionWarService(db).select_decision(country="A", number=1)
+    DecisionWarService(db).select_decision(country="B", number=1)
+    db.commit(lambda state: state["control_decisions"]["A"][0].update(
+        player_branch=_binding_branch("country")))
+    context = _context(db, config)
+    await _route(context, 90, "admin:next_move:1")
+    state = db.snapshot()
+    assert state["global_variables"]["move_number"] == 2
+    assert state["countries"]["A"]["resources"]["money"] == 10
+    assert state["countries"]["B"]["resources"]["money"] == 60
+    assert uses(state, country="A") == [] and len(uses(state, country="B")) == 1
+    assert state["resolutions"] == {}
+    assert any("player choice is misconfigured" in call.kwargs["text"]
+               for call in context.bot.send_message.await_args_list)
 
 
 def test_cleared_selection_and_ordinary_decision_keep_legacy_path(tmp_path):
@@ -439,3 +595,28 @@ async def test_admin_branch_draft_effects_and_help_back(tmp_path):
                                                   "effects": parse_branch_effects("add money:-5\nadd military_factories:1")})
     await _apply_control_decision_uses(context, db, 1, message)
     assert Database(path=db.path, remote_mirror=None).list_control_decisions("A")[0]["player_branch"]
+
+
+@pytest.mark.anyio("asyncio")
+@pytest.mark.parametrize("kind", ["country", "resource"])
+async def test_admin_effects_json_rejects_bindings_and_keeps_draft(tmp_path, kind):
+    db, config = _world(tmp_path)
+    translate = I18nManager(config).get_translator("en")
+    context = _context(db, config)
+    context.user_data["admin_state"] = {"flow": "control_decisions", "country": "A",
+                                        "translator": translate,
+                                        "pending_decision": {"number": 1, "name": "Build"}}
+    await _route(context, 90, "admin:control_decisions:branch:add")
+    message = SimpleNamespace(from_user=SimpleNamespace(id=90), reply_text=AsyncMock())
+    await _apply_control_decision_branch_name(context, db, "Option | Варіант", message)
+    before = deepcopy(context.user_data["admin_state"]["pending_decision"])
+    effect = _binding_branch(kind)["options"][0]["effects"]
+    await _apply_control_decision_branch_effects(
+        context, db, "effects: " + json.dumps(effect), message)
+    assert context.user_data["admin_state"]["pending_decision"] == before
+    assert context.user_data["awaiting_input"]["handler"] == "control_decision_branch_effects"
+    assert "bindings require runtime" in message.reply_text.await_args.args[0]
+    assert "fixed-country" in admin_help_text(translate, "decision_branches")
+    await _route(context, 90, "admin:control_decisions:help:branch")
+    await _route(context, 90, "admin:control_decisions:branch:list")
+    assert context.user_data["admin_state"]["pending_decision"] == before

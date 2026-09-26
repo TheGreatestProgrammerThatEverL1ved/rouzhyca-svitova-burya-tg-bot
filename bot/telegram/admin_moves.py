@@ -119,7 +119,9 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
         metadata = {"handler": "perform_next_move"}
         if name in applied_decisions:
             metadata["applied_decision"] = applied_decisions[name]
-        if before_values != after_values or name in applied_decisions:
+        if failed_decisions.get(name, {}).get("reason") == "invalid_branch":
+            metadata["failed_decision"] = failed_decisions[name]
+        if before_values != after_values or name in applied_decisions or "failed_decision" in metadata:
             log_game_event(
                 "next_move_production",
                 actor=actor,
@@ -151,14 +153,21 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
             failed_decision = failed_decisions.get(country_name)
             decision = applied_decisions.get(country_name)
             if failed_decision:
-                line = translator(
-                    "move_broadcast",
-                    "control_decision_failed",
-                    default=(
-                        "Country ({country}) control decision failed due to unmet foreign conditions"
-                    ),
-                    country=country_label,
-                )
+                if failed_decision.get("reason") == "invalid_branch":
+                    line = translator(
+                        "move_broadcast", "decision_branch_invalid",
+                        default="Country ({country}) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.",
+                        country=country_label,
+                    )
+                else:
+                    line = translator(
+                        "move_broadcast",
+                        "control_decision_failed",
+                        default=(
+                            "Country ({country}) control decision failed due to unmet foreign conditions"
+                        ),
+                        country=country_label,
+                    )
                 lines.append(line)
                 continue
             if not decision:

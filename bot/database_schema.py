@@ -125,10 +125,14 @@ class DatabaseNormalizer:
                 try:
                     conditions = normalize_conditions(entry.get("conditions"), validate_legacy=False)
                     effects = normalize_effects(entry.get("effects", []))
-                    branch = (normalize_player_branch(entry["player_branch"])
-                              if "player_branch" in entry else None)
                 except ValueError:
                     continue
+                has_branch = "player_branch" in entry
+                if has_branch:
+                    try:
+                        branch = normalize_player_branch(entry["player_branch"])
+                    except (TypeError, ValueError):
+                        branch = deepcopy(entry["player_branch"])
                 normalized_entry = {
                         "id": str(entry.get("id") or legacy_definition_id(str(country), number)),
                         "revision": revision,
@@ -143,7 +147,7 @@ class DatabaseNormalizer:
                         "effects": effects,
                         "conditions": conditions,
                     }
-                if branch is not None:
+                if has_branch:
                     normalized_entry["player_branch"] = branch
                 cleaned.append(normalized_entry)
             if cleaned:

@@ -61,6 +61,7 @@ def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
             "• Selection is replaceable until move N closes. Consumption uses the Decision in N; the choice opens in N+1.\n"
             "• Top-level effects are immediate. Branch gains and costs apply only when one current controller responds.\n"
             "• Removed controllers lose access, new controllers gain it. One SysAdmin may respond only while no controllers exist.\n"
+            "• Acting-country and explicit fixed-country effects are supported. Runtime country/resource bindings wait for target selection support in Step 3.4.\n"
             "• A failed later choice does not refund the consumed use. Example: +1 factory or +1 military factory."
         ))
     if topic == "control_decisions":

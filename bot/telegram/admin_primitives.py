@@ -7,6 +7,7 @@ from html import escape
 from typing import Any, Mapping
 
 from ..domain.effects import normalize_effects
+from ..domain.decision_branches import normalize_player_branch_effects
 from ..domain.structured_conditions import normalize_conditions
 from ..i18n import Translator
 
@@ -72,7 +73,7 @@ def parse_assignments(text: str) -> list[dict[str, Any]]:
 def parse_branch_effects(text: str) -> list[dict[str, Any]]:
     """Use the Phase 2 typed operations with short add/set authoring syntax."""
     if text.strip().casefold() in {"none", "clear"} or text.strip().lower().startswith("effects:"):
-        return parse_assignments(text)
+        return normalize_player_branch_effects(parse_assignments(text))
     operations = []
     for line in text.splitlines():
         if not line.strip():
@@ -98,7 +99,7 @@ def parse_branch_effects(text: str) -> list[dict[str, Any]]:
             target, resource = "acting", destination.strip()
         operations.append({"type": kind, "target": target,
                            "resource": resource, "value": int(value)})
-    return normalize_effects(operations)
+    return normalize_player_branch_effects(operations)
 
 
 def _label(translate: Translator | None, key: str, default: str) -> str:

@@ -2,15 +2,23 @@
 from __future__ import annotations
 
 from html import escape
-from typing import Any, Mapping
+from typing import Any
 
+from ..domain.decision_branches import normalize_player_branch
 from ..domain.resolutions import localized
 from .admin_primitives import render_effects_html
 
 
-def branch_summary(branch: Mapping[str, Any] | None, language: str, translate) -> str:
-    if not branch:
+def branch_summary(branch: Any, language: str, translate) -> str:
+    if branch is None:
         return ""
+    try:
+        branch = normalize_player_branch(branch)
+    except (TypeError, ValueError) as exc:
+        heading = translate("resolution", "invalid_definition",
+                            default="Player choice configuration is invalid: {detail}",
+                            detail=escape(str(exc)))
+        return f"<b>{heading}</b>"
     lines = [translate("resolution", "definition_heading",
                        default="Choice available next move after this Decision is consumed:")]
     for option in branch["options"]:

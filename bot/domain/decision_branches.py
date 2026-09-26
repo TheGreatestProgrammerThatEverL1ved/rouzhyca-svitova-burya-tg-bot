@@ -7,6 +7,22 @@ from typing import Any, Mapping
 from .effects import normalize_effects
 
 
+def normalize_player_branch_effects(raw: Any) -> list[dict[str, Any]]:
+    effects = normalize_effects(raw)
+    if len(effects) > 8:
+        raise ValueError("player branch supports at most 8 effects per option")
+    for effect in effects:
+        if effect["type"] == "add_global":
+            continue
+        target = effect["target"]
+        if isinstance(target, Mapping) and "binding" in target:
+            raise ValueError("player choice target bindings require runtime target selection (Step 3.4)")
+        resource = effect["resource"]
+        if isinstance(resource, Mapping) and "binding" in resource:
+            raise ValueError("player choice resource bindings require runtime resource selection (Step 3.4)")
+    return effects
+
+
 def normalize_player_branch(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, Mapping) or set(raw) != {"options"}:
         raise ValueError("player_branch must contain options")
@@ -31,10 +47,10 @@ def normalize_player_branch(raw: Any) -> dict[str, Any]:
                        for value in label.values())):
             raise ValueError("branch option label requires EN and UK text")
         ids.add(option_id)
-        effects = normalize_effects(option["effects"])
+        effects = normalize_player_branch_effects(option["effects"])
         total_effects += len(effects)
-        if len(effects) > 8 or total_effects > 20:
-            raise ValueError("player branch supports at most 8 effects per option and 20 total")
+        if total_effects > 20:
+            raise ValueError("player branch supports at most 20 effects total")
         normalized.append({"id": option_id, "label": dict(label),
                            "effects": effects})
     return {"options": deepcopy(normalized)}
