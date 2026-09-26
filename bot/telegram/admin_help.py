@@ -12,6 +12,7 @@ from ..i18n import Translator
 AdminHelpTopic = Literal[
     "control_decisions",
     "decision_branches",
+    "decision_approvals",
     "campaign_effects",
     "campaign_modifiers",
     "resource_caps",
@@ -55,6 +56,20 @@ def _global_condition_help(translate: Translator) -> str:
 
 
 def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
+    if topic == "decision_approvals":
+        return translate("admin_help", "decision_approvals", default=(
+            "<b>Ordered approvals</b>\n"
+            "• A Country Approval asks one current controller of its fixed target country to Accept or Decline. "
+            "With zero controllers, one SysAdmin may respond; that fallback ends when a controller returns. "
+            "These are single responses, not trade signatures.\n"
+            "• An Admin Approval asks one SysAdmin. Ordinary Admins cannot resolve it.\n"
+            "• After a player choice, approvals continue in the same N+1 move. Earlier accept effects "
+            "and branch costs wait for final success. A Decline applies only its explicit failure bundle; "
+            "the default is no effects.\n"
+            "• The Decision use stays consumed after failure. A mistaken rejection can be hot-fixed "
+            "by editing allowed uses; there is no automatic refund.\n"
+            "• Territory, politics, combat, and other Commander judgments remain manual."
+        ))
     if topic == "decision_branches":
         return translate("admin_help", "branch_choices", default=(
             "<b>Next-move player choices</b>\n"

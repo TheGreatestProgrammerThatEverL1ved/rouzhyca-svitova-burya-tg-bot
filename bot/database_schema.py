@@ -15,6 +15,7 @@ from .domain.structured_conditions import normalize_conditions
 from .domain.effects import normalize_effects
 from .domain.resolutions import normalize_resolutions
 from .domain.decision_branches import normalize_player_branch
+from .domain.decision_approvals import normalize_approval_stages
 
 
 logger = logging.getLogger(__name__)
@@ -149,6 +150,11 @@ class DatabaseNormalizer:
                     }
                 if has_branch:
                     normalized_entry["player_branch"] = branch
+                if "approval_stages" in entry:
+                    try:
+                        normalized_entry["approval_stages"] = normalize_approval_stages(entry["approval_stages"])
+                    except (TypeError, ValueError):
+                        normalized_entry["approval_stages"] = deepcopy(entry["approval_stages"])
                 cleaned.append(normalized_entry)
             if cleaned:
                 cleaned.sort(key=lambda item: item.get("number", 0))

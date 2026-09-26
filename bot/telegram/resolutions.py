@@ -29,19 +29,26 @@ def _language(db: Database, actor_id: int) -> str:
 
 def _is_player_choice(view: dict | None) -> bool:
     return bool(view and view.get("source", {}).get("kind") == "control_decision"
-                and view.get("stage", {}).get("kind") == "choice")
+                and view.get("stage", {}).get("kind") in
+                {"choice", "country_approval", "admin_approval"})
 
 
 def _may_view(db: Database, config: BotConfig, view: dict, actor_id: int) -> bool:
-    if view["status"] == "pending":
-        return actor_id in view["eligible_actor_ids"]
+    if view["status"] == "pending" and actor_id in view["eligible_actor_ids"]:
+        return True
+    if actor_id in {response["actor_id"] for response in view["responses"]}:
+        return True
     country = view["source"]["country"]
     state = db.snapshot()
     if player_controls_country(state, actor_id, country):
         return True
-    controllers = [player_id for player_id in state.get("players", {})
-                   if str(player_id).isdigit() and player_controls_country(state, int(player_id), country)]
-    return not controllers and actor_id in role_ids_from_state("sysadmin", config, state)
+    if actor_id in role_ids_from_state("sysadmin", config, state):
+        return True
+    if any(stage["scope"].get("kind") == "country" and player_controls_country(
+            state, actor_id, stage["scope"]["country"])
+            for stage in view["stages"][:len(view["responses"])]):
+        return True
+    return False
 
 
 async def show_inbox(query, context, config: BotConfig, db: Database,
@@ -51,18 +58,19 @@ async def show_inbox(query, context, config: BotConfig, db: Database,
     service = ResolutionService(db, config=config)
     views = [view for view in service.list_pending(language=_language(db, actor_id))
              if _is_player_choice(view) and actor_id in view["eligible_actor_ids"]
-             and (country is None or view["source"]["country"] == country)]
+             and (country is None or view["stage"]["scope"].get("country") == country)]
     views.sort(key=lambda view: (view["available_move"], view["source"]["country"], view["id"]))
     pages = max(1, (len(views) + 7) // 8)
     page = max(0, min(page, pages - 1))
-    lines = [translate("resolution", "inbox_heading", default="<b>Pending player choices</b>")]
+    lines = [translate("resolution", "inbox_heading", default="<b>Pending resolutions</b>")]
     rows = []
     for view in views[page * 8:(page + 1) * 8]:
-        label = f"{view['source']['country']}: {view['title']}"
+        target = view["stage"]["scope"].get("country", "SysAdmin")
+        label = f"{view['source']['country']}: {view['title']} → {target}"
         lines.append(f"• {escape(label)} — {translate('resolution', 'available_move', default='available move {move}', move=view['available_move'])}")
         rows.append([InlineKeyboardButton(text=label[:60], callback_data=f"r:v:{view['id']}")])
     if not views:
-        lines.append(translate("resolution", "inbox_empty", default="No pending choices for you."))
+        lines.append(translate("resolution", "inbox_empty", default="No pending resolutions for you."))
     if pages > 1:
         navigation = []
         if page:
@@ -90,12 +98,42 @@ async def show_detail(query, context, config: BotConfig, db: Database,
         await query.answer(translate("resolution", "not_available",
                                      default="This choice is unavailable to you."), show_alert=True)
         return
-    lines = [f"<b>{escape(view['title'])}</b>", escape(view["description"]),
+    kind = (translate("resolution", "country_approval", default="Country Approval")
+            if view["stage"]["kind"] == "country_approval" else
+            translate("resolution", "admin_approval", default="Admin Approval")
+            if view["stage"]["kind"] == "admin_approval" else
+            translate("resolution", "choice", default="Player choice"))
+    target = view["stage"]["scope"].get("country", translate("resolution", "sysadmin", default="SysAdmin"))
+    stage_number = len(view["responses"]) + (0 if view["status"] == "resolved" else 1)
+    stage_line = (translate("resolution", "choice_stage_line",
+                            default="{source} · Player choice · stage {current}/{total}",
+                            source=escape(view["source"]["country"]),
+                            current=stage_number, total=len(view["stages"]))
+                  if view["stage"]["kind"] == "choice" else
+                  translate("resolution", "stage_line",
+                            default="{source} asks {target} · {kind} · stage {current}/{total}",
+                            source=escape(view["source"]["country"]), target=escape(target),
+                            kind=escape(kind), current=stage_number, total=len(view["stages"])))
+    lines = [f"<b>{escape(view['title'])}</b>", escape(view["description"]), stage_line,
              translate("resolution", "source_consumed",
                        default="The Control Decision was consumed in move {move}. This choice is available from move {available}.",
                        move=service.get(resolution_id)["source"]["move"],
                        available=view["available_move"])]
     rows = []
+    for index, response in enumerate(view["responses"][:-1] if view["status"] == "resolved" else view["responses"]):
+        previous = view["stages"][index]
+        chosen = next(option for option in previous["options"] if option["id"] == response["option_id"])
+        lines.append(translate("resolution", "prior_stage", default="Stage {stage}: {option}",
+                               stage=index + 1, option=escape(chosen["label"])))
+        prior_effects = render_effects_html(chosen["effects"], translate)
+        if prior_effects and view["outcome"] and view["outcome"]["status"] == "failure":
+            lines.append(translate("resolution", "discarded_effects",
+                                   default="Earlier successful-path effects were not applied."))
+        elif prior_effects:
+            lines.append(prior_effects)
+    if view["status"] == "pending" and view["responses"]:
+        lines.append(translate("resolution", "held_effects",
+                               default="Earlier stage effects are held for final success. Decline discards them."))
     if view["status"] == "pending":
         if not view["available"]:
             lines.append(translate("resolution", "not_yet_available",
@@ -104,17 +142,30 @@ async def show_detail(query, context, config: BotConfig, db: Database,
             label = escape(option["label"])
             effects = render_effects_html(option["effects"], translate)
             lines.append(f"\n• <b>{label}</b>" + (f"\n{effects}" if effects else ""))
+            if option["result"] == "continue" and effects:
+                lines.append(translate("resolution", "deferred_effects",
+                                       default="These effects apply only if the final stage succeeds."))
+            if view["stage"]["kind"] != "choice" and option["id"] == "decline" and not effects:
+                lines.append(translate("resolution", "default_failure", default="Decline applies no numeric effects."))
+            if view["stage"]["kind"] == "country_approval" and option["id"] == "accept":
+                lines.append(translate("resolution", "single_response", default="One current controller response is enough; SysAdmin may respond only with no controllers."))
+            if view["stage"]["kind"] == "admin_approval" and option["id"] == "accept":
+                lines.append(translate("resolution", "single_sysadmin", default="One SysAdmin response is enough."))
             callback = (f"r:p:{view['id']}:{option['id']}:{view['revision']}:"
                         f"{view['stage']['revision']}:{view['stage']['id']}")
-            if view["available"] and len(callback.encode("utf-8")) <= 64:
+            if view["available"] and actor_id in view["eligible_actor_ids"] and len(callback.encode("utf-8")) <= 64:
                 rows.append([InlineKeyboardButton(text=option["label"][:60],
                                                   callback_data=callback)])
     else:
         selected_id = view["responses"][-1]["option_id"]
         selected = next(option for option in view["stage"]["options"]
                         if option["id"] == selected_id)
-        lines.append(translate("resolution", "outcome",
-                               default="Resolved: {option}", option=escape(selected["label"])))
+        lines.append(translate("resolution", "outcome_status",
+                               default="{status}: {option}",
+                               status=escape(translate("resolution", "success", default="Success")
+                                   if view["outcome"]["status"] == "success" else
+                                   translate("resolution", "failure", default="Failure")),
+                               option=escape(selected["label"])))
         applied = view["outcome"]["effects"]
         if applied:
             lines.append(translate("resolution", "effects_applied",
@@ -144,7 +195,7 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
         return
     if (len(parts) == 6 and parts[0] == "p" and _ID.fullmatch(parts[1])
             and _OPTION.fullmatch(parts[2]) and parts[3].isdigit()
-            and parts[4].isdigit() and parts[5] == "choice"):
+            and parts[4].isdigit() and _OPTION.fullmatch(parts[5])):
         resolution_id, option_id = parts[1:3]
         service = ResolutionService(db, config=config)
         try:
@@ -160,6 +211,23 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
                 show_alert=True)
             return
         if result.status == "resolved":
+            await show_detail(query, context, config, db, resolution_id)
+            return
+        if result.status == "advanced":
+            next_view = service.view(resolution_id)
+            for actor_id in next_view["eligible_actor_ids"]:
+                try:
+                    await context.bot.send_message(
+                        chat_id=actor_id,
+                        text=get_translator(context, actor_id)("resolution", "stage_notification",
+                            default="An approval for {country} is ready in move {move}.",
+                            country=next_view["source"]["country"], move=next_view["available_move"]),
+                        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                            text=get_translator(context, actor_id)("resolution", "open_button", default="Open request"),
+                            callback_data=f"r:v:{resolution_id}")]]),
+                    )
+                except Exception as exc:
+                    logger.warning("Failed to notify resolution responder %s: %s", actor_id, exc)
             await show_detail(query, context, config, db, resolution_id)
             return
         await query.answer(get_translator(context, query.from_user.id)(

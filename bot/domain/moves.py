@@ -11,6 +11,7 @@ from .economy import calculate_production, enforce_caps
 from .resources import BASE_RESOURCES, apply_resource_change
 from .decision_history import append_use, count as decision_use_count, legacy_definition_id
 from .decision_branches import normalize_player_branch
+from .decision_approvals import normalize_approval_stages
 
 
 @dataclass
@@ -98,9 +99,12 @@ def resolve_move(
             if foreign_failed or projection_has_negative(state, name, entry):
                 result.failed_decisions[name] = {"number": entry.get("number"), "name": entry.get("name")}
             continue
-        if "player_branch" in entry:
+        if "player_branch" in entry or "approval_stages" in entry:
             try:
-                normalize_player_branch(entry["player_branch"])
+                if "player_branch" in entry:
+                    normalize_player_branch(entry["player_branch"])
+                if "approval_stages" in entry:
+                    normalize_approval_stages(entry["approval_stages"], countries=countries)
                 issue = validate_branch(state, name, entry, move) if validate_branch else None
             except (TypeError, ValueError) as exc:
                 issue = str(exc)
@@ -108,19 +112,22 @@ def resolve_move(
                 result.failed_decisions[name] = {
                     "number": entry.get("number"), "name": entry.get("name"),
                     "reason": "invalid_branch", "detail": issue,
+                    "approval_definition": "approval_stages" in entry,
                 }
                 continue
         apply_changes(state, name, entry)
         use = append_use(state, name, entry, move)
-        if "player_branch" in entry:
+        if "player_branch" in entry or "approval_stages" in entry:
             result.branch_uses.append({"country": name, "use": use,
                                        "definition": deepcopy(entry)})
         result.applied_decisions[name] = {
             key: entry.get(key, {} if key.endswith("changes") else None)
             for key in ("number", "name", "resource_changes", "global_changes", "country_resource_changes", "effects")
         }
-        if "player_branch" in entry:
+        if "player_branch" in entry or "approval_stages" in entry:
             result.applied_decisions[name]["branch_pending"] = True
+            if "approval_stages" in entry:
+                result.applied_decisions[name]["approval_pending"] = True
 
     scheduled_result = apply_scheduled_effects(
         state, move, state.get("scheduled_campaign_effects", [])

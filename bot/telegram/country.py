@@ -124,7 +124,7 @@ async def show_country_view(
     pending_choices = [view for view in resolution_workflow.ResolutionService(
         db, config=config).list_pending()
         if resolution_workflow._is_player_choice(view)
-        and view["source"]["country"] == country_name
+        and view["stage"]["scope"].get("country") == country_name
         and user_id in view["eligible_actor_ids"]]
     text = describe_country(
         country,

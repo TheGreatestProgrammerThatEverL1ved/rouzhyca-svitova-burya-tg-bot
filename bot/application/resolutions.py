@@ -379,11 +379,20 @@ class ResolutionService:
                        "country": record["source"]["country"], "use_id": record["source"]["use_id"]},
             "target_bindings": deepcopy(record["target_bindings"]),
             "responses": deepcopy(record["responses"]),
+            "stages": [{"id": item["id"], "kind": item["kind"],
+                        "scope": deepcopy(item["scope"]),
+                        "options": [{"id": option["id"],
+                                     "label": localized(option["label"], language),
+                                     "result": option["result"],
+                                     "effects": deepcopy(option["effects"])}
+                                    for option in item["options"]]}
+                       for item in record["stages"]],
             "title": localized(record["source"]["title"], language),
             "description": localized(record["source"]["description"], language),
             "stage": {"id": stage["id"], "revision": record["stage_revision"],
                       "kind": stage["kind"], "scope": deepcopy(scope),
                       "options": [{"id": option["id"], "label": localized(option["label"], language),
+                                   "result": option["result"],
                                    "effects": deepcopy(option["effects"])}
                                   for option in stage["options"]]},
             "eligible_actor_ids": sorted(eligible) if record["status"] == "pending" else [],

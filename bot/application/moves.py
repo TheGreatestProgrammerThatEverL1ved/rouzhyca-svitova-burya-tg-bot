@@ -19,6 +19,24 @@ class StaleMoveError(ValueError):
 def _branch_request(entry: Mapping[str, Any], country: str, move: int,
                     use_id: str, now: float) -> dict[str, Any]:
     number = int(entry["number"])
+    approvals = entry.get("approval_stages", [])
+    stages = []
+    if "player_branch" in entry:
+        stages.append({"id": "choice", "kind": "choice",
+                       "scope": {"kind": "country", "country": country},
+                       "options": [{**option, "result": "continue" if approvals else "success"}
+                                   for option in entry["player_branch"]["options"]]})
+    for index, approval in enumerate(approvals):
+        scope = ({"kind": "country", "country": approval["country"]}
+                 if approval["kind"] == "country_approval" else {"kind": "sysadmin"})
+        stages.append({"id": approval["id"], "kind": approval["kind"], "scope": scope,
+                       "options": [
+                           {"id": "accept", "label": {"en": "Accept", "uk": "Прийняти"},
+                            "result": "success" if index == len(approvals) - 1 else "continue",
+                            "effects": approval["accept_effects"]},
+                           {"id": "decline", "label": {"en": "Decline", "uk": "Відхилити"},
+                            "result": "failure", "effects": approval["decline_effects"]},
+                       ]})
     return {
         "id": uuid4().hex, "revision": 1,
         "source": {"kind": "control_decision",
@@ -27,10 +45,7 @@ def _branch_request(entry: Mapping[str, Any], country: str, move: int,
                    "move": move, "definition": entry,
                    "title": entry["name"], "description": entry["description"]},
         "available_move": move + 1,
-        "stages": [{"id": "choice", "kind": "choice",
-                    "scope": {"kind": "country", "country": country},
-                    "options": [{**option, "result": "success"}
-                                for option in entry["player_branch"]["options"]]}],
+        "stages": stages,
         "current_stage": 0, "stage_revision": 1, "responses": [],
         "target_bindings": {"countries": {}, "resources": {}},
         "status": "pending", "outcome": None,

@@ -724,6 +724,7 @@ class Database:
         from .domain.structured_conditions import normalize_conditions
         from .domain.effects import normalize_effects
         from .domain.decision_branches import normalize_player_branch
+        from .domain.decision_approvals import normalize_approval_stages
         conditions = normalize_conditions(decision.get("conditions"), validate_legacy=False)
         effects = normalize_effects(decision.get("effects", []))
         enabled = bool(decision.get("enabled", True))
@@ -753,6 +754,9 @@ class Database:
         }
         if decision.get("player_branch") is not None:
             payload["player_branch"] = normalize_player_branch(decision["player_branch"])
+        if decision.get("approval_stages") is not None:
+            payload["approval_stages"] = normalize_approval_stages(
+                decision["approval_stages"], countries=self.snapshot().get("countries", {}))
 
         def mutator(data: Dict[str, Any]) -> None:
             entries = data.setdefault("control_decisions", {}).setdefault(country, [])

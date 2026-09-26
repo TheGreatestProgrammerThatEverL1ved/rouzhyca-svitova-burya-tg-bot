@@ -102,10 +102,13 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
             try:
                 await context.bot.send_message(
                     chat_id=actor_id,
-                    text=translator("resolution", "notification",
-                                    default="A player choice for {country} is available in move {move}. The Control Decision was consumed in the previous move.",
-                                    country=view["source"]["country"],
-                                    move=view["available_move"]),
+                    text=(translator("resolution", "notification",
+                                     default="A player choice for {country} is available in move {move}. The Control Decision was consumed in the previous move.",
+                                     country=view["source"]["country"], move=view["available_move"])
+                          if view["stage"]["kind"] == "choice" else
+                          translator("resolution", "stage_notification",
+                                     default="An approval for {country} is ready in move {move}.",
+                                     country=view["source"]["country"], move=view["available_move"])),
                     reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
                         text=translator("resolution", "open_button", default="Open choice"),
                         callback_data=f"r:v:{resolution_id}")]]),
@@ -154,11 +157,18 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
             decision = applied_decisions.get(country_name)
             if failed_decision:
                 if failed_decision.get("reason") == "invalid_branch":
-                    line = translator(
-                        "move_broadcast", "decision_branch_invalid",
-                        default="Country ({country}) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.",
-                        country=country_label,
-                    )
+                    if failed_decision.get("approval_definition"):
+                        line = translator(
+                            "move_broadcast", "decision_approval_invalid",
+                            default="Country ({country}) could not consume its Control Decision because an approval is misconfigured; contact an Admin.",
+                            country=country_label,
+                        )
+                    else:
+                        line = translator(
+                            "move_broadcast", "decision_branch_invalid",
+                            default="Country ({country}) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.",
+                            country=country_label,
+                        )
                 else:
                     line = translator(
                         "move_broadcast",
@@ -200,7 +210,14 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
             )
             decision_label = f"#{decision_number}" if decision_number is not None else "#?"
             name_suffix = f" {decision_name}".rstrip()
-            if decision.get("branch_pending"):
+            if decision.get("approval_pending"):
+                lines.append(translator(
+                    "move_broadcast", "decision_approval_consumed",
+                    default="Country ({country}) consumed decision {decision}: immediate changes {changes}; approval stages available next move.",
+                    country=country_label, decision=f"{decision_label}{name_suffix}",
+                    changes=changes,
+                ).strip())
+            elif decision.get("branch_pending"):
                 lines.append(translator(
                     "move_broadcast", "decision_branch_consumed",
                     default="Country ({country}) consumed decision {decision}: immediate changes {changes}; player choice available next move.",
