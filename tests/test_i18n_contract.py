@@ -35,6 +35,7 @@ TRANSLATOR_CALL_NAMES = {
 FIXED_WRAPPER_CONTEXTS = {
     "admin_campaign_effects.py": "campaign_effects",
     "admin_campaign_modifiers.py": "campaign_modifiers",
+    "admin_triggers.py": "triggers",
 }
 IGNORED_DYNAMIC_WRAPPERS = {
     ("bot/keyboards.py", "_resolve_text"),
@@ -42,6 +43,7 @@ IGNORED_DYNAMIC_WRAPPERS = {
     ("bot/presentation.py", "translate"),
     ("bot/telegram/admin_campaign_effects.py", "_tr"),
     ("bot/telegram/admin_campaign_modifiers.py", "_tr"),
+    ("bot/telegram/admin_triggers.py", "_tr"),
     ("bot/telegram/admin_countries.py", "_translate"),
     ("bot/telegram/common.py", "translate"),
     ("bot/telegram/trades.py", "_resolve"),
@@ -50,8 +52,13 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
-    ("bot/telegram/admin_triggers.py", "_t", "triggers"): {
-        "empty", "new", "definitions", "occurrences",
+    ("bot/telegram/admin_triggers.py", "_selector", "triggers"): {
+        "select_source_country", "select_source_decision", "select_stage_country",
+    },
+    ("bot/telegram/admin_triggers.py", "_prompt", "triggers"): {
+        "prompt_name", "prompt_delay", "prompt_conditions", "prompt_effects",
+        "prompt_title", "prompt_description", "prompt_option_label",
+        "prompt_option_effects", "prompt_bound_value",
     },
     ("bot/telegram/admin_primitives.py", "_label", "admin_primitives"): {
         "acting", "target_binding", "move_current", "move_source",
@@ -373,6 +380,9 @@ def test_locale_json_and_en_uk_contract() -> None:
         if _format_fields(en[key]) != _format_fields(uk[key])
     }
     assert mismatches == {}
+    default_option_keys = {"option_yes", "option_no", "option_accept", "option_decline", "new_option"}
+    assert default_option_keys <= _load_locale("en")["triggers"].keys()
+    assert default_option_keys <= _load_locale("uk")["triggers"].keys()
 
 
 def test_production_translation_keys_exist_in_both_languages() -> None:
@@ -473,3 +483,55 @@ def test_no_direct_user_visible_text_literals_in_telegram_sinks() -> None:
                     violations[relative].append(node.lineno)
 
     assert dict(violations) == {}
+
+
+def _trigger_ui_literal_lines(source: str) -> list[int]:
+    tree = ast.parse(source)
+    violations = []
+
+    def check(node: ast.AST) -> None:
+        if _has_alphabetic_literal_fragment(node):
+            violations.append(node.lineno)
+
+    def check_button_pairs(node: ast.AST) -> None:
+        for child in ast.walk(node):
+            if isinstance(child, ast.Tuple) and len(child.elts) == 2:
+                check(child.elts[0])
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            names = {target.id for target in node.targets if isinstance(target, ast.Name)}
+            if names & {"lines", "heading", "title", "error"}:
+                if isinstance(node.value, ast.List):
+                    for item in node.value.elts:
+                        check(item)
+                else:
+                    check(node.value)
+            if names & {"rows", "controls"}:
+                check_button_pairs(node.value)
+        if not isinstance(node, ast.Call):
+            continue
+        name = node.func.id if isinstance(node.func, ast.Name) else (
+            node.func.attr if isinstance(node.func, ast.Attribute) else "")
+        positional = {"_show": 3, "_alert": 1, "_button": 0, "Button": 0,
+                      "_display_input_prompt": 2, "reply_text": 0}
+        if name in positional and len(node.args) > positional[name]:
+            check(node.args[positional[name]])
+        if name == "append" and isinstance(node.func, ast.Attribute):
+            if isinstance(node.func.value, ast.Name) and node.func.value.id == "lines" and node.args:
+                check(node.args[0])
+        if name in {"append", "extend"} and isinstance(node.func, ast.Attribute):
+            if isinstance(node.func.value, ast.Name) and node.func.value.id == "rows" and node.args:
+                check_button_pairs(node.args[0])
+        if name == "_markup":
+            check_button_pairs(node)
+    return sorted(set(violations))
+
+
+def test_trigger_ui_wrappers_require_localized_text() -> None:
+    source = (PROJECT_ROOT / "bot/telegram/admin_triggers.py").read_text(encoding="utf-8")
+    assert _trigger_ui_literal_lines(source) == []
+    assert _trigger_ui_literal_lines('await _show(query, context, state, "Hardcoded", markup)')
+    assert _trigger_ui_literal_lines('rows.append([("Hardcoded", "route")])')
+    assert _trigger_ui_literal_lines('await _alert(query, "Hardcoded")')
+    assert _trigger_ui_literal_lines('Button("Hardcoded", callback_data="route")')

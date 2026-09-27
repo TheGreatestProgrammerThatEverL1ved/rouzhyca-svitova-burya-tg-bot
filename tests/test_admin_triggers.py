@@ -10,7 +10,7 @@ from bot.config import BotConfig
 from bot.database import Database
 from bot.i18n import I18nManager
 from bot.telegram.admin_router import handle_admin_actions
-from bot.telegram.admin_triggers import apply_trigger_input
+from bot.telegram.admin_triggers import _new_stage, apply_trigger_input
 from bot.telegram.resolutions import handle_actions as handle_resolution_actions
 from bot.telegram.target_selectors import token as selector_token
 from bot.telegram.admin_help import admin_help_text
@@ -201,6 +201,116 @@ async def test_routed_resolution_action_uses_phase_three_stages(tmp_path):
     await handle_resolution_actions(query, approval.split(":")[1:], context, admin_config, db)
     assert Database(path=db.path, remote_mirror=None).snapshot()["resolutions"][occurrence["resolution_id"]]["status"] == "resolved"
     assert db.snapshot()["countries"][country]["resources"]["money"] == 55
+
+
+@pytest.mark.anyio("asyncio")
+async def test_custom_choice_options_remain_savable_after_reorder_and_remove(tmp_path):
+    env = _setup(tmp_path)
+    _, db, context, query, _, country, decision = env
+    await _route(env, "triggers:new")
+    await _type(env, "name", "Many outcomes")
+    await _route(env, "triggers:source")
+    await _choose(env, "source_country", country)
+    await _choose(env, "source_decision", decision["id"])
+    await _route(env, "triggers:action:resolution")
+    await _type(env, "title", "Choice | Вибір")
+    await _type(env, "description", "Choose | Оберіть")
+    await _route(env, "triggers:stage:add:choice")
+    context.application.bot_data["i18n"] = I18nManager(BotConfig(bot_token="token", enable_i18n=False))
+    await _route(env, "triggers:option_add:0")
+    stages = context.user_data["admin_state"]["trigger_draft"]["action"]["stages"]
+    assert stages[0]["options"][-1]["label"] == {"en": "New option", "uk": "Новий варіант"}
+    custom_id = stages[0]["options"][-1]["id"]
+    await _route(env, f"triggers:option:0:{custom_id}")
+    await _type(env, "option_label", "Later | Пізніше")
+    await _type(env, "option_effects", "add money:3")
+    await _route(env, "triggers:stage:add:admin_approval")
+    await _route(env, f"triggers:option:0:{custom_id}")
+    await _route(env, "triggers:result:continue")
+    await _route(env, "triggers:stage:up:1")
+    assert stages[-1]["options"][-1]["result"] == "success"
+    await _route(env, "triggers:stage:up:1")
+    await _route(env, f"triggers:option:0:{custom_id}")
+    await _route(env, "triggers:result:continue")
+    assert stages[0]["options"][-1]["result"] == "continue"
+    await _route(env, "triggers:stage:remove:1")
+    assert stages[-1]["options"][-1]["result"] == "success"
+    assert stages[-1]["options"][-1]["label"] == {"en": "Later", "uk": "Пізніше"}
+    assert stages[-1]["options"][-1]["effects"][0]["value"] == 3
+    await _route(env, "triggers:save")
+    definition = next(iter(db.snapshot()["trigger_definitions"].values()))
+    assert definition["action"]["stages"][0]["options"][-1]["result"] == "success"
+
+
+def test_default_stage_labels_remain_bilingual_when_i18n_is_disabled():
+    manager = I18nManager(BotConfig(bot_token="token", enable_i18n=False))
+    assert [option["label"] for option in _new_stage("choice", "France", manager)["options"]] == [
+        {"en": "Yes", "uk": "Так"}, {"en": "No", "uk": "Ні"}]
+    assert [option["label"] for option in _new_stage("admin_approval", "", manager)["options"]] == [
+        {"en": "Accept", "uk": "Прийняти"}, {"en": "Decline", "uk": "Відхилити"}]
+
+
+@pytest.mark.anyio("asyncio")
+async def test_routed_ukrainian_trigger_screens_and_alerts(tmp_path):
+    env = _setup(tmp_path)
+    _, db, context, query, message, country, decision = env
+    db.register_player(10)
+    db.set_player_language(10, "uk")
+    await _route(env, "triggers")
+    assert "Тригери контрольних рішень" in query.edit_message_text.await_args.args[0]
+    assert any(button.text == "❓ Довідка" for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard for button in row)
+    await _route(env, "triggers:new")
+    assert "Редактор тригера" in query.edit_message_text.await_args.args[0]
+    await _type(env, "name", "")
+    assert "Назва обов’язкова" in message.reply_text.await_args.args[0]
+    await _type(env, "name", "Пізній наслідок")
+    await _route(env, "triggers:source")
+    assert "Оберіть країну джерела" in query.edit_message_text.await_args.args[0]
+    await _choose(env, "source_country", country)
+    await _choose(env, "source_decision", decision["id"])
+    await _route(env, "triggers:action:resolution")
+    await _route(env, "triggers:stage:add:choice")
+    options = context.user_data["admin_state"]["trigger_draft"]["action"]["stages"][0]["options"]
+    assert options[0]["label"] == {"en": "Yes", "uk": "Так"}
+    await _route(env, "triggers:stages")
+    assert "Етапи запиту" in query.edit_message_text.await_args.args[0]
+    assert "yes: Так" in query.edit_message_text.await_args.args[0]
+    await _route(env, "triggers:slots")
+    assert "Цільові слоти країн" in query.edit_message_text.await_args.args[0]
+    await _route(env, "triggers:option:0:yes")
+    await _route(env, "triggers:result:continue")
+    assert "Останній етап" in query.answer.await_args.args[0]
+    await _route(env, "triggers:input:delay")
+    assert "Додатна затримка в ходах" in query.edit_message_text.await_args.args[0]
+    assert any(button.text == "⬅️ Назад" for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+               for button in row)
+    await _author_effect(env, delay=1, condition="none")
+    assert "Стан:" in query.edit_message_text.await_args.args[0]
+    await _route(env, "triggers:edit")
+    await _type(env, "name", "Змінений наслідок")
+    await _route(env, "triggers:save")
+    assert "Змінений наслідок" in query.edit_message_text.await_args.args[0]
+    await _route(env, "triggers:toggle")
+    assert "вимкнено" in query.edit_message_text.await_args.args[0]
+    await _route(env, "triggers:toggle")
+    await _route(env, "triggers:delete")
+    assert db.snapshot()["trigger_definitions"] == {}
+    await _author_effect(env, delay=1, condition="none")
+    assert DecisionWarService(db).select_decision(country=country, number=1).status == "saved"
+    MoveService(db).progress(caps={}, expected_move=1)
+    await _route(env, "triggers:occurrences")
+    selected = next(item for item in _callbacks(query) if ":occurrences:select:" in item)
+    await _route(env, selected.split("admin:", 1)[1])
+    detail = query.edit_message_text.await_args.args[0]
+    assert "Хід джерела:" in detail and "Стан: <b>застосовано</b>" in detail
+    db.commit(lambda snapshot: snapshot.__setitem__("trigger_occurrences", ["malformed evidence"]))
+    await _route(env, "triggers:occurrences")
+    buttons = [button.text for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+               for button in row]
+    assert "⚠️ Пошкоджена колекція" in buttons
+    selected = next(item for item in _callbacks(query) if ":occurrences:select:" in item)
+    await _route(env, selected.split("admin:", 1)[1])
+    assert "Пошкоджений випадок тригера" in query.edit_message_text.await_args.args[0]
 
 
 @pytest.mark.anyio("asyncio")

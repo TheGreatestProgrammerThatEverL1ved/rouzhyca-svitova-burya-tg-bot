@@ -28,8 +28,8 @@ from .target_selectors import keyboard as selector_keyboard, resolve as resolve_
 ROOT = "admin:triggers"
 
 
-def _t(state, key, en, uk):
-    return state["translator"]("triggers", key, default=en)
+def _tr(state, text_key, **kwargs):
+    return state["translator"]("triggers", text_key, **kwargs)
 
 
 def _button(label, route):
@@ -46,6 +46,60 @@ def _safe(value: Any) -> str:
 
 async def _alert(query, message):
     await query.answer(message, show_alert=True)
+
+
+def _status(state, value):
+    labels = {"pending": _tr(state, "status_pending"),
+              "applied": _tr(state, "status_applied"),
+              "skipped": _tr(state, "status_skipped"),
+              "failed": _tr(state, "status_failed"),
+              "dispatched": _tr(state, "status_dispatched")}
+    return labels.get(value, _safe(value))
+
+
+def _action(state, value):
+    labels = {"effects": _tr(state, "action_effects"),
+              "resolution": _tr(state, "action_resolution")}
+    return labels.get(value, _safe(value))
+
+
+def _stage_kind(state, value):
+    labels = {"choice": _tr(state, "stage_choice"),
+              "country_approval": _tr(state, "stage_country_approval"),
+              "admin_approval": _tr(state, "stage_admin_approval")}
+    return labels.get(value, _safe(value))
+
+
+def _result(state, value):
+    labels = {"success": _tr(state, "result_success"),
+              "failure": _tr(state, "result_failure"),
+              "continue": _tr(state, "result_continue")}
+    return labels.get(value, _safe(value))
+
+
+def _reason(state, value):
+    labels = {"conditions_false": _tr(state, "reason_conditions_false"),
+              "invalid_conditions": _tr(state, "reason_invalid_conditions"),
+              "invalid_effects": _tr(state, "reason_invalid_effects"),
+              "invalid_resolution": _tr(state, "reason_invalid_resolution")}
+    return labels.get(value, _safe(value))
+
+
+def _problem(state, value):
+    labels = {"malformed_collection": _tr(state, "malformed_collection"),
+              "record_unavailable": _tr(state, "record_unavailable"),
+              "key_mismatch": _tr(state, "key_mismatch")}
+    return labels.get(value, _safe(value))
+
+
+def _operation_status(state, value):
+    labels = {"unauthorized": _tr(state, "unauthorized"),
+              "stale_revision": _tr(state, "stale_revision"),
+              "id_reserved": _tr(state, "id_reserved"),
+              "not_found": _tr(state, "not_found"),
+              "occurrences_unavailable": _tr(state, "occurrences_unavailable"),
+              "referenced": _tr(state, "referenced")}
+    return labels.get(value, _safe(value))
 
 
 def _diagnostic(raw: Any, normalizer) -> tuple[dict | None, str]:
@@ -87,45 +141,51 @@ async def _list(query, context, db, state, kind, page=0):
     def label(item):
         key, record, _ = item
         if record is None:
+            if key == "collection" and not isinstance(collection, Mapping):
+                return _tr(state, "malformed_collection_label"), key
             return f"⚠️ {key[:52]}", key
         if kind == "definitions":
             icon = "✅" if record["enabled"] else "⏸️"
             return f"{icon} {record['name'][:50]}", key
-        return (f"{record['status']} · {record['trigger']['name'][:32]} "
-                f"N{record['source']['use_move']}→{record['due_move']}"), key
+        return _tr(state, "occurrence_list_label", status=_status(state, record["status"]),
+                   name=record["trigger"]["name"][:32], source_move=record["source"]["use_move"],
+                   due_move=record["due_move"]), key
     keyboard = _build_list_keyboard(context, items, page, prefix=namespace,
                                     back_callback=ROOT, label_builder=label,
-                                    empty_label=_t(state, "empty", "No records", "Немає записів"),
+                                    empty_label=_tr(state, "empty"),
                                     token_prefix="tr", translate=state["translator"])
     rows = list(keyboard.inline_keyboard[:-1])
     if kind == "definitions":
-        rows.append([_button(_t(state, "new", "➕ New Trigger", "➕ Новий тригер"), "new")])
+        rows.append([_button(_tr(state, "new"), "new")])
     rows.append(keyboard.inline_keyboard[-1])
-    heading = _t(state, "definitions", "<b>Trigger definitions</b>", "<b>Визначення тригерів</b>") if kind == "definitions" else _t(state, "occurrences", "<b>Trigger occurrences</b>", "<b>Випадки тригерів</b>")
+    heading = _tr(state, "definitions") if kind == "definitions" else _tr(state, "occurrences")
     await _show(query, context, state, heading, Markup(rows))
 
 
 def _lookup(db, kind, key):
     raw = db.snapshot().get("trigger_definitions" if kind == "definitions" else "trigger_occurrences", {})
     if not isinstance(raw, Mapping):
-        return None, "malformed top-level collection"
+        return None, "malformed_collection"
     if key not in raw:
-        return None, "Record unavailable"
+        return None, "record_unavailable"
     value, problem = _diagnostic(raw[key], normalize_definition if kind == "definitions" else normalize_occurrence)
     if value is not None and value["id"] != key:
-        return None, "collection key differs from record ID"
+        return None, "key_mismatch"
     return value, problem
 
 
-def _source_name(db, definition):
+def _source_name(db, definition, state):
     source = definition["source"]
     collection = db.snapshot().get("control_decisions", {})
     decisions = collection.get(source["country"], []) if isinstance(collection, Mapping) else []
     if not isinstance(decisions, list):
         decisions = []
     match = next((item for item in decisions if isinstance(item, Mapping) and item.get("id") == source["decision_id"]), None)
-    return (f"{source['country']} / #{match.get('number', '?')} {match.get('name', '?')}" if match
-            else f"{source['country']} / {source['decision_id']} (missing)")
+    if match:
+        return _tr(state, "source_decision", country=_safe(source["country"]),
+                   number=_safe(match.get("number", "?")), name=_safe(match.get("name", "?")))
+    return _tr(state, "source_missing", country=_safe(source["country"]),
+               decision_id=_safe(source["decision_id"]))
 
 
 async def _definition(query, context, db, state, key):
@@ -134,17 +194,19 @@ async def _definition(query, context, db, state, key):
     if value is None:
         raw = db.snapshot().get("trigger_definitions", {})
         evidence = raw.get(key) if isinstance(raw, Mapping) else raw
-        lines = ["<b>Malformed Trigger definition</b>", f"Key: <code>{_safe(key)}</code>",
-                 f"Issue: {_safe(problem)}", f"Evidence: <code>{_safe(repr(evidence)[:1400])}</code>"]
-        await _show(query, context, state, "\n".join(lines), _markup([("⬅️ Back", "definitions")]))
+        lines = [_tr(state, "malformed_definition"), _tr(state, "evidence_key", record_key=_safe(key)),
+                 _tr(state, "evidence_issue", issue=_problem(state, problem)),
+                 _tr(state, "evidence_value", evidence=_safe(repr(evidence)[:1400]))]
+        await _show(query, context, state, "\n".join(lines), _markup([(_tr(state, "back"), "definitions")]))
         return
-    lines = [f"<b>{_safe(value['name'])}</b> · <code>{_safe(value['id'])}</code> · r{value['revision']}",
-             _safe(_source_name(db, value)), f"Delay: {value['delay_moves']} move(s)",
-             f"Status: {'enabled' if value['enabled'] else 'disabled'}",
-             f"Action: {value['action']['kind']}"]
+    lines = [_tr(state, "definition_identity", name=_safe(value["name"]),
+                 trigger_id=_safe(value["id"]), revision=value["revision"]),
+             _source_name(db, value, state), _tr(state, "delay_moves", delay=value["delay_moves"]),
+             _tr(state, "definition_status", status=_tr(state, "enabled" if value["enabled"] else "disabled")),
+             _tr(state, "action_line", action=_action(state, value["action"]["kind"]))]
     state["selected_trigger_revision"] = value["revision"]
-    rows = [[("✏️ Edit", "edit"), ("⏸️ Disable" if value["enabled"] else "▶️ Enable", "toggle")],
-            [("🗑️ Delete", "delete")], [("⬅️ Back", "definitions")]]
+    rows = [[(_tr(state, "edit"), "edit"), (_tr(state, "disable" if value["enabled"] else "enable"), "toggle")],
+            [(_tr(state, "delete"), "delete")], [(_tr(state, "back"), "definitions")]]
     await _show(query, context, state, "\n".join(lines), _markup(*rows))
 
 
@@ -153,26 +215,30 @@ async def _occurrence(query, context, db, state, key):
     if value is None:
         raw = db.snapshot().get("trigger_occurrences", {})
         evidence = raw.get(key) if isinstance(raw, Mapping) else raw
-        lines = ["<b>Malformed Trigger occurrence</b>", f"Key: <code>{_safe(key)}</code>",
-                 f"Issue: {_safe(problem)}", f"Evidence: <code>{_safe(repr(evidence)[:1400])}</code>"]
+        lines = [_tr(state, "malformed_occurrence"), _tr(state, "evidence_key", record_key=_safe(key)),
+                 _tr(state, "evidence_issue", issue=_problem(state, problem)),
+                 _tr(state, "evidence_value", evidence=_safe(repr(evidence)[:1400]))]
     else:
         trigger, source = value["trigger"], value["source"]
-        lines = [f"<b>{_safe(trigger['name'])}</b> · <code>{_safe(trigger['id'])}</code> · r{trigger['revision']}",
-                 f"Occurrence: <code>{_safe(value['id'])}</code>",
-                 f"Decision: {_safe(source['country'])} / #{source['decision_number']} {_safe(source['decision_name'])}",
-                 f"Decision ID: <code>{_safe(source['decision_id'])}</code> · r{source['decision_revision']}",
-                 f"Use ID: <code>{_safe(source['use_id'])}</code>",
-                 f"Source move: {source['use_move']} · Due move: {value['due_move']}",
-                 f"Status: <b>{_safe(value['status'])}</b>"]
+        lines = [_tr(state, "definition_identity", name=_safe(trigger["name"]),
+                     trigger_id=_safe(trigger["id"]), revision=trigger["revision"]),
+                 _tr(state, "occurrence_id", occurrence_id=_safe(value["id"])),
+                 _tr(state, "occurrence_decision", country=_safe(source["country"]),
+                     number=source["decision_number"], name=_safe(source["decision_name"])),
+                 _tr(state, "occurrence_decision_id", decision_id=_safe(source["decision_id"]),
+                     revision=source["decision_revision"]),
+                 _tr(state, "occurrence_use_id", use_id=_safe(source["use_id"])),
+                 _tr(state, "occurrence_moves", source_move=source["use_move"], due_move=value["due_move"]),
+                 _tr(state, "occurrence_status", status=_status(state, value["status"]))]
         result = value["result"] or {}
         if result:
-            lines.append(f"Result move: {_safe(result.get('move', '?'))}")
+            lines.append(_tr(state, "result_move", move=_safe(result.get("move", "?"))))
             if result.get("reason"):
-                lines.append(f"Reason: {_safe(result['reason'].replace('_', ' '))}")
+                lines.append(_tr(state, "result_reason", reason=_reason(state, result["reason"])))
             if result.get("detail"):
-                lines.append(f"Detail: {_safe(result['detail'])}")
+                lines.append(_tr(state, "result_detail", detail=_safe(result["detail"])))
             if result.get("effects"):
-                lines.append("Applied effects (immediate result; the move's cap pass may constrain balances later):")
+                lines.append(_tr(state, "applied_effects_note"))
                 for effect in result["effects"]:
                     if isinstance(effect, Mapping) and {"before", "after"} <= set(effect):
                         target = (f"{effect['country']}.{effect['resource']}" if "country" in effect
@@ -181,38 +247,40 @@ async def _occurrence(query, context, db, state, key):
                     else:
                         lines.append(f"• <code>{_safe(effect)}</code>")
         if value["resolution_id"]:
-            lines.append(f"Resolution: <code>{_safe(value['resolution_id'])}</code> (normal Phase-3 inbox)")
-    await _show(query, context, state, "\n".join(lines), _markup([("⬅️ Back", "occurrences")]))
+            lines.append(_tr(state, "linked_resolution", resolution_id=_safe(value["resolution_id"])))
+    await _show(query, context, state, "\n".join(lines), _markup([(_tr(state, "back"), "occurrences")]))
 
 
 async def _editor(query, context, db, state, *, message=None):
     draft = state.get("trigger_draft")
     if not isinstance(draft, dict):
-        await _alert(query, "Trigger draft expired")
+        await _alert(query, _tr(state, "draft_expired"))
         return
     source = draft.get("source") or {}
     action = draft.get("action") or {}
-    lines = ["<b>Trigger editor</b>", f"Name: {_safe(draft.get('name') or '—')}",
-             f"Source: {_safe(source.get('country') or '—')} / {_safe(source.get('decision_id') or '—')}",
-             f"Delay: {draft.get('delay_moves', 1)} move(s)",
-             f"Conditions: {len(draft.get('conditions', []))}",
-             f"Action: {_safe(action.get('kind', '—'))}"]
+    lines = [_tr(state, "editor_heading"), _tr(state, "editor_name", name=_safe(draft.get("name") or "—")),
+             _tr(state, "editor_source", country=_safe(source.get("country") or "—"),
+                 decision_id=_safe(source.get("decision_id") or "—")),
+             _tr(state, "delay_moves", delay=draft.get("delay_moves", 1)),
+             _tr(state, "editor_conditions", count=len(draft.get("conditions", []))),
+             _tr(state, "action_line", action=_action(state, action.get("kind", "—")))]
     if draft.get("conditions"):
         lines.append(render_conditions_html(draft["conditions"], state["translator"]))
     if action.get("kind") == "effects":
         lines.append(render_effects_html(action.get("effects", []), state["translator"]))
     elif action.get("kind") == "resolution":
-        lines.append(f"Stages: {len(action.get('stages', []))}")
-        lines.append(f"Target slots: {len(action.get('target_slots', []))}")
-    rows = [[("✏️ Name", "input:name"), ("🏳️ Source", "source")],
-            [("⏱️ Delay", "input:delay"), ("🔎 Conditions", "input:conditions")],
-            [("➕ Effect action", "action:effects"), ("📨 Resolution action", "action:resolution")]]
+        lines.append(_tr(state, "editor_stages", count=len(action.get("stages", []))))
+        lines.append(_tr(state, "editor_slots", count=len(action.get("target_slots", []))))
+    rows = [[(_tr(state, "edit_name"), "input:name"), (_tr(state, "select_source"), "source")],
+            [(_tr(state, "edit_delay"), "input:delay"), (_tr(state, "edit_conditions"), "input:conditions")],
+            [(_tr(state, "effect_action"), "action:effects"), (_tr(state, "resolution_action"), "action:resolution")]]
     if action.get("kind") == "effects":
-        rows.append([("✏️ Effects", "input:effects")])
+        rows.append([(_tr(state, "edit_effects"), "input:effects")])
     elif action.get("kind") == "resolution":
-        rows.append([("✏️ Title", "input:title"), ("✏️ Description", "input:description")])
-        rows.append([("🧩 Stages", "stages"), ("🎯 Target slots", "slots")])
-    rows.extend([[ ("💾 Save", "save")], [("❓ Help", "help:editor"), ("⬅️ Back", "definitions")]])
+        rows.append([(_tr(state, "edit_title"), "input:title"), (_tr(state, "edit_description"), "input:description")])
+        rows.append([(_tr(state, "edit_stages"), "stages"), (_tr(state, "edit_slots"), "slots")])
+    rows.extend([[(_tr(state, "save"), "save")],
+                 [(_tr(state, "help"), "help:editor"), (_tr(state, "back"), "definitions")]])
     text = "\n".join(lines)
     markup = _markup(*rows)
     if message is None:
@@ -227,83 +295,107 @@ async def _editor(query, context, db, state, *, message=None):
             await message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
 
 
-def _new_stage(kind, country):
+def _default_option_label(i18n, key):
+    locales = i18n.available_translations()
+    return {language: locales[language]["triggers"][key] for language in ("en", "uk")}
+
+
+def _new_stage(kind, country, i18n):
     scope = {"kind": "sysadmin"} if kind == "admin_approval" else {"kind": "country", "country": country}
     if kind == "choice":
-        options = [{"id": "yes", "label": {"en": "Yes", "uk": "Так"}, "result": "success", "effects": []},
-                   {"id": "no", "label": {"en": "No", "uk": "Ні"}, "result": "failure", "effects": []}]
+        keys = (("yes", "option_yes", "success"), ("no", "option_no", "failure"))
     else:
-        options = [{"id": "accept", "label": {"en": "Accept", "uk": "Прийняти"}, "result": "success", "effects": []},
-                   {"id": "decline", "label": {"en": "Decline", "uk": "Відхилити"}, "result": "failure", "effects": []}]
+        keys = (("accept", "option_accept", "success"), ("decline", "option_decline", "failure"))
+    options = [{"id": option_id,
+                "label": _default_option_label(i18n, label_key),
+                "result": result, "effects": []}
+               for option_id, label_key, result in keys]
     return {"id": uuid4().hex[:8], "kind": kind, "scope": scope, "options": options}
+
+
+def _finalize_last_stage(stages):
+    if stages:
+        for option in stages[-1]["options"]:
+            if option["result"] == "continue":
+                option["result"] = "success"
 
 
 async def _stages(query, context, state):
     action = state["trigger_draft"].get("action", {})
     stages = action.get("stages", [])
-    lines = ["<b>Phase-3 Resolution stages</b>"]
+    lines = [_tr(state, "stages_heading")]
     rows = []
+    label_language = _tr(state, "option_label_language")
     for index, stage in enumerate(stages):
-        lines.append(f"{index + 1}. {_safe(stage['kind'])} · {_safe(stage['scope'].get('country', 'SysAdmin'))}")
+        lines.append(_tr(state, "stage_line", number=index + 1,
+                         kind=_stage_kind(state, stage["kind"]),
+                         scope=_safe(stage["scope"].get("country", _tr(state, "sysadmin_scope")))))
         for option in stage["options"]:
-            lines.append(f"   {_safe(option['id'])}: {_safe(option['label']['en'])} → {_safe(option['result'])}")
+            lines.append(_tr(state, "stage_option_line", option_id=_safe(option["id"]),
+                             label=_safe(option["label"].get(label_language, option["label"]["en"])),
+                             result=_result(state, option["result"])))
             rows.append([(f"✏️ {index + 1} / {option['id']}", f"option:{index}:{option['id']}")])
             if stage["kind"] == "choice" and len(stage["options"]) > 2:
-                rows.append([(f"🗑️ Remove {option['id']}", f"option_remove:{index}:{option['id']}")])
+                rows.append([(_tr(state, "remove_option", option_id=option["id"]), f"option_remove:{index}:{option['id']}")])
         if stage["kind"] == "choice" and len(stage["options"]) < 8:
-            rows.append([("➕ Choice option", f"option_add:{index}")])
-        controls = [("🏳️ Responding country", f"stage:target:{index}")] if stage["kind"] != "admin_approval" else []
+            rows.append([(_tr(state, "add_choice_option"), f"option_add:{index}")])
+        controls = [(_tr(state, "responding_country"), f"stage:target:{index}")] if stage["kind"] != "admin_approval" else []
         if index:
             controls.append(("⬆️", f"stage:up:{index}"))
         if index + 1 < len(stages):
             controls.append(("⬇️", f"stage:down:{index}"))
         if controls:
             rows.append(controls)
-        rows.append([(f"🗑️ Remove stage {index + 1}", f"stage:remove:{index}")])
+        rows.append([(_tr(state, "remove_stage", number=index + 1), f"stage:remove:{index}")])
     if len(stages) < 8:
-        rows.extend([[("➕ Player choice", "stage:add:choice"), ("➕ Country approval", "stage:add:country_approval")],
-                     [("➕ Admin approval", "stage:add:admin_approval")]])
-    rows.append([("⬅️ Back", "editor")])
+        rows.extend([[(_tr(state, "add_player_choice"), "stage:add:choice"),
+                      (_tr(state, "add_country_approval"), "stage:add:country_approval")],
+                     [(_tr(state, "add_admin_approval"), "stage:add:admin_approval")]])
+    rows.append([(_tr(state, "back"), "editor")])
     await _show(query, context, state, "\n".join(lines), _markup(*rows))
 
 
 async def _option(query, context, state, index, option_id):
     stages = state["trigger_draft"]["action"]["stages"]
     if index < 0 or index >= len(stages):
-        await _alert(query, "Stage unavailable")
+        await _alert(query, _tr(state, "stage_unavailable"))
         return
     option = next((o for o in stages[index]["options"] if o["id"] == option_id), None)
     if option is None:
-        await _alert(query, "Option unavailable")
+        await _alert(query, _tr(state, "option_unavailable"))
         return
     state["trigger_option"] = (index, option_id)
-    lines = [f"<b>{_safe(option['label']['en'])}</b> / {_safe(option['label']['uk'])}",
-             f"Result: {_safe(option['result'])}", render_effects_html(option["effects"], state["translator"])]
-    rows = [[("✏️ EN | UK label", "input:option_label"), ("✏️ Effects", "input:option_effects")]]
+    lines = [_tr(state, "option_heading", en=_safe(option["label"]["en"]),
+                 uk=_safe(option["label"]["uk"])),
+             _tr(state, "option_result", result=_result(state, option["result"])),
+             render_effects_html(option["effects"], state["translator"])]
+    rows = [[(_tr(state, "edit_option_label"), "input:option_label"),
+             (_tr(state, "edit_effects"), "input:option_effects")]]
     if state["trigger_draft"]["action"].get("target_slots"):
-        rows.append([("➕ Bound country effect", "bound:start")])
-    rows.extend([[ ("✅ Success", "result:success"), ("➡️ Continue", "result:continue"), ("❌ Failure", "result:failure")],
-                 [("⬅️ Back", "stages")]])
+        rows.append([(_tr(state, "add_bound_effect"), "bound:start")])
+    rows.extend([[(_tr(state, "success"), "result:success"),
+                  (_tr(state, "continue"), "result:continue"),
+                  (_tr(state, "failure"), "result:failure")],
+                 [(_tr(state, "back"), "stages")]])
     await _show(query, context, state, "\n".join(lines), _markup(*rows))
 
 
 async def _slots(query, context, state):
     action = state["trigger_draft"]["action"]
     slots = action.get("target_slots", [])
-    lines = ["<b>Resolution country target slots</b>",
-             "The player selects countries in the first choice stage. Bind option effects to t1, t2, …"]
+    lines = [_tr(state, "slots_heading"), _tr(state, "slots_description")]
     rows = []
     for index, slot in enumerate(slots):
-        lines.append(f"{index + 1}. {_safe(', '.join(slot['bindings']))} · {slot['min']}–{slot['max']} countries · self {'allowed' if slot['allow_self'] else 'excluded'}")
+        lines.append(_tr(state, "slot_line", number=index + 1, bindings=_safe(', '.join(slot['bindings'])),
+                         minimum=slot['min'], maximum=slot['max'],
+                         self_status=_tr(state, "self_allowed" if slot['allow_self'] else "self_excluded")))
         if slot["kind"] == "countries":
-            rows.append([(f"Min {number}", f"slots:min:{index}:{number}") for number in range(1, slot["max"] + 1)])
-        rows.append([("🔁 Self target", f"slots:self:{index}"), ("🗑️ Remove", f"slots:remove:{index}")])
+            rows.append([(_tr(state, "slot_min", number=number), f"slots:min:{index}:{number}") for number in range(1, slot["max"] + 1)])
+        rows.append([(_tr(state, "self_target"), f"slots:self:{index}"), (_tr(state, "remove"), f"slots:remove:{index}")])
     if len(slots) < 8:
-        rows.append([("➕ One country", "slots:add:1"), ("➕ Two countries", "slots:add:2")])
-        rows.append([("➕ Three countries", "slots:add:3"), ("➕ Four countries", "slots:add:4")])
-        rows.append([("➕ Five countries", "slots:add:5"), ("➕ Six countries", "slots:add:6")])
-        rows.append([("➕ Seven countries", "slots:add:7"), ("➕ Eight countries", "slots:add:8")])
-    rows.append([("🗑️ Clear slots", "slots:clear"), ("⬅️ Back", "editor")])
+        for first in range(1, 9, 2):
+            rows.append([(_tr(state, "slot_count", count=count), f"slots:add:{count}") for count in (first, first + 1)])
+    rows.append([(_tr(state, "clear_slots"), "slots:clear"), (_tr(state, "back"), "editor")])
     await _show(query, context, state, "\n".join(lines), _markup(*rows))
 
 
@@ -312,8 +404,8 @@ async def _bound_selector(query, context, db, state, kind, page=0):
     values = ([name for slot in action.get("target_slots", []) for name in slot["bindings"]]
               if kind == "binding" else _bound_resources(db))
     markup = selector_keyboard(values, page=page, prefix=f"{ROOT}:bound:{kind}",
-                               back=f"{ROOT}:stages")
-    title = "Choose a declared country binding" if kind == "binding" else "Choose its resource"
+                               back=f"{ROOT}:stages", back_label=_tr(state, "back"))
+    title = _tr(state, "choose_binding" if kind == "binding" else "choose_resource")
     await _show(query, context, state, title, markup)
 
 
@@ -335,19 +427,21 @@ async def _selector(query, context, db, state, kind, page=0):
     namespace = f"{ROOT}:select:{kind}"
     items = [(labels[value][:52], value) for value in values]
     keyboard = _build_list_keyboard(context, items, page, prefix=namespace, back_callback=f"{ROOT}:{back}",
-                                    label_builder=lambda item: item, empty_label="No available records",
+                                    label_builder=lambda item: item, empty_label=_tr(state, "no_records"),
                                     token_prefix="s", translate=state["translator"])
-    await _show(query, context, state, "<b>Select " + _safe(kind.replace("_", " ")) + "</b>", keyboard)
+    title = {"source_country": "select_source_country", "source_decision": "select_source_decision",
+             "stage_country": "select_stage_country"}[kind]
+    await _show(query, context, state, _tr(state, title), keyboard)
 
 
 async def _prompt(query, context, state, field):
-    labels = {"name": "Trigger name", "delay": "Positive delay in moves", "conditions": "Conditions, one per line; none clears",
-              "effects": "Effects: add money:-30, set money=0, or effects: validated JSON",
-              "title": "Resolution title as EN | UK", "description": "Resolution description as EN | UK",
-              "option_label": "Option label as EN | UK", "option_effects": "Option effects; none clears",
-              "bound_value": "Integer amount for the selected bound country effect"}
+    labels = {field: _tr(state, key) for field, key in {
+        "name": "prompt_name", "delay": "prompt_delay", "conditions": "prompt_conditions",
+        "effects": "prompt_effects", "title": "prompt_title", "description": "prompt_description",
+        "option_label": "prompt_option_label", "option_effects": "prompt_option_effects",
+        "bound_value": "prompt_bound_value"}.items()}
     if field not in labels:
-        await _alert(query, "Unknown field")
+        await _alert(query, _tr(state, "unknown_field"))
         return
     state.update(input_header=labels[field], input_back_callback=f"{ROOT}:stages" if field.startswith("option_") or field == "bound_value" else f"{ROOT}:editor",
                  input_cancel_callback=f"{ROOT}:editor")
@@ -362,18 +456,18 @@ async def apply_trigger_input(context, db, value, message):
     field = awaiting.get("field")
     if not isinstance(draft, dict) or field not in {"name", "delay", "conditions", "effects", "title", "description", "option_label", "option_effects", "bound_value"}:
         _clear_awaiting_input(context)
-        error = "Trigger editor expired"
+        error = _tr(state, "editor_expired")
         await message.reply_text(error)
         return
     try:
         if field == "name":
             if not value.strip():
-                raise ValueError("Name is required")
+                raise ValueError(_tr(state, "name_required"))
             draft["name"] = value.strip()
         elif field == "delay":
             delay = int(value)
             if delay < 1:
-                raise ValueError("Delay must be positive")
+                raise ValueError(_tr(state, "delay_positive"))
             draft["delay_moves"] = delay
         elif field == "conditions":
             draft["conditions"] = parse_conditions(value)
@@ -382,7 +476,7 @@ async def apply_trigger_input(context, db, value, message):
         elif field in {"title", "description", "option_label"}:
             pieces = [piece.strip() for piece in value.split("|", 1)]
             if len(pieces) != 2 or not all(pieces):
-                raise ValueError("Provide EN | UK text")
+                raise ValueError(_tr(state, "provide_bilingual"))
             localized = {"en": pieces[0], "uk": pieces[1]}
             if field == "option_label":
                 index, option_id = state["trigger_option"]
@@ -400,9 +494,9 @@ async def apply_trigger_input(context, db, value, message):
             option = next(o for o in draft["action"]["stages"][index]["options"] if o["id"] == option_id)
             slots = normalize_target_slots(draft["action"].get("target_slots"))
             if bound["binding"] not in {name for slot in slots for name in slot["bindings"]}:
-                raise ValueError("country binding changed")
+                raise ValueError(_tr(state, "binding_changed"))
             if bound["resource"] not in _bound_resources(db):
-                raise ValueError("resource changed")
+                raise ValueError(_tr(state, "resource_changed"))
             effect = {"type": "add_resource" if bound["operation"] == "add" else "set_resource",
                       "target": {"binding": bound["binding"]}, "resource": bound["resource"], "value": int(value)}
             candidate = normalize_player_branch_effects(option["effects"] + [effect], allow_country_bindings=True)
@@ -410,7 +504,7 @@ async def apply_trigger_input(context, db, value, message):
             option["effects"] = candidate
             state.pop("trigger_bound", None)
     except (ValueError, KeyError, IndexError, StopIteration) as exc:
-        error = f"Invalid Trigger field: {exc}"
+        error = _tr(state, "invalid_field", issue=exc)
         await message.reply_text(error)
         return
     _clear_awaiting_input(context)
@@ -422,16 +516,16 @@ async def handle_admin_triggers(query, params, context, config, db):
     service = TriggerService(db, config=config)
     action = params[0] if params else "home"
     if action == "home":
-        await _show(query, context, state, "<b>Control Decision Triggers</b>", Markup([
-            [_button("📋 Definitions", "definitions"), _button("🧾 Occurrences", "occurrences")],
-            [_button("❓ Help", "help:home"), Button("⬅️ Back", callback_data="admin:panel")]]))
+        await _show(query, context, state, _tr(state, "home_heading"), Markup([
+            [_button(_tr(state, "definitions"), "definitions"), _button(_tr(state, "occurrences"), "occurrences")],
+            [_button(_tr(state, "help"), "help:home"), Button(_tr(state, "back"), callback_data="admin:panel")]]))
         return
     if action in {"definitions", "occurrences"}:
         page = int(params[2]) if len(params) > 2 and params[1] == "page" and params[2].isdigit() else 0
         if len(params) > 2 and params[1] == "select":
             key = _resolve_keyboard_token(context, f"{ROOT}:{action}", params[2])
             if key is None:
-                await _alert(query, "Selection expired")
+                await _alert(query, _tr(state, "selection_expired"))
             elif action == "definitions":
                 await _definition(query, context, db, state, key)
             else:
@@ -449,7 +543,7 @@ async def handle_admin_triggers(query, params, context, config, db):
         key = state.get("selected_trigger")
         definition, issue = _lookup(db, "definitions", key)
         if definition is None:
-            await _alert(query, f"Definition unavailable: {issue}")
+            await _alert(query, _tr(state, "definition_unavailable", issue=_problem(state, issue)))
             return
         if action == "detail":
             await _definition(query, context, db, state, key)
@@ -460,7 +554,7 @@ async def handle_admin_triggers(query, params, context, config, db):
             await _editor(query, context, db, state)
             return
         if state.get("selected_trigger_revision") != definition["revision"]:
-            await _alert(query, "Trigger changed by another Admin; reopen it")
+            await _alert(query, _tr(state, "trigger_changed"))
             return
         try:
             result = service.delete(actor_user_id=query.from_user.id, trigger_id=key,
@@ -468,14 +562,14 @@ async def handle_admin_triggers(query, params, context, config, db):
                 actor_user_id=query.from_user.id, candidate={**definition, "enabled": not definition["enabled"]},
                 expected_revision=definition["revision"])
         except TriggerError as exc:
-            await _alert(query, str(exc))
+            await _alert(query, _tr(state, "operation_error", issue=exc))
             return
         if result.status == "deleted":
             await _list(query, context, db, state, "definitions")
         elif result.status in {"updated", "created"}:
             await _definition(query, context, db, state, key)
         else:
-            await _alert(query, result.status.replace("_", " "))
+            await _alert(query, _operation_status(state, result.status))
         return
     if action == "editor":
         await _editor(query, context, db, state)
@@ -483,12 +577,12 @@ async def handle_admin_triggers(query, params, context, config, db):
     if action in {"stages", "stage", "option", "option_add", "option_remove", "result", "slots", "bound"}:
         draft = state.get("trigger_draft")
         if not isinstance(draft, dict) or draft.get("action", {}).get("kind") != "resolution":
-            await _alert(query, "Trigger Resolution draft expired")
+            await _alert(query, _tr(state, "resolution_draft_expired"))
             return
     if action == "save":
         draft = state.get("trigger_draft")
         if not isinstance(draft, dict):
-            await _alert(query, "Trigger draft expired")
+            await _alert(query, _tr(state, "draft_expired"))
             return
         try:
             action_draft = draft.get("action", {})
@@ -499,42 +593,42 @@ async def handle_admin_triggers(query, params, context, config, db):
             result = service.save(actor_user_id=query.from_user.id, candidate=draft,
                                   expected_revision=state.get("trigger_expected_revision", 0))
         except (TriggerError, ValueError, TypeError, KeyError, AttributeError) as exc:
-            await _alert(query, str(exc)[:180])
+            await _alert(query, _tr(state, "operation_error", issue=str(exc)[:150]))
             return
         if result.status not in {"created", "updated"}:
-            await _alert(query, result.status.replace("_", " "))
+            await _alert(query, _operation_status(state, result.status))
             return
         state.pop("trigger_draft", None)
         await _definition(query, context, db, state, result.definition["id"])
         return
     if action == "source":
         if not isinstance(state.get("trigger_draft"), dict):
-            await _alert(query, "Trigger draft expired")
+            await _alert(query, _tr(state, "draft_expired"))
             return
         await _selector(query, context, db, state, "source_country")
         return
     if action == "select" and len(params) > 2:
         kind, sub = params[1], params[2]
         if kind not in {"source_country", "source_decision", "stage_country"}:
-            await _alert(query, "Invalid selector")
+            await _alert(query, _tr(state, "invalid_selector"))
             return
         if sub == "page" and len(params) > 3 and params[3].isdigit():
             await _selector(query, context, db, state, kind, int(params[3]))
             return
         if sub != "select" or len(params) < 4:
-            await _alert(query, "Selection expired")
+            await _alert(query, _tr(state, "selection_expired"))
             return
         value = _resolve_keyboard_token(context, f"{ROOT}:select:{kind}", params[3])
         if value is None:
-            await _alert(query, "Selection expired")
+            await _alert(query, _tr(state, "selection_expired"))
             return
         draft = state.get("trigger_draft")
         if not isinstance(draft, dict):
-            await _alert(query, "Trigger draft expired")
+            await _alert(query, _tr(state, "draft_expired"))
             return
         if kind == "source_country":
             if value not in db.snapshot().get("countries", {}):
-                await _alert(query, "Country unavailable")
+                await _alert(query, _tr(state, "country_unavailable"))
                 return
             draft["source"] = {"kind": "decision_used", "country": value, "decision_id": ""}
             await _selector(query, context, db, state, "source_decision")
@@ -545,13 +639,13 @@ async def handle_admin_triggers(query, params, context, config, db):
             if not isinstance(decisions, list):
                 decisions = []
             if not any(isinstance(item, Mapping) and item.get("id") == value for item in decisions):
-                await _alert(query, "Decision unavailable")
+                await _alert(query, _tr(state, "decision_unavailable"))
                 return
             draft["source"]["decision_id"] = value
             await _editor(query, context, db, state)
         else:
             if value not in db.snapshot().get("countries", {}):
-                await _alert(query, "Country unavailable")
+                await _alert(query, _tr(state, "country_unavailable"))
                 return
             stages = draft["action"]["stages"]
             index = state.pop("trigger_stage_target_index", None)
@@ -560,7 +654,7 @@ async def handle_admin_triggers(query, params, context, config, db):
             else:
                 if stages:
                     stages[-1]["options"][0]["result"] = "continue"
-                stages.append(_new_stage("country_approval", value))
+                stages.append(_new_stage("country_approval", value, context.application.bot_data["i18n"]))
             await _stages(query, context, state)
         return
     if action == "input" and len(params) > 1:
@@ -569,7 +663,7 @@ async def handle_admin_triggers(query, params, context, config, db):
     if action == "action" and len(params) > 1:
         draft = state.get("trigger_draft")
         if not isinstance(draft, dict):
-            await _alert(query, "Trigger draft expired")
+            await _alert(query, _tr(state, "draft_expired"))
             return
         kind = params[1]
         if kind == "effects" and draft["action"].get("kind") != kind:
@@ -591,7 +685,7 @@ async def handle_admin_triggers(query, params, context, config, db):
         elif command == "add" and len(params) > 2 and params[2].isdigit():
             count = int(params[2])
             if not 1 <= count <= 8 or len(slots) >= 8:
-                await _alert(query, "Target slot limit reached")
+                await _alert(query, _tr(state, "slot_limit"))
                 return
             slots.append({"kind": "country" if count == 1 else "countries",
                           "bindings": _next_names(slots, count), "min": count, "max": count,
@@ -600,7 +694,7 @@ async def handle_admin_triggers(query, params, context, config, db):
         elif command in {"min", "self", "remove"} and len(params) > 2 and params[2].isdigit():
             index = int(params[2])
             if index >= len(slots):
-                await _alert(query, "Target slot changed")
+                await _alert(query, _tr(state, "slot_changed"))
                 return
             if command == "remove":
                 slots.pop(index)
@@ -611,7 +705,7 @@ async def handle_admin_triggers(query, params, context, config, db):
             elif len(params) > 3 and params[3].isdigit() and 1 <= int(params[3]) <= slots[index]["max"]:
                 slots[index]["min"] = int(params[3])
             else:
-                await _alert(query, "Invalid target cardinality")
+                await _alert(query, _tr(state, "invalid_cardinality"))
                 return
         await _slots(query, context, state)
         return
@@ -619,45 +713,45 @@ async def handle_admin_triggers(query, params, context, config, db):
         bound = state.get("trigger_bound")
         if len(params) > 1 and params[1] == "start":
             if not state["trigger_draft"]["action"].get("target_slots") or "trigger_option" not in state:
-                await _alert(query, "Select an option and target slot first")
+                await _alert(query, _tr(state, "select_option_slot"))
                 return
             state["trigger_bound"] = {}
             await _bound_selector(query, context, db, state, "binding")
             return
         if not isinstance(bound, dict) or len(params) < 3 or params[1] not in {"binding", "resource", "op"}:
-            await _alert(query, "Bound effect editor expired")
+            await _alert(query, _tr(state, "bound_editor_expired"))
             return
         kind = params[1]
         if kind == "op" and params[2] in {"add", "set"}:
             if not {"binding", "resource"} <= set(bound):
-                await _alert(query, "Bound effect selection expired")
+                await _alert(query, _tr(state, "bound_selection_expired"))
                 return
             bound["operation"] = params[2]
             await _prompt(query, context, state, "bound_value")
             return
         if len(params) < 4:
-            await _alert(query, "Bound effect selection expired")
+            await _alert(query, _tr(state, "bound_selection_expired"))
             return
         if params[2] == "p" and params[3].isdigit():
             await _bound_selector(query, context, db, state, kind, int(params[3]))
             return
         if params[2] != "s":
-            await _alert(query, "Bound effect selection expired")
+            await _alert(query, _tr(state, "bound_selection_expired"))
             return
         values = ([name for slot in state["trigger_draft"]["action"].get("target_slots", [])
                    for name in slot["bindings"]] if kind == "binding" else _bound_resources(db))
         value = resolve_selector(values, params[3])
         if value is None:
-            await _alert(query, "Bound effect selection changed")
+            await _alert(query, _tr(state, "bound_selection_changed"))
             return
         if kind == "binding":
             bound["binding"] = value
             await _bound_selector(query, context, db, state, "resource")
         else:
             bound["resource"] = value
-            await _show(query, context, state, "Choose effect operation", _markup(
-                [("➕ Add", "bound:op:add"), ("🎯 Set", "bound:op:set")],
-                [("⬅️ Back", "stages")]))
+            await _show(query, context, state, _tr(state, "choose_operation"), _markup(
+                [(_tr(state, "add"), "bound:op:add"), (_tr(state, "set"), "bound:op:set")],
+                [(_tr(state, "back"), "stages")]))
         return
     if action == "stage" and len(params) > 2:
         draft = state["trigger_draft"]
@@ -669,19 +763,18 @@ async def handle_admin_triggers(query, params, context, config, db):
                 await _selector(query, context, db, state, "stage_country")
                 return
             if kind not in {"choice", "admin_approval"}:
-                await _alert(query, "Invalid stage")
+                await _alert(query, _tr(state, "invalid_stage"))
                 return
             if stages:
                 stages[-1]["options"][0]["result"] = "continue"
-            stages.append(_new_stage(kind, draft["source"].get("country", "")))
+            stages.append(_new_stage(kind, draft["source"].get("country", ""), context.application.bot_data["i18n"]))
         elif params[1] == "remove" and params[2].isdigit() and int(params[2]) < len(stages):
             stages.pop(int(params[2]))
-            if stages and stages[-1]["options"][0]["result"] == "continue":
-                stages[-1]["options"][0]["result"] = "success"
+            _finalize_last_stage(stages)
         elif params[1] == "target" and params[2].isdigit() and int(params[2]) < len(stages):
             index = int(params[2])
             if stages[index]["kind"] == "admin_approval":
-                await _alert(query, "Admin approval has SysAdmin scope")
+                await _alert(query, _tr(state, "admin_scope_fixed"))
                 return
             state["trigger_stage_target_index"] = index
             await _selector(query, context, db, state, "stage_country")
@@ -691,15 +784,15 @@ async def handle_admin_triggers(query, params, context, config, db):
             other = index - 1 if params[1] == "up" else index + 1
             if 0 <= index < len(stages) and 0 <= other < len(stages):
                 stages[index], stages[other] = stages[other], stages[index]
-                if stages[-1]["options"][0]["result"] == "continue":
-                    stages[-1]["options"][0]["result"] = "success"
+                _finalize_last_stage(stages)
         await _stages(query, context, state)
         return
     if action == "option_add" and len(params) > 1 and params[1].isdigit():
         stages = state["trigger_draft"]["action"]["stages"]
         index = int(params[1])
         if 0 <= index < len(stages) and stages[index]["kind"] == "choice" and len(stages[index]["options"]) < 8:
-            stages[index]["options"].append({"id": uuid4().hex[:8], "label": {"en": "New option", "uk": "Новий варіант"},
+            stages[index]["options"].append({"id": uuid4().hex[:8],
+                                               "label": _default_option_label(context.application.bot_data["i18n"], "new_option"),
                                                "result": "failure", "effects": []})
         await _stages(query, context, state)
         return
@@ -720,15 +813,15 @@ async def handle_admin_triggers(query, params, context, config, db):
             option = next((o for o in stages[index]["options"] if o["id"] == option_id), None)
             if option is not None and params[1] in {"success", "failure", "continue"}:
                 if params[1] == "continue" and index == len(stages) - 1:
-                    await _alert(query, "Final stage cannot continue")
+                    await _alert(query, _tr(state, "final_cannot_continue"))
                     return
                 option["result"] = params[1]
                 await _option(query, context, state, index, option_id)
                 return
-        await _alert(query, "Option unavailable")
+        await _alert(query, _tr(state, "option_unavailable"))
         return
     if action == "help":
         await render_admin_help(query, state["translator"], "triggers",
                                 back_callback=f"{ROOT}:{'editor' if len(params) > 1 and params[1] == 'editor' else 'home'}")
         return
-    await _alert(query, "Trigger action unavailable")
+    await _alert(query, _tr(state, "action_unavailable"))
