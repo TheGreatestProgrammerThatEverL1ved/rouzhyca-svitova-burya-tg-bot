@@ -227,6 +227,7 @@
     "country_unavailable": "⚠️ Selected country is no longer available.",
     "create_country": "🆕 Create Country",
     "control_decisions": "🎛️ Control decisions",
+    "triggers": "⏳ Triggers",
     "disable_resources": "🚫 Disable resources",
     "edit_texts": "📝 Edit texts",
     "extra_resources": "➕ Extra resources",
@@ -268,7 +269,14 @@
     "set": "set",
     "add": "add"
   },
+  "triggers": {
+    "empty": "No records",
+    "new": "➕ New Trigger",
+    "definitions": "<b>Trigger definitions</b>",
+    "occurrences": "<b>Trigger occurrences</b>"
+  },
   "admin_help": {
+    "triggers": "<b>Control Decision Triggers</b>\n• Trigger v1 is sourced only from committed Control Decision uses. A use in move N with delay d is due on entry to N+d; there are no wall-clock timers or background jobs.\n• A definition governs future scheduling. Every accepted occurrence keeps its own snapshot; edits or disabling affect future uses only. Referenced definitions cannot be deleted.\n• Conditions are checked once at due time. False conditions are permanently skipped; invalid targets or configuration are permanently failed.\n• Effect actions apply typed effects. Resolution actions create a normal Phase-3 request, actionable immediately on the due move through the usual inbox.\n\n<b>Now and later example</b>\nFor France, put <code>money:20</code> in the source Decision’s immediate changes. Select that exact Decision in a Trigger, delay <code>3</code>, condition <code>at war with Germany</code>, and effect <code>add money:-30</code>.\n\n<b>Delayed choice or approval example</b>\nSelect a Decision, delay <code>1</code>, then Resolution action. Enter <code>Decision | Рішення</code> for title and <code>Choose now | Оберіть зараз</code> for description. Add a Player choice, Country Approval, or Admin Approval stage. Set option effects with <code>add money:5</code> or <code>none</code>. For player-selected countries, add target slots and bound effects with the buttons.",
     "button": "❓ Help",
     "campaign_effects": "<b>Scheduled Campaign Effects</b>\n• Country scope changes resources for one, selected, or all countries.\n• Global scope changes global variables once per eligible move.\n• <code>start_move</code> is the first eligible move; <code>end_move</code> is optional; <code>every_moves</code> is counted from the start.\nExample: start 2, every 3 → moves <code>2, 5, 8…</code>, while within the optional end move.\n• Changes use <code>name:delta</code>, one per line or comma.\n• Country effects use the normal condition grammar. Global effects use only the restricted global grammar below. With no conditions, an effect is always eligible when its schedule and target are eligible.",
     "campaign_modifiers": "<b>Conditional Campaign Modifiers</b>\n• A modifier applies one capability offered by the editor. It is active only while enabled, targeted to the country, and every condition passes.\n• There is no separate schedule. Use a condition such as <code>global.move_number &gt;= 5</code> when timing is needed.\n• <code>2</code> doubles, <code>0.5</code> halves, and <code>1</code> leaves the value unchanged.\n• The Base country modifier and every matching Campaign Modifier multiply together; matching modifiers do not override one another. Effective values are calculated temporarily and are not written into Base country modifiers.\nExample: all countries with <code>happiness &gt;= 100</code> get Factory Production ×2.",

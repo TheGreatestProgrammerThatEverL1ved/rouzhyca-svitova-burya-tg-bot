@@ -31,7 +31,7 @@ def _language(db: Database, actor_id: int) -> str:
 
 
 def _is_player_choice(view: dict | None) -> bool:
-    return bool(view and view.get("source", {}).get("kind") == "control_decision"
+    return bool(view and view.get("source", {}).get("kind") in {"control_decision", "trigger"}
                 and view.get("stage", {}).get("kind") in
                 {"choice", "country_approval", "admin_approval"})
 

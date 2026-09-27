@@ -17,6 +17,7 @@ AdminHelpTopic = Literal[
     "campaign_effects",
     "campaign_modifiers",
     "resource_caps",
+    "triggers",
 ]
 
 
@@ -57,6 +58,24 @@ def _global_condition_help(translate: Translator) -> str:
 
 
 def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
+    if topic == "triggers":
+        return translate("admin_help", "triggers", default=(
+            "<b>Control Decision Triggers</b>\n"
+            "• Trigger v1 schedules only from committed Control Decision uses. A use in move N with delay d is due on entry to N+d. No wall-clock timers or background jobs run.\n"
+            "• A definition controls future scheduling. Each accepted occurrence keeps its own snapshot; editing or disabling the definition affects future uses only. Referenced definitions cannot be deleted.\n"
+            "• Conditions are checked once at due time. False conditions become permanently skipped; invalid targets or configuration become permanently failed.\n"
+            "• An effect action applies a typed bundle. A Resolution action creates a normal Phase-3 request, actionable immediately in its due move through the usual inbox.\n\n"
+            "<b>Example: now and later</b>\n"
+            "For France, set the source Decision's immediate changes to <code>money:20</code>. "
+            "Create a Trigger for that exact Decision, delay <code>3</code>, condition <code>at war with Germany</code>, "
+            "and effect <code>add money:-30</code>. This checks that exact opponent at the due move.\n\n"
+            "<b>Example: delayed choice or approval</b>\n"
+            "Choose the source Decision and delay <code>1</code>, select Resolution action, enter "
+            "<code>Decision | Рішення</code> for the title and <code>Choose now | Оберіть зараз</code> "
+            "for the description. Add a Player choice or Country/Admin approval stage; edit its option "
+            "effects with <code>add money:5</code> or <code>none</code>. For player-selected countries, "
+            "add target slots and bound effects with the buttons. The resulting request uses the normal Resolution inbox."
+        ))
     if topic == "decision_targets":
         return translate("admin_help", "target_slots", default=(
             "<b>Next-move targets</b>\n"

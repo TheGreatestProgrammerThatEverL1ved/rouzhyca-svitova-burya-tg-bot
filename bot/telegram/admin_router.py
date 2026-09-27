@@ -21,6 +21,7 @@ from .admin_localization import _admin_change_password, _admin_edit_texts, _admi
 from .admin_moves import _admin_next_move
 from .admin_economy import _admin_modifiers, _admin_resource_caps
 from .admin_settings import _admin_global_variables, _admin_tradable_resources
+from .admin_triggers import handle_admin_triggers
 from .announcements import (
     _sysadmin_announcement, _sysadmin_prompt_announcement_input,
     _sysadmin_toggle_announcement_role,
@@ -132,6 +133,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "control_decisions":
         await _admin_control_decisions(query, parts[1:], context, config, db)
+        return
+
+    if command == "triggers":
+        await handle_admin_triggers(query, parts[1:], context, config, db)
         return
 
     if command == "campaign_effects":

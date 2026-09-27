@@ -51,6 +51,7 @@ from .admin_economy import (
     _apply_resource_cap_ratio_add, _apply_resource_cap_ratio_update,
 )
 from .admin_settings import _apply_global_variable_value, _handle_global_variable_name_input
+from .admin_triggers import apply_trigger_input
 from .announcements import _apply_sysadmin_announcement
 from .auth import is_admin, is_sysadmin
 from .common import get_translator as _get_translator
@@ -165,6 +166,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 return
 
         handler = awaiting.get("handler")
+        if handler == "trigger_input":
+            await apply_trigger_input(context, db, text_value, message)
+            return
         if handler == "resource_adjust":
             if input_type == "string":
                 await _apply_resource_adjustment(context, config, db, text_value, message)

@@ -202,6 +202,7 @@ def test_admin_panel_keyboard_layout_and_callbacks():
         ["admin:deals", "admin:tradable_resources"],
         ["admin:control_decisions", "admin:campaign_effects"],
         ["admin:campaign_modifiers", "admin:wars"],
+        ["admin:triggers"],
         ["admin:globals", "admin:next_move:7"],
         ["admin:announcement", "admin:edit_texts"],
     ]
@@ -211,7 +212,7 @@ def test_admin_panel_keyboard_layout_and_callbacks():
     ]
 
     assert actual_action_callbacks == expected_action_callbacks
-    assert all(len(row) == 2 for row in keyboard.inline_keyboard[:-1])
+    assert all(1 <= len(row) <= 2 for row in keyboard.inline_keyboard[:-1])
     flattened = [callback for row in actual_action_callbacks for callback in row]
     assert len(flattened) == len(set(flattened))
 

@@ -128,18 +128,24 @@ class TriggerService:
         )
 
     def list_definitions(self, *, actor_user_id: int) -> list[Any]:
+        records = self.definition_evidence(actor_user_id=actor_user_id)
+        return list(records.values()) if isinstance(records, Mapping) else [records]
+
+    def definition_evidence(self, *, actor_user_id: int) -> Any:
         state = self._database.snapshot()
         if not self._authorized(state, actor_user_id):
             raise PermissionError("Admin role required")
-        records = state.get("trigger_definitions", {})
-        return deepcopy(list(records.values()) if isinstance(records, Mapping) else [records])
+        return state.get("trigger_definitions", {})
 
     def list_occurrences(self, *, actor_user_id: int) -> list[Any]:
+        records = self.occurrence_evidence(actor_user_id=actor_user_id)
+        return list(records.values()) if isinstance(records, Mapping) else [records]
+
+    def occurrence_evidence(self, *, actor_user_id: int) -> Any:
         state = self._database.snapshot()
         if not self._authorized(state, actor_user_id):
             raise PermissionError("Admin role required")
-        records = state.get("trigger_occurrences", {})
-        return deepcopy(list(records.values()) if isinstance(records, Mapping) else [records])
+        return state.get("trigger_occurrences", {})
 
     def save(self, *, actor_user_id: int, candidate: Mapping[str, Any],
              expected_revision: int = 0) -> TriggerResult:
@@ -151,16 +157,27 @@ class TriggerService:
                 result = TriggerResult("unauthorized")
                 return
             definitions = state.setdefault("trigger_definitions", {})
+            if not isinstance(definitions, dict):
+                raise TriggerError("trigger_definitions collection is malformed")
             if not isinstance(candidate, Mapping):
                 raise TriggerError("trigger candidate must be an object")
             trigger_id = candidate.get("id") or uuid4().hex
+            if not isinstance(trigger_id, str) or not trigger_id.strip():
+                raise TriggerError("trigger id must be a non-empty string")
             existing = definitions.get(trigger_id)
+            if existing is not None:
+                try:
+                    normalized_existing = normalize_definition(existing)
+                except (ValueError, TypeError, KeyError, AttributeError) as exc:
+                    raise TriggerError("trigger definition is malformed") from exc
+                if normalized_existing["id"] != trigger_id:
+                    raise TriggerError("trigger definition identity is malformed")
             if existing is None:
                 if expected_revision != 0:
                     result = TriggerResult("stale_revision")
                     return
-                if any(item.get("trigger", {}).get("id") == trigger_id
-                       for item in state.get("trigger_occurrences", {}).values()):
+                if any(item["trigger"]["id"] == trigger_id
+                       for item in valid_records(state.get("trigger_occurrences", {}), normalize_occurrence)):
                     result = TriggerResult("id_reserved")
                     return
                 revision = 1
@@ -172,8 +189,16 @@ class TriggerService:
             payload = normalize_definition({**candidate, "id": trigger_id,
                                             "revision": revision})
             source = payload["source"]
-            decisions = state.get("control_decisions", {}).get(source["country"], [])
-            if sum(entry.get("id") == source["decision_id"] for entry in decisions) != 1:
+            collection = state.get("control_decisions", {})
+            decisions = collection.get(source["country"], []) if isinstance(collection, Mapping) else []
+            matches = ([entry for entry in decisions if isinstance(entry, Mapping)
+                        and entry.get("id") == source["decision_id"]]
+                       if isinstance(decisions, list) else [])
+            if len(matches) != 1 or not (
+                type(matches[0].get("revision")) is int and matches[0]["revision"] > 0
+                and type(matches[0].get("number")) is int
+                and isinstance(matches[0].get("name"), str)
+            ):
                 raise TriggerError("source Decision identity is missing or ambiguous")
             definitions[trigger_id] = payload
             result = TriggerResult("created" if existing is None else "updated", deepcopy(payload))
@@ -192,17 +217,28 @@ class TriggerService:
                 result = TriggerResult("unauthorized")
                 return
             definitions = state.setdefault("trigger_definitions", {})
+            if not isinstance(definitions, dict):
+                raise TriggerError("trigger_definitions collection is malformed")
             existing = definitions.get(trigger_id)
             if existing is None:
                 result = TriggerResult("not_found")
-            elif existing["revision"] != expected_revision:
-                result = TriggerResult("stale_revision", deepcopy(existing))
-            elif any(item.get("trigger", {}).get("id") == trigger_id
-                     for item in state.get("trigger_occurrences", {}).values()):
-                result = TriggerResult("referenced", deepcopy(existing))
             else:
-                del definitions[trigger_id]
-                result = TriggerResult("deleted", deepcopy(existing))
+                try:
+                    normalized_existing = normalize_definition(existing)
+                except (ValueError, TypeError, KeyError, AttributeError) as exc:
+                    raise TriggerError("trigger definition is malformed") from exc
+                if normalized_existing["id"] != trigger_id:
+                    raise TriggerError("trigger definition identity is malformed")
+                if existing["revision"] != expected_revision:
+                    result = TriggerResult("stale_revision", deepcopy(existing))
+                elif not isinstance(state.get("trigger_occurrences", {}), Mapping):
+                    result = TriggerResult("occurrences_unavailable", deepcopy(existing))
+                elif any(item["trigger"]["id"] == trigger_id
+                         for item in valid_records(state.get("trigger_occurrences", {}), normalize_occurrence)):
+                    result = TriggerResult("referenced", deepcopy(existing))
+                else:
+                    del definitions[trigger_id]
+                    result = TriggerResult("deleted", deepcopy(existing))
 
         self._database.commit(mutate)
         assert result is not None
