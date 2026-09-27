@@ -23,6 +23,14 @@ class Deal:
 
 
 @dataclass
+class NationalSpirit:
+    id: str
+    name: str
+    description: str
+    modifiers: Dict[str, float] = field(default_factory=dict)
+
+
+@dataclass
 class Country:
     name: str
     flag: str
@@ -34,6 +42,7 @@ class Country:
     modifiers: Dict[str, float] = field(default_factory=dict)
     players: List[int] = field(default_factory=list)
     deals: List[Deal] = field(default_factory=list)
+    active_spirits: List[NationalSpirit] = field(default_factory=list)
 
     def all_resources(self, *, include_disabled: bool = False) -> Dict[str, int]:
         disabled = set(self.disabled_resources)
@@ -90,6 +99,7 @@ class Trade:
 
 __all__ = [
     "Country",
+    "NationalSpirit",
     "Player",
     "Trade",
     "DEFAULT_TRADABLE_RESOURCES",

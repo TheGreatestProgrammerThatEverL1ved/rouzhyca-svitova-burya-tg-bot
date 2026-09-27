@@ -30,6 +30,7 @@ from .admin_primitives import (
     parse_conditions,
     render_conditions_html,
     render_effects_html,
+    spirit_names,
 )
 from .common import _paginate, _set_awaiting_input
 
@@ -65,7 +66,7 @@ def _parse_changes(value: str) -> Optional[dict[str, int]]:
     return changes
 
 
-def _effect_text(effect: Mapping[str, Any], translate: Translator) -> str:
+def _effect_text(effect: Mapping[str, Any], translate: Translator, names=None) -> str:
     enabled = bool(effect.get("enabled", True))
     status = _tr(
         translate,
@@ -94,7 +95,7 @@ def _effect_text(effect: Mapping[str, Any], translate: Translator) -> str:
     )
     conditions = effect.get("conditions", [])
     conditions_text = (
-        render_conditions_html(conditions, translate)
+        render_conditions_html(conditions, translate, names)
         if conditions
         else _tr(translate, "none", "None")
     )
@@ -106,7 +107,7 @@ def _effect_text(effect: Mapping[str, Any], translate: Translator) -> str:
         if changes
         else _tr(translate, "none", "None")
     )
-    typed_text = render_effects_html(effect.get("effects", []), translate)
+    typed_text = render_effects_html(effect.get("effects", []), translate, names)
     if typed_text:
         changes_text = ("" if not changes else changes_text + "\n") + typed_text
     schedule = _tr(
@@ -298,7 +299,8 @@ async def _render_detail(query, context, state: Dict[str, Any], effect: Mapping[
     await _edit_state_message(
         context,
         state,
-        _effect_text(effect, state["translator"]),
+        _effect_text(effect, state["translator"],
+                     spirit_names(context.application.bot_data["db"].snapshot())),
         _detail_keyboard(effect, state["translator"]),
         query=query,
     )
@@ -607,7 +609,8 @@ async def _prompt_conditions(context, state: Dict[str, Any], *, query=None) -> N
         default="For AND/OR/NOT and typed predicates, send tree: followed by one JSON tree. See Help.",
     )
     current_text = (
-        render_conditions_html(current, translate)
+        render_conditions_html(current, translate,
+                               spirit_names(context.application.bot_data["db"].snapshot()))
         if current
         else _tr(translate, "none", "None")
     )
@@ -663,7 +666,8 @@ async def _prompt_changes(context, state: Dict[str, Any], *, query=None) -> None
         if current
         else _tr(translate, "none", "None")
     )
-    typed_text = render_effects_html(state["draft"].get("effects", []), translate)
+    typed_text = render_effects_html(state["draft"].get("effects", []), translate,
+                                     spirit_names(context.application.bot_data["db"].snapshot()))
     if typed_text:
         current_text += "\n" + typed_text
     header += "\n\n" + _tr(
@@ -692,7 +696,8 @@ async def _render_preview(context, state: Dict[str, Any], *, query=None) -> None
     preview.setdefault("id", "preview")
     normalized = ScheduledCampaignEffect.from_mapping(preview).to_dict()
     text = _tr(translate, "preview_header", "<b>Preview before save</b>")
-    text += "\n\n" + _effect_text(normalized, translate)
+    text += "\n\n" + _effect_text(normalized, translate,
+                                   spirit_names(context.application.bot_data["db"].snapshot()))
     markup = InlineKeyboardMarkup(
         [
             [

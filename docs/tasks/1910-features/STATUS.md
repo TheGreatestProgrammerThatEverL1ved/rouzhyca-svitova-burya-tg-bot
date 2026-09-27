@@ -2,7 +2,13 @@
 
 Branch: `features-for-1910`.
 
-**Step 5.1 / National Spirit domain and application foundation is ready for independent review.** Phase 4 / Trigger v1 was accepted at `ed147a8be54afb0eb86a12a7829010076c48aadb`. Stop at this boundary; Step 5.2 Admin Telegram authoring, player display, long-description pagination, selectors, and Help remain next.
+**Phase 5 / National Spirits is PASS-ready for independent review.** Phase 4 / Trigger v1 was accepted at `ed147a8be54afb0eb86a12a7829010076c48aadb`; Step 5.1's accepted checkpoint is `4aa3bffc30e502beeb91587a58f6cc1b20e26eaa`. Stop here for review before Phase 6.
+
+Step 5.2 adds a focused Admin Spirit lifecycle with country filtering, exact description entry and paginated reading, supported static modifiers, state transitions, safe deletion and reference diagnostics. Shared bounded selectors add Spirit predicates and effects to Decision, branch/approval, Trigger and Trigger Resolution authoring. Player country views show active Spirit names and bounded full descriptions with Phase-1 country context; inactive Spirits remain Admin-visible. Shared condition/effect rendering and contextual Help are localized in EN/UK. Generic tests include the five canonical Spirit names as data; no country-specific dispatch or Phase-6 trade-access behavior was added.
+
+Step 5.2 validation: routed lifecycle, role/stale/malformed evidence, EN/UK text and navigation, complete long/manual descriptions, selector/reload/snapshot behavior, callback bounds, and author→deactivate→production/cost/cap coverage. PLAN U + O + P + D + E + S passed **291 tests**; the full hermetic suite passed **736 tests**. Compile, all eight tracked JSON files, i18n/callback inventory, and `git diff --check` passed. Deterministic simulation passed with final digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7` and zero remote transfers.
+
+## Step 5.1 foundation evidence
 
 `spirits` is the persisted authority for complete Spirit definitions and current active state. `retired_spirit_ids` prevents reuse after safe deletion. Legacy databases gain empty collections; malformed persisted Spirit evidence remains available for diagnosis. The source-neutral `SpiritService` authorizes Admins and checks current revisions for create, edit, state transitions, and deletion. Deletion reports the referencing collection/record and checks current Decisions, Trigger definitions and occurrences, Resolution snapshots, Scheduled Campaign Effects, and Campaign Modifiers.
 

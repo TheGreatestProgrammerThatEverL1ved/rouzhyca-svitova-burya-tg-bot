@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from html import escape
 from typing import Dict, List, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -11,12 +12,13 @@ from ..application import CountryService
 from ..config import BotConfig
 from ..database import Database
 from ..domain.campaign_modifiers import resolve_effective_modifiers
+from ..domain.spirits import SpiritError, spirit_from_state
 from ..domain.economy import purchase_cost
 from ..i18n import Translator
 from ..keyboards import main_menu
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import Country
-from ..presentation import describe_country
+from ..presentation import describe_country, modifier_label, paginate_markdown_html
 from ..utils import build_country, format_resource_label
 from ..domain.ownership import is_registered_player, player_countries
 from .auth import is_admin, is_sysadmin
@@ -38,6 +40,103 @@ from .common import (
 
 
 game_logger = get_game_logger()
+
+
+def _active_spirits(snapshot, country_name):
+    records = snapshot.get("spirits", {})
+    if not isinstance(records, dict):
+        return []
+    spirits = []
+    for spirit_id in records:
+        if not isinstance(spirit_id, str):
+            continue
+        try:
+            spirit = spirit_from_state(snapshot, spirit_id)
+        except SpiritError:
+            continue
+        if spirit["country"] == country_name and spirit["active"]:
+            spirits.append(spirit)
+    return sorted(spirits, key=lambda item: (item["name"].casefold(), item["id"]))
+
+
+async def _show_spirit_list(query, context, db, country_name, token, page=0):
+    translate = _get_translator(context, query.from_user.id)
+    flow = country_context.resolve(context, query, db, token)
+    ids = flow.get("spirits", ()) if flow else ()
+    snapshot = db.snapshot()
+    spirits = []
+    for index, spirit_id in enumerate(ids):
+        try:
+            spirit = spirit_from_state(snapshot, spirit_id)
+        except SpiritError:
+            continue
+        if spirit["country"] == country_name and spirit["active"]:
+            spirits.append((index, spirit))
+    pages = max(1, (len(spirits) + 5) // 6)
+    page = max(0, min(page, pages - 1))
+    rows = []
+    for index, spirit in spirits[page * 6:(page + 1) * 6]:
+        rows.append([InlineKeyboardButton(
+            text=spirit["name"][:80], callback_data=f"country:{token}:spirit:{index}:0")])
+    if pages > 1:
+        nav = []
+        if page:
+            nav.append(InlineKeyboardButton(
+                translate("admin_list_navigation", "prev", default="⬅️ Prev"),
+                callback_data=f"country:{token}:spirits:{page - 1}"))
+        if page + 1 < pages:
+            nav.append(InlineKeyboardButton(
+                translate("admin_list_navigation", "next", default="Next ➡️"),
+                callback_data=f"country:{token}:spirits:{page + 1}"))
+        rows.append(nav)
+    rows.append([InlineKeyboardButton(
+        translate("general", "back", default="⬅️ Back"),
+        callback_data=f"country:{token}:spirits_back")])
+    await query.edit_message_text(
+        translate("country_view", "spirits_heading", default="National Spirits"),
+        reply_markup=InlineKeyboardMarkup(rows))
+
+
+async def _show_spirit_detail(query, context, db, country_name, token, index, page):
+    translate = _get_translator(context, query.from_user.id)
+    flow = country_context.resolve(context, query, db, token)
+    ids = flow.get("spirits", ()) if flow else ()
+    if index < 0 or index >= len(ids):
+        await _stale_country(query, context)
+        return
+    try:
+        spirit = spirit_from_state(db.snapshot(), ids[index])
+    except SpiritError:
+        await _stale_country(query, context)
+        return
+    if spirit["country"] != country_name or not spirit["active"]:
+        await _stale_country(query, context)
+        return
+    pages = paginate_markdown_html(spirit["description"])
+    page = max(0, min(page, len(pages) - 1))
+    heading = escape(spirit["name"])
+    modifiers = "\n".join(
+        f"{escape(modifier_label(key, translate))}: ×{value}"
+        for key, value in spirit["modifiers"].items())
+    footer = f"\n\n{modifiers}" if modifiers and page == len(pages) - 1 else ""
+    text = f"<b>{heading}</b> ({page + 1}/{len(pages)})\n\n{pages[page]}{footer}"
+    rows = []
+    nav = []
+    if page:
+        nav.append(InlineKeyboardButton(
+            translate("admin_list_navigation", "prev", default="⬅️ Prev"),
+            callback_data=f"country:{token}:spirit:{index}:{page - 1}"))
+    if page + 1 < len(pages):
+        nav.append(InlineKeyboardButton(
+            translate("admin_list_navigation", "next", default="Next ➡️"),
+            callback_data=f"country:{token}:spirit:{index}:{page + 1}"))
+    if nav:
+        rows.append(nav)
+    rows.append([InlineKeyboardButton(
+        translate("general", "back", default="⬅️ Back"),
+        callback_data=f"country:{token}:spirits:{index // 6}")])
+    await query.edit_message_text(text, parse_mode=ParseMode.HTML,
+                                  reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def _show_country_selector(
@@ -118,7 +217,7 @@ async def show_country_view(
         return
 
     country_record = snapshot["countries"][country_name]
-    country = build_country(country_record)
+    country = build_country(country_record, active_spirits=_active_spirits(snapshot, country_name))
     emoji_map = _resource_emojis(context)
     decisions = snapshot.get("control_decisions", {}).get(country_name, [])
     pending_choices = [view for view in resolution_workflow.ResolutionService(
@@ -150,6 +249,7 @@ async def show_country_view(
     flow_token = country_context.create(
         context, query, country=country_name,
         deals=tuple(deal.id for deal in country.deals),
+        spirits=tuple(spirit.id for spirit in country.active_spirits),
     )
     keyboard = _build_country_view_keyboard(
         config,
@@ -200,6 +300,11 @@ def _build_country_view_keyboard(
         rows.append([InlineKeyboardButton(
             text=translate("resolution", "inbox_button", default="🔀 Pending player choices"),
             callback_data=f"country:{flow_token}:pending" if flow_token else "r:i",
+        )])
+    if country.active_spirits and flow_token:
+        rows.append([InlineKeyboardButton(
+            text=translate("country_view", "spirits_button", default="✨ National Spirits"),
+            callback_data=f"country:{flow_token}:spirits:0",
         )])
     for resource in PURCHASABLE_BUILDINGS:
         if resource in disabled_resources:
@@ -354,6 +459,25 @@ async def handle_country_actions(
             db,
             record_history=False,
         )
+        return
+    if action == "spirits_back":
+        await show_country_view(query, context, config, db, country_name=country_name)
+        return
+    if action == "spirits":
+        try:
+            page = int(args[0]) if args else 0
+        except ValueError:
+            await _stale_country(query, context)
+            return
+        await _show_spirit_list(query, context, db, country_name, token, page)
+        return
+    if action == "spirit" and len(args) == 2:
+        try:
+            index, page = map(int, args)
+        except ValueError:
+            await _stale_country(query, context)
+            return
+        await _show_spirit_detail(query, context, db, country_name, token, index, page)
         return
     if action == "buy" and args:
         await _handle_country_purchase(query, args[0], context, config, db,

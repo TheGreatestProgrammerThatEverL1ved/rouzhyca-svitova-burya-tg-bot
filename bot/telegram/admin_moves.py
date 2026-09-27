@@ -17,7 +17,7 @@ from ..keyboards import main_menu
 from ..logging_utils import get_game_logger, log_game_event, system_actor
 from . import trades as trade_workflow
 from .admin_entities import _resource_emojis
-from .admin_primitives import render_effects_text
+from .admin_primitives import render_effects_text, spirit_names
 from .auth import is_admin, is_sysadmin
 from .common import (
     _broadcast_to_all_players,
@@ -210,7 +210,8 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
                 if resource_changes or global_changes or country_changes
                 else ""
             )
-            typed_changes = render_effects_text(decision.get("effects") or [], translator)
+            typed_changes = render_effects_text(decision.get("effects") or [], translator,
+                                                spirit_names(db.snapshot()))
             changes = ", ".join(part for part in (changes, typed_changes) if part) or _format_decision_changes(
                 {}, {}, {}, resource_emojis, translator,
             )

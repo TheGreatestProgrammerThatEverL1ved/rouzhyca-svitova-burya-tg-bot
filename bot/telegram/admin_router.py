@@ -22,6 +22,8 @@ from .admin_moves import _admin_next_move
 from .admin_economy import _admin_modifiers, _admin_resource_caps
 from .admin_settings import _admin_global_variables, _admin_tradable_resources
 from .admin_triggers import handle_admin_triggers
+from .admin_spirits import handle_admin_spirits
+from .spirit_authoring import handle as handle_spirit_authoring
 from .announcements import (
     _sysadmin_announcement, _sysadmin_prompt_announcement_input,
     _sysadmin_toggle_announcement_role,
@@ -137,6 +139,14 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "triggers":
         await handle_admin_triggers(query, parts[1:], context, config, db)
+        return
+
+    if command == "spirits":
+        await handle_admin_spirits(query, parts[1:], context, config, db)
+        return
+
+    if command == "spirit_pick":
+        await handle_spirit_authoring(query, parts[1:], context, db)
         return
 
     if command == "campaign_effects":

@@ -10,10 +10,11 @@ from telegram.constants import ParseMode
 
 from .admin_common import (_admin_state, _clear_awaiting_input,
                            _display_input_prompt, _store_message_context)
-from .admin_primitives import parse_branch_effects
+from .admin_primitives import parse_branch_effects, spirit_names
 from .branch_presentation import branch_summary
 from .common import _set_awaiting_input
 from .admin_decision_bound_effects import start as start_bound_effect
+from .spirit_authoring import begin as begin_spirit_authoring
 
 
 def _draft_options(pending) -> list[dict]:
@@ -41,7 +42,8 @@ async def _render_control_decision_branch(context, state, db, *, query=None, use
              translate("resolution", "editor_timing",
                        default="The Decision is consumed when this move closes. One current controller chooses in the next move. Branch gains and costs apply only then.")]
     summary = branch_summary(pending.get("player_branch"), language, translate,
-                             allow_country_bindings=bool(pending.get("target_slots")))
+                             allow_country_bindings=bool(pending.get("target_slots")),
+                             spirit_names=spirit_names(db.snapshot()))
     lines.extend(["", summary or translate("resolution", "editor_empty",
                                             default="No branch options configured.")])
     rows = [[InlineKeyboardButton(
@@ -54,6 +56,13 @@ async def _render_control_decision_branch(context, state, db, *, query=None, use
                 text=translate("resolution", "add_bound_to_option", default="➕ Bound effect for {name}",
                                name=option["label"].get(language) or option["label"]["en"]),
                 callback_data=f"admin:control_decisions:branch:bind:{option['id']}")])
+    for option in options:
+        rows.append([InlineKeyboardButton(
+            translate("spirits", "effect_activate"),
+            callback_data=f"admin:control_decisions:branch:sp:{option['id']}:activate"),
+            InlineKeyboardButton(
+            translate("spirits", "effect_deactivate"),
+            callback_data=f"admin:control_decisions:branch:sp:{option['id']}:deactivate")])
     branch = pending.get("player_branch")
     editable_options = (branch is None or
                         isinstance(branch, Mapping) and isinstance(branch.get("options"), list)
@@ -101,6 +110,14 @@ async def _handle_control_decision_branch(query, params, context, db, state) -> 
         return
     action = params[0] if params else "list"
     options = _draft_options(pending)
+    if action == "sp" and len(params) == 3 and params[2] in {"activate", "deactivate"}:
+        if not any(option["id"] == params[1] for option in options):
+            await query.answer(translate("resolution", "stale_option", default="Option no longer exists."), show_alert=True)
+            return
+        await begin_spirit_authoring(query, context, db, target=("branch", params[1]),
+                                     operation=params[2],
+                                     back="admin:control_decisions:branch:list")
+        return
     if action == "clear":
         pending["player_branch"] = None
         state.pop("branch_option_id", None)

@@ -105,6 +105,13 @@ class SpiritService:
             raise PermissionError("Admin role required")
         return state.get("spirits", {})
 
+    def reference(self, *, actor_user_id: int, spirit_id: str) -> str | None:
+        _check_id(spirit_id)
+        state = self._database.snapshot()
+        if not self._authorized(state, actor_user_id):
+            raise PermissionError("Admin role required")
+        return _reference(state, spirit_id)
+
     def save(self, *, actor_user_id: int, candidate: Mapping[str, Any],
              expected_revision: int = 0) -> SpiritResult:
         _check_revision(expected_revision, allow_zero=True)

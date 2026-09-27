@@ -25,6 +25,7 @@ def _chat_id(query: Any) -> int | None:
 def create(
     context: Any, query: Any, *, country: str | None = None,
     countries: tuple[str, ...] = (), deals: tuple[str, ...] = (),
+    spirits: tuple[str, ...] = (),
 ) -> str:
     flows = context.user_data.setdefault(_KEY, {})
     token = token_urlsafe(9)
@@ -35,6 +36,7 @@ def create(
         "country": country,
         "countries": countries,
         "deals": deals,
+        "spirits": spirits,
     }
     while len(flows) > 100:
         flows.pop(next(iter(flows)))

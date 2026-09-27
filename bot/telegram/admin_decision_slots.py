@@ -8,7 +8,7 @@ from telegram.constants import ParseMode
 
 from ..domain.target_slots import normalize_target_slots
 from .admin_common import _clear_awaiting_input, _display_input_prompt, _store_message_context
-from .admin_primitives import parse_branch_effects, render_effects_html
+from .admin_primitives import parse_branch_effects, render_effects_html, spirit_names
 from .common import _set_awaiting_input
 from .admin_decision_bound_effects import start as start_bound_effect
 
@@ -85,7 +85,8 @@ async def render_editor(context, state, db, *, query=None, user_message=None):
     effects = pending.get("resolution_effects") or []
     if effects:
         lines.append(translate("resolution", "delayed_success_heading", default="<b>Delayed success effects</b>")
-                     + "\n" + render_effects_html(effects, translate))
+                     + "\n" + render_effects_html(effects, translate,
+                                                    spirit_names(db.snapshot())))
     if pending.get("player_branch"):
         lines.append(translate("resolution", "branch_slot_effects_note",
                                default="This Decision has branch options. Add bound effects to each option."))

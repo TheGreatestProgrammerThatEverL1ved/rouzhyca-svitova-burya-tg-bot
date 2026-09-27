@@ -203,6 +203,7 @@ def test_admin_panel_keyboard_layout_and_callbacks():
         ["admin:control_decisions", "admin:campaign_effects"],
         ["admin:campaign_modifiers", "admin:wars"],
         ["admin:triggers"],
+        ["admin:spirits"],
         ["admin:globals", "admin:next_move:7"],
         ["admin:announcement", "admin:edit_texts"],
     ]

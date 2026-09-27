@@ -455,6 +455,10 @@ def admin_panel_keyboard(translate: Optional[Translator] = None, *, move_number:
             text=_resolve_text(translate, "admin_panel", "triggers", "⏳ Triggers"),
             callback_data="admin:triggers",
         )],
+        [InlineKeyboardButton(
+            text=_resolve_text(translate, "admin_panel", "spirits", "✨ National Spirits"),
+            callback_data="admin:spirits",
+        )],
         [
             InlineKeyboardButton(
                 text=_resolve_text(

@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes Trigger definition and occurrence navigation with bounded selectors.
-    assert len(expressions) == 343
-    assert fingerprint == "82309bee2a4044fb66b2a78e05571b965c161bacee52a7b364db7da58d6759bd"
+    # Includes Spirit Admin, player detail, and shared authoring selectors.
+    assert len(expressions) == 368
+    assert fingerprint == "6e787f096fec470fa3353cc25ea97071ea4b193e2f1b566a19ee52c8bd641efc"
 
 
 def test_domain_and_application_remain_telegram_independent():
@@ -146,7 +146,7 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
         "i18n", "modifiers", "national_goal", "next_move", "noop", "panel",
         "remove_country", "remove_player", "resource_adjust", "resource_caps",
         "take_all", "take_resources",
-        "tradable_resources", "triggers", "wars",
+        "tradable_resources", "triggers", "spirits", "spirit_pick", "wars",
     }
 
     sysadmin_commands = _routed_commands(

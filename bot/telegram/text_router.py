@@ -52,6 +52,7 @@ from .admin_economy import (
 )
 from .admin_settings import _apply_global_variable_value, _handle_global_variable_name_input
 from .admin_triggers import apply_trigger_input
+from .admin_spirits import apply_spirit_input
 from .announcements import _apply_sysadmin_announcement
 from .auth import is_admin, is_sysadmin
 from .common import get_translator as _get_translator
@@ -107,7 +108,10 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             _clear_awaiting_input(context)
             return
 
-        text_value = _message_text_with_entities(message).strip()
+        raw_text = _message_text_with_entities(message)
+        text_value = (raw_text if awaiting.get("handler") == "spirit_input"
+                      and panel_state.get("spirit_input") in {"description", "append"}
+                      else raw_text.strip())
         input_type = awaiting.get("input_type", "string")
         parsed_value = text_value
         error_prompt = awaiting.get("error_message")
@@ -168,6 +172,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         handler = awaiting.get("handler")
         if handler == "trigger_input":
             await apply_trigger_input(context, db, text_value, message)
+            return
+        if handler == "spirit_input":
+            await apply_spirit_input(context, db, text_value, message)
             return
         if handler == "resource_adjust":
             if input_type == "string":

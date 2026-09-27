@@ -12,7 +12,7 @@ from ..database import Database
 from ..domain.state_changes import condition_failures, projection_has_negative
 from ..domain.ownership import player_controls_country
 from ..keyboards import control_decision_player_keyboard
-from .admin_primitives import render_effects_html
+from .admin_primitives import render_effects_html, spirit_names
 from .branch_presentation import branch_summary
 from .approval_presentation import approval_summary
 from .common import (
@@ -38,6 +38,7 @@ async def show_country_decisions(
 ) -> None:
     translate = _get_translator(context, query.from_user.id)
     snapshot = db.snapshot()
+    names = spirit_names(snapshot)
     if not player_controls_country(snapshot, query.from_user.id, country_name):
         await query.answer(
             translate(
@@ -150,7 +151,7 @@ async def show_country_decisions(
             conditions = _normalise_condition_entries(entry.get("conditions"))
             if conditions:
                 condition_labels = [
-                    _format_control_decision_condition(condition, translate)
+                    _format_control_decision_condition(condition, translate, names)
                     for condition in conditions
                 ]
                 conditions_text = escape(", ".join(condition_labels))
@@ -177,10 +178,12 @@ async def show_country_decisions(
                     translate,
                 )
             )
-            typed_text = render_effects_html(entry.get("effects", []), translate)
+            typed_text = render_effects_html(entry.get("effects", []), translate, names)
             branch_text = branch_summary(entry.get("player_branch"),
-                                         db.get_player_language(query.from_user.id), translate)
-            approval_text = approval_summary(entry.get("approval_stages"), translate)
+                                         db.get_player_language(query.from_user.id), translate,
+                                         spirit_names=names)
+            approval_text = approval_summary(entry.get("approval_stages"), translate,
+                                             spirit_names=names)
             changes_line = f"\n<code>{changes_text}</code>" if not typed_text or any((
                 entry.get("resource_changes"), entry.get("global_changes"),
                 entry.get("country_resource_changes"),

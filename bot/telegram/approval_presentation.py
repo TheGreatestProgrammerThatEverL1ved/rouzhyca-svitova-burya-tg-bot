@@ -7,7 +7,8 @@ from ..domain.decision_approvals import normalize_approval_stages
 from .admin_primitives import render_effects_html
 
 
-def approval_summary(value, translate, *, allow_country_bindings: bool = False) -> str:
+def approval_summary(value, translate, *, allow_country_bindings: bool = False,
+                     spirit_names=None) -> str:
     if value is None:
         return ""
     try:
@@ -26,6 +27,6 @@ def approval_summary(value, translate, *, allow_country_bindings: bool = False) 
             label = (translate("resolution", "accept_effects", default="Accept")
                      if key == "accept_effects" else
                      translate("resolution", "decline_effects", default="Decline"))
-            effects = render_effects_html(stage[key], translate)
+            effects = render_effects_html(stage[key], translate, spirit_names)
             lines.append(f"  {escape(label)}: {effects or escape(translate('resolution', 'no_effects', default='No numeric effects.'))}")
     return "\n".join(lines)

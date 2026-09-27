@@ -28,7 +28,7 @@ from .admin_common import (
 )
 from .admin_entities import _sorted_countries
 from .admin_help import render_admin_help
-from .admin_primitives import parse_conditions, render_conditions_html
+from .admin_primitives import parse_conditions, render_conditions_html, spirit_names
 from .common import _paginate, _set_awaiting_input
 
 
@@ -41,7 +41,7 @@ def _tr(translate: Translator, key: str, default: str, **kwargs: Any) -> str:
     return translate("campaign_modifiers", key, default=default, **kwargs)
 
 
-def _modifier_text(modifier: Mapping[str, Any], translate: Translator) -> str:
+def _modifier_text(modifier: Mapping[str, Any], translate: Translator, names=None) -> str:
     enabled = bool(modifier.get("enabled", True))
     status = _tr(
         translate,
@@ -56,7 +56,7 @@ def _modifier_text(modifier: Mapping[str, Any], translate: Translator) -> str:
         ) or _tr(translate, "none", "None")
     conditions = modifier.get("conditions", [])
     condition_text = (
-        render_conditions_html(conditions, translate)
+        render_conditions_html(conditions, translate, names)
         if conditions
         else _tr(translate, "none", "None")
     )
@@ -243,7 +243,8 @@ async def _render_detail(
     await _edit_state_message(
         context,
         state,
-        _modifier_text(modifier, state["translator"]),
+        _modifier_text(modifier, state["translator"],
+                       spirit_names(context.application.bot_data["db"].snapshot())),
         _detail_keyboard(modifier, state["translator"]),
         query=query,
     )
@@ -506,7 +507,8 @@ async def _prompt_conditions(context, state: Dict[str, Any], *, query=None) -> N
     translate = state["translator"]
     current = state["draft"].get("conditions", [])
     current_text = (
-        render_conditions_html(current, translate)
+        render_conditions_html(current, translate,
+                               spirit_names(context.application.bot_data["db"].snapshot()))
         if current
         else _tr(translate, "none", "None")
     )
@@ -580,7 +582,8 @@ async def _render_preview(context, state: Dict[str, Any], *, query=None) -> None
         state,
         _tr(state["translator"], "preview_header", "<b>Preview before save</b>")
         + "\n\n"
-        + _modifier_text(preview, state["translator"]),
+        + _modifier_text(preview, state["translator"],
+                         spirit_names(context.application.bot_data["db"].snapshot())),
         markup,
         query=query,
     )

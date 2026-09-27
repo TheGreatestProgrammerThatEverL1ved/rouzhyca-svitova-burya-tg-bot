@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 from typing import Any, Dict, Mapping, Optional, Tuple
 
-from .models import BASE_RESOURCES, Country, Deal, Trade
+from .models import BASE_RESOURCES, Country, Deal, NationalSpirit, Trade
 from .i18n import I18nManager, Translator
 from .domain.economy import calculate_production as _calculate_production
 from .domain.economy import enforce_caps as _enforce_caps
@@ -120,7 +120,7 @@ def _format_trade_block(
     return "\n".join(lines)
 
 
-def build_country(data: Dict) -> Country:
+def build_country(data: Dict, *, active_spirits: list[dict] | None = None) -> Country:
     deals: list[Deal] = []
     for entry in data.get("deals", []) or []:
         if not isinstance(entry, dict):
@@ -158,6 +158,10 @@ def build_country(data: Dict) -> Country:
         modifiers=data.get("modifiers", {}),
         players=list(data.get("players", [])),
         deals=deals,
+        active_spirits=[NationalSpirit(
+            id=entry["id"], name=entry["name"], description=entry["description"],
+            modifiers=entry["modifiers"],
+        ) for entry in (active_spirits or [])],
     )
 
 

@@ -18,11 +18,12 @@ from .admin_common import (_admin_state, _build_list_keyboard, _clear_awaiting_i
                            _display_input_prompt, _resolve_keyboard_token, _store_message_context)
 from .admin_help import render_admin_help
 from .admin_primitives import (parse_branch_effects, parse_conditions,
-                               render_conditions_html, render_effects_html)
+                               render_conditions_html, render_effects_html, spirit_names)
 from .admin_decision_bound_effects import _resources as _bound_resources
 from .admin_decision_slots import _next_names
 from .common import _set_awaiting_input
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
+from .spirit_authoring import begin as begin_spirit_authoring
 
 
 ROOT = "admin:triggers"
@@ -265,17 +266,23 @@ async def _editor(query, context, db, state, *, message=None):
              _tr(state, "editor_conditions", count=len(draft.get("conditions", []))),
              _tr(state, "action_line", action=_action(state, action.get("kind", "—")))]
     if draft.get("conditions"):
-        lines.append(render_conditions_html(draft["conditions"], state["translator"]))
+        lines.append(render_conditions_html(draft["conditions"], state["translator"],
+                                            spirit_names(db.snapshot())))
     if action.get("kind") == "effects":
-        lines.append(render_effects_html(action.get("effects", []), state["translator"]))
+        lines.append(render_effects_html(action.get("effects", []), state["translator"],
+                                         spirit_names(db.snapshot())))
     elif action.get("kind") == "resolution":
         lines.append(_tr(state, "editor_stages", count=len(action.get("stages", []))))
         lines.append(_tr(state, "editor_slots", count=len(action.get("target_slots", []))))
     rows = [[(_tr(state, "edit_name"), "input:name"), (_tr(state, "select_source"), "source")],
             [(_tr(state, "edit_delay"), "input:delay"), (_tr(state, "edit_conditions"), "input:conditions")],
+            [(state["translator"]("spirits", "require_active"), "sp:c:active"),
+             (state["translator"]("spirits", "require_inactive"), "sp:c:inactive")],
             [(_tr(state, "effect_action"), "action:effects"), (_tr(state, "resolution_action"), "action:resolution")]]
     if action.get("kind") == "effects":
         rows.append([(_tr(state, "edit_effects"), "input:effects")])
+        rows.append([(state["translator"]("spirits", "effect_activate"), "sp:e:activate"),
+                     (state["translator"]("spirits", "effect_deactivate"), "sp:e:deactivate")])
     elif action.get("kind") == "resolution":
         rows.append([(_tr(state, "edit_title"), "input:title"), (_tr(state, "edit_description"), "input:description")])
         rows.append([(_tr(state, "edit_stages"), "stages"), (_tr(state, "edit_slots"), "slots")])
@@ -355,7 +362,7 @@ async def _stages(query, context, state):
     await _show(query, context, state, "\n".join(lines), _markup(*rows))
 
 
-async def _option(query, context, state, index, option_id):
+async def _option(query, context, db, state, index, option_id):
     stages = state["trigger_draft"]["action"]["stages"]
     if index < 0 or index >= len(stages):
         await _alert(query, _tr(state, "stage_unavailable"))
@@ -368,9 +375,12 @@ async def _option(query, context, state, index, option_id):
     lines = [_tr(state, "option_heading", en=_safe(option["label"]["en"]),
                  uk=_safe(option["label"]["uk"])),
              _tr(state, "option_result", result=_result(state, option["result"])),
-             render_effects_html(option["effects"], state["translator"])]
+             render_effects_html(option["effects"], state["translator"],
+                                 spirit_names(db.snapshot()))]
     rows = [[(_tr(state, "edit_option_label"), "input:option_label"),
              (_tr(state, "edit_effects"), "input:option_effects")]]
+    rows.append([(state["translator"]("spirits", "effect_activate"), "sp:o:activate"),
+                 (state["translator"]("spirits", "effect_deactivate"), "sp:o:deactivate")])
     if state["trigger_draft"]["action"].get("target_slots"):
         rows.append([(_tr(state, "add_bound_effect"), "bound:start")])
     rows.extend([[(_tr(state, "success"), "result:success"),
@@ -573,6 +583,25 @@ async def handle_admin_triggers(query, params, context, config, db):
         return
     if action == "editor":
         await _editor(query, context, db, state)
+        return
+    if action == "sp" and len(params) == 3:
+        draft = state.get("trigger_draft")
+        kind, operation = params[1:]
+        if not isinstance(draft, dict):
+            await _alert(query, _tr(state, "draft_expired"))
+            return
+        if kind == "c" and operation in {"active", "inactive"}:
+            target, back = ("trigger_condition",), f"{ROOT}:editor"
+        elif kind == "e" and operation in {"activate", "deactivate"} and draft["action"]["kind"] == "effects":
+            target, back = ("trigger_effect",), f"{ROOT}:editor"
+        elif kind == "o" and operation in {"activate", "deactivate"} and draft["action"]["kind"] == "resolution" and "trigger_option" in state:
+            target = ("trigger_option", *state["trigger_option"])
+            back = f"{ROOT}:option:{target[1]}:{target[2]}"
+        else:
+            await _alert(query, _tr(state, "selection_expired"))
+            return
+        await begin_spirit_authoring(query, context, db, target=target,
+                                     operation=operation, back=back)
         return
     if action in {"stages", "stage", "option", "option_add", "option_remove", "result", "slots", "bound"}:
         draft = state.get("trigger_draft")
@@ -804,7 +833,7 @@ async def handle_admin_triggers(query, params, context, config, db):
         await _stages(query, context, state)
         return
     if action == "option" and len(params) > 2 and params[1].isdigit():
-        await _option(query, context, state, int(params[1]), params[2])
+        await _option(query, context, db, state, int(params[1]), params[2])
         return
     if action == "result" and len(params) > 1:
         index, option_id = state.get("trigger_option", (-1, ""))
@@ -816,7 +845,7 @@ async def handle_admin_triggers(query, params, context, config, db):
                     await _alert(query, _tr(state, "final_cannot_continue"))
                     return
                 option["result"] = params[1]
-                await _option(query, context, state, index, option_id)
+                await _option(query, context, db, state, index, option_id)
                 return
         await _alert(query, _tr(state, "option_unavailable"))
         return

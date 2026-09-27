@@ -10,6 +10,7 @@ from ..domain.effects import normalize_effects
 from ..domain.decision_branches import normalize_player_branch_effects
 from ..domain.structured_conditions import normalize_conditions
 from ..i18n import Translator
+from ..domain.spirits import SpiritError, spirit_from_state
 
 
 def parse_conditions(
@@ -108,6 +109,29 @@ def _label(translate: Translator | None, key: str, default: str) -> str:
     return translate("admin_primitives", key, default=default) if translate else default
 
 
+def spirit_names(snapshot: Mapping[str, Any]) -> dict[str, str]:
+    records = snapshot.get("spirits", {})
+    if not isinstance(records, Mapping):
+        return {}
+    result = {}
+    for spirit_id in records:
+        if not isinstance(spirit_id, str):
+            continue
+        try:
+            result[spirit_id] = spirit_from_state(snapshot, spirit_id)["name"]
+        except SpiritError:
+            continue
+    return result
+
+
+def _spirit_name(spirit_id: str, names: Mapping[str, str] | None,
+                 translate: Translator | None) -> str:
+    label = names.get(spirit_id) if names else None
+    if label:
+        return f"{label} [{spirit_id}]"
+    return f"{_label(translate, 'spirit', 'Spirit ID')} [{spirit_id}]"
+
+
 def _country(ref: Any, translate: Translator | None) -> str:
     if ref == "acting":
         return _label(translate, "acting", "acting country")
@@ -134,7 +158,8 @@ def _operand(spec: Mapping[str, Any], translate: Translator | None) -> str:
 
 
 def render_condition(
-    condition: str | Mapping[str, Any], translate: Translator | None = None
+    condition: str | Mapping[str, Any], translate: Translator | None = None,
+    names: Mapping[str, str] | None = None,
 ) -> str:
     if isinstance(condition, str):
         return condition
@@ -142,9 +167,9 @@ def render_condition(
     if tag in {"all", "any"}:
         conjunction = "and" if tag == "all" else "or"
         joiner = f" {_label(translate, conjunction, conjunction.upper())} "
-        return "(" + joiner.join(render_condition(child, translate) for child in value) + ")"
+        return "(" + joiner.join(render_condition(child, translate, names) for child in value) + ")"
     if tag == "not":
-        return _label(translate, "not", "NOT") + " " + render_condition(value, translate)
+        return _label(translate, "not", "NOT") + " " + render_condition(value, translate, names)
     if tag == "compare":
         return (
             f"{_operand(value['left'], translate)} {value['op']} "
@@ -156,7 +181,8 @@ def render_condition(
             result += f" {_label(translate, 'with', 'with')} {_country(value['with'], translate)}"
         return result
     if tag == "spirit":
-        return f"Spirit [{value['id']}] {value['state']}"
+        return (f"{_spirit_name(value['id'], names, translate)} "
+                f"{_label(translate, 'spirit_' + value['state'], 'is ' + value['state'])}")
     country = _country(value["country"], translate)
     number = value.get("number")
     reference = f" #{number}" if number is not None else ""
@@ -173,18 +199,22 @@ def render_condition(
     return f"{country}{reference} {_label(translate, test, test.replace('_', ' '))}"
 
 
-def render_conditions_html(conditions: Any, translate: Translator | None = None) -> str:
+def render_conditions_html(conditions: Any, translate: Translator | None = None,
+                           names: Mapping[str, str] | None = None) -> str:
     return "\n".join(
-        f"• <code>{escape(render_condition(item, translate))}</code>"
+        f"• <code>{escape(render_condition(item, translate, names))}</code>"
         for item in conditions
     )
 
 
-def _effect_labels(effects: Any, translate: Translator | None) -> list[str]:
+def _effect_labels(effects: Any, translate: Translator | None,
+                   names: Mapping[str, str] | None = None) -> list[str]:
     lines = []
     for item in effects:
         if item["type"] in {"activate_spirit", "deactivate_spirit"}:
-            lines.append(f"{item['type'].replace('_', ' ')} [{item['spirit_id']}]")
+            verb = "Activate Spirit" if item["type"] == "activate_spirit" else "Deactivate Spirit"
+            lines.append(f"{_label(translate, item['type'], verb)} "
+                         f"{_spirit_name(item['spirit_id'], names, translate)}")
             continue
         if item["type"] == "add_global":
             label = f"global.{item['name']}"
@@ -196,9 +226,11 @@ def _effect_labels(effects: Any, translate: Translator | None) -> list[str]:
     return lines
 
 
-def render_effects_text(effects: Any, translate: Translator | None = None) -> str:
-    return ", ".join(_effect_labels(effects, translate))
+def render_effects_text(effects: Any, translate: Translator | None = None,
+                        names: Mapping[str, str] | None = None) -> str:
+    return ", ".join(_effect_labels(effects, translate, names))
 
 
-def render_effects_html(effects: Any, translate: Translator | None = None) -> str:
-    return "\n".join(f"• <code>{escape(line)}</code>" for line in _effect_labels(effects, translate))
+def render_effects_html(effects: Any, translate: Translator | None = None,
+                        names: Mapping[str, str] | None = None) -> str:
+    return "\n".join(f"• <code>{escape(line)}</code>" for line in _effect_labels(effects, translate, names))

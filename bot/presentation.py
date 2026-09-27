@@ -42,6 +42,40 @@ def render_markdown_html(text: str) -> str:
     return html.strip()
 
 
+def paginate_markdown_html(description: str) -> list[str]:
+    """Render untrusted Markdown as bounded, balanced Telegram HTML pages."""
+    if not description:
+        return [""]
+    rendered = render_markdown_html(escape(description, quote=False))
+    tokens = re.findall(r"<[^>]*>|&(?:#[0-9]+|#x[0-9a-fA-F]+|[A-Za-z]+);|[^<&]{1,80}|.",
+                        rendered, flags=re.DOTALL)
+    if any(len(token) > 900 for token in tokens):
+        return [escape(description[index:index + 350])
+                for index in range(0, len(description), 350)]
+    pages = []
+    current = ""
+    open_tags: list[tuple[str, str]] = []
+    for token in tokens:
+        next_tags = list(open_tags)
+        tag = re.match(r"<(/?)([A-Za-z][A-Za-z0-9]*)\b", token)
+        if tag:
+            name = tag.group(2).lower()
+            if tag.group(1):
+                if next_tags and next_tags[-1][0] == name:
+                    next_tags.pop()
+            elif not token.endswith("/>") and name not in {"br", "hr"}:
+                next_tags.append((name, token))
+        closing = "".join(f"</{name}>" for name, _ in reversed(next_tags))
+        if current and len(current) + len(token) + len(closing) > 1800:
+            pages.append(current + "".join(f"</{name}>" for name, _ in reversed(open_tags)))
+            current = "".join(opening for _, opening in open_tags)
+        current += token
+        open_tags = next_tags
+    if current:
+        pages.append(current)
+    return pages or [""]
+
+
 def modifier_label(modifier: str, translator: Optional[Translator] = None) -> str:
     canonical = MODIFIER_ALIASES.get(modifier, modifier)
     meta = MODIFIER_LABELS.get(canonical, {})
@@ -118,8 +152,16 @@ def describe_country(
     globals_text = "\n".join(
         f"{escape(global_label(key))}: {value}" for key, value in global_vars.items()
     )
+    spirits_text = ""
+    if country.active_spirits:
+        visible = country.active_spirits[:3]
+        names = "\n".join(f"• {escape(spirit.name[:30])}" for spirit in visible)
+        if len(country.active_spirits) > len(visible):
+            names += f"\n• +{len(country.active_spirits) - len(visible)}"
+        spirits_text = (f"\n\n<b>{escape(label('country_view', 'spirits_heading', 'National Spirits'))}</b>:\n"
+                        f"{names}")
     return (
-        f"{country.flag} <b>{country.name}</b>\n\n"
+        f"{escape(country.flag)} <b>{escape(country.name)}</b>\n\n"
         f"<b>{label('country', 'national_goal_heading', 'National Goal')}</b>: {goal_text}\n\n"
         f"<b>{label('country', 'description_heading', 'Description')}</b>:\n{description_text}\n\n"
         f"<b>{label('country', 'resources_heading', 'Resources')}</b>:\n"
@@ -128,6 +170,7 @@ def describe_country(
         f"<b>{label('country', 'disabled_resources_heading', 'Disabled Resources')}</b>: {disabled_text}\n\n"
         f"<b>{label('country', 'modifiers_heading', 'Modifiers')}</b>:\n{modifiers}\n\n"
         f"<b>{label('country', 'global_variables_heading', 'Global Variables')}</b>:\n{globals_text}"
+        f"{spirits_text}"
     )
 
 

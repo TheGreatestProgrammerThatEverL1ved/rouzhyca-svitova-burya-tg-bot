@@ -36,6 +36,7 @@ FIXED_WRAPPER_CONTEXTS = {
     "admin_campaign_effects.py": "campaign_effects",
     "admin_campaign_modifiers.py": "campaign_modifiers",
     "admin_triggers.py": "triggers",
+    "admin_spirits.py": "spirits",
 }
 IGNORED_DYNAMIC_WRAPPERS = {
     ("bot/keyboards.py", "_resolve_text"),
@@ -44,6 +45,7 @@ IGNORED_DYNAMIC_WRAPPERS = {
     ("bot/telegram/admin_campaign_effects.py", "_tr"),
     ("bot/telegram/admin_campaign_modifiers.py", "_tr"),
     ("bot/telegram/admin_triggers.py", "_tr"),
+    ("bot/telegram/admin_spirits.py", "_tr"),
     ("bot/telegram/admin_countries.py", "_translate"),
     ("bot/telegram/common.py", "translate"),
     ("bot/telegram/trades.py", "_resolve"),
@@ -52,6 +54,24 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/telegram/admin_spirits.py", "_reference_text", "spirits"): {
+        "reference_trigger_definition", "reference_trigger_occurrence",
+        "reference_resolution", "reference_scheduled_effect",
+        "reference_campaign_modifier",
+    },
+    ("bot/telegram/admin_spirits.py", "_button", "spirits"): {
+        "choose_country_button", "all_countries_button", "help", "new",
+        "edit_name", "edit_description", "append_description", "view_description",
+        "view_reference", "edit_modifiers", "save", "activate",
+        "deactivate", "delete", "confirm_delete", "back_to_editor",
+    },
+    ("bot/telegram/admin_spirits.py", "_prompt", "spirits"): {
+        "prompt_name", "prompt_description", "prompt_append", "prompt_modifier",
+    },
+    ("bot/telegram/admin_spirits.py", "handle_admin_spirits", "spirits"): {
+        "created", "updated", "unchanged", "stale_revision", "referenced",
+        "id_reserved", "not_found", "unauthorized",
+    },
     ("bot/telegram/admin_triggers.py", "_selector", "triggers"): {
         "select_source_country", "select_source_decision", "select_stage_country",
     },
@@ -64,6 +84,8 @@ DYNAMIC_KEYS_BY_SLOT = {
         "acting", "target_binding", "move_current", "move_source",
         "move_since_source", "and", "or", "not", "at_war", "with",
         "uses", "used_in", "used", "not_used", "set", "add",
+        "spirit", "spirit_active", "spirit_inactive",
+        "activate_spirit", "deactivate_spirit",
     },
     ("bot/telegram/trades.py", "set_trade_signature", "trade_errors"): {
         "not_part_of_trade", "missing_country", "stale_electorate",

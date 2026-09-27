@@ -411,10 +411,11 @@ def _format_condition_operand(token: str, translator: Optional[Translator]) -> s
 
 
 def _format_control_decision_condition(
-    condition: str | Mapping[str, Any], translator: Optional[Translator]
+    condition: str | Mapping[str, Any], translator: Optional[Translator],
+    spirit_names: Mapping[str, str] | None = None,
 ) -> str:
     if isinstance(condition, Mapping):
-        return render_condition(condition, translator)
+        return render_condition(condition, translator, spirit_names)
     comparison = parse_condition_comparison(condition)
     if not comparison:
         return condition

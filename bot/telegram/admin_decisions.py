@@ -33,7 +33,8 @@ from .admin_common import (
 )
 from .admin_entities import _resource_emojis, _show_country_list, _sorted_countries
 from .admin_help import render_admin_help
-from .admin_primitives import parse_assignments, parse_conditions, render_effects_html
+from .admin_primitives import parse_assignments, parse_conditions, render_effects_html, spirit_names
+from .spirit_authoring import begin as begin_spirit_authoring
 from .admin_decision_branches import _handle_control_decision_branch
 from .admin_decision_approvals import handle_editor as _handle_control_decision_approval
 from .admin_decision_slots import handle_editor as _handle_control_decision_slots
@@ -512,6 +513,7 @@ async def _render_control_decision_list(
     move_number = _current_move_number(snapshot)
     selection = snapshot.get("control_decision_choices", {}).get(country)
     usage_counts = _control_decision_usage_counts(snapshot, country, decisions)
+    names = spirit_names(snapshot)
     selected_number: Optional[int] = None
     if selection and int(selection.get("move", 0)) == move_number:
         try:
@@ -579,14 +581,15 @@ async def _render_control_decision_list(
                 if selected_number == number
                 else ""
             )
-            typed_text = render_effects_html(entry.get("effects", []), translate)
+            typed_text = render_effects_html(entry.get("effects", []), translate, names)
             branch_text = branch_summary(entry.get("player_branch"), db.get_player_language(
                 query.from_user.id if query is not None else 0), translate,
-                allow_country_bindings=bool(entry.get("target_slots")))
+                allow_country_bindings=bool(entry.get("target_slots")), spirit_names=names)
             approval_text = approval_summary(entry.get("approval_stages"), translate,
-                                             allow_country_bindings=bool(entry.get("target_slots")))
+                                             allow_country_bindings=bool(entry.get("target_slots")),
+                                             spirit_names=names)
             slot_text = slot_summary(entry.get("target_slots"), translate)
-            delayed_text = render_effects_html(entry.get("resolution_effects") or [], translate)
+            delayed_text = render_effects_html(entry.get("resolution_effects") or [], translate, names)
             changes_line = f"\n<code>{changes_text}</code>" if not typed_text or any((
                 entry.get("resource_changes"), entry.get("global_changes"),
                 entry.get("country_resource_changes"),
@@ -596,7 +599,7 @@ async def _render_control_decision_list(
                     "resolution", "immediate_heading", default="Immediate when consumed:")) + "</b>" + changes_line
             conditions = _normalise_condition_entries(entry.get("conditions"))
             condition_text = ", ".join(
-                escape(_format_control_decision_condition(item, translate))
+                escape(_format_control_decision_condition(item, translate, names))
                 for item in conditions
             )
             condition_line = (
@@ -790,6 +793,22 @@ async def _admin_control_decisions(
 
     if stage == "list":
         await _render_control_decision_list(context, state, db, country, query=query)
+        return
+
+    if stage == "sp" and len(params) == 3:
+        kind, operation = params[1:]
+        if kind == "c" and operation in {"active", "inactive"}:
+            target = ("decision_condition",)
+        elif kind == "e" and operation in {"activate", "deactivate"}:
+            target = ("decision_effect",)
+        else:
+            await query.answer(tr("selection_failed", default="Selection expired."), show_alert=True)
+            return
+        if not isinstance(state.get("pending_decision"), dict):
+            await query.answer(tr("selection_failed", default="Selection expired."), show_alert=True)
+            return
+        await begin_spirit_authoring(query, context, db, target=target, operation=operation,
+                                     back="admin:control_decisions:changes:editor")
         return
 
     if stage == "add":
@@ -1521,19 +1540,21 @@ async def _render_control_decision_changes_editor(
         emoji_map,
         translate,
     )
-    exact_text = render_effects_html(pending.get("effects", []), translate)
+    names = spirit_names(db.snapshot())
+    exact_text = render_effects_html(pending.get("effects", []), translate, names)
     branch_text = branch_summary(pending.get("player_branch"), db.get_player_language(
         query.from_user.id if query is not None else user_message.from_user.id
         if user_message is not None and getattr(user_message, "from_user", None) else 0), translate,
-        allow_country_bindings=bool(pending.get("target_slots")))
+        allow_country_bindings=bool(pending.get("target_slots")), spirit_names=names)
     approval_text = approval_summary(pending.get("approval_stages"), translate,
-                                     allow_country_bindings=bool(pending.get("target_slots")))
+                                     allow_country_bindings=bool(pending.get("target_slots")),
+                                     spirit_names=names)
     slot_text = slot_summary(pending.get("target_slots"), translate)
-    delayed_text = render_effects_html(pending.get("resolution_effects") or [], translate)
+    delayed_text = render_effects_html(pending.get("resolution_effects") or [], translate, names)
     has_legacy_changes = bool(resource_changes or global_changes or country_resource_changes)
     if conditions:
         condition_labels = [
-            _format_control_decision_condition(condition, translate)
+            _format_control_decision_condition(condition, translate, names)
             for condition in conditions
         ]
         conditions_summary = ", ".join(escape(condition) for condition in condition_labels)
@@ -1576,6 +1597,18 @@ async def _render_control_decision_changes_editor(
         has_selection=bool(scope and target),
         translate=translate,
     )
+    spirit_rows = [
+        [InlineKeyboardButton(translate("spirits", "require_active"),
+                              callback_data="admin:control_decisions:sp:c:active"),
+         InlineKeyboardButton(translate("spirits", "require_inactive"),
+                              callback_data="admin:control_decisions:sp:c:inactive")],
+        [InlineKeyboardButton(translate("spirits", "effect_activate"),
+                              callback_data="admin:control_decisions:sp:e:activate"),
+         InlineKeyboardButton(translate("spirits", "effect_deactivate"),
+                              callback_data="admin:control_decisions:sp:e:deactivate")],
+    ]
+    keyboard = InlineKeyboardMarkup([*keyboard.inline_keyboard[:-1], *spirit_rows,
+                                     keyboard.inline_keyboard[-1]])
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(

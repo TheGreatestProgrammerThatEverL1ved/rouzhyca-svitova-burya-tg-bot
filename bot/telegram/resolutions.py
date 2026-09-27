@@ -16,7 +16,7 @@ from ..domain.effects import EffectError
 from ..domain.ownership import player_controls_country
 from ..domain.target_slots import selected_effects, validate_selected_countries
 from ..roles import role_ids_from_state
-from .admin_primitives import render_effects_html
+from .admin_primitives import render_effects_html, render_effects_text, spirit_names
 from .common import get_translator
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 
@@ -54,7 +54,7 @@ def _may_view(db: Database, config: BotConfig, view: dict, actor_id: int) -> boo
     return False
 
 
-def _present_effects(effects: list[dict], view: dict, translate) -> str:
+def _present_effects(effects: list[dict], view: dict, translate, names=None) -> str:
     resolved = deepcopy(selected_effects(effects, view["target_slots"],
                                          view["target_bindings"]["countries"]))
     bindings = view["target_bindings"]["countries"]
@@ -66,7 +66,7 @@ def _present_effects(effects: list[dict], view: dict, translate) -> str:
             effect["target"] = {"fixed": view["source"]["country"]}
         elif isinstance(target, dict) and "binding" in target and target["binding"] in bindings:
             effect["target"] = {"fixed": bindings[target["binding"]]}
-    return render_effects_html(resolved, translate)
+    return render_effects_html(resolved, translate, names)
 
 
 async def show_inbox(query, context, config: BotConfig, db: Database,
@@ -110,6 +110,7 @@ async def show_detail(query, context, config: BotConfig, db: Database,
                       resolution_id: str) -> None:
     actor_id = query.from_user.id
     translate = get_translator(context, actor_id)
+    names = spirit_names(db.snapshot())
     service = ResolutionService(db, config=config)
     view = service.view(resolution_id, language=_language(db, actor_id))
     if not _is_player_choice(view) or not _may_view(db, config, view, actor_id):
@@ -147,8 +148,8 @@ async def show_detail(query, context, config: BotConfig, db: Database,
         chosen = next(option for option in previous["options"] if option["id"] == response["option_id"])
         lines.append(translate("resolution", "prior_stage", default="Stage {stage}: {option}",
                                stage=index + 1, option=escape(chosen["label"])))
-        prior_effects = (_present_effects(chosen["effects"], view, translate)
-                         if view["target_slots"] else render_effects_html(chosen["effects"], translate))
+        prior_effects = (_present_effects(chosen["effects"], view, translate, names)
+                         if view["target_slots"] else render_effects_html(chosen["effects"], translate, names))
         if prior_effects and view["outcome"] and view["outcome"]["status"] == "failure":
             lines.append(translate("resolution", "discarded_effects",
                                    default="Earlier successful-path effects were not applied."))
@@ -182,8 +183,8 @@ async def show_detail(query, context, config: BotConfig, db: Database,
             complete = True
         for option in view["stage"]["options"]:
             label = escape(option["label"])
-            effects = (_present_effects(option["effects"], view, translate)
-                       if view["target_slots"] else render_effects_html(option["effects"], translate))
+            effects = (_present_effects(option["effects"], view, translate, names)
+                       if view["target_slots"] else render_effects_html(option["effects"], translate, names))
             lines.append(f"\n• <b>{label}</b>" + (f"\n{effects}" if effects else ""))
             if option["result"] == "continue" and effects:
                 lines.append(translate("resolution", "deferred_effects",
@@ -228,6 +229,12 @@ async def show_detail(query, context, config: BotConfig, db: Database,
             lines.append(translate("resolution", "effects_applied",
                                    default="Branch effects applied."))
             for effect in applied:
+                if effect.get("type") in {"activate_spirit", "deactivate_spirit"}:
+                    label = render_effects_text([effect], translate, names)
+                    before = translate("spirits", "active" if effect["before"] else "inactive")
+                    after = translate("spirits", "active" if effect["after"] else "inactive")
+                    lines.append(f"• <code>{escape(label)}: {escape(before)} → {escape(after)}</code>")
+                    continue
                 target = (f"{effect['country']}.{effect['resource']}"
                           if "country" in effect else f"global.{effect['name']}")
                 lines.append(f"• <code>{escape(target)}: {effect['before']} → {effect['after']}</code>")

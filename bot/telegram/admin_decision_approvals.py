@@ -11,11 +11,12 @@ from telegram.constants import ParseMode
 from ..domain.decision_approvals import normalize_approval_stages
 from .admin_common import (_clear_awaiting_input, _display_input_prompt,
                            _store_message_context)
-from .admin_primitives import parse_branch_effects
+from .admin_primitives import parse_branch_effects, spirit_names
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 from .approval_presentation import approval_summary
 from .common import _set_awaiting_input
 from .admin_decision_bound_effects import start as start_bound_effect
+from .spirit_authoring import begin as begin_spirit_authoring
 
 
 async def _show_country_selector(query, db, page, translate, selected=None):
@@ -42,7 +43,8 @@ async def render_editor(context, state, db, *, query=None, user_message=None):
     except (TypeError, ValueError):
         stages, valid = [], False
     lines = [translate("resolution", "approval_editor_heading", default="<b>Ordered approvals</b>"),
-             approval_summary(raw, translate, allow_country_bindings=bool(pending.get("target_slots"))) or translate("resolution", "approval_empty", default="No approvals configured.")]
+             approval_summary(raw, translate, allow_country_bindings=bool(pending.get("target_slots")),
+                              spirit_names=spirit_names(db.snapshot())) or translate("resolution", "approval_empty", default="No approvals configured.")]
     rows = []
     if valid:
         for index, stage in enumerate(stages):
@@ -51,6 +53,13 @@ async def render_editor(context, state, db, *, query=None, user_message=None):
                                               callback_data=f"admin:control_decisions:approval:effects:{stage['id']}:accept"),
                          InlineKeyboardButton(text=translate("resolution", "edit_decline", default="❌ {stage} Decline effects", stage=index + 1),
                                               callback_data=f"admin:control_decisions:approval:effects:{stage['id']}:decline")])
+            for path in ("accept", "decline"):
+                rows.append([InlineKeyboardButton(
+                    text=translate("spirits", "effect_activate"),
+                    callback_data=f"admin:control_decisions:approval:sp:{stage['id']}:{path}:activate"),
+                    InlineKeyboardButton(
+                    text=translate("spirits", "effect_deactivate"),
+                    callback_data=f"admin:control_decisions:approval:sp:{stage['id']}:{path}:deactivate")])
             if pending.get("target_slots"):
                 rows.append([InlineKeyboardButton(
                     text=translate("resolution", "add_bound_accept", default="➕ Bound Accept effect"),
@@ -106,6 +115,17 @@ async def handle_editor(query, params, context, db, state):
         stages = normalize_approval_stages(raw, allow_country_bindings=bool(pending.get("target_slots"))) if raw is not None else []
     except (TypeError, ValueError):
         stages = None
+    if (action == "sp" and len(params) == 4
+            and params[2] in {"accept", "decline"}
+            and params[3] in {"activate", "deactivate"}):
+        if stages is None or not any(stage["id"] == params[1] for stage in stages):
+            await query.answer(translate("resolution", "stale_option", default="Stage no longer exists."), show_alert=True)
+            return
+        await begin_spirit_authoring(query, context, db,
+                                     target=("approval", params[1], params[2]),
+                                     operation=params[3],
+                                     back="admin:control_decisions:approval:list")
+        return
     if action == "clear":
         pending["approval_stages"] = None
         state.pop("approval_target_id", None)

@@ -18,6 +18,7 @@ AdminHelpTopic = Literal[
     "campaign_modifiers",
     "resource_caps",
     "triggers",
+    "spirits",
 ]
 
 
@@ -58,6 +59,8 @@ def _global_condition_help(translate: Translator) -> str:
 
 
 def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
+    if topic == "spirits":
+        return translate("admin_help", "spirits")
     if topic == "triggers":
         return translate("admin_help", "triggers", default=(
             "<b>Control Decision Triggers</b>\n"
