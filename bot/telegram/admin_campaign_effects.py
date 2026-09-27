@@ -66,7 +66,10 @@ def _parse_changes(value: str) -> Optional[dict[str, int]]:
     return changes
 
 
-def _effect_text(effect: Mapping[str, Any], translate: Translator, names=None) -> str:
+def _effect_text(
+    effect: Mapping[str, Any], translate: Translator,
+    names: Mapping[str, str] | None = None,
+) -> str:
     enabled = bool(effect.get("enabled", True))
     status = _tr(
         translate,
@@ -84,8 +87,10 @@ def _effect_text(effect: Mapping[str, Any], translate: Translator, names=None) -
         if target_mode == "all":
             targets_text = _tr(translate, "targets_all", "All countries")
         else:
-            names = ", ".join(escape(str(name)) for name in effect.get("target_countries", []))
-            targets_text = names or _tr(translate, "none", "None")
+            country_names = ", ".join(
+                escape(str(name)) for name in effect.get("target_countries", [])
+            )
+            targets_text = country_names or _tr(translate, "none", "None")
         changes = effect.get("resource_changes", {})
     end_move = effect.get("end_move")
     end_text = (
