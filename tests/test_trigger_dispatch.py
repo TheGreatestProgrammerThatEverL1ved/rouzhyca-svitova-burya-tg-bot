@@ -172,6 +172,98 @@ def test_missing_condition_target_is_terminal_failure(tmp_path):
     assert not _move(db, 3).failed_triggers
 
 
+@pytest.mark.parametrize("case, condition, status, reason", [
+    ("local_true", "money > 0", "applied", None),
+    ("foreign_casefold", "b.MONEY > 0", "applied", None),
+    ("global_alias", "global.move-number >= 3", "applied", None),
+    ("local_false", "money < 0", "skipped", "conditions_false"),
+    ("foreign_false", "B.money < 0", "skipped", "conditions_false"),
+    ("deleted_foreign", "B.money > 0", "failed", "invalid_conditions"),
+    ("missing_local_resource", "missing_resource > 0", "failed", "invalid_conditions"),
+    ("missing_foreign_resource", "B.missing_resource > 0", "failed", "invalid_conditions"),
+    ("missing_global", "global.missing_value > 0", "failed", "invalid_conditions"),
+    ("ended_war", "at war with B", "skipped", "conditions_false"),
+    ("deleted_war_opponent", "at war with B", "failed", "invalid_conditions"),
+])
+def test_due_legacy_condition_distinguishes_false_from_invalid(
+    tmp_path, case, condition, status, reason,
+):
+    db, decision = _setup(tmp_path)
+    if case in {"ended_war", "deleted_war_opponent"}:
+        db.start_war("A", "B")
+    _trigger(db, decision, delay=2, conditions=[condition])
+    _select(db)
+    _move(db, 1)
+    if case in {"deleted_foreign", "deleted_war_opponent"}:
+        db.commit(lambda state: state["countries"].pop("B"))
+    elif case == "ended_war":
+        db.end_war("A", "B")
+    due = _move(db, 2)
+    occurrence = _only(db)
+    assert occurrence["status"] == status
+    if status == "applied":
+        assert len(due.applied_triggers) == 1
+        assert db.snapshot()["countries"]["A"]["resources"]["money"] == 45
+    else:
+        assert occurrence["result"]["reason"] == reason
+        assert db.snapshot()["countries"]["A"]["resources"]["money"] == 40
+        assert len(due.skipped_triggers if status == "skipped" else due.failed_triggers) == 1
+    reloaded = Database(path=db.path, remote_mirror=None)
+    assert _only(reloaded)["status"] == status
+    assert _only(reloaded)["result"] == occurrence["result"]
+
+
+def test_skipped_legacy_condition_never_retries_when_it_becomes_true(tmp_path):
+    db, decision = _setup(tmp_path)
+    _trigger(db, decision, delay=2, conditions=["B.money > 100"])
+    _select(db)
+    _move(db, 1)
+    assert _move(db, 2).skipped_triggers[0]["result"]["reason"] == "conditions_false"
+    db.commit(lambda state: state["countries"]["B"]["resources"].update(money=101))
+    db = Database(path=db.path, remote_mirror=None)
+    assert not _move(db, 3).applied_triggers
+    assert _only(db)["status"] == "skipped"
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 40
+
+
+def test_failed_legacy_condition_never_retries_after_target_is_recreated(tmp_path):
+    db, decision = _setup(tmp_path)
+    _trigger(db, decision, delay=2, conditions=["B.money > 0"])
+    _select(db)
+    _move(db, 1)
+    db.commit(lambda state: state["countries"].pop("B"))
+    assert _move(db, 2).failed_triggers[0]["result"]["reason"] == "invalid_conditions"
+    db.create_country("B", _country())
+    db = Database(path=db.path, remote_mirror=None)
+    assert not _move(db, 3).applied_triggers
+    assert _only(db)["status"] == "failed"
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 40
+
+
+@pytest.mark.parametrize("action_kind", ["effects", "resolution"])
+def test_invalid_legacy_condition_cannot_apply_effect_or_create_request(tmp_path, action_kind):
+    db, decision = _setup(tmp_path)
+    if action_kind == "resolution":
+        action = {"kind": "resolution", "title": "Later", "description": "Respond",
+                  "stages": [{"id": "choice", "kind": "choice",
+                              "scope": {"kind": "country", "country": "A"},
+                              "options": [{"id": "yes", "label": "Yes", "result": "success",
+                                           "effects": []}]}]}
+    else:
+        action = {"kind": "effects", "effects": [
+            {"type": "add_resource", "target": "acting", "resource": "money", "value": 10},
+        ]}
+    _trigger(db, decision, delay=2, conditions=["money < 0", "B.money > 0"], action=action)
+    _select(db)
+    _move(db, 1)
+    db.commit(lambda state: state["countries"].pop("B"))
+    due = _move(db, 2)
+    assert due.failed_triggers[0]["result"]["reason"] == "invalid_conditions"
+    assert due.applied_triggers == due.dispatched_triggers == due.created_resolution_ids == []
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 40
+    assert db.snapshot()["resolutions"] == {}
+
+
 @pytest.mark.parametrize("kind", ["choice", "country_approval", "admin_approval"])
 def test_resolution_is_actionable_once_at_due_move(tmp_path, kind):
     db, decision = _setup(tmp_path)

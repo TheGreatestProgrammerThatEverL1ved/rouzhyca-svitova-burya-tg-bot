@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import math
 import operator
 import re
 from typing import Any, Mapping, Optional
 
 from .resources import resource_value
-from .structured_conditions import EvaluationContext, evaluate_tree
+from .structured_conditions import ConditionError, EvaluationContext, evaluate_tree
 
 _OPERATORS = {
     ">": operator.gt,
@@ -245,6 +246,35 @@ def conditions_pass(
     *, context: EvaluationContext | None = None,
 ) -> bool:
     return not any(condition_failures(definition, state, country, context=context))
+
+
+def strict_conditions_pass(
+    definition: Mapping[str, Any], state: Mapping[str, Any], context: EvaluationContext,
+) -> bool:
+    """Evaluate due Trigger conditions, rejecting unresolved legacy references."""
+    country = context.acting_country
+    results = []
+    for entry in conditions(definition.get("conditions")):
+        if isinstance(entry, Mapping):
+            results.append(evaluate_tree(entry, state, context))
+            continue
+        if not condition_is_supported(entry):
+            raise ConditionError(f"unsupported condition: {entry}")
+        war = _WAR.match(entry)
+        if war:
+            if match_country(state, country) is None:
+                raise ConditionError(f"unknown country: {country}")
+            opponent = war.group(1).strip() if war.group(1) else None
+            if opponent is not None and match_country(state, opponent) is None:
+                raise ConditionError(f"unknown country: {opponent}")
+        else:
+            left, _, right = parse_condition_comparison(entry)
+            for token in (left, right):
+                value = operand(token, state, country)
+                if value is None or not math.isfinite(value):
+                    raise ConditionError(f"unknown or invalid condition operand: {token.strip()}")
+        results.append(condition_passes(entry, state, country))
+    return all(results)
 
 
 def country_changes(raw: Any) -> dict[str, dict[str, int]]:

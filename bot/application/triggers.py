@@ -11,7 +11,7 @@ from ..config import BotConfig
 from ..database import Database
 from ..domain.effects import apply_effects
 from ..domain.moves import MoveResult
-from ..domain.state_changes import conditions_pass
+from ..domain.state_changes import strict_conditions_pass
 from ..domain.structured_conditions import EvaluationContext
 from ..domain.triggers import TriggerError, normalize_definition, normalize_occurrence, valid_records
 from ..roles import role_ids_from_state
@@ -52,8 +52,7 @@ def dispatch_due_occurrences(state: dict[str, Any], entered_move: int,
         )
         record = records[occurrence["id"]]
         try:
-            eligible = conditions_pass(occurrence, state, context_data["acting_country"],
-                                       context=context)
+            eligible = strict_conditions_pass(occurrence, state, context)
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
             record["status"] = "failed"
             record["result"] = {"move": entered_move, "reason": "invalid_conditions",
