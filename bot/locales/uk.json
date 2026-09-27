@@ -997,7 +997,7 @@
     "invalid_callback": "Недійсна кнопка запиту.",
     "inbox_button": "🔀 Очікувані рішення",
     "fallback_button": "🔀 Очікувані рішення",
-    "notification": "Вибір гравця для {country} доступний у ході {move}. Контрольне рішення використано попереднього ходу.",
+    "notification": "Вибір гравця для {country} доступний у ході {move}.",
     "open_button": "Відкрити запит",
     "immediate_heading": "Негайно під час використання:",
     "invalid_definition": "Налаштування вибору гравця недійсне: {detail}",

@@ -9,7 +9,10 @@ from ..database import Database
 from ..domain.moves import MoveResult, current_move, resolve_move
 from ..domain.decision_history import legacy_definition_id
 from ..domain.state_changes import apply_changes
+from ..domain.campaign_modifiers import resolve_all_effective_modifiers
+from ..domain.economy import enforce_caps
 from .resolutions import create_resolution_in_state
+from .triggers import dispatch_due_occurrences
 
 
 class StaleMoveError(ValueError):
@@ -104,6 +107,10 @@ class MoveService:
                 if created.status != "created":
                     raise ValueError("duplicate resolution for consumed decision")
                 result.created_resolution_ids.append(created.resolution["id"])
+            if dispatch_due_occurrences(state, expected_move + 1, result):
+                cap_modifiers = resolve_all_effective_modifiers(deepcopy(state))
+                for name, info in state.get("countries", {}).items():
+                    enforce_caps(info, effective_caps, cap_modifiers.get(name, {}))
             result.state = state
 
         self._database.commit(commit)

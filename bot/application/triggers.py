@@ -3,19 +3,119 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
+from time import time
 from typing import Any, Mapping
 from uuid import uuid4
 
 from ..config import BotConfig
 from ..database import Database
-from ..domain.triggers import TriggerError, normalize_definition
+from ..domain.effects import apply_effects
+from ..domain.moves import MoveResult
+from ..domain.state_changes import conditions_pass
+from ..domain.structured_conditions import EvaluationContext
+from ..domain.triggers import TriggerError, normalize_definition, normalize_occurrence, valid_records
 from ..roles import role_ids_from_state
+from .resolutions import create_resolution_in_state
 
 
 @dataclass(frozen=True)
 class TriggerResult:
     status: str
     definition: dict[str, Any] | None = None
+
+
+def dispatch_due_occurrences(state: dict[str, Any], entered_move: int,
+                             result: MoveResult) -> bool:
+    """Resolve due snapshots within the caller's move transaction.
+
+    Returns whether an effect bundle applied, so the caller can repeat cap handling.
+    """
+    records = state.get("trigger_occurrences", {})
+    candidates = {
+        key: value for key, value in records.items()
+        if isinstance(value, Mapping) and value.get("status") == "pending"
+        and type(value.get("due_move")) is int and value["due_move"] <= entered_move
+    } if isinstance(records, Mapping) else {}
+    due = sorted(
+        valid_records(candidates, normalize_occurrence),
+        key=lambda record: (record["due_move"], record["id"]),
+    )
+    applied = False
+    for occurrence in due:
+        context_data = occurrence["context"]
+        context = EvaluationContext(
+            context_data["acting_country"], entered_move,
+            source_move=context_data["source_move"],
+            source_occurrence_id=context_data["source_occurrence_id"],
+            target_bindings=context_data["target_bindings"],
+            resource_bindings=context_data["resource_bindings"],
+        )
+        record = records[occurrence["id"]]
+        try:
+            eligible = conditions_pass(occurrence, state, context_data["acting_country"],
+                                       context=context)
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            record["status"] = "failed"
+            record["result"] = {"move": entered_move, "reason": "invalid_conditions",
+                                "detail": str(exc)}
+            result.failed_triggers.append(deepcopy(record))
+            continue
+        if not eligible:
+            record["status"] = "skipped"
+            record["result"] = {"move": entered_move, "reason": "conditions_false"}
+            result.skipped_triggers.append(deepcopy(record))
+            continue
+        if occurrence["action"]["kind"] == "effects":
+            try:
+                effects = apply_effects(state, occurrence["action"], context)
+            except (ValueError, TypeError, KeyError, AttributeError) as exc:
+                record["status"] = "failed"
+                record["result"] = {"move": entered_move, "reason": "invalid_effects",
+                                    "detail": str(exc)}
+                result.failed_triggers.append(deepcopy(record))
+                continue
+            record["status"] = "applied"
+            record["result"] = {"move": entered_move, "effects": effects}
+            result.applied_triggers.append(deepcopy(record))
+            applied = True
+            continue
+        action = occurrence["action"]
+        source = occurrence["source"]
+        now = time()
+        candidate = {
+            "id": uuid4().hex, "revision": 1,
+            "source": {"kind": "trigger", "id": occurrence["trigger"]["id"],
+                       "country": source["country"], "use_id": occurrence["id"],
+                       "move": source["use_move"], "definition": occurrence,
+                       "title": action["title"], "description": action["description"]},
+            "available_move": entered_move, "stages": action["stages"],
+            "current_stage": 0, "stage_revision": 1, "responses": [],
+            "target_bindings": {"countries": context_data["target_bindings"],
+                                "resources": context_data["resource_bindings"]},
+            **({"target_slots": action["target_slots"], "proposal_option_id": None}
+               if "target_slots" in action else {}),
+            "status": "pending", "outcome": None,
+            "audit": {"created_at": now, "updated_at": now,
+                      "resolved_at": None, "resolved_move": None},
+        }
+        try:
+            created = create_resolution_in_state(state, candidate)
+            if created.status not in {"created", "already_exists"}:
+                raise TriggerError(f"resolution {created.status}")
+            resolution_id = created.resolution["id"]
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            record["status"] = "failed"
+            record["result"] = {"move": entered_move, "reason": "invalid_resolution",
+                                "detail": str(exc)}
+            result.failed_triggers.append(deepcopy(record))
+            continue
+        record["status"] = "dispatched"
+        record["resolution_id"] = resolution_id
+        record["result"] = {"move": entered_move, "resolution_id": resolution_id}
+        result.dispatched_triggers.append(deepcopy(record))
+        if created.status == "created":
+            result.created_resolution_ids.append(resolution_id)
+    return applied
 
 
 class TriggerService:

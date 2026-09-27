@@ -103,7 +103,7 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
                 await context.bot.send_message(
                     chat_id=actor_id,
                     text=(translator("resolution", "notification",
-                                     default="A player choice for {country} is available in move {move}. The Control Decision was consumed in the previous move.",
+                                     default="A player choice for {country} is available in move {move}.",
                                      country=view["source"]["country"], move=view["available_move"])
                           if view["stage"]["kind"] == "choice" else
                           translator("resolution", "stage_notification",

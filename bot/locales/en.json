@@ -997,7 +997,7 @@
     "invalid_callback": "Invalid request button.",
     "inbox_button": "🔀 Pending resolutions",
     "fallback_button": "🔀 Pending resolutions",
-    "notification": "A player choice for {country} is available in move {move}. The Control Decision was consumed in the previous move.",
+    "notification": "A player choice for {country} is available in move {move}.",
     "open_button": "Open request",
     "immediate_heading": "Immediate when consumed:",
     "invalid_definition": "Player choice configuration is invalid: {detail}",

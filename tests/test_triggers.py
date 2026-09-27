@@ -89,7 +89,8 @@ def test_consumption_snapshots_multiple_triggers_and_reloads(tmp_path):
     assert {item["trigger"]["id"] for item in records} == {first["id"], second["id"]}
     use_id = state["control_decision_history"]["uses"][0]["id"]
     assert all(item["source"]["use_id"] == use_id and item["source"]["use_move"] == 1
-               and item["status"] == "pending" and item["result"] is None for item in records)
+               for item in records)
+    assert {item["due_move"]: item["status"] for item in records} == {2: "skipped", 4: "pending"}
     assert state["countries"]["A"]["resources"]["money"] == 2
     replay = deepcopy(state)
     assert schedule_decision_use(replay, state["control_decision_history"]["uses"][0]) == []

@@ -24,6 +24,10 @@ class MoveResult:
     branch_uses: list[dict[str, Any]] = field(default_factory=list)
     created_trigger_ids: list[str] = field(default_factory=list)
     created_resolution_ids: list[str] = field(default_factory=list)
+    applied_triggers: list[dict[str, Any]] = field(default_factory=list)
+    skipped_triggers: list[dict[str, Any]] = field(default_factory=list)
+    failed_triggers: list[dict[str, Any]] = field(default_factory=list)
+    dispatched_triggers: list[dict[str, Any]] = field(default_factory=list)
     applied_scheduled_effects: list[dict[str, Any]] = field(default_factory=list)
     skipped_scheduled_effects: list[dict[str, Any]] = field(default_factory=list)
 
