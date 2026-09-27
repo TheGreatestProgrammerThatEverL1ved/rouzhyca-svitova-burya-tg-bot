@@ -56,7 +56,7 @@ def _multiplier(value: Any) -> float:
         raise ValueError("multiplier must be numeric")
     try:
         multiplier = float(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("multiplier must be numeric") from exc
     if not math.isfinite(multiplier) or multiplier <= 0:
         raise ValueError("multiplier must be a positive finite number")
@@ -245,6 +245,17 @@ def _resolve_effective_modifiers_from_models(
         applicable.append(modifier)
     for modifier in sorted(applicable, key=lambda item: item.id):
         effective[modifier.modifier_key] *= modifier.multiplier
+    from .spirits import SpiritError, spirit_from_state
+    spirits = state.get("spirits", {})
+    if isinstance(spirits, Mapping):
+        for spirit_id in sorted(key for key in spirits if isinstance(key, str)):
+            try:
+                spirit = spirit_from_state(state, spirit_id)
+            except (SpiritError, TypeError):
+                continue
+            if spirit["active"] and spirit["country"] == resolved_country:
+                for key, multiplier in spirit["modifiers"].items():
+                    effective[key] *= multiplier
     return effective
 
 

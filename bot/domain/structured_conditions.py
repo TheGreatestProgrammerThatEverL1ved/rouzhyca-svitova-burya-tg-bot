@@ -145,6 +145,13 @@ def validate_tree(tree: Any, *, global_only: bool = False) -> int:
             _country_ref(data["country"])
             if "with" in data:
                 _country_ref(data["with"])
+        elif tag == "spirit":
+            _keys(data, {"id", "state"})
+            _name(data["id"])
+            if len(data["id"]) > 64:
+                raise ConditionError("invalid Spirit id")
+            if not isinstance(data["state"], str) or data["state"] not in {"active", "inactive"}:
+                raise ConditionError("invalid Spirit state test")
         elif tag == "decision":
             if global_only:
                 raise ConditionError("decision reference in global condition")
@@ -279,6 +286,14 @@ def evaluate_tree(tree: Mapping[str, Any], state: Mapping[str, Any], context: Ev
                 and (opponent is None or opponent in war.get("countries", []))
                 for war in state.get("wars", {}).values()
             )
+        elif tag == "spirit":
+            from .spirits import SpiritError, spirit_from_state
+            try:
+                spirit = spirit_from_state(state, data["id"])
+            except SpiritError as exc:
+                raise ConditionError(str(exc)) from exc
+            result = spirit["active"] == (data["state"] == "active")
+            foreign = False
         else:
             country, foreign = resolve_country(data["country"], state, context)
             test = data["test"]

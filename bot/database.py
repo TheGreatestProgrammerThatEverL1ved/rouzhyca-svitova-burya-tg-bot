@@ -79,6 +79,8 @@ DEFAULT_DB: Dict[str, Any] = {
     "trigger_occurrences": {},
     "scheduled_campaign_effects": [],
     "campaign_modifiers": [],
+    "spirits": {},
+    "retired_spirit_ids": [],
     "wars": {},
     "text_overrides": {},
     "locale_overrides": {},
@@ -758,7 +760,7 @@ class Database:
                                             "resolution_effects") if decision.get(key) is not None},
             countries=self.snapshot().get("countries", {}))
         if runtime["target_slots"] and any(
-            effect["type"] != "add_global" and (
+            effect["type"] in {"add_resource", "set_resource"} and (
                 isinstance(effect["target"], dict) and "binding" in effect["target"]
                 or isinstance(effect["resource"], dict) and "binding" in effect["resource"])
             for effect in effects

@@ -155,6 +155,8 @@ def render_condition(
         if "with" in value:
             result += f" {_label(translate, 'with', 'with')} {_country(value['with'], translate)}"
         return result
+    if tag == "spirit":
+        return f"Spirit [{value['id']}] {value['state']}"
     country = _country(value["country"], translate)
     number = value.get("number")
     reference = f" #{number}" if number is not None else ""
@@ -181,6 +183,9 @@ def render_conditions_html(conditions: Any, translate: Translator | None = None)
 def _effect_labels(effects: Any, translate: Translator | None) -> list[str]:
     lines = []
     for item in effects:
+        if item["type"] in {"activate_spirit", "deactivate_spirit"}:
+            lines.append(f"{item['type'].replace('_', ' ')} [{item['spirit_id']}]")
+            continue
         if item["type"] == "add_global":
             label = f"global.{item['name']}"
         else:

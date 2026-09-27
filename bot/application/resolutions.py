@@ -137,6 +137,13 @@ def _configuration_issues(
                         or type(globals_map[effect["name"]]) is not int):
                     issues.append(f"invalid global target: {effect['name']}")
                 continue
+            if effect["type"] in {"activate_spirit", "deactivate_spirit"}:
+                from ..domain.spirits import SpiritError, spirit_from_state
+                try:
+                    spirit_from_state(state, effect["spirit_id"])
+                except SpiritError as exc:
+                    issues.append(str(exc))
+                continue
             target = effect["target"]
             if target == "acting":
                 country = source_country

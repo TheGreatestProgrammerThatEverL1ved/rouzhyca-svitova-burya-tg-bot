@@ -69,7 +69,7 @@ def validate_slot_effects(slots: list[dict[str, Any]], bundles: list[Any]) -> No
     declared = {name for slot in slots for name in slot["bindings"]}
     for raw in bundles:
         for effect in normalize_effects(raw):
-            if effect["type"] == "add_global":
+            if effect["type"] in {"add_global", "activate_spirit", "deactivate_spirit"}:
                 continue
             target = effect["target"]
             if isinstance(target, Mapping) and "binding" in target:
@@ -85,7 +85,7 @@ def selected_effects(effects: list[dict[str, Any]], slots: list[dict[str, Any]],
                      bindings: Mapping[str, str]) -> list[dict[str, Any]]:
     optional = {name for slot in slots for name in slot["bindings"][slot["min"]:]}
     return [effect for effect in effects if not (
-        effect["type"] != "add_global" and isinstance(effect["target"], Mapping)
+        effect["type"] in {"add_resource", "set_resource"} and isinstance(effect["target"], Mapping)
         and effect["target"].get("binding") in optional
         and effect["target"]["binding"] not in bindings)]
 

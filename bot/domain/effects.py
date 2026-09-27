@@ -9,6 +9,7 @@ from .structured_conditions import (
     ConditionError, EvaluationContext, _country_ref, _name, _resource_name,
     resolve_country, resolve_resource,
 )
+from .spirits import SpiritError, spirit_from_state
 
 
 class EffectError(ValueError):
@@ -24,13 +25,20 @@ def normalize_effects(raw: Any) -> list[dict[str, Any]]:
         if not isinstance(entry, Mapping) or not isinstance(entry.get("type"), str):
             raise EffectError("invalid effect operation")
         kind = entry["type"]
-        expected = {"type", "target", "resource", "value"} if kind in {"set_resource", "add_resource"} else {"type", "name", "value"} if kind == "add_global" else set()
+        expected = ({"type", "target", "resource", "value"} if kind in {"set_resource", "add_resource"}
+                    else {"type", "name", "value"} if kind == "add_global"
+                    else {"type", "spirit_id"} if kind in {"activate_spirit", "deactivate_spirit"}
+                    else set())
         if not expected or set(entry) != expected:
             raise EffectError("invalid effect operation fields")
-        if type(entry["value"]) is not int:
+        if "value" in expected and type(entry["value"]) is not int:
             raise EffectError("effect value must be an integer")
         try:
-            if kind == "add_global":
+            if kind in {"activate_spirit", "deactivate_spirit"}:
+                _name(entry["spirit_id"])
+                if len(entry["spirit_id"]) > 64:
+                    raise EffectError("invalid Spirit id")
+            elif kind == "add_global":
                 _name(entry["name"])
                 if entry["name"] == "move_number":
                     raise EffectError("move_number cannot be changed by an effect")
@@ -85,8 +93,24 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
     assignments: set[tuple[str, str]] = set()
     changed_countries: set[str] = set()
     changed_globals = False
+    changed_spirits: set[str] = set()
     for operation in [*_legacy_operations(definition), *typed]:
         kind = operation["type"]
+        if kind in {"activate_spirit", "deactivate_spirit"}:
+            spirit_id = operation["spirit_id"]
+            try:
+                spirit = spirit_from_state(staged, spirit_id)
+            except SpiritError as exc:
+                raise EffectError(str(exc)) from exc
+            before = spirit["active"]
+            after = kind == "activate_spirit"
+            if before != after:
+                staged["spirits"][spirit_id]["active"] = after
+                staged["spirits"][spirit_id]["revision"] += 1
+                changed_spirits.add(spirit_id)
+            outcomes.append({"type": kind, "spirit_id": spirit_id,
+                             "before": before, "after": after})
+            continue
         value = operation["value"]
         if kind == "add_global":
             globals_map = staged.setdefault("global_variables", {})
@@ -153,4 +177,6 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
     if changed_globals:
         state.setdefault("global_variables", {}).clear()
         state["global_variables"].update(staged["global_variables"])
+    for spirit_id in changed_spirits:
+        state["spirits"][spirit_id] = staged["spirits"][spirit_id]
     return outcomes

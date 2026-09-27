@@ -15,6 +15,7 @@ from .domain.structured_conditions import normalize_conditions
 from .domain.effects import normalize_effects
 from .domain.resolutions import normalize_resolutions
 from .domain.triggers import normalize_collection, normalize_definition, normalize_occurrence
+from .domain.spirits import normalize_spirits
 from .domain.decision_branches import normalize_player_branch
 from .domain.decision_approvals import normalize_approval_stages
 from .domain.target_slots import normalize_runtime_definition
@@ -434,6 +435,17 @@ class DatabaseNormalizer:
                 if normalized != data[key]:
                     pending_write = True
                 data[key] = normalized
+        if "spirits" not in data:
+            data["spirits"] = {}
+            pending_write = True
+        else:
+            normalized = normalize_spirits(data["spirits"])
+            if normalized != data["spirits"]:
+                pending_write = True
+            data["spirits"] = normalized
+        if "retired_spirit_ids" not in data:
+            data["retired_spirit_ids"] = []
+            pending_write = True
         scheduled_effects = normalize_scheduled_effects(
             data.get("scheduled_campaign_effects")
         )

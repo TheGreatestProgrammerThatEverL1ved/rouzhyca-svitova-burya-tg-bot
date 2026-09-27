@@ -12,7 +12,7 @@ def normalize_player_branch_effects(raw: Any, *, allow_country_bindings: bool = 
     if len(effects) > 8:
         raise ValueError("player branch supports at most 8 effects per option")
     for effect in effects:
-        if effect["type"] == "add_global":
+        if effect["type"] in {"add_global", "activate_spirit", "deactivate_spirit"}:
             continue
         target = effect["target"]
         if isinstance(target, Mapping) and "binding" in target and not allow_country_bindings:

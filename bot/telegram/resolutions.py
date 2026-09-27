@@ -59,7 +59,7 @@ def _present_effects(effects: list[dict], view: dict, translate) -> str:
                                          view["target_bindings"]["countries"]))
     bindings = view["target_bindings"]["countries"]
     for effect in resolved:
-        if effect["type"] == "add_global":
+        if effect["type"] in {"add_global", "activate_spirit", "deactivate_spirit"}:
             continue
         target = effect["target"]
         if target == "acting":
