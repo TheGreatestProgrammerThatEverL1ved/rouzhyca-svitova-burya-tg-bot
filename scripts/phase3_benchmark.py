@@ -513,7 +513,8 @@ def benchmark_scenario(scenario: Scenario, directory: Path, quick: bool) -> list
             scenario.name,
             "move_service_progress_commit",
             lambda: _database_from_state(database_path, state),
-            lambda prepared: MoveService(prepared).progress(caps=CAPS),
+            lambda prepared: MoveService(prepared).progress(
+                caps=CAPS, expected_move=state["global_variables"]["move_number"]),
             warmups=medium_warmups,
             iterations=io_iterations,
         ),
@@ -701,7 +702,8 @@ def persistence_counts(state: dict[str, Any], directory: Path) -> dict[str, dict
     names = list(state["countries"])
     trade = _trade_for_state(state)
     operations: dict[str, Callable[[Database], Any]] = {
-        "move_service_progress": lambda database: MoveService(database).progress(caps=CAPS),
+        "move_service_progress": lambda database: MoveService(database).progress(
+            caps=CAPS, expected_move=state["global_variables"]["move_number"]),
         "global_resource_adjustment": _global_adjustment,
         "trade_execute": lambda database: TradeService(database).execute(trade, caps=CAPS),
         "building_purchase": lambda database: CountryService(database).purchase_building(

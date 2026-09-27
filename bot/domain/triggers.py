@@ -180,22 +180,37 @@ def normalize_collection(raw: Any, normalize_item: Callable[[Any], dict[str, Any
     return result
 
 
+def _matching_definitions(definitions: Any, country: str, decision_id: str) -> Iterator[dict[str, Any]]:
+    for definition in valid_records(definitions, normalize_definition):
+        source = definition["source"]
+        if definition["enabled"] and source["country"] == country and source["decision_id"] == decision_id:
+            yield definition
+
+
+def decision_use_scheduling_issue(state: Mapping[str, Any], country: str, decision_id: str) -> str | None:
+    """Check whether a matching follow-up has a durable collection to enter."""
+    if isinstance(state.get("trigger_occurrences", {}), dict):
+        return None
+    if any(_matching_definitions(state.get("trigger_definitions", {}), country, decision_id)):
+        return "trigger_occurrences collection is malformed"
+    return None
+
+
 def schedule_decision_use(state: dict[str, Any], use: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Accept snapshots only when the dated use is first appended in this transaction."""
     definitions = state.get("trigger_definitions", {})
     occurrences = state.setdefault("trigger_occurrences", {})
+    matching = list(_matching_definitions(definitions, use["country"], use["definition_id"]))
     if not isinstance(occurrences, dict):
-        # There is nowhere to append without replacing the malformed collection.
+        if matching:
+            raise TriggerError("trigger_occurrences collection is malformed")
         return []
     existing_pairs = {
         (record["trigger"]["id"], record["trigger"]["revision"], record["source"]["use_id"])
         for record in valid_records(occurrences, normalize_occurrence)
     }
     created = []
-    for definition in valid_records(definitions, normalize_definition):
-        source = definition["source"]
-        if not definition["enabled"] or source["country"] != use["country"] or source["decision_id"] != use["definition_id"]:
-            continue
+    for definition in matching:
         pair = definition["id"], definition["revision"], use["id"]
         if pair in existing_pairs:
             continue
@@ -217,7 +232,7 @@ def schedule_decision_use(state: dict[str, Any], use: Mapping[str, Any]) -> list
                         "target_bindings": {}, "resource_bindings": {}},
             "status": "pending", "result": None, "resolution_id": None,
         })
-        occurrences[occurrence_id] = record
         existing_pairs.add(pair)
         created.append(deepcopy(record))
+    occurrences.update({record["id"]: record for record in created})
     return created

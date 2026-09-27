@@ -11,7 +11,7 @@ from .economy import calculate_production, enforce_caps
 from .resources import BASE_RESOURCES, apply_resource_change
 from .decision_history import append_use, count as decision_use_count, legacy_definition_id
 from .target_slots import normalize_runtime_definition
-from .triggers import schedule_decision_use
+from .triggers import decision_use_scheduling_issue, schedule_decision_use
 
 
 @dataclass
@@ -113,6 +113,13 @@ def resolve_move(
                     "approval_definition": "approval_stages" in entry,
                 }
                 continue
+        scheduling_issue = decision_use_scheduling_issue(state, name, definition_id)
+        if scheduling_issue:
+            result.failed_decisions[name] = {
+                "number": entry.get("number"), "name": entry.get("name"),
+                "reason": "trigger_scheduling_unavailable", "detail": scheduling_issue,
+            }
+            continue
         apply_changes(state, name, entry)
         use = append_use(state, name, entry, move)
         result.created_trigger_ids.extend(

@@ -10,6 +10,7 @@
     "no_decision": "Country ({country}) didn't perform any control decision this move",
     "decision_branch_consumed": "Country ({country}) consumed decision {decision}: immediate changes {changes}; player choice available next move.",
     "decision_branch_invalid": "Country ({country}) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.",
+    "decision_trigger_unavailable": "Country ({country}) could not consume its Control Decision because delayed follow-ups cannot be saved; contact an Admin.",
     "decision_approval_consumed": "Country ({country}) consumed decision {decision}: immediate changes {changes}; approval stages available next move.",
     "decision_approval_invalid": "Country ({country}) could not consume its Control Decision because an approval is misconfigured; contact an Admin."
   },

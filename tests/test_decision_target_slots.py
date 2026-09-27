@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from bot.application import DecisionWarService, MoveService
+from bot.application import DecisionWarService, MoveService, TriggerService
 from bot.application.resolutions import ResolutionService
 from bot.config import BotConfig
 from bot.database import Database
@@ -533,6 +533,32 @@ async def _routed_forged_stale_selector_and_back_preserves_proposal(tmp_path):
 
 def test_move_broadcast_names_choice_before_later_approval(tmp_path):
     asyncio.run(_move_broadcast_names_choice_before_later_approval(tmp_path))
+
+
+def test_move_broadcast_reports_unavailable_trigger_storage(tmp_path):
+    asyncio.run(_move_broadcast_reports_unavailable_trigger_storage(tmp_path))
+
+
+async def _move_broadcast_reports_unavailable_trigger_storage(tmp_path):
+    db, config = _world(tmp_path)
+    decision = db.upsert_control_decision("Bulgaria", {
+        "number": 1, "name": "Delayed source", "resource_changes": {"money": 2},
+    })
+    TriggerService(db, config=config).save(actor_user_id=90, candidate={
+        "name": "Follow up", "enabled": True,
+        "source": {"kind": "decision_used", "country": "Bulgaria",
+                   "decision_id": decision["id"]},
+        "delay_moves": 1, "action": {"kind": "effects", "effects": [
+            {"type": "add_global", "name": "tension", "value": 1}]},
+    })
+    db.commit(lambda state: state.__setitem__("trigger_occurrences", ["malformed"]))
+    DecisionWarService(db).select_decision(country="Bulgaria", number=1)
+    context = _context(db, config)
+    await admin_moves.perform_next_move(context, config, db, expected_move=1)
+    announcements = [call.kwargs["text"] for call in context.bot.send_message.await_args_list]
+    assert any("Bulgaria" in text and "delayed follow-ups cannot be saved" in text
+               for text in announcements)
+    assert db.snapshot()["trigger_occurrences"] == ["malformed"]
 
 
 async def _move_broadcast_names_choice_before_later_approval(tmp_path):

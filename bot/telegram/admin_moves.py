@@ -122,7 +122,7 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
         metadata = {"handler": "perform_next_move"}
         if name in applied_decisions:
             metadata["applied_decision"] = applied_decisions[name]
-        if failed_decisions.get(name, {}).get("reason") == "invalid_branch":
+        if failed_decisions.get(name, {}).get("reason") in {"invalid_branch", "trigger_scheduling_unavailable"}:
             metadata["failed_decision"] = failed_decisions[name]
         if before_values != after_values or name in applied_decisions or "failed_decision" in metadata:
             log_game_event(
@@ -169,6 +169,12 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
                             default="Country ({country}) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.",
                             country=country_label,
                         )
+                elif failed_decision.get("reason") == "trigger_scheduling_unavailable":
+                    line = translator(
+                        "move_broadcast", "decision_trigger_unavailable",
+                        default="Country ({country}) could not consume its Control Decision because delayed follow-ups cannot be saved; contact an Admin.",
+                        country=country_label,
+                    )
                 else:
                     line = translator(
                         "move_broadcast",

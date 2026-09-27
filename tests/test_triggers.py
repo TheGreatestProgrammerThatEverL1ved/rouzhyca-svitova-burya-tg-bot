@@ -279,9 +279,7 @@ def test_unrelated_malformed_definition_is_not_authoritative(tmp_path):
 
 @pytest.mark.parametrize("key, malformed", [
     ("trigger_definitions", ["not definitions"]),
-    ("trigger_occurrences", ["not occurrences"]),
     ("trigger_definitions", "invalid definitions collection"),
-    ("trigger_occurrences", "invalid occurrences collection"),
 ])
 def test_malformed_top_level_collection_preserved_without_blocking_move(tmp_path, key, malformed):
     db, decision = _setup(tmp_path)
@@ -296,6 +294,63 @@ def test_malformed_top_level_collection_preserved_without_blocking_move(tmp_path
     assert reloaded[key] == malformed
     assert reloaded["countries"]["A"]["resources"]["money"] == 2
     assert len(reloaded["control_decision_history"]["uses"]) == 1
+
+
+@pytest.mark.parametrize("malformed", [["not occurrences"], "invalid occurrences collection"])
+def test_malformed_occurrence_collection_blocks_only_matching_decision(tmp_path, malformed):
+    db, decision = _setup(tmp_path)
+    db.create_country("B", _country())
+    db.upsert_control_decision("B", {
+        "number": 1, "name": "Unrelated", "resource_changes": {"money": 7},
+    })
+    service = TriggerService(db)
+    first = service.save(actor_user_id=10, candidate=_candidate(decision)).definition
+    second = service.save(actor_user_id=10, candidate=_candidate(
+        decision, name="Second", delay_moves=1)).definition
+    db.commit(lambda state: state.__setitem__("trigger_occurrences", malformed))
+    loaded = Database(path=db.path, remote_mirror=None)
+    assert service.list_occurrences(actor_user_id=10) == [malformed]
+    assert DecisionWarService(loaded).select_decision(country="A", number=1).status == "saved"
+    assert DecisionWarService(loaded).select_decision(country="B", number=1).status == "saved"
+    result = MoveService(loaded).progress(caps={}, expected_move=1)
+    state = Database(path=db.path, remote_mirror=None).snapshot()
+    assert result.move_number == 1
+    assert result.created_trigger_ids == []
+    assert result.failed_decisions["A"] == {
+        "number": 1, "name": "Source", "reason": "trigger_scheduling_unavailable",
+        "detail": "trigger_occurrences collection is malformed",
+    }
+    assert "A" not in result.applied_decisions
+    assert state["global_variables"]["move_number"] == 2
+    assert state["countries"]["A"]["resources"]["money"] == 0
+    assert state["countries"]["B"]["resources"]["money"] == 7
+    assert [use["country"] for use in state["control_decision_history"]["uses"]] == ["B"]
+    assert state["trigger_occurrences"] == malformed
+
+    loaded.commit(lambda current: current.__setitem__("trigger_occurrences", {}))
+    MoveService(loaded).progress(caps={}, expected_move=2)
+    assert loaded.snapshot()["trigger_occurrences"] == {}
+    assert DecisionWarService(loaded).select_decision(country="A", number=1).status == "saved"
+    retry = MoveService(loaded).progress(caps={}, expected_move=3)
+    repaired = Database(path=db.path, remote_mirror=None).snapshot()
+    assert len(retry.created_trigger_ids) == 2
+    assert {repaired["trigger_occurrences"][key]["trigger"]["id"]
+            for key in retry.created_trigger_ids} == {first["id"], second["id"]}
+    assert {repaired["trigger_occurrences"][key]["source"]["use_move"]
+            for key in retry.created_trigger_ids} == {3}
+    assert repaired["countries"]["A"]["resources"]["money"] == 2
+    assert [use["country"] for use in repaired["control_decision_history"]["uses"]] == ["B", "A"]
+
+
+def test_malformed_occurrence_collection_allows_decision_without_matching_trigger(tmp_path):
+    db, _ = _setup(tmp_path)
+    db.commit(lambda state: state.__setitem__("trigger_occurrences", ["broken"]))
+    result = _consume(db, 1)
+    state = Database(path=db.path, remote_mirror=None).snapshot()
+    assert result.failed_decisions == {}
+    assert state["countries"]["A"]["resources"]["money"] == 2
+    assert len(state["control_decision_history"]["uses"]) == 1
+    assert state["trigger_occurrences"] == ["broken"]
 
 
 def test_save_failure_with_malformed_evidence_still_rolls_back(tmp_path):
