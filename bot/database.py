@@ -36,6 +36,7 @@ from .domain.ownership import (
 )
 from .domain.decision_history import count as decision_use_count, history as decision_history
 from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names
+from .domain.country_flags import trade_access
 from .storage import R2Storage
 from .persistence import (
     DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
@@ -206,6 +207,7 @@ class Database:
                 if isinstance(country, dict):
                     validate_reserved_resource_names(country)
                     country["cap_exempt"] = normalize_cap_exempt(country.get("cap_exempt", {}))
+                    country["can_trade"] = trade_access(country)
             self._data = next_data
             if defer_sync or self._batch_depth > 0:
                 self._pending_batch_write = True
@@ -765,9 +767,9 @@ class Database:
                                             "resolution_effects") if decision.get(key) is not None},
             countries=self.snapshot().get("countries", {}))
         if runtime["target_slots"] and any(
-            effect["type"] in {"add_resource", "set_resource", "add_cap_exempt", "set_cap_exempt"} and (
+            effect["type"] in {"add_resource", "set_resource", "add_cap_exempt", "set_cap_exempt", "set_country_flag"} and (
                 isinstance(effect["target"], dict) and "binding" in effect["target"]
-                or isinstance(effect["resource"], dict) and "binding" in effect["resource"])
+                or "resource" in effect and isinstance(effect["resource"], dict) and "binding" in effect["resource"])
             for effect in effects
         ):
             raise ValueError("immediate effects cannot use next-move target bindings")
@@ -1001,6 +1003,7 @@ class Database:
             record.setdefault("national_goal", "")
             record.setdefault("description", "")
             record.setdefault("cap_exempt", {"divisions": 0, "ships": 0})
+            record.setdefault("can_trade", True)
             data["countries"][name] = record
             rebuild_reverse_index(data)
 
@@ -1279,6 +1282,7 @@ def country_record_from_template(
         "flag": template.flag,
         "resources": dict(template_data.get("resources", {})),
         "cap_exempt": {"divisions": 0, "ships": 0},
+        "can_trade": template.can_trade,
         "description": template_data.get("description", ""),
         "extra_resources": dict(template_data.get("extra_resources", {})),
         "disabled_resources": list(template_data.get("disabled_resources", [])),

@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes Spirit Admin and the cap-exempt resource selector and Help route.
-    assert len(expressions) == 370
-    assert fingerprint == "1331527b724a97726af5299e53f9f0877d4b77e8ee176e5d0bca1dd2da1b5b66"
+    # Includes the country trade-access Admin selector, action, and Help.
+    assert len(expressions) == 374
+    assert fingerprint == "099b6e2daf9f257213b7f6b68de04b585505cd520cedb055d80e49c102c23b51"
 
 
 def test_domain_and_application_remain_telegram_independent():
@@ -146,7 +146,7 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
         "i18n", "modifiers", "national_goal", "next_move", "noop", "panel",
         "remove_country", "remove_player", "resource_adjust", "resource_caps",
         "take_all", "take_resources",
-        "tradable_resources", "triggers", "spirits", "spirit_pick", "wars",
+            "tradable_resources", "trade_access", "triggers", "spirits", "spirit_pick", "wars",
     }
 
     sysadmin_commands = _routed_commands(

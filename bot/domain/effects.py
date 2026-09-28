@@ -14,6 +14,7 @@ from .structured_conditions import (
     resolve_country, resolve_resource,
 )
 from .spirits import SpiritError, spirit_from_state
+from .country_flags import set_country_flag, trade_access
 
 
 class EffectError(ValueError):
@@ -33,10 +34,14 @@ def normalize_effects(raw: Any) -> list[dict[str, Any]]:
                         "set_resource", "add_resource", "set_cap_exempt", "add_cap_exempt"}
                     else {"type", "name", "value"} if kind == "add_global"
                     else {"type", "spirit_id"} if kind in {"activate_spirit", "deactivate_spirit"}
+                    else {"type", "target", "flag", "value"} if kind == "set_country_flag"
                     else set())
         if not expected or set(entry) != expected:
             raise EffectError("invalid effect operation fields")
-        if "value" in expected and type(entry["value"]) is not int:
+        if kind == "set_country_flag":
+            if entry["flag"] != "can_trade" or type(entry["value"]) is not bool:
+                raise EffectError("invalid country flag")
+        elif "value" in expected and type(entry["value"]) is not int:
             raise EffectError("effect value must be an integer")
         if kind == "set_cap_exempt" and entry["value"] < 0:
             raise EffectError("cap-exempt value cannot be negative")
@@ -49,6 +54,8 @@ def normalize_effects(raw: Any) -> list[dict[str, Any]]:
                 _name(entry["name"])
                 if entry["name"] == "move_number":
                     raise EffectError("move_number cannot be changed by an effect")
+            elif kind == "set_country_flag":
+                _country_ref(entry["target"])
             else:
                 _country_ref(entry["target"])
                 _resource_name(entry["resource"])
@@ -141,6 +148,18 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
             globals_map[name] = after
             changed_globals = True
             outcomes.append({"type": kind, "name": name, "before": before, "after": after})
+            continue
+        if kind == "set_country_flag":
+            try:
+                country, _ = resolve_country(operation["target"], staged, context)
+                record = staged["countries"][country]
+                before = trade_access(record)
+                set_country_flag(record, operation["flag"], value)
+            except (ConditionError, ValueError) as exc:
+                raise EffectError(str(exc)) from exc
+            changed_countries.add(country)
+            outcomes.append({"type": kind, "country": country, "flag": operation["flag"],
+                             "before": before, "after": value})
             continue
         try:
             country, _ = resolve_country(operation["target"], staged, context)

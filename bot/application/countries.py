@@ -8,6 +8,7 @@ from ..domain.campaign_modifiers import resolve_effective_modifiers
 from ..domain.economy import deal_purchase_error, purchase_cost
 from ..domain.moves import current_move
 from ..domain.ownership import player_controls_country
+from ..domain.country_flags import set_country_flag, trade_access
 from ..domain.resources import resource_storage, resource_value
 
 
@@ -27,6 +28,25 @@ class PurchaseResult:
 class CountryService:
     def __init__(self, database: Database) -> None:
         self._database = database
+
+    def set_trade_access(self, *, country: str, expected: bool, enabled: bool) -> str:
+        if type(expected) is not bool or type(enabled) is not bool:
+            raise ValueError("trade access must be boolean")
+        result = "missing"
+
+        def mutate(state: dict[str, Any]) -> None:
+            nonlocal result
+            record = state.get("countries", {}).get(country)
+            if record is None:
+                return
+            if trade_access(record) != expected:
+                result = "stale"
+                return
+            set_country_flag(record, "can_trade", enabled)
+            result = "updated"
+
+        self._database.commit(mutate)
+        return result
 
     def purchase_building(
         self,

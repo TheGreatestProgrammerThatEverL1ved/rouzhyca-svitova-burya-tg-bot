@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field, ValidationError, root_validator, validator
+from pydantic import BaseModel, Field, StrictBool, ValidationError, root_validator, validator
 
 from .domain.campaign_modifiers import SUPPORTED_MODIFIER_KEYS
 from .models import DEFAULT_TRADABLE_RESOURCES
@@ -74,6 +74,7 @@ class CountryConfig(BaseModel):
     description: str = ""
     extra_resources: Dict[str, int] = Field(default_factory=dict)
     disabled_resources: List[str] = Field(default_factory=list)
+    can_trade: StrictBool = True
     modifiers: Optional[CountryModifiers] = None
     deals: List[DealConfig] = Field(default_factory=list)
 

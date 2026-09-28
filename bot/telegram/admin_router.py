@@ -24,6 +24,7 @@ from .admin_settings import _admin_global_variables, _admin_tradable_resources
 from .admin_help import render_admin_help
 from .admin_triggers import handle_admin_triggers
 from .admin_spirits import handle_admin_spirits
+from .admin_trade_access import handle_admin_trade_access
 from .spirit_authoring import handle as handle_spirit_authoring
 from .announcements import (
     _sysadmin_announcement, _sysadmin_prompt_announcement_input,
@@ -120,6 +121,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "create_country":
         await _admin_create_country(query, parts[1:], context, config, db)
+        return
+
+    if command == "trade_access":
+        await handle_admin_trade_access(query, parts[1:], context, config, db)
         return
 
     if command == "remove_country":

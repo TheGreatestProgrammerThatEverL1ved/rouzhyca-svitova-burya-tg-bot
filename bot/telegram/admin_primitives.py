@@ -218,6 +218,12 @@ def _effect_labels(effects: Any, translate: Translator | None,
                    names: Mapping[str, str] | None = None) -> list[str]:
     lines = []
     for item in effects:
+        if item["type"] == "set_country_flag":
+            status = _label(translate, "trade_open" if item["value"] else "trade_blocked",
+                            "allowed" if item["value"] else "blocked")
+            lines.append(f"{_country(item['target'], translate)}: "
+                         f"{_label(translate, 'trade_access', 'trade access')} {status}")
+            continue
         if item["type"] in {"activate_spirit", "deactivate_spirit"}:
             verb = "Activate Spirit" if item["type"] == "activate_spirit" else "Deactivate Spirit"
             lines.append(f"{_label(translate, item['type'], verb)} "

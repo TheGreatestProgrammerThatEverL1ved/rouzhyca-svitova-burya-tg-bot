@@ -6,6 +6,7 @@ from typing import Any, Callable, Mapping
 
 from ..database import Database
 from ..domain.campaign_modifiers import resolve_all_effective_modifiers
+from ..domain.country_flags import trade_access
 from ..domain.economy import enforce_caps
 from ..domain.ownership import player_controls_country
 from ..domain.resources import regular_balance, is_reserved_pool_name
@@ -51,6 +52,8 @@ class TradeService:
             countries = state.get("countries", {})
             if from_country == to_country or from_country not in countries or to_country not in countries:
                 raise ValueError("invalid_countries")
+            if not all(trade_access(countries[name]) for name in (from_country, to_country)):
+                raise ValueError("trade_blocked")
             if trade_type not in {"silent", "standard", "peace"} or timeout_seconds <= 0:
                 raise ValueError("invalid_trade")
             if not (offer_from or offer_to) or any(
@@ -112,6 +115,12 @@ class TradeService:
             sides = participating_signature_sides(state, trade, user_id)
             if not sides:
                 result = TradeSignatureResult("not_participant", trade)
+                return
+            if signed and not all(
+                trade_access(state["countries"][country])
+                for country in (trade.from_country, trade.to_country)
+            ):
+                result = TradeSignatureResult("trade_blocked", trade)
                 return
             for country in sides:
                 trade.signatures[country][user_id] = signed
@@ -189,6 +198,11 @@ class TradeService:
             return TradeExecutionResult("stale_electorate", trade, {}, {})
         if not trade.is_fully_signed():
             return TradeExecutionResult("not_fully_signed", trade, {}, {})
+        countries = state.get("countries", {})
+        if all(country in countries for country in (trade.from_country, trade.to_country)) and not all(
+            trade_access(countries[country]) for country in (trade.from_country, trade.to_country)
+        ):
+            return TradeExecutionResult("trade_blocked", trade, {}, {})
         error = validate_trade(state, trade)
         if error:
             state["trades"].pop(trade.trade_id, None)

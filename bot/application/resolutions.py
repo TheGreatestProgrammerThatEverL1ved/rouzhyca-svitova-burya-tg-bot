@@ -14,6 +14,7 @@ from ..domain.moves import current_move
 from ..domain.ownership import player_controls_country
 from ..domain.resolutions import ResolutionError, localized, normalize_resolution
 from ..domain.resources import BASE_RESOURCES
+from ..domain.country_flags import trade_access
 from ..domain.structured_conditions import EvaluationContext
 from ..domain.target_slots import selected_effects, validate_selected_countries, validate_slot_effects
 from ..roles import role_ids_from_state
@@ -161,6 +162,13 @@ def _configuration_issues(
                     issues.append(f"missing bound country: {country}")
             if country in countries:
                 exact_country(country)
+            if effect["type"] == "set_country_flag":
+                if country in countries:
+                    try:
+                        trade_access(countries[country])
+                    except ValueError as exc:
+                        issues.append(str(exc))
+                continue
             resource = effect["resource"]
             if isinstance(resource, str):
                 resource_name = resource

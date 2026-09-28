@@ -4,6 +4,7 @@ from typing import Any, Mapping, Protocol
 
 from .resources import MILITARY_RESOURCES, apply_resource_change, regular_balance, is_reserved_pool_name
 from .ownership import player_controls_country
+from .country_flags import trade_access
 
 
 class TradeState(Protocol):
@@ -29,6 +30,8 @@ def validate_trade(state: Mapping[str, Any], trade: TradeState) -> str | None:
     target = countries.get(trade.to_country)
     if not origin or not target:
         return "missing_country"
+    if not trade_access(origin) or not trade_access(target):
+        return "trade_blocked"
     if not trade.offer_from and not trade.offer_to:
         return "no_resources_exchanged"
     for country, offer in ((origin, trade.offer_from), (target, trade.offer_to)):
@@ -47,6 +50,8 @@ def validate_trade(state: Mapping[str, Any], trade: TradeState) -> str | None:
 def apply_trade(state: dict[str, Any], trade: TradeState) -> None:
     origin = state["countries"][trade.from_country]
     target = state["countries"][trade.to_country]
+    if not trade_access(origin) or not trade_access(target):
+        raise ValueError("trade_blocked")
     for resource, amount in trade.offer_from.items():
         _transfer(origin, target, resource, amount)
     for resource, amount in trade.offer_to.items():

@@ -200,6 +200,7 @@ def test_admin_panel_keyboard_layout_and_callbacks():
         ["admin:modifiers", "admin:resource_caps"],
         ["admin:national_goal", "admin:country_description"],
         ["admin:deals", "admin:tradable_resources"],
+        ["admin:trade_access"],
         ["admin:control_decisions", "admin:campaign_effects"],
         ["admin:campaign_modifiers", "admin:wars"],
         ["admin:triggers"],

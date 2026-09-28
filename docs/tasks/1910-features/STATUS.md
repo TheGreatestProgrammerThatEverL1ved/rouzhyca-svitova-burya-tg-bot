@@ -2,7 +2,7 @@
 
 Branch: `features-for-1910`. The accepted Phase 5 checkpoint is `f7ffbdd66c1989a30ec8aae8c9cd5e0dd87e8ef1`.
 
-**Step 6.1 / cap-exempt military units is PASS-ready for independent review.** Step 6.2 has not begun.
+**Step 6.2 / country trade-access policy is PASS-ready for independent review.** Step 6.1 remains PASS-ready; Step 6.3 has not begun.
 
 Confirmed Q3 in `PLAN.md`: regular `resources.divisions` and `resources.ships` remain scalar; `cap_exempt.divisions` and `cap_exempt.ships` are separate validated pools. Ordinary gains enter regular; losses consume regular before exempt; exact resource sets assign aggregate strength and preserve exempt units up to that total. Zero clears both. Caps and trades use regular balances only. Player country and military condition views use derived totals. Admin Give/Take and explicit exempt controls share the resource mutation boundary. Typed exempt effects run through the existing atomic Decision, Resolution, Trigger, and scheduled effect executor.
 
@@ -10,4 +10,8 @@ Legacy and structured local/foreign military conditions now agree on aggregate s
 
 Validation: focused query/cap-exempt/condition tests passed **82 tests**; PLAN E + T + D + P + U + S passed **306 tests**; the full hermetic suite passed **796 tests**, including i18n and callback contracts. Compile, eight tracked JSON files, and `git diff --check` passed. Deterministic simulation passed with digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7` and zero remote transfers. The Phase-3 benchmark completed; representative `enforce_caps_all_countries` median was approximately **0.54 ms**.
 
-Next: independent Step 6.1 review. Do not start Step 6.2, merge, deploy, or modify `main` as part of this checkpoint.
+Step 6.2 adds strictly validated persisted `can_trade` (legacy default true), seed/template support, Admin toggle/Help and EN/UK country and pending-trade labels. The typed `set_country_flag` effect uses the shared atomic effect boundary, including Decision and bound Resolution paths; Spirit state has no implicit effect on access. Trade creation checks current origin ownership and both countries' access; positive signatures and final execution check both sides in the same transaction. Blocked pending trades retain signatures and resources, allow revocation and expiry, and can complete after access is restored. Standard, silent and peace trades share the policy; the Step 6.1 regular-only transfer rule remains intact.
+
+Validation: focused trade/application/domain/architecture coverage **98 passed**; PLAN T + O + P + E + U + S groups **234 passed**; full hermetic suite **814 passed**. Standalone simulation **PASS**, digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`, zero remote transfers. Compile, eight tracked JSON files, and `git diff --check` passed. New tests cover migration/reload and malformed flags, typed effect rollback, Admin authorization/stale controls, all trade types, blocked/reopened/expired pending trades, dual-controller signing, save rollback, and final-signature/access concurrency. No unresolved Step 6.2 issue is known.
+
+Next bounded task: Step 6.3 / completed-trade ledger and condition queries, after independent Step 6.2 review. Do not begin Step 6.3, merge, deploy, or modify `main` as part of this checkpoint.

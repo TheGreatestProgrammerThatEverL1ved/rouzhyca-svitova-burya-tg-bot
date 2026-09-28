@@ -18,6 +18,7 @@ AdminHelpTopic = Literal[
     "campaign_modifiers",
     "resource_caps",
     "resource_pools",
+    "trade_access",
     "triggers",
     "spirits",
 ]
@@ -60,6 +61,16 @@ def _global_condition_help(translate: Translator) -> str:
 
 
 def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
+    if topic == "trade_access":
+        return translate("admin_help", "trade_access", default=(
+            "<b>Country trade access</b>\n"
+            "• Both countries need trade access to send, sign, and complete standard, silent, or peace trades. "
+            "Blocked pending trades keep their signatures until expiry; revocation remains available. "
+            "Restore access before expiry to let a live trade continue. Completed trades stay completed.\n"
+            "• A typed effect can set the flag: "
+            "<code>effects: [{\"type\":\"set_country_flag\",\"target\":\"acting\",\"flag\":\"can_trade\",\"value\":false}]</code>. "
+            "Use <code>true</code> to restore access. Spirit state does not change this flag automatically."
+        ))
     if topic == "spirits":
         return translate("admin_help", "spirits")
     if topic == "triggers":

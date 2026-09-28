@@ -44,6 +44,7 @@ class Country:
     deals: List[Deal] = field(default_factory=list)
     active_spirits: List[NationalSpirit] = field(default_factory=list)
     cap_exempt: Dict[str, int] = field(default_factory=lambda: {"divisions": 0, "ships": 0})
+    can_trade: bool = True
 
     def all_resources(self, *, include_disabled: bool = False) -> Dict[str, int]:
         disabled = set(self.disabled_resources)

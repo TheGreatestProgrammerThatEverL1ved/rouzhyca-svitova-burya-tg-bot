@@ -250,10 +250,14 @@
     "take_resources": "📉 Take Resources",
     "template_not_found": "⚠️ Template not found.",
     "tradable_resources": "💱 Tradable resources",
+    "trade_access": "🚦 Country trade access",
     "wars": "⚔️ Wars",
     "spirits": "✨ National Spirits"
   },
   "admin_primitives": {
+    "trade_access": "trade access",
+    "trade_open": "allowed",
+    "trade_blocked": "blocked",
     "cap_exempt": "cap-exempt",
     "acting": "acting country",
     "target_binding": "target [{name}]",
@@ -443,6 +447,7 @@
     "action_unavailable": "Trigger action unavailable"
   },
   "admin_help": {
+    "trade_access": "<b>Country trade access</b>\n• Both countries need trade access to send, sign, and complete standard, silent, or peace trades. Blocked pending trades keep their signatures until expiry; revocation remains available. Restore access before expiry to let a live trade continue. Completed trades stay completed.\n• A typed effect can set the flag: <code>effects: [{\"type\":\"set_country_flag\",\"target\":\"acting\",\"flag\":\"can_trade\",\"value\":false}]</code>. Use <code>true</code> to restore access. Spirit state does not change this flag automatically.",
     "resource_pools": "<b>Military resource pools</b>\n• Regular divisions and ships count toward steel/oil caps and are the only units available for trades. Cap-exempt units add to displayed total strength and survive cap changes.\n• Ordinary Give adds regular units. Ordinary Take and negative effects consume regular units first, then cap-exempt units. A loss above the total fails.\n• Exact set of divisions/ships assigns total strength, preserving as many exempt units as fit; set zero clears both pools.\n• Select a cap-exempt pool to inspect it, Give/Take directly, or send <code>=N</code> to set that pool exactly. Typed effects support <code>add_cap_exempt</code> and <code>set_cap_exempt</code> for divisions/ships.",
     "triggers": "<b>Control Decision Triggers</b>\n• Trigger v1 is sourced only from committed Control Decision uses. A use in move N with delay d is due on entry to N+d; there are no wall-clock timers or background jobs.\n• A definition governs future scheduling. Every accepted occurrence keeps its own snapshot; edits or disabling affect future uses only. Referenced definitions cannot be deleted.\n• Conditions are checked once at due time. False conditions are permanently skipped; invalid targets or configuration are permanently failed.\n• Effect actions apply typed effects. Resolution actions create a normal Phase-3 request, actionable immediately on the due move through the usual inbox.\n\n<b>Now and later example</b>\nFor France, put <code>money:20</code> in the source Decision’s immediate changes. Select that exact Decision in a Trigger, delay <code>3</code>, condition <code>at war with Germany</code>, and effect <code>add money:-30</code>.\n\n<b>Delayed choice or approval example</b>\nSelect a Decision, delay <code>1</code>, then Resolution action. Enter <code>Decision | Рішення</code> for title and <code>Choose now | Оберіть зараз</code> for description. Add a Player choice, Country Approval, or Admin Approval stage. Set option effects with <code>add money:5</code> or <code>none</code>. For player-selected countries, add target slots and bound effects with the buttons.",
     "button": "❓ Help",
@@ -689,6 +694,16 @@
     "no_resources": "No resources available",
     "resource_not_available": "Resource not available"
   },
+  "admin_trade_access": {
+    "allowed": "Allowed",
+    "blocked": "Blocked",
+    "block": "⛔ Block trades",
+    "restore": "✅ Restore trades",
+    "detail": "<b>{country}</b> — trade access: {status}\nBoth countries must have access to send, sign, and complete a trade. Blocked pending trades keep their signatures until expiry. Restore access to let a live trade continue.",
+    "select_country": "Select a country to manage trade access:",
+    "stale": "This control has expired. Open the country again.",
+    "updated": "Trade access updated."
+  },
   "admin_deals": {
     "add_button": "➕ Add deal",
     "country_expired": "Country selection is no longer valid. Please reopen the admin panel.",
@@ -718,6 +733,9 @@
     "selection_missing": "Deal not found."
   },
   "country": {
+    "trade_access": "Trade access",
+    "trade_allowed": "Allowed",
+    "trade_blocked": "Blocked",
     "military_pool_breakdown": "{regular} regular + {exempt} cap-exempt",
     "description_heading": "Description",
     "disabled_resources_heading": "Disabled Resources",
@@ -1034,6 +1052,7 @@
     "sysadmin_label": "SysAdmin role"
   },
   "trade": {
+    "blocked_pending": "⛔ Pending: {countries} cannot trade. Signatures remain until expiry; an Admin can restore access.",
     "input_amount_regular": "Input the amount. {country} has {available} regular {resource} available for trade.",
     "add_side_one": "➕ Side 1",
     "add_side_two": "➕ Side 2",
@@ -1062,6 +1081,7 @@
     "unable_to_start": "Unable to start trade. Try again from the trades menu."
   },
   "trade_draft": {
+    "blocked_notice": "⛔ {countries} cannot trade. An Admin can restore access.",
     "countries_line": "{origin_flag} <b>{origin}</b> ⇄ {target_flag} <b>{target}</b>",
     "heading": "🤝 Trade Draft",
     "type_peace": "🕊️ Peace deal",
@@ -1070,6 +1090,10 @@
     "unknown_country": "Unknown"
   },
   "trade_errors": {
+    "origin_blocked": "Your country cannot create trades. Ask an Admin to restore trade access.",
+    "target_blocked": "This country cannot trade. An Admin can restore its access.",
+    "trade_blocked": "Trade access is blocked for one of these countries. An Admin can restore access.",
+    "trade_blocked_pending": "Trade is pending because a country cannot trade. Signatures remain; an Admin can restore access.",
     "draft_invalid": "Trade draft is no longer valid. Start again.",
     "draft_incomplete": "Add resources before sending the trade.",
     "empty_electorate": "Trade cannot be created: a country has no signing controllers.",
@@ -1086,6 +1110,7 @@
     "resource_added": "Added {amount} {resource_label} to side {side}."
   },
   "trade_notifications": {
+    "blocked_pending": "Trade is pending because a country cannot trade. An Admin can restore access before expiry.",
     "executed_peace": "Peace deal executed.",
     "executed_peace_war_ended": "Peace deal executed; war concluded.",
     "executed_success": "Trade executed successfully!",

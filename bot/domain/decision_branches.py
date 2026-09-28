@@ -17,6 +17,8 @@ def normalize_player_branch_effects(raw: Any, *, allow_country_bindings: bool = 
         target = effect["target"]
         if isinstance(target, Mapping) and "binding" in target and not allow_country_bindings:
             raise ValueError("player choice target bindings require runtime target selection (Step 3.4)")
+        if effect["type"] == "set_country_flag":
+            continue
         resource = effect["resource"]
         if isinstance(resource, Mapping) and "binding" in resource:
             raise ValueError("player choice resource bindings require runtime resource selection (Step 3.4)")

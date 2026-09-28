@@ -171,6 +171,8 @@ def describe_country(
         f"{escape(country.flag)} <b>{escape(country.name)}</b>\n\n"
         f"<b>{label('country', 'national_goal_heading', 'National Goal')}</b>: {goal_text}\n\n"
         f"<b>{label('country', 'description_heading', 'Description')}</b>:\n{description_text}\n\n"
+        f"<b>{label('country', 'trade_access', 'Trade access')}</b>: "
+        f"{label('country', 'trade_allowed' if country.can_trade else 'trade_blocked', 'Allowed' if country.can_trade else 'Blocked')}\n\n"
         f"<b>{label('country', 'resources_heading', 'Resources')}</b>:\n"
         + "\n".join(resource_lines)
         + "\n\n"

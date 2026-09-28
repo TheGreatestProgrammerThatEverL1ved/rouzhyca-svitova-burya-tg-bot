@@ -193,7 +193,8 @@ def test_country_description_preserves_complete_html_output() -> None:
     assert description == (
         "🏴 <b>A &amp; B</b>\n\n"
         "<b>National Goal</b>: Win &lt;soon&gt;\n\n"
-        "<b>Description</b>:\n<b>Bold</b> and <i>italic</i>\n\n"
+            "<b>Description</b>:\n<b>Bold</b> and <i>italic</i>\n\n"
+            "<b>Trade access</b>: Allowed\n\n"
         "<b>Resources</b>:\n💵 Money: 10\n🔩 Rare Metal: 3\n\n"
         "<b>Disabled Resources</b>: 🛢️ Oil (<code>oil</code>)\n\n"
         "<b>Modifiers</b>:\n<b>Factory production</b>: x1.5\n\n"

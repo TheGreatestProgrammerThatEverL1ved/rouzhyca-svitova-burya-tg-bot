@@ -418,6 +418,12 @@ def admin_panel_keyboard(translate: Optional[Translator] = None, *, move_number:
         ],
         [
             InlineKeyboardButton(
+                text=_resolve_text(translate, "admin_panel", "trade_access", "🚦 Country trade access"),
+                callback_data="admin:trade_access",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
                 text=_resolve_text(
                     translate,
                     "admin_panel",
