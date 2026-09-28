@@ -5,7 +5,9 @@ import operator
 import re
 from typing import Any, Mapping, Optional
 
-from .resources import MILITARY_RESOURCES, resource_value, total_military_strength
+from .resources import (
+    MILITARY_RESOURCES, cap_exempt_balance, resource_value, total_military_strength,
+)
 from .structured_conditions import ConditionError, EvaluationContext, evaluate_tree
 
 _OPERATORS = {
@@ -98,6 +100,12 @@ def operand(token: str, state: Mapping[str, Any], country: str) -> Optional[floa
     for values in (info.get("resources", {}), info.get("extra_resources", {})):
         found = _named_value(values, resource)
         if found is not None:
+            name = condition_key(resource)
+            if name in MILITARY_RESOURCES and math.isfinite(found):
+                try:
+                    return found + cap_exempt_balance(info, name)
+                except (TypeError, ValueError):
+                    return None
             return found
     return None
 

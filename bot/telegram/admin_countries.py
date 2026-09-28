@@ -3644,6 +3644,8 @@ def _resource_expression_variables(
         if name in resources_map or name in extra_resources_map:
             continue
         variables[name] = value
+    for name in MILITARY_RESOURCES:
+        variables[name] = float(total_military_strength(country_data, name))
     return variables
 
 
