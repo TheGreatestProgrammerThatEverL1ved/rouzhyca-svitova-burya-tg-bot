@@ -17,6 +17,7 @@ AdminHelpTopic = Literal[
     "campaign_effects",
     "campaign_modifiers",
     "resource_caps",
+    "resource_pools",
     "triggers",
     "spirits",
 ]
@@ -189,9 +190,23 @@ def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
                 "• Existing Division/Ship cap modifiers multiply the applicable dynamic ratio "
                 "cap.\n"
                 "Example: divisions per steel = <code>1.5</code>, steel = <code>20</code> → "
-                "dynamic division cap = <code>30</code> before cap modifiers and any fixed maximum."
+                "dynamic division cap = <code>30</code> before cap modifiers and any fixed maximum. "
+                "Division and ship caps limit only regular units; cap-exempt units remain intact."
             ),
         )
+    if topic == "resource_pools":
+        return translate("admin_help", "resource_pools", default=(
+            "<b>Military resource pools</b>\n"
+            "• Regular divisions and ships count toward steel/oil caps and are the only units available for trades. "
+            "Cap-exempt units add to displayed total strength and survive cap changes.\n"
+            "• Ordinary Give adds regular units. Ordinary Take and negative effects consume regular units first, "
+            "then cap-exempt units. A loss above the total fails.\n"
+            "• Exact set of divisions/ships assigns total strength, preserving as many exempt units as fit; "
+            "set zero clears both pools.\n"
+            "• Select a cap-exempt pool to inspect it, Give/Take directly, or send <code>=N</code> "
+            "to set that pool exactly. Typed effects support <code>add_cap_exempt</code> and "
+            "<code>set_cap_exempt</code> for divisions/ships."
+        ))
     raise ValueError(f"Unsupported admin help topic: {topic}")
 
 

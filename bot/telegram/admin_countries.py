@@ -32,6 +32,10 @@ from ..i18n import Translator
 from ..keyboards import admin_panel_keyboard
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import BASE_RESOURCES
+from ..domain.resources import (
+    MILITARY_RESOURCES, ResourceBalanceError, apply_resource_change, cap_exempt_balance,
+    change_cap_exempt, regular_balance, total_military_strength, is_reserved_pool_name,
+)
 from ..presentation import describe_country
 from ..resource_filters import (
     all_resource_names as _all_resource_names,
@@ -1619,6 +1623,8 @@ async def _admin_resource_adjust(
                 prompt=prompt,
                 page=0,
                 translate=translate,
+                exempt_resources=["divisions", "ships"],
+                help_callback="admin:resource_adjust:help",
             )
             return
         if len(params) > 1 and params[1] == "back":
@@ -1688,6 +1694,8 @@ async def _admin_resource_adjust(
                 prompt=prompt,
                 page=page,
                 translate=translate,
+                exempt_resources=["divisions", "ships"] if scope == "single" else None,
+                help_callback="admin:resource_adjust:help",
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
@@ -1705,7 +1713,13 @@ async def _admin_resource_adjust(
                     show_alert=True,
                 )
                 return
-            state.update({"resource": resource, "stage": "amount"})
+            pool = "cap_exempt" if isinstance(resource, dict) and resource.get("pool") == "cap_exempt" else "regular"
+            resource = resource["resource"] if pool == "cap_exempt" else resource
+            if pool == "cap_exempt" and (scope != "single" or resource not in MILITARY_RESOURCES):
+                await query.answer(translate("admin_resource_adjust", "resource_unavailable",
+                                             default="Resource not available."), show_alert=True)
+                return
+            state.update({"resource": resource, "pool": pool, "stage": "amount"})
             country_name = state.get("country")
             header = (
                 translate(
@@ -1731,6 +1745,20 @@ async def _admin_resource_adjust(
                     resource=escape(resource),
                 )
             )
+            if pool == "cap_exempt":
+                current = db.snapshot().get("countries", {}).get(country_name, {})
+                header = translate(
+                    "admin_resource_adjust", "prompt_cap_exempt_input",
+                    default=("Cap-exempt {resource} for <b>{country}</b>: {exempt} exempt, "
+                             "{regular} regular, {total} total. Send an amount to {verb}, "
+                             "or <code>=N</code> to set the exempt pool exactly."),
+                    resource=escape(format_resource_label(resource, _resource_emojis(context),
+                                                          translator=translate)),
+                    country=escape(country_name or ""),
+                    exempt=cap_exempt_balance(current, resource),
+                    regular=regular_balance(current, resource),
+                    total=total_military_strength(current, resource), verb=verb,
+                )
             state.update(
                 {
                     "input_header": header,
@@ -1738,7 +1766,7 @@ async def _admin_resource_adjust(
                     "input_cancel_callback": "admin:panel:back",
                 }
             )
-            input_type = "int" if scope == "single" else "string"
+            input_type = "int" if scope == "single" and pool != "cap_exempt" else "string"
             _set_awaiting_input(
                 context,
                 {
@@ -1778,6 +1806,7 @@ async def _admin_resource_adjust(
             )
             page = state.get("resource_page", 0)
             state.pop("resource", None)
+            state.pop("pool", None)
             state["stage"] = "resource"
             _clear_awaiting_input(context)
             await _show_resource_list(
@@ -1789,6 +1818,8 @@ async def _admin_resource_adjust(
                 prompt=prompt,
                 page=page,
                 translate=translate,
+                exempt_resources=["divisions", "ships"] if scope == "single" else None,
+                help_callback="admin:resource_adjust:help",
             )
             return
         return
@@ -2559,10 +2590,21 @@ async def _admin_countries_table(
         flag = info.get("flag", "🏳️")
         resources = info.get("resources", {})
         lines.append(f"{flag} <b>{name}</b>")
-        summary_parts = [
-            f"{escape(format_resource_label(res, emoji_map, translator=translator))}: {resources.get(res, 0)}"
-            for res in resources
-        ]
+        summary_parts = []
+        for res in resources:
+            amount = resources.get(res, 0)
+            if res in MILITARY_RESOURCES:
+                exempt = cap_exempt_balance(info, res)
+                if exempt:
+                    breakdown = translator(
+                        "country", "military_pool_breakdown",
+                        default="{regular} regular + {exempt} cap-exempt",
+                        regular=amount, exempt=exempt,
+                    )
+                    amount = f"{amount + exempt} ({breakdown})"
+            summary_parts.append(
+                f"{escape(format_resource_label(res, emoji_map, translator=translator))}: {amount}"
+            )
         lines.append(" • ".join(summary_parts))
         disabled = set(info.get("disabled_resources", []))
         extra = {
@@ -3844,6 +3886,7 @@ async def _apply_resource_adjustment(
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
     resource = state.get("resource")
+    pool = state.get("pool", "regular")
     scope = state.get("scope")
     mode = state.get("mode")
     if not resource or not scope or not mode:
@@ -3852,11 +3895,19 @@ async def _apply_resource_adjustment(
     condition_text: Optional[str] = None
     condition_expr: Optional[Tuple[str, Any]] = None
     delta: Optional[int] = None
+    set_amount: Optional[int] = None
     if scope == "single":
         amount_value: Optional[int] = None
         if isinstance(amount, str):
             try:
-                amount_value = int(amount)
+                raw_amount = amount.strip()
+                if pool == "cap_exempt" and raw_amount.startswith("="):
+                    set_amount = int(raw_amount[1:])
+                    if set_amount < 0:
+                        raise ValueError
+                    amount_value = set_amount
+                else:
+                    amount_value = int(raw_amount)
             except ValueError:
                 if user_message is not None:
                     await user_message.reply_text(
@@ -3881,7 +3932,7 @@ async def _apply_resource_adjustment(
             amount_value = amount
         magnitude = abs(amount_value)
         delta = magnitude if mode == "give" else -magnitude
-        if delta == 0:
+        if delta == 0 and set_amount is None:
             if user_message is not None:
                 await user_message.reply_text(
                     translate(
@@ -3994,12 +4045,21 @@ async def _apply_resource_adjustment(
             country_data = data.get("countries", {}).get(country)
             if not country_data:
                 return
-            resources = resource_storage_for_country(country_data, resource)
-            try:
-                before_value = int(resources.get(resource, 0))
-            except (TypeError, ValueError):
-                before_value = 0
-            resources[resource] = before_value + delta
+            if pool == "cap_exempt":
+                before_value = cap_exempt_balance(country_data, resource)
+                change_cap_exempt(country_data, resource,
+                                  set_amount if set_amount is not None else delta,
+                                  set_value=set_amount is not None)
+            elif resource in MILITARY_RESOURCES:
+                before_value = total_military_strength(country_data, resource)
+                apply_resource_change(country_data, resource, delta)
+            else:
+                resources = resource_storage_for_country(country_data, resource)
+                try:
+                    before_value = int(resources.get(resource, 0))
+                except (TypeError, ValueError):
+                    before_value = 0
+                resources[resource] = before_value + delta
             if caps_active:
                 payload = dict(country_data)
                 payload.setdefault("name", country)
@@ -4010,28 +4070,55 @@ async def _apply_resource_adjustment(
                     resolve_effective_modifiers(data, country),
                 )
                 country_data.setdefault("resources", {}).update(country_obj.resources)
-            try:
-                after_value = int(resources.get(resource, 0))
-            except (TypeError, ValueError):
-                after_value = before_value + delta
+            if pool == "cap_exempt":
+                after_value = cap_exempt_balance(country_data, resource)
+            elif resource in MILITARY_RESOURCES:
+                after_value = total_military_strength(country_data, resource)
+            else:
+                try:
+                    after_value = int(resources.get(resource, 0))
+                except (TypeError, ValueError):
+                    after_value = before_value + delta
             changes[country] = (before_value, after_value)
 
-        db.update(mutator)
+        try:
+            db.update(mutator)
+        except ResourceBalanceError:
+            if user_message is not None:
+                await user_message.reply_text(translate(
+                    "admin_resource_adjust", "insufficient_total",
+                    default="The country does not have enough units in that pool."))
+            return
         action_key = "action_added" if delta > 0 else "action_removed"
         action_text = translate(
             "admin_resource_adjust",
             action_key,
             default="added to" if delta > 0 else "removed from",
         )
-        result_text = translate(
-            "admin_resource_adjust",
-            "result_single",
-            default="{amount} {resource} {action} <b>{country}</b>.",
-            amount=abs(delta),
-            resource=escape(resource),
-            action=action_text,
-            country=escape(country),
-        )
+        if set_amount is not None:
+            result_text = translate(
+                "admin_resource_adjust", "result_exempt_set",
+                default="Set cap-exempt {resource} to {amount} for <b>{country}</b>.",
+                resource=escape(format_resource_label(resource, _resource_emojis(context),
+                                                      translator=translate)),
+                amount=set_amount, country=escape(country),
+            )
+        else:
+            display_resource = (
+                translate("admin_resource_adjust", "cap_exempt_label",
+                          default="Cap-exempt {resource}",
+                          resource=format_resource_label(resource, _resource_emojis(context),
+                                                         translator=translate))
+                if pool == "cap_exempt" else resource
+            )
+            result_text = translate(
+                "admin_resource_adjust", "result_single",
+                default="{amount} {resource} {action} <b>{country}</b>.",
+                amount=abs(delta),
+                resource=escape(display_resource),
+                action=action_text,
+                country=escape(country),
+            )
     else:
         skip_disabled = state.get("skip_disabled", True)
         if resource not in BASE_RESOURCES:
@@ -4232,12 +4319,16 @@ async def _apply_resource_adjustment(
                         country_delta = expression_deltas.get(country_name)
                     if not country_delta:
                         continue
-                    resources = country_data.setdefault("resources", {})
-                    try:
-                        before_value = int(resources.get(resource, 0))
-                    except (TypeError, ValueError):
-                        before_value = 0
-                    resources[resource] = before_value + country_delta
+                    if resource in MILITARY_RESOURCES:
+                        before_value = total_military_strength(country_data, resource)
+                        apply_resource_change(country_data, resource, country_delta)
+                    else:
+                        resources = country_data.setdefault("resources", {})
+                        try:
+                            before_value = int(resources.get(resource, 0))
+                        except (TypeError, ValueError):
+                            before_value = 0
+                        resources[resource] = before_value + country_delta
                     before_values[country_name] = before_value
                     intended_deltas[country_name] = country_delta
                     adjusted_countries.append(country_name)
@@ -4260,18 +4351,27 @@ async def _apply_resource_adjustment(
                         )
 
                 for country_name in adjusted_countries:
-                    resources = data["countries"][country_name].setdefault(
-                        "resources", {}
-                    )
+                    country_data = data["countries"][country_name]
+                    resources = country_data.setdefault("resources", {})
                     before_value = before_values[country_name]
-                    try:
-                        after_value = int(resources.get(resource, 0))
-                    except (TypeError, ValueError):
-                        after_value = before_value + intended_deltas[country_name]
+                    if resource in MILITARY_RESOURCES:
+                        after_value = total_military_strength(country_data, resource)
+                    else:
+                        try:
+                            after_value = int(resources.get(resource, 0))
+                        except (TypeError, ValueError):
+                            after_value = before_value + intended_deltas[country_name]
                     if before_value != after_value:
                         changes[country_name] = (before_value, after_value)
 
-            db.update(mutator)
+            try:
+                db.update(mutator)
+            except ResourceBalanceError:
+                if user_message is not None:
+                    await user_message.reply_text(translate(
+                        "admin_resource_adjust", "insufficient_total",
+                        default="A country does not have enough units for this adjustment."))
+                return
 
             if expression_used and applied == 0:
                 result_text = translate(
@@ -4379,6 +4479,11 @@ async def _apply_resource_adjustment(
                     emoji_map,
                     translator=player_translator,
                 )
+                if pool == "cap_exempt":
+                    resource_label = player_translator(
+                        "admin_resource_adjust", "cap_exempt_label",
+                        default="Cap-exempt {resource}", resource=resource_label,
+                    )
                 message_text = player_translator(
                     "admin_resource_adjust",
                     "notification_player",
@@ -4416,6 +4521,7 @@ async def _apply_resource_adjustment(
                 "delta": delta_value,
                 "skip_disabled": state.get("skip_disabled", False),
                 "handler": "_apply_resource_adjustment",
+                "pool": pool,
             }
             if expression is not None:
                 metadata["expression"] = expression
@@ -4526,6 +4632,12 @@ async def _apply_extra_resources(
             )
             return
         resource_name = parts[0].strip().lower().replace(" ", "_")
+        if is_reserved_pool_name(resource_name):
+            if user_message is not None:
+                await user_message.reply_text(translate(
+                    "admin_extra_resources", "reserved_pool",
+                    default="Cap-exempt units must be managed through the military pool controls."))
+            return
         try:
             amount = int(parts[1])
         except ValueError:

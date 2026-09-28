@@ -601,11 +601,12 @@ def _runtime_resource_caps(
 
 
 def _tradable_resources(context) -> List[str]:
+    from ..domain.resources import is_reserved_pool_name
     runtime = runtime_config(context)
     if runtime is not None:
-        return runtime.tradable_resources
+        return [resource for resource in runtime.tradable_resources if not is_reserved_pool_name(resource)]
     if context.application:
         resources = context.application.bot_data.get("tradable_resources")
         if isinstance(resources, (list, tuple)):
-            return list(resources)
+            return [resource for resource in resources if not is_reserved_pool_name(resource)]
     return list(DEFAULT_TRADABLE_RESOURCES)

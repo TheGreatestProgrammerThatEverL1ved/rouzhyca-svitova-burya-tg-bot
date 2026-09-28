@@ -8,7 +8,7 @@ from ..database import Database
 from ..domain.campaign_modifiers import resolve_all_effective_modifiers
 from ..domain.economy import enforce_caps
 from ..domain.ownership import player_controls_country
-from ..domain.resources import resource_value
+from ..domain.resources import regular_balance, is_reserved_pool_name
 from ..domain.trades import apply_trade, participating_signature_sides, validate_trade
 from ..models import Trade
 from ..utils import trade_from_record, trade_to_record
@@ -56,7 +56,7 @@ class TradeService:
             if not (offer_from or offer_to) or any(
                 not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0
                 for amount in (*offer_from.values(), *offer_to.values())
-            ):
+            ) or any(is_reserved_pool_name(resource) for resource in (*offer_from, *offer_to)):
                 raise ValueError("invalid_offers")
             signatures = {
                 country: {
@@ -213,7 +213,7 @@ class TradeService:
 def _balances(state: Mapping[str, Any], trade: Trade, resources: set[str]) -> dict[str, dict[str, int]]:
     countries = state.get("countries", {})
     return {
-        country: {resource: resource_value(countries.get(country, {}), resource) for resource in resources}
+        country: {resource: regular_balance(countries.get(country, {}), resource) for resource in resources}
         for country in (trade.from_country, trade.to_country)
     }
 

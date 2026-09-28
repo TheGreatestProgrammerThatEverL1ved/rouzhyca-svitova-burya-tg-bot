@@ -14,6 +14,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 from .decision_history import count, reference_exists, total_count, used, used_in_move
+from .resources import MILITARY_RESOURCES, total_military_strength
 
 
 MAX_DEPTH = 12
@@ -251,7 +252,7 @@ def _value(spec: Mapping[str, Any], state: Mapping[str, Any], context: Evaluatio
         matches = [mapping[name] for mapping in values if name in mapping]
         if not matches:
             raise ConditionError(f"unknown resource: {country}.{name}")
-        value = matches[0]
+        value = total_military_strength(info, name) if name in MILITARY_RESOURCES else matches[0]
     _number(value)
     return value, foreign
 

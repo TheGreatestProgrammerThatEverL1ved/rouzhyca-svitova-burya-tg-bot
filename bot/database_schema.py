@@ -19,6 +19,7 @@ from .domain.spirits import normalize_spirits
 from .domain.decision_branches import normalize_player_branch
 from .domain.decision_approvals import normalize_approval_stages
 from .domain.target_slots import normalize_runtime_definition
+from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names
 
 
 logger = logging.getLogger(__name__)
@@ -487,6 +488,11 @@ class DatabaseNormalizer:
             for entry in countries.values():
                 if not isinstance(entry, dict):
                     continue
+                validate_reserved_resource_names(entry)
+                normalized_exempt = normalize_cap_exempt(entry.get("cap_exempt", {}))
+                if entry.get("cap_exempt") != normalized_exempt:
+                    entry["cap_exempt"] = normalized_exempt
+                    pending_write = True
                 goal = entry.get("national_goal")
                 if not isinstance(goal, str):
                     entry["national_goal"] = ""

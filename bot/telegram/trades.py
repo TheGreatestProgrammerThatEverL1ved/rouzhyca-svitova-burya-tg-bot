@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import time
+from html import escape
 from secrets import token_urlsafe
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
@@ -33,6 +34,7 @@ from ..utils import (
 )
 from ..domain.ownership import player_countries, player_controls_country, is_registered_player
 from ..domain.trades import participating_signature_sides
+from ..domain.resources import regular_balance
 from .common import get_translator as _get_translator
 from .common import format_war_lines as _format_war_lines
 from .common import format_war_status_lines as _format_war_status_lines
@@ -328,8 +330,12 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             "chat_id": query.message.chat_id,
             "message_id": query.message.message_id,
         }
+        country_name = draft["origin"] if side == "from" else draft["target"]
+        available = regular_balance(db.snapshot().get("countries", {}).get(country_name, {}), resource)
         await query.edit_message_text(
-            translate("trade", "input_amount", default="Input the amount"),
+            translate("trade", "input_amount_regular",
+                      default="Input the amount. {country} has {available} regular {resource} available for trade.",
+                      country=escape(country_name), available=available, resource=escape(resource)),
             parse_mode=ParseMode.HTML,
             reply_markup=None,
         )

@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-from .domain.resources import BASE_RESOURCES
+from .domain.resources import BASE_RESOURCES, MILITARY_RESOURCES, is_reserved_pool_name
 
 DEFAULT_TRADABLE_RESOURCES = [
     "money",
@@ -43,6 +43,7 @@ class Country:
     players: List[int] = field(default_factory=list)
     deals: List[Deal] = field(default_factory=list)
     active_spirits: List[NationalSpirit] = field(default_factory=list)
+    cap_exempt: Dict[str, int] = field(default_factory=lambda: {"divisions": 0, "ships": 0})
 
     def all_resources(self, *, include_disabled: bool = False) -> Dict[str, int]:
         disabled = set(self.disabled_resources)
@@ -54,7 +55,8 @@ class Country:
             extras = {
                 key: value for key, value in self.extra_resources.items() if key not in disabled
             }
-        base.update(extras)
+        base.update({key: value for key, value in extras.items()
+                     if key not in MILITARY_RESOURCES and not is_reserved_pool_name(key)})
         return base
 
 @dataclass

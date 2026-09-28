@@ -21,6 +21,7 @@ from .admin_localization import _admin_change_password, _admin_edit_texts, _admi
 from .admin_moves import _admin_next_move
 from .admin_economy import _admin_modifiers, _admin_resource_caps
 from .admin_settings import _admin_global_variables, _admin_tradable_resources
+from .admin_help import render_admin_help
 from .admin_triggers import handle_admin_triggers
 from .admin_spirits import handle_admin_spirits
 from .spirit_authoring import handle as handle_spirit_authoring
@@ -184,6 +185,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
                 ),
                 show_alert=True,
             )
+            return
+        if len(parts) > 1 and parts[1] == "help":
+            await render_admin_help(query, translate, "resource_pools",
+                                    back_callback="admin:resource_adjust:resource:page:0")
             return
         await _admin_resource_adjust(query, parts[1:], context, config, db, mode=mode, scope=scope)
         return

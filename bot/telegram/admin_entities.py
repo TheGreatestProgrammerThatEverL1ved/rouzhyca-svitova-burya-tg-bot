@@ -175,6 +175,8 @@ def _build_resource_keyboard(
     namespace: Optional[str] = None,
     translate: Optional[Translator] = None,
     back_label: Optional[str] = None,
+    exempt_resources: Optional[List[str]] = None,
+    help_callback: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     state = _admin_state(context)
@@ -221,8 +223,25 @@ def _build_resource_keyboard(
         rows.append(
             [InlineKeyboardButton(text=no_resources_label, callback_data="admin:noop")]
         )
+    if page == 0:
+        for resource in exempt_resources or []:
+            token = _register_keyboard_token(
+                state, token_namespace, {"pool": "cap_exempt", "resource": resource}, prefix="e"
+            )
+            pool_label = (translate("admin_resource_adjust", "cap_exempt_label",
+                                    default="Cap-exempt {resource}",
+                                    resource=format_resource_label(resource, emoji_map, translator=translate))
+                          if translate else f"Cap-exempt {resource}")
+            rows.append([InlineKeyboardButton(
+                text=pool_label, callback_data=f"{prefix}:select:{token}"
+            )])
     if translate is not None and back_label is None:
         back_label = translate("general", "back", default="⬅️ Back")
+    if help_callback:
+        rows.append([InlineKeyboardButton(
+            text=translate("general", "help", default="❓ Help") if translate else "❓ Help",
+            callback_data=help_callback,
+        )])
     rows.append([
         InlineKeyboardButton(text=back_label or "⬅️ Back", callback_data=back_callback)
     ])
@@ -240,6 +259,8 @@ async def _show_resource_list(
     *,
     translate: Optional[Translator] = None,
     back_label: Optional[str] = None,
+    exempt_resources: Optional[List[str]] = None,
+    help_callback: Optional[str] = None,
 ) -> None:
     keyboard = _build_resource_keyboard(
         context,
@@ -249,5 +270,7 @@ async def _show_resource_list(
         page=page,
         translate=translate,
         back_label=back_label,
+        exempt_resources=exempt_resources,
+        help_callback=help_callback,
     )
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)

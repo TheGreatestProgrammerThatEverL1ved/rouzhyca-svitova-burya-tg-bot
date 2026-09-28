@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes Spirit Admin, player detail, and shared authoring selectors.
-    assert len(expressions) == 368
-    assert fingerprint == "6e787f096fec470fa3353cc25ea97071ea4b193e2f1b566a19ee52c8bd641efc"
+    # Includes Spirit Admin and the cap-exempt resource selector and Help route.
+    assert len(expressions) == 370
+    assert fingerprint == "1331527b724a97726af5299e53f9f0877d4b77e8ee176e5d0bca1dd2da1b5b66"
 
 
 def test_domain_and_application_remain_telegram_independent():

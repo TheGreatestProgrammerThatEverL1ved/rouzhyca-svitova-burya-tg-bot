@@ -124,10 +124,17 @@ def describe_country(
     goal_text = escape(country.national_goal) if country.national_goal else none_label
     description_value = country.description.strip()
     description_text = render_markdown_html(description_value) if description_value else none_label
-    resource_lines = [
-        f"{escape(format_resource_label(key, resource_emojis, translator=translator))}: {value}"
-        for key, value in country.all_resources().items()
-    ]
+    resource_lines = []
+    for key, value in country.all_resources().items():
+        if key in {"divisions", "ships"}:
+            exempt = country.cap_exempt.get(key, 0)
+            if exempt:
+                pool_text = label("country", "military_pool_breakdown",
+                                  "{regular} regular + {exempt} cap-exempt")
+                value = f"{value + exempt} ({pool_text.format(regular=value, exempt=exempt)})"
+        resource_lines.append(
+            f"{escape(format_resource_label(key, resource_emojis, translator=translator))}: {value}"
+        )
     disabled_entries = [
         f"{escape(format_resource_label(name, resource_emojis, translator=translator))} (<code>{escape(name)}</code>)"
         for name in sorted(country.disabled_resources)

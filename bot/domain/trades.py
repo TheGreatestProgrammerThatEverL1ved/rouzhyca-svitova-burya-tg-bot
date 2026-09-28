@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Protocol
 
-from .resources import apply_resource_change, resource_value
+from .resources import MILITARY_RESOURCES, apply_resource_change, regular_balance, is_reserved_pool_name
 from .ownership import player_controls_country
 
 
@@ -33,9 +33,13 @@ def validate_trade(state: Mapping[str, Any], trade: TradeState) -> str | None:
         return "no_resources_exchanged"
     for country, offer in ((origin, trade.offer_from), (target, trade.offer_to)):
         for resource, amount in offer.items():
+            if (is_reserved_pool_name(resource)
+                    or (resource not in country.get("resources", {})
+                        and resource not in country.get("extra_resources", {}))):
+                return "invalid_offers"
             if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
                 return "invalid_offers"
-            if resource_value(country, resource) < amount:
+            if regular_balance(country, resource) < amount:
                 return "insufficient_resources"
     return None
 
@@ -44,8 +48,15 @@ def apply_trade(state: dict[str, Any], trade: TradeState) -> None:
     origin = state["countries"][trade.from_country]
     target = state["countries"][trade.to_country]
     for resource, amount in trade.offer_from.items():
+        _transfer(origin, target, resource, amount)
+    for resource, amount in trade.offer_to.items():
+        _transfer(target, origin, resource, amount)
+
+
+def _transfer(origin: dict[str, Any], target: dict[str, Any], resource: str, amount: int) -> None:
+    if resource in MILITARY_RESOURCES:
+        origin["resources"][resource] -= amount
+        target.setdefault("resources", {})[resource] = regular_balance(target, resource) + amount
+    else:
         apply_resource_change(origin, resource, -amount)
         apply_resource_change(target, resource, amount)
-    for resource, amount in trade.offer_to.items():
-        apply_resource_change(target, resource, -amount)
-        apply_resource_change(origin, resource, amount)

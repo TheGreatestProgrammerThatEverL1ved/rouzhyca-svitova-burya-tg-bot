@@ -85,7 +85,7 @@ def selected_effects(effects: list[dict[str, Any]], slots: list[dict[str, Any]],
                      bindings: Mapping[str, str]) -> list[dict[str, Any]]:
     optional = {name for slot in slots for name in slot["bindings"][slot["min"]:]}
     return [effect for effect in effects if not (
-        effect["type"] in {"add_resource", "set_resource"} and isinstance(effect["target"], Mapping)
+        effect["type"] in {"add_resource", "set_resource", "add_cap_exempt", "set_cap_exempt"} and isinstance(effect["target"], Mapping)
         and effect["target"].get("binding") in optional
         and effect["target"]["binding"] not in bindings)]
 

@@ -4,7 +4,11 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Mapping
 
-from .resources import BASE_RESOURCES, apply_resource_change, resource_storage, resource_value
+from .resources import (
+    BASE_RESOURCES, MILITARY_RESOURCES, apply_resource_change, cap_exempt_balance,
+    change_cap_exempt, resource_value, set_resource_total,
+    total_military_strength, is_reserved_pool_name,
+)
 from .structured_conditions import (
     ConditionError, EvaluationContext, _country_ref, _name, _resource_name,
     resolve_country, resolve_resource,
@@ -20,12 +24,13 @@ def normalize_effects(raw: Any) -> list[dict[str, Any]]:
     if not isinstance(raw, list):
         raise EffectError("effects must be a list")
     result: list[dict[str, Any]] = []
-    assignments: set[tuple[str, str]] = set()
+    assignments: set[tuple[str, str, str]] = set()
     for entry in raw:
         if not isinstance(entry, Mapping) or not isinstance(entry.get("type"), str):
             raise EffectError("invalid effect operation")
         kind = entry["type"]
-        expected = ({"type", "target", "resource", "value"} if kind in {"set_resource", "add_resource"}
+        expected = ({"type", "target", "resource", "value"} if kind in {
+                        "set_resource", "add_resource", "set_cap_exempt", "add_cap_exempt"}
                     else {"type", "name", "value"} if kind == "add_global"
                     else {"type", "spirit_id"} if kind in {"activate_spirit", "deactivate_spirit"}
                     else set())
@@ -33,6 +38,8 @@ def normalize_effects(raw: Any) -> list[dict[str, Any]]:
             raise EffectError("invalid effect operation fields")
         if "value" in expected and type(entry["value"]) is not int:
             raise EffectError("effect value must be an integer")
+        if kind == "set_cap_exempt" and entry["value"] < 0:
+            raise EffectError("cap-exempt value cannot be negative")
         try:
             if kind in {"activate_spirit", "deactivate_spirit"}:
                 _name(entry["spirit_id"])
@@ -45,10 +52,16 @@ def normalize_effects(raw: Any) -> list[dict[str, Any]]:
             else:
                 _country_ref(entry["target"])
                 _resource_name(entry["resource"])
+                if isinstance(entry["resource"], str) and is_reserved_pool_name(entry["resource"]):
+                    raise EffectError("cap-exempt pools require a typed effect")
+                if (kind in {"set_cap_exempt", "add_cap_exempt"}
+                        and (not isinstance(entry["resource"], str)
+                             or entry["resource"] not in MILITARY_RESOURCES)):
+                    raise EffectError("cap-exempt effects require divisions or ships")
         except ConditionError as exc:
             raise EffectError(str(exc)) from exc
-        if kind == "set_resource":
-            key = repr(entry["target"]), repr(entry["resource"])
+        if kind in {"set_resource", "set_cap_exempt"}:
+            key = repr(entry["target"]), repr(entry["resource"]), kind
             if key in assignments:
                 raise EffectError("duplicate resource assignment")
             assignments.add(key)
@@ -90,7 +103,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
             raise EffectError(f"invalid global value: {name}")
     staged = deepcopy(state)
     outcomes: list[dict[str, Any]] = []
-    assignments: set[tuple[str, str]] = set()
+    assignments: set[tuple[str, str, str]] = set()
     changed_countries: set[str] = set()
     changed_globals = False
     changed_spirits: set[str] = set()
@@ -144,6 +157,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
         record = staged["countries"][country]
         resources = record.get("resources", {})
         extras = record.get("extra_resources", {})
+        exempt_effect = kind in {"set_cap_exempt", "add_cap_exempt"}
         if "legacy" not in operation and "legacy_foreign" not in operation:
             if resource not in BASE_RESOURCES and resource not in extras:
                 raise EffectError(f"unknown resource: {country}.{resource}")
@@ -152,24 +166,47 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
             for values in (resources, extras):
                 if resource in values and (type(values[resource]) is not int):
                     raise EffectError(f"invalid resource value: {country}.{resource}")
+            if exempt_effect:
+                try:
+                    cap_exempt_balance(record, resource)
+                except (TypeError, ValueError) as exc:
+                    raise EffectError(f"invalid cap-exempt value: {country}.{resource}") from exc
         storage_values = extras if resource in extras else resources
-        before = resource_value(record, resource) if resource not in storage_values else int(storage_values[resource])
-        after = value if kind == "set_resource" else before + value
-        if kind == "set_resource" and after < 0:
+        if exempt_effect:
+            before = cap_exempt_balance(record, resource)
+        elif resource in MILITARY_RESOURCES:
+            before = total_military_strength(record, resource)
+        else:
+            before = (resource_value(record, resource) if resource not in storage_values
+                      else int(storage_values[resource]))
+        after = value if kind in {"set_resource", "set_cap_exempt"} else before + value
+        if kind in {"set_resource", "set_cap_exempt"} and after < 0:
             raise EffectError(f"negative resource: {country}.{resource}")
-        if kind == "set_resource":
-            key = country, resource
+        if kind in {"set_resource", "set_cap_exempt"}:
+            key = country, resource, kind
             if key in assignments:
                 raise EffectError(f"duplicate assignment: {country}.{resource}")
             assignments.add(key)
-            resource_storage(record, resource)[resource] = after
+            if exempt_effect:
+                change_cap_exempt(record, resource, value, set_value=True)
+            else:
+                set_resource_total(record, resource, after)
         else:
-            apply_resource_change(record, resource, value)
+            try:
+                if exempt_effect:
+                    change_cap_exempt(record, resource, value)
+                else:
+                    apply_resource_change(record, resource, value)
+            except ValueError as exc:
+                raise EffectError(f"negative resource: {country}.{resource}") from exc
         changed_countries.add(country)
         outcomes.append({"type": kind, "country": country, "resource": resource,
                          "before": before, "after": after})
     for country, resource in {(item["country"], item["resource"]) for item in outcomes if "resource" in item}:
-        if resource_value(staged["countries"][country], resource) < 0:
+        record = staged["countries"][country]
+        balance = (total_military_strength(record, resource) if resource in MILITARY_RESOURCES
+                   else resource_value(record, resource))
+        if balance < 0:
             raise EffectError(f"negative resource: {country}.{resource}")
     for country in changed_countries:
         state["countries"][country].clear()

@@ -106,6 +106,7 @@
     "update_success": "Disabled resources for <b>{country}</b> updated: {disabled}."
   },
   "admin_extra_resources": {
+    "reserved_pool": "Cap-exempt units must be managed through the military pool controls.",
     "country_expired": "Country selection is no longer valid. Please reopen the admin panel.",
     "country_missing": "Country not found.",
     "country_removed": "Country no longer exists. Returning to the admin panel.",
@@ -253,6 +254,7 @@
     "spirits": "✨ National Spirits"
   },
   "admin_primitives": {
+    "cap_exempt": "cap-exempt",
     "acting": "acting country",
     "target_binding": "target [{name}]",
     "move_current": "current move",
@@ -441,6 +443,7 @@
     "action_unavailable": "Trigger action unavailable"
   },
   "admin_help": {
+    "resource_pools": "<b>Military resource pools</b>\n• Regular divisions and ships count toward steel/oil caps and are the only units available for trades. Cap-exempt units add to displayed total strength and survive cap changes.\n• Ordinary Give adds regular units. Ordinary Take and negative effects consume regular units first, then cap-exempt units. A loss above the total fails.\n• Exact set of divisions/ships assigns total strength, preserving as many exempt units as fit; set zero clears both pools.\n• Select a cap-exempt pool to inspect it, Give/Take directly, or send <code>=N</code> to set that pool exactly. Typed effects support <code>add_cap_exempt</code> and <code>set_cap_exempt</code> for divisions/ships.",
     "triggers": "<b>Control Decision Triggers</b>\n• Trigger v1 is sourced only from committed Control Decision uses. A use in move N with delay d is due on entry to N+d; there are no wall-clock timers or background jobs.\n• A definition governs future scheduling. Every accepted occurrence keeps its own snapshot; edits or disabling affect future uses only. Referenced definitions cannot be deleted.\n• Conditions are checked once at due time. False conditions are permanently skipped; invalid targets or configuration are permanently failed.\n• Effect actions apply typed effects. Resolution actions create a normal Phase-3 request, actionable immediately on the due move through the usual inbox.\n\n<b>Now and later example</b>\nFor France, put <code>money:20</code> in the source Decision’s immediate changes. Select that exact Decision in a Trigger, delay <code>3</code>, condition <code>at war with Germany</code>, and effect <code>add money:-30</code>.\n\n<b>Delayed choice or approval example</b>\nSelect a Decision, delay <code>1</code>, then Resolution action. Enter <code>Decision | Рішення</code> for title and <code>Choose now | Оберіть зараз</code> for description. Add a Player choice, Country Approval, or Admin Approval stage. Set option effects with <code>add money:5</code> or <code>none</code>. For player-selected countries, add target slots and bound effects with the buttons.",
     "button": "❓ Help",
     "campaign_effects": "<b>Scheduled Campaign Effects</b>\n• Country scope changes resources for one, selected, or all countries.\n• Global scope changes global variables once per eligible move.\n• <code>start_move</code> is the first eligible move; <code>end_move</code> is optional; <code>every_moves</code> is counted from the start.\nExample: start 2, every 3 → moves <code>2, 5, 8…</code>, while within the optional end move.\n• Changes use <code>name:delta</code>, one per line or comma.\n• Country effects use the normal condition grammar. Global effects use only the restricted global grammar below. With no conditions, an effect is always eligible when its schedule and target are eligible.",
@@ -453,7 +456,7 @@
     "phase2_conditions": "<b>Structured conditions</b>\nSend one <code>tree:</code> JSON predicate instead of legacy lines for AND (<code>all</code>), OR (<code>any</code>), or NOT (<code>not</code>). Each comparison has typed left/right operands: <code>number</code>, <code>global</code>, <code>resource</code>, or <code>move</code> (current, source, since_source). Decision tests are used, not_used, count, total_count, or used_in_move. Selection can be changed in the current move; history records only a successful consumed use when that move closes. A foreign-war leaf uses a fixed country, for example <code>{\"war\":{\"country\":{\"fixed\":\"B\"},\"with\":\"acting\"}}</code>.\nSerbia-style OR, using fixture country A as the acting country:\n<code>tree: {\"any\":[{\"war\":{\"country\":\"acting\"}},{\"compare\":{\"left\":{\"resource\":{\"country\":\"acting\",\"name\":\"happiness\"}},\"op\":\">=\",\"right\":{\"number\":80}}}]}</code>\nUNR-style history OR happiness, using fixture country A (Decision #1 must exist):\n<code>tree: {\"any\":[{\"decision\":{\"country\":\"acting\",\"number\":1,\"test\":\"used\"}},{\"compare\":{\"left\":{\"resource\":{\"country\":\"acting\",\"name\":\"happiness\"}},\"op\":\">=\",\"right\":{\"number\":70}}}]}</code>\nCurrent move is the move being evaluated. Source move and since_source require a source occurrence; an ordinary scheduled effect or Decision has none. Fixed countries must exist; target/resource bindings require a workflow that supplies them. Missing references or bindings fail validation/evaluation; they never default to the acting country.",
     "phase2_exact": "<b>Exact resource assignment</b>\nUse <code>set money=0</code> or <code>set B.divisions=0</code> (one per line) for an ultimatum-style exact amount, including zero. Here A is the acting fixture country and B is a fixed foreign target. Existing <code>money:100</code> still means add 100; a colon never means assignment. Costs and all sibling effects apply in one transaction. Scheduled country effects accept local <code>set</code> lines alongside delta lines; global effects cannot assign country resources. For typed add_resource/add_global or bound targets/resources, send <code>effects:</code> followed by a JSON list of Step 2.3 operations; every operation is validated. A bound target/resource needs a workflow that supplies its binding at execution. Example for a typed local add: <code>effects: [{\"type\":\"add_resource\",\"target\":\"acting\",\"resource\":\"money\",\"value\":5}]</code>",
     "global_condition_syntax": "<b>Global-effect restriction</b>\nOnly comparisons between numbers and <code>global.&lt;name&gt;</code> variables are valid. Country resources and war conditions are not available.",
-    "resource_caps": "<b>Resource Caps</b>\n• Minimum is a floor; maximum is a fixed ceiling.\n• A per-resource ratio adds a dynamic ceiling: <code>target &lt;= base_resource × ratio</code>.\n• With several ratios, the tightest limit wins. With both fixed and dynamic maximums, the lower effective maximum wins.\n• Existing Division/Ship cap modifiers multiply the applicable dynamic ratio cap.\nExample: divisions per steel = <code>1.5</code>, steel = <code>20</code> → dynamic division cap = <code>30</code> before cap modifiers and any fixed maximum.",
+    "resource_caps": "<b>Resource Caps</b>\n• Minimum is a floor; maximum is a fixed ceiling.\n• A per-resource ratio adds a dynamic ceiling: <code>target &lt;= base_resource × ratio</code>.\n• With several ratios, the tightest limit wins. With both fixed and dynamic maximums, the lower effective maximum wins.\n• Existing Division/Ship cap modifiers multiply the applicable dynamic ratio cap.\nExample: divisions per steel = <code>1.5</code>, steel = <code>20</code> → dynamic division cap = <code>30</code> before cap modifiers and any fixed maximum. Division and ship caps limit only regular units; cap-exempt units remain intact.",
     "branch_choices": "<b>Next-move player choices</b>\n• Selection remains replaceable until move N closes. Successful consumption records one use in N; the choice opens in N+1.\n• Top-level changes and typed effects apply immediately. Branch option effects, including gains and costs, apply only when a choice resolves.\n• One current controller response is enough. A removed controller loses access; a newly assigned controller gains access. If the country has zero controllers, one SysAdmin may respond until a controller exists again.\n• A later failed choice never refunds the consumed use. A choice cannot spend unavailable resources and remains pending.\n• Example: choose either +1 factory or +1 military factory in N+1.\n• Responses check current ownership and request revisions; a stale or duplicate button cannot apply twice.\n• Acting-country, fixed-country, and declared country target bindings are supported. Runtime resource selection is unavailable.",
     "decision_approvals": "<b>Ordered approvals</b>\n• Country Approval asks one current controller of the fixed target country to Accept or Decline. With zero controllers, one SysAdmin may respond; that fallback ends when a controller returns. These are single responses, not trade signatures.\n• Admin Approval asks one SysAdmin; an ordinary Admin cannot resolve it.\n• After a player choice, approvals continue in the same N+1 move. Earlier branch costs and accepted stage effects wait for final success. Decline applies only its explicit failure bundle; the default is no effects.\n• The Decision use stays consumed after failure. Hot-fix a mistaken rejection by adjusting allowed uses; there is no automatic refund.\n• Territory, politics, combat, and other Commander judgments remain manual.",
     "target_slots": "<b>Next-move targets</b>\n• Declare one country or a group of distinct countries. Choose the minimum and maximum; effects on optional bindings apply only when selected.\n• A controller selects targets in the N+1 Resolution, then confirms the complete branch and target proposal once. Help and Back keep the persisted selection.\n• Self targeting is allowed by default and can be excluded per slot. Missing countries and disabled resources block final application.\n• Add bound effects by choosing a declared binding, current resource, operation and amount; validated Phase 2 effect JSON remains available. Own-resource selection is unavailable.\n• Costs and gains apply together after the last approval. Manual political, map, and combat outcomes stay descriptive.",
@@ -576,6 +579,10 @@
     "remove_all_button": "Remove all countries"
   },
   "admin_resource_adjust": {
+    "cap_exempt_label": "Cap-exempt {resource}",
+    "result_exempt_set": "Set cap-exempt {resource} to {amount} for <b>{country}</b>.",
+    "prompt_cap_exempt_input": "Cap-exempt {resource} for <b>{country}</b>: {exempt} exempt, {regular} regular, {total} total. Send an amount to {verb}, or <code>=N</code> to set the exempt pool exactly.",
+    "insufficient_total": "The country does not have enough units in that pool.",
     "action_added": "added to",
     "action_removed": "removed from",
     "country_expired": "Country selection is no longer valid. Please reopen the admin panel.",
@@ -711,6 +718,7 @@
     "selection_missing": "Deal not found."
   },
   "country": {
+    "military_pool_breakdown": "{regular} regular + {exempt} cap-exempt",
     "description_heading": "Description",
     "disabled_resources_heading": "Disabled Resources",
     "global_variables_heading": "Global Variables",
@@ -881,6 +889,7 @@
     "summary_unavailable": "unavailable"
   },
   "general": {
+    "help": "❓ Help",
     "back": "⬅️ Back",
     "cancel": "❌ Cancel",
     "none": "None"
@@ -1025,6 +1034,7 @@
     "sysadmin_label": "SysAdmin role"
   },
   "trade": {
+    "input_amount_regular": "Input the amount. {country} has {available} regular {resource} available for trade.",
     "add_side_one": "➕ Side 1",
     "add_side_two": "➕ Side 2",
     "cancelled": "❌ Trade creation cancelled.",

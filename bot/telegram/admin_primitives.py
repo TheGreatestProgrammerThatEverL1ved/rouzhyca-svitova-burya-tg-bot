@@ -58,6 +58,10 @@ def parse_assignments(text: str) -> list[dict[str, Any]]:
                 "Use set resource=number or set Country.resource=number, one per line"
             )
         destination, value = match.groups()
+        if destination.lower().startswith("exempt "):
+            result.append({"type": "set_cap_exempt", "target": "acting",
+                           "resource": destination[7:].strip(), "value": int(value)})
+            continue
         if "." in destination:
             country, resource = (part.strip() for part in destination.split(".", 1))
             target: str | dict[str, str] = {"fixed": country}
@@ -97,6 +101,9 @@ def parse_branch_effects(text: str, *, allow_country_bindings: bool = False) -> 
         if "." in destination:
             country, resource = (part.strip() for part in destination.split(".", 1))
             target: str | dict[str, str] = {"fixed": country}
+        elif destination.lower().startswith("exempt "):
+            target, resource = "acting", destination[7:].strip()
+            kind = "add_cap_exempt" if kind == "add_resource" else "set_cap_exempt"
         else:
             target, resource = "acting", destination.strip()
         operations.append({"type": kind, "target": target,
@@ -220,7 +227,9 @@ def _effect_labels(effects: Any, translate: Translator | None,
             label = f"global.{item['name']}"
         else:
             label = f"{_country(item['target'], translate)}.{_resource(item['resource'])}"
-        verb = "set" if item["type"] == "set_resource" else "add"
+        if item["type"] in {"add_cap_exempt", "set_cap_exempt"}:
+            label += " (" + _label(translate, "cap_exempt", "cap-exempt") + ")"
+        verb = "set" if item["type"] in {"set_resource", "set_cap_exempt"} else "add"
         action = _label(translate, verb, verb)
         lines.append(f"{action} {label} = {item['value']}")
     return lines
