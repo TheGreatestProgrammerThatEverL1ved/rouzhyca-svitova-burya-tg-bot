@@ -11,6 +11,7 @@ from telegram.constants import ParseMode
 from ..application import DecisionWarService
 from ..config import BotConfig
 from ..database import Database
+from ..domain.wars import NON_PLAYER_COUNTRY, WarParticipantError
 from ..i18n import Translator
 from ..keyboards import (
     control_decision_admin_keyboard,
@@ -82,7 +83,7 @@ def _parse_resource_changes(text: str) -> Optional[Dict[str, Dict[str, int]]]:
         value_str = value_part.strip().replace(",", ".")
         try:
             value = int(float(value_str))
-        except ValueError:
+        except WarParticipantError:
             return None
         changes[scope][name_token] = value
     return changes
@@ -135,7 +136,8 @@ def _war_label_builder(
     )
     prefix = "🕊️" if entry.get("ended_at") else "⚔️"
     key = entry.get("key") or "|".join(sorted(countries))
-    return f"{prefix} {label}", key
+    identifier = entry.get("id")
+    return f"{prefix} {escape(str(identifier)) + ' · ' if identifier else ''}{escape(label)}", key
 
 
 async def _show_active_war_list(
@@ -161,7 +163,9 @@ async def _show_active_war_list(
         token_prefix="w",
         translate=translate,
     )
-    await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+    _set_awaiting_input(context, {"flow": "admin", "handler": "war_id_end"})
+    hint = translate("wars", "end_id_hint", default="Or type a war ID, such as war 7.")
+    await query.edit_message_text(f"{prompt}\n{hint}", parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
 
 async def _admin_wars_start(
@@ -226,6 +230,7 @@ async def _admin_wars_start(
                 for entry in _sorted_countries(snapshot)
                 if entry.get("name") != country_name
             ]
+            available.insert(0, {"name": NON_PLAYER_COUNTRY, "flag": "⚔️"})
             wars_state["available_second"] = available
             await _show_country_list(
                 query,
@@ -325,13 +330,23 @@ async def _admin_wars_start(
                 show_alert=True,
             )
             return
+        current_countries = db.snapshot().get("countries", {})
+        if (first not in current_countries or
+                (second != NON_PLAYER_COUNTRY and second not in current_countries) or
+                first == second):
+            await query.answer(translate("wars", "country_unavailable", default="Country unavailable"), show_alert=True)
+            return
         include_decisions = params[1] == "decisions"
-        DecisionWarService(db).start_war(
-            first,
-            second,
-            actor_id=query.from_user.id if query and query.from_user else None,
-            include_decisions=include_decisions,
-        )
+        try:
+            DecisionWarService(db).start_war(
+                first,
+                second,
+                actor_id=query.from_user.id if query and query.from_user else None,
+                include_decisions=include_decisions,
+            )
+        except ValueError:
+            await query.answer(translate("wars", "country_unavailable", default="Country unavailable"), show_alert=True)
+            return
         wars_state.clear()
         await _render_wars_overview(
             query,
@@ -394,6 +409,7 @@ async def _admin_wars_end(
         token = None
 
     if token:
+        _clear_awaiting_input(context)
         war_key = _resolve_keyboard_token(context, prefix, token)
         if not war_key:
             await query.answer(
@@ -404,7 +420,7 @@ async def _admin_wars_end(
         wars_state["selected_war"] = war_key
         war_entry = db.get_war_by_key(war_key)
         countries = war_entry.get("countries", []) if war_entry else []
-        if len(countries) != 2:
+        if len(countries) != 2 or war_entry.get("ended_at") is not None:
             await query.answer(
                 translate("wars", "war_unavailable", default="War unavailable."),
                 show_alert=True,
@@ -450,19 +466,24 @@ async def _admin_wars_end(
         war_key = params[1]
         mode = params[2]
         war_entry = db.get_war_by_key(war_key)
-        if not war_entry:
+        if not war_entry or war_entry.get("ended_at") is not None:
             await query.answer(
                 translate("wars", "war_unavailable", default="War unavailable."),
                 show_alert=True,
             )
             return
-        DecisionWarService(db).end_war(
+        ended = DecisionWarService(db).end_war(
             war_entry["countries"][0],
             war_entry["countries"][1],
             actor_id=query.from_user.id if query and query.from_user else None,
             reason="admin_panel",
             include_decisions=mode == "decisions",
+            occurrence_id=war_key,
         )
+        if ended is None:
+            await query.answer(translate("wars", "war_unavailable", default="War unavailable."), show_alert=True)
+            return
+        _clear_awaiting_input(context)
         wars_state.clear()
         await _render_wars_overview(
             query,
@@ -477,16 +498,42 @@ async def _admin_wars_end(
     await query.answer()
 
 
+async def _apply_war_id_end(context, db: Database, value: str, message) -> None:
+    translate = _admin_translator(context, message.from_user.id)
+    if not re.fullmatch(r"war (0|[1-9][0-9]*)", value):
+        await message.reply_text(translate("wars", "invalid_id", default="Enter a war ID such as war 7."))
+        return
+    war = next((entry for entry in db.list_wars(include_inactive=False)
+                if entry.get("id") == value), None)
+    if war is None:
+        await message.reply_text(translate("wars", "war_unavailable", default="War unavailable."))
+        return
+    ended = DecisionWarService(db).end_war(
+        *war["countries"], actor_id=message.from_user.id,
+        reason="admin_panel", occurrence_id=war["key"])
+    if ended is None:
+        await message.reply_text(translate("wars", "war_unavailable", default="War unavailable."))
+        return
+    _clear_awaiting_input(context)
+    await message.reply_text(translate("wars", "ended_success", default="War ended successfully.") + f" {ended['id']}")
+
+
 async def _admin_wars(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     translate = _admin_translator(context, query.from_user.id if query else None)
     wars_state = _war_admin_state(context)
     wars_state["translator"] = translate
     if not params:
+        _clear_awaiting_input(context)
         wars_state.clear()
         await _render_wars_overview(query, translate, db)
         return
 
     action = params[0]
+    if action != "end":
+        _clear_awaiting_input(context)
+    if action == "help":
+        await render_admin_help(query, translate, "wars", back_callback="admin:wars")
+        return
     if action == "start":
         await _admin_wars_start(query, params[1:], context, db, translate)
         return

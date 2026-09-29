@@ -25,6 +25,7 @@ from .domain.country_flags import trade_access
 from .domain.completed_trades import migrate_legacy, valid_completion
 from .domain.deals import normalize_deal
 from .domain.wt_rules import DEFAULT_THRESHOLDS, validate_receipts, validate_thresholds
+from .domain.wars import war_id, war_number
 
 
 logger = logging.getLogger(__name__)
@@ -244,8 +245,9 @@ class DatabaseNormalizer:
                 normalized_overrides[language_key] = normalized_contexts
         return normalized_overrides
 
-    def _normalise_wars(self, raw: Optional[Any]) -> Dict[str, Dict[str, Any]]:
+    def _normalise_wars(self, raw: Optional[Any], move: int) -> Dict[str, Dict[str, Any]]:
         wars: Dict[str, Dict[str, Any]] = {}
+        was_list = isinstance(raw, list)
         if isinstance(raw, dict):
             items = list(raw.items())
         elif isinstance(raw, list):
@@ -253,6 +255,13 @@ class DatabaseNormalizer:
         else:
             return wars
 
+        reserved_ids = {
+            value for key, entry in items if isinstance(entry, dict)
+            for value in (entry.get("id"), key)
+            if war_number(value) is not None
+        }
+        used_ids: set[str] = set()
+        next_id = 0
         for key, entry in items:
             if not isinstance(entry, dict):
                 continue
@@ -268,6 +277,23 @@ class DatabaseNormalizer:
                 continue
             countries = sorted(countries)
             war_key = str(key or "").strip() or "|".join(countries)
+            candidate_id = entry.get("id")
+            if war_number(candidate_id) is None or candidate_id in used_ids:
+                candidate_id = war_key if war_number(war_key) is not None and war_key not in used_ids else None
+            if candidate_id is None:
+                while war_id(next_id) in used_ids or war_id(next_id) in reserved_ids:
+                    next_id += 1
+                candidate_id = war_id(next_id)
+            used_ids.add(candidate_id)
+            next_id = max(next_id, war_number(candidate_id) + 1)
+            if was_list:
+                war_key = candidate_id
+            started_move = entry.get("started_move")
+            if type(started_move) is not int or started_move < 1 or started_move > move:
+                started_move = move
+            ended_move = entry.get("ended_move")
+            if type(ended_move) is not int or ended_move < started_move or ended_move > move:
+                ended_move = None
             try:
                 started_at = float(entry.get("started_at", time.time()))
             except (TypeError, ValueError):
@@ -304,7 +330,10 @@ class DatabaseNormalizer:
             if not isinstance(end_metadata, dict):
                 end_metadata = {}
             wars[war_key] = {
+                "id": candidate_id,
                 "countries": countries,
+                "started_move": started_move,
+                "ended_move": ended_move,
                 "started_at": started_at,
                 "ended_at": ended_at,
                 "started_by": started_by,
@@ -508,10 +537,36 @@ class DatabaseNormalizer:
         if campaign_modifiers != data.get("campaign_modifiers"):
             pending_write = True
         data["campaign_modifiers"] = campaign_modifiers
-        wars = self._normalise_wars(data.get("wars"))
+        wars = self._normalise_wars(data.get("wars"), move_number)
         if wars != data.get("wars"):
             pending_write = True
         data["wars"] = wars
+        sequence = data.get("sequence")
+        if not isinstance(sequence, dict):
+            sequence = {}
+        next_war_id = max((war_number(war["id"]) + 1 for war in wars.values()), default=0)
+        if type(sequence.get("war_id")) is not int or sequence.get("war_id", -1) < next_war_id:
+            sequence["war_id"] = next_war_id
+            pending_write = True
+        data["sequence"] = sequence
+        receipts = data.get("long_war_penalty_receipts")
+        if not isinstance(receipts, dict):
+            receipts = {}
+        normalized_receipts: dict[str, set[str]] = {}
+        for move_key, names in receipts.items():
+            if not isinstance(move_key, str) or not move_key.isdecimal() or not isinstance(names, list):
+                continue
+            try:
+                number = int(move_key)
+            except ValueError:
+                continue
+            if number < 1 or any(not isinstance(name, str) for name in names):
+                continue
+            normalized_receipts.setdefault(str(number), set()).update(names)
+        receipts = {key: sorted(names) for key, names in normalized_receipts.items()}
+        if receipts != data.get("long_war_penalty_receipts"):
+            pending_write = True
+        data["long_war_penalty_receipts"] = receipts
         text_overrides = data.get("text_overrides")
         normalized_text_overrides = self._normalise_locale_overrides(text_overrides)
         if normalized_text_overrides != (text_overrides if isinstance(text_overrides, dict) else {}):

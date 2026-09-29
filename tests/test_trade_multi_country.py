@@ -401,19 +401,30 @@ def test_last_signature_races_revoke_and_expiry(tmp_path):
 
 def test_peace_trade_ends_war_and_silent_has_no_public_pending(tmp_path):
     db = _database(tmp_path)
-    db.commit(lambda state: state["wars"].update({"A|B": {"countries": ["A", "B"], "started_at": 1, "ended_at": None}}))
+    first_war = db.start_war("A", "B")
     service = TradeService(db, clock=lambda: 10.0)
     peace = _create(db, trade_type="peace")
     for user_id in (1, 2, 3):
         result = service.set_signature(trade_id=peace.trade_id, user_id=user_id, signed=True, caps={})
     assert result.status == "success"
     assert result.execution.war_ended["end_reason"] == "peace_deal"
+    assert result.execution.war_ended["id"] == first_war["id"]
+    assert result.execution.war_ended["ended_move"] == 1
+    assert result.execution.war_ended["end_metadata"] == {"trade_id": peace.trade_id}
+    assert db.start_war("A", "B")["id"] == "war 1"
     assert db.snapshot()["settings"].get("pending_trade_broadcasts", []) == []
     silent = _create(db)
     for user_id in (1, 2, 3):
         result = service.set_signature(trade_id=silent.trade_id, user_id=user_id, signed=True, caps={})
     assert result.status == "success"
     assert db.snapshot()["settings"].get("pending_trade_broadcasts", []) == []
+    second_peace = _create(db, trade_type="peace")
+    for user_id in (1, 2, 3):
+        result = service.set_signature(trade_id=second_peace.trade_id, user_id=user_id, signed=True, caps={})
+    assert result.status == "success"
+    assert result.execution.war_ended["id"] == "war 1"
+    assert db.get_war_by_key(first_war["key"])["end_metadata"] == {"trade_id": peace.trade_id}
+    assert db.get_war_by_key("war 1")["end_metadata"] == {"trade_id": second_peace.trade_id}
 
 
 @pytest.mark.anyio

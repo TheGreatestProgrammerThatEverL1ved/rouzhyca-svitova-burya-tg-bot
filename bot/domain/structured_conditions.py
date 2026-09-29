@@ -16,6 +16,7 @@ from typing import Any, Mapping
 from .decision_history import count, reference_exists, total_count, used, used_in_move
 from .completed_trades import TRADE_TYPES, count_completed
 from .resources import MILITARY_RESOURCES, total_military_strength
+from .wars import NON_PLAYER_COUNTRY
 
 
 MAX_DEPTH = 12
@@ -296,7 +297,13 @@ def evaluate_tree(tree: Mapping[str, Any], state: Mapping[str, Any], context: Ev
             country, foreign = resolve_country(data["country"], state, context)
             opponent = None
             if "with" in data:
-                opponent, _ = resolve_country(data["with"], state, context)
+                ref = data["with"]
+                opponent = (NON_PLAYER_COUNTRY if isinstance(ref, Mapping)
+                            and isinstance(ref.get("fixed"), str)
+                            and ref["fixed"].casefold() == NON_PLAYER_COUNTRY.casefold()
+                            else None)
+                if opponent is None:
+                    opponent, _ = resolve_country(ref, state, context)
             result = any(
                 war.get("ended_at") is None and country in war.get("countries", [])
                 and (opponent is None or opponent in war.get("countries", []))

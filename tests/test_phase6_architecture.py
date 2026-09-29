@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes the WT rule recovery and World War controls.
-    assert len(expressions) == 381
-    assert fingerprint == "154c74a6dbf3ad1bd7f583f4b94776bc41bd2b5368764f01f362d349bae426c9"
+    # Includes the WT rule controls and War Help callback.
+    assert len(expressions) == 382
+    assert fingerprint == "e23b4dc0dc263ff4d5e05e8e69772a22080ecc91fb492dd986c831a0d1af4253"
 
 
 def test_domain_and_application_remain_telegram_independent():

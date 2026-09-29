@@ -166,6 +166,7 @@ def format_war_lines(
         opponent = countries[0] if countries[1] == country_name else countries[1]
         flag = country_flags.get(opponent, "🏳️") if country_flags else "🏳️"
         opponent_label = f"{flag} {opponent}".strip()
+        identifier = f"{escape(str(entry['id']))} · " if entry.get("id") else ""
         started_at = _format_timestamp(entry.get("started_at"))
         ended_at = _format_timestamp(entry.get("ended_at"))
         status = (
@@ -201,12 +202,12 @@ def format_war_lines(
                 part for part in (start_text, end_text, reason_text) if part
             )
             lines.append(
-                f"🕊️ {versus} {opponent_label} "
+                f"🕊️ {identifier}{versus} {opponent_label} "
                 f"({status}{f', {meta}' if meta else ''})"
             )
         else:
             lines.append(
-                f"⚔️ {versus} {opponent_label} "
+                f"⚔️ {identifier}{versus} {opponent_label} "
                 f"({status}{f', {start_text}' if start_text else ''})"
             )
     return lines

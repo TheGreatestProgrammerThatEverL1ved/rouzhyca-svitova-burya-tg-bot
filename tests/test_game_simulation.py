@@ -12,7 +12,7 @@ from bot.domain.campaign_modifiers import normalize_campaign_modifier
 
 
 FIXTURE = Path(__file__).parent / "data" / "e2e_game_initial.json"
-EXPECTED_STATE_DIGEST = "e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7"
+EXPECTED_STATE_DIGEST = "5bdf89ad4da6fd2cc3f1f2115f23550f90a3de1ebfe9cc91f23469f9395ed1e0"
 R2_ENVIRONMENT = {
     "R2_ACCOUNT_ID": "phase4-production-account",
     "R2_ACCESS_KEY_ID": "phase4-production-access-key",

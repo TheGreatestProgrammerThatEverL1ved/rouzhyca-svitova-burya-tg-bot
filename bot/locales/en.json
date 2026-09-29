@@ -466,6 +466,7 @@
     "action_unavailable": "Trigger action unavailable"
   },
   "admin_help": {
+    "wars": "<b>Wars and long-war happiness</b>\n• Every war has a stable ID, beginning with <code>war 0</code>. Ending and later restarting the same pair creates a new ID.\n• The start move is active move 1. On entry to active move 4 and every later move, each real country in any qualifying active war loses 7 happiness once per move, stopping at zero. Multiple wars do not stack.\n• The opposing participant may be <code>Non-player country</code>; it has no resources.\n• To end a war, choose it from the list or type its ID at the selection prompt. Only an active ID can be ended.",
     "wt_rules": "<b>World Tension rules</b>\n• Crossing 25/50/75/100 fires each one-time resource bundle at most once. Mandatory losses stop at zero. Jumping over several thresholds fires them in ascending order.\n• Current WT controls live rules: at WT ≥ 50, infrastructure base cost rises by 50 before modifiers; it disappears below 50 and returns if WT rises. Political rules at 25/75/100 are for human moderation.\n• Older campaigns do not replay historical one-time effects. Use Fire once for a specific unfired threshold only when an Admin deliberately decides that consequence is due; this creates the same receipt as crossing.\n• Total War at WT 100 does not set World War. The Admin controls World War separately as 0 or 1.",
     "deals": "<b>Fixed Deals</b>\n• Add exchange accepts <code>money:75, steel:2 -&gt; influence:1</code>. Quantity multiplies every fixed amount. Each amount must be positive. Max per move counts purchased units; 0 is unlimited.\n• Every input must be available in regular balances. Exempt divisions and ships cannot pay. Disabled resources and capped outputs block the whole purchase. Editing a Deal invalidates an open player quantity prompt.\n• Add deal keeps the money-for-one-resource form. Deals are internal exchanges, not completed trades or construction events.",
     "trade_access": "<b>Country trade access</b>\n• Both countries need trade access to send, sign, and complete standard, silent, or peace trades. Blocked pending trades keep their signatures until expiry; revocation remains available. Restore access before expiry to let a live trade continue. Completed trades stay completed.\n• A typed effect can set the flag: <code>effects: [{\"type\":\"set_country_flag\",\"target\":\"acting\",\"flag\":\"can_trade\",\"value\":false}]</code>. Use <code>true</code> to restore access. Spirit state does not change this flag automatically.",
@@ -1188,11 +1189,14 @@
     "registration_hint": "To get started, please register using <code>/password &lt;your_password&gt;</code>."
   },
   "wars": {
+    "help": "❔ War rules",
+    "invalid_id": "Enter a war ID such as war 7.",
     "active_heading": "Active:",
     "confirm_end": "End war between {a} and {b}?",
     "confirm_start": "Start war between {a} and {b}?",
     "country_unavailable": "Country unavailable",
     "end": "🕊️ End war",
+    "end_id_hint": "Or type a war ID, such as war 7.",
     "end_plain": "End without markers",
     "end_reason": "Reason: {reason}",
     "end_with_decisions": "End and record control decisions",

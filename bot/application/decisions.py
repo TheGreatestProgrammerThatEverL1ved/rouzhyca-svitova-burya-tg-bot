@@ -9,6 +9,7 @@ from ..domain.moves import current_move
 from ..domain.decision_history import count as decision_use_count, legacy_definition_id
 from ..domain.ownership import player_controls_country
 from ..domain.state_changes import condition_failures, projection_has_negative
+from ..domain.wars import end_war as end_war_in_state, start_war as start_war_in_state
 
 
 @dataclass(frozen=True)
@@ -92,38 +93,37 @@ class DecisionWarService:
     def end_war(
         self, country_a: str, country_b: str, *, actor_id: int | None = None,
         reason: str | None = None, metadata: dict[str, Any] | None = None,
-        include_decisions: bool = False,
+        include_decisions: bool = False, occurrence_id: str | None = None,
     ) -> dict[str, Any] | None:
-        return self._set_war(country_a, country_b, active=False, actor_id=actor_id, reason=reason, metadata=metadata, include_decisions=include_decisions)
+        return self._set_war(
+            country_a, country_b, active=False, actor_id=actor_id, reason=reason,
+            metadata=metadata, include_decisions=include_decisions,
+            occurrence_id=occurrence_id,
+        )
 
-    def _set_war(self, country_a: str, country_b: str, *, active: bool, actor_id: int | None, reason: str | None = None, metadata: dict[str, Any] | None = None, include_decisions: bool = False):
+    def _set_war(
+        self, country_a: str, country_b: str, *, active: bool,
+        actor_id: int | None, reason: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        include_decisions: bool = False, occurrence_id: str | None = None,
+    ) -> dict[str, Any] | None:
         result: dict[str, Any] = {}
-        key = "|".join(sorted([country_a.strip(), country_b.strip()]))
 
         def mutate(state: dict[str, Any]) -> None:
-            wars = state.setdefault("wars", {})
             if active:
-                existing = wars.get(key)
-                if existing and existing.get("ended_at") is None:
-                    result.update(existing)
-                    result.setdefault("key", key)
-                    return
                 markers = _markers(state, country_a, country_b) if include_decisions else {}
-                entry = {"countries": sorted([country_a, country_b]), "started_at": self._clock(), "ended_at": None, "started_by": actor_id, "ended_by": None, "start_decisions": markers, "end_decisions": {}, "end_reason": None, "end_metadata": {}}
-                wars[key] = entry
+                entry = start_war_in_state(
+                    state, country_a, country_b, timestamp=self._clock(),
+                    actor_id=actor_id, markers=markers)
             else:
-                entry = wars.get(key)
-                if not entry:
+                markers = _markers(state, country_a, country_b) if include_decisions else {}
+                entry = end_war_in_state(state, timestamp=self._clock(), war_key=occurrence_id,
+                                         country_a=country_a, country_b=country_b,
+                                         actor_id=actor_id, markers=markers,
+                                         reason=reason, metadata=metadata)
+                if entry is None:
                     return
-                if entry.get("ended_at") is None:
-                    entry["ended_at"] = self._clock()
-                entry["ended_by"] = actor_id if actor_id is not None else entry.get("ended_by")
-                entry["end_decisions"] = _markers(state, country_a, country_b) if include_decisions else {}
-                entry["end_reason"] = reason or entry.get("end_reason")
-                if metadata is not None:
-                    entry["end_metadata"] = dict(metadata)
             result.update(entry)
-            result["key"] = key
 
         self._database.commit(mutate)
         return result or None

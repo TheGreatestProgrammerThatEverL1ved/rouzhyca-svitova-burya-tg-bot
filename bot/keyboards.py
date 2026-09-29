@@ -625,6 +625,10 @@ def wars_admin_keyboard(translate: Optional[Translator] = None) -> InlineKeyboar
                     callback_data="admin:wars:end",
                 ),
             ],
+            [InlineKeyboardButton(
+                text=_resolve_text(translate, "wars", "help", "❔ War rules"),
+                callback_data="admin:wars:help",
+            )],
             [
                 InlineKeyboardButton(
                     text=_resolve_text(translate, "general", "back", "⬅️ Back"),

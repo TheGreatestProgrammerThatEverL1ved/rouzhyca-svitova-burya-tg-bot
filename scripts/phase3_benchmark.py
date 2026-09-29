@@ -343,9 +343,12 @@ def build_scenario(name: str, country_count: int, player_count: int) -> Scenario
     for index in range(war_count):
         country_a = country_names[index]
         country_b = country_names[-(index + 1)]
-        key = "|".join(sorted((country_a, country_b)))
+        key = f"war {index}"
         state["wars"][key] = {
+            "id": key,
             "countries": sorted((country_a, country_b)),
+            "started_move": 3,
+            "ended_move": 5 if index % 4 == 0 else None,
             "started_at": 1_700_000_000.0 + index,
             "ended_at": None if index % 4 else 1_700_000_500.0 + index,
             "started_by": 900_001,
@@ -355,6 +358,7 @@ def build_scenario(name: str, country_count: int, player_count: int) -> Scenario
             "end_reason": "moderated" if index % 4 == 0 else None,
             "end_metadata": {},
         }
+    state["sequence"]["war_id"] = war_count
 
     return Scenario(
         name=name,

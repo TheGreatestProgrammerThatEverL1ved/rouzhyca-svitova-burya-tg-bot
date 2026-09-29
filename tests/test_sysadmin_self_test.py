@@ -86,7 +86,7 @@ def _report() -> SimulationReport:
         },
         fixture_sha256="f" * 64,
         final_state_sha256=(
-            "e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7"
+            "5bdf89ad4da6fd2cc3f1f2115f23550f90a3de1ebfe9cc91f23469f9395ed1e0"
         ),
         stable_projection={},
     )
@@ -543,7 +543,7 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
         assert "3 moves" in result
         assert "18 local saves" in result
         assert "remote uploads/downloads 0/0" in result
-        assert "e55a80495b8fac7" in result
+        assert "5bdf89ad4da6fd2" in result
 
     assert live_path.read_bytes() == live_bytes
     assert live_db.snapshot() == live_state
@@ -570,4 +570,4 @@ def test_self_test_pass_summary_is_localized_in_ukrainian() -> None:
     assert "самоперевірка" in result
     assert "25 країн / 50 гравців" in result
     assert "локальних збережень — 19" in result
-    assert "e55a80495b8fac7" in result
+    assert "5bdf89ad4da6fd2" in result

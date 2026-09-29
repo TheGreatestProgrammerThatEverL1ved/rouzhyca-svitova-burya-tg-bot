@@ -234,13 +234,14 @@ def test_wars_admin_keyboard_structure_and_text():
 
     keyboard = keyboards.wars_admin_keyboard(translator)
 
-    assert [len(row) for row in keyboard.inline_keyboard] == [2, 1]
+    assert [len(row) for row in keyboard.inline_keyboard] == [2, 1, 1]
     assert keyboard.inline_keyboard[0][0].text == "wars:start"
     assert keyboard.inline_keyboard[0][0].callback_data == "admin:wars:start"
     assert keyboard.inline_keyboard[0][1].text == "wars:end"
     assert keyboard.inline_keyboard[0][1].callback_data == "admin:wars:end"
 
-    back_row = keyboard.inline_keyboard[1]
+    assert keyboard.inline_keyboard[1][0].callback_data == "admin:wars:help"
+    back_row = keyboard.inline_keyboard[2]
     assert back_row[0].text == "general:back"
     assert back_row[0].callback_data == "admin:panel:back"
 

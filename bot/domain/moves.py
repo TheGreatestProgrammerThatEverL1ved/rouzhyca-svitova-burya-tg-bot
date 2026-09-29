@@ -12,6 +12,7 @@ from .resources import BASE_RESOURCES, apply_resource_change
 from .decision_history import append_use, count as decision_use_count, legacy_definition_id
 from .target_slots import normalize_runtime_definition
 from .triggers import decision_use_scheduling_issue, schedule_decision_use
+from .wars import apply_long_war_penalty
 
 
 @dataclass
@@ -156,4 +157,6 @@ def resolve_move(
         if int(selection.get("move", 0)) == move:
             choices.pop(name, None)
     state["global_variables"]["move_number"] = move + 1
+    # Opening-move rules run after the previous move's Decisions/effects, before due Triggers.
+    apply_long_war_penalty(state, move + 1)
     return result

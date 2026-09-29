@@ -23,6 +23,7 @@ AdminHelpTopic = Literal[
     "triggers",
     "spirits",
     "wt_rules",
+    "wars",
 ]
 
 
@@ -63,6 +64,8 @@ def _global_condition_help(translate: Translator) -> str:
 
 
 def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
+    if topic == "wars":
+        return translate("admin_help", "wars")
     if topic == "wt_rules":
         return translate("admin_help", "wt_rules")
     if topic == "deals":

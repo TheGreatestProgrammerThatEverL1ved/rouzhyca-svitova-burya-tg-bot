@@ -39,6 +39,7 @@ from .domain.resources import normalize_cap_exempt, validate_reserved_resource_n
 from .domain.country_flags import trade_access
 from .domain.wt_rules import (DEFAULT_THRESHOLDS, apply_wt_transition,
                               validate_receipts, validate_thresholds)
+from .domain.wars import active_war, end_war as end_war_in_state, start_war as start_war_in_state
 from .storage import R2Storage
 from .persistence import (
     DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
@@ -65,7 +66,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "world_war": 0,
     "wt_thresholds": DEFAULT_THRESHOLDS,
     "wt_threshold_receipts": {},
-    "sequence": {"trade_id": 1},
+    "sequence": {"trade_id": 1, "war_id": 0},
     "admins": [],
     "sysadmins": [],
     "tradable_resources": [],
@@ -91,6 +92,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "spirits": {},
     "retired_spirit_ids": [],
     "wars": {},
+    "long_war_penalty_receipts": {},
     "text_overrides": {},
     "locale_overrides": {},
 }
@@ -929,14 +931,21 @@ class Database:
             return wars
 
     def get_war(self, country_a: str, country_b: str) -> Optional[Dict[str, Any]]:
-        key = self._war_key(country_a, country_b)
         with self._lock:
-            entry = self._data.setdefault("wars", {}).get(key)
-            return deepcopy(entry) if entry else None
+            selected = active_war(self._data, country_a, country_b)
+            if selected:
+                return deepcopy(selected[1])
+            pair = sorted((country_a.strip(), country_b.strip()))
+            ended = [entry for entry in self._data.setdefault("wars", {}).values()
+                     if entry.get("countries") == pair]
+            return deepcopy(ended[-1]) if ended else None
 
     def get_war_by_key(self, key: str) -> Optional[Dict[str, Any]]:
         with self._lock:
             entry = self._data.setdefault("wars", {}).get(key)
+            if entry is None:
+                entry = next((war for war in self._data["wars"].values()
+                              if war.get("id") == key), None)
             return deepcopy(entry) if entry else None
 
     def start_war(
@@ -947,31 +956,14 @@ class Database:
         started_by: Optional[int] = None,
         start_decisions: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
-        key = self._war_key(country_a, country_b)
         timestamp = time.time()
         result: Dict[str, Any] = {}
 
         def mutator(data: Dict[str, Any]) -> None:
-            wars = data.setdefault("wars", {})
-            existing = wars.get(key)
-            if existing and existing.get("ended_at") is None:
-                result.update(deepcopy(existing))
-                result.setdefault("key", key)
-                return
-            entry = {
-                "countries": sorted([str(country_a), str(country_b)]),
-                "started_at": timestamp,
-                "ended_at": None,
-                "started_by": int(started_by) if started_by is not None else None,
-                "ended_by": None,
-                "start_decisions": self._clean_decision_markers(start_decisions),
-                "end_decisions": {},
-                "end_reason": None,
-                "end_metadata": {},
-            }
-            wars[key] = entry
-            result.update(deepcopy(entry))
-            result["key"] = key
+            result.update(start_war_in_state(
+                data, country_a, country_b, timestamp=timestamp,
+                actor_id=int(started_by) if started_by is not None else None,
+                markers=self._clean_decision_markers(start_decisions)))
 
         self.update(mutator)
         return result
@@ -985,28 +977,22 @@ class Database:
         end_decisions: Optional[Dict[str, Dict[str, Any]]] = None,
         reason: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
+        occurrence_id: Optional[str] = None,
         defer_sync: bool = False,
     ) -> Optional[Dict[str, Any]]:
-        key = self._war_key(country_a, country_b)
         timestamp = time.time()
         result: Dict[str, Any] = {}
 
         def mutator(data: Dict[str, Any]) -> None:
-            wars = data.setdefault("wars", {})
-            entry = wars.get(key)
-            if not entry:
-                return
-            if entry.get("ended_at") is None:
-                entry["ended_at"] = timestamp
-            entry["ended_by"] = int(ended_by) if ended_by is not None else entry.get(
-                "ended_by"
-            )
-            entry["end_decisions"] = self._clean_decision_markers(end_decisions)
-            entry["end_reason"] = reason or entry.get("end_reason")
-            if metadata is not None:
-                entry["end_metadata"] = dict(metadata)
-            result.update(deepcopy(entry))
-            result.setdefault("key", key)
+            ended = end_war_in_state(
+                data, timestamp=timestamp,
+                war_key=occurrence_id,
+                country_a=country_a, country_b=country_b,
+                actor_id=int(ended_by) if ended_by is not None else None,
+                markers=self._clean_decision_markers(end_decisions),
+                reason=reason, metadata=metadata)
+            if ended:
+                result.update(ended)
 
         self.update(mutator, defer_sync=defer_sync)
         return result or None

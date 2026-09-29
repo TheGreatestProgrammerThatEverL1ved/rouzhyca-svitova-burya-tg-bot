@@ -9,6 +9,7 @@ from .resources import (
     MILITARY_RESOURCES, cap_exempt_balance, resource_value, total_military_strength,
 )
 from .structured_conditions import ConditionError, EvaluationContext, evaluate_tree
+from .wars import NON_PLAYER_COUNTRY
 
 _OPERATORS = {
     ">": operator.gt,
@@ -59,7 +60,8 @@ def country_at_war(
     if not country:
         return False
     if opponent is not None:
-        opponent = match_country(state, opponent)
+        opponent = (NON_PLAYER_COUNTRY if str(opponent).casefold() == NON_PLAYER_COUNTRY.casefold()
+                    else match_country(state, opponent))
         if opponent is None:
             return False
     for war in state.get("wars", {}).values():

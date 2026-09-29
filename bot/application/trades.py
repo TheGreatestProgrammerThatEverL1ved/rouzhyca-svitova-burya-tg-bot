@@ -12,6 +12,7 @@ from ..domain.economy import enforce_caps
 from ..domain.ownership import player_controls_country
 from ..domain.resources import regular_balance, is_reserved_pool_name
 from ..domain.trades import apply_trade, participating_signature_sides, validate_trade
+from ..domain.wars import end_war
 from ..models import Trade
 from ..utils import trade_from_record, trade_to_record
 
@@ -247,19 +248,11 @@ def _balances(state: Mapping[str, Any], trade: Trade, resources: set[str]) -> di
 
 
 def _end_peace_war(state: dict[str, Any], trade: Trade, timestamp: float) -> dict[str, Any] | None:
-    key = "|".join(sorted([trade.from_country, trade.to_country]))
-    entry = state.setdefault("wars", {}).get(key)
-    if not entry:
-        return None
-    if entry.get("ended_at") is None:
-        entry["ended_at"] = timestamp
-    entry["end_decisions"] = {
+    markers = {
         country: dict(marker)
         for country, marker in state.get("control_decision_choices", {}).items()
         if country in {trade.from_country, trade.to_country} and isinstance(marker, dict)
     }
-    entry["end_reason"] = "peace_deal"
-    entry["end_metadata"] = {"trade_id": trade.trade_id}
-    result = dict(entry)
-    result["key"] = key
-    return result
+    return end_war(state, timestamp=timestamp, country_a=trade.from_country,
+                   country_b=trade.to_country, markers=markers, reason="peace_deal",
+                   metadata={"trade_id": trade.trade_id})

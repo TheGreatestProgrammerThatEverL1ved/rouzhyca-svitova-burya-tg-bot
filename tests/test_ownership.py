@@ -243,8 +243,8 @@ def test_delete_country_removes_only_that_edge_and_keeps_cleanup(tmp_path):
 
     assert database.get_player_countries(1) == ["B"]
     assert set(snapshot["trades"]) == {"2"}
-    assert "A|C" not in snapshot["wars"]
-    assert "B|C" in snapshot["wars"]
+    assert all("A" not in war["countries"] for war in snapshot["wars"].values())
+    assert any(war["countries"] == ["B", "C"] for war in snapshot["wars"].values())
 
 
 def test_seed_is_initial_only_and_does_not_resurrect_unassignment(tmp_path):
