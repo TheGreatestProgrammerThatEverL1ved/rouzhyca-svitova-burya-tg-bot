@@ -11,7 +11,7 @@ from telegram.constants import ParseMode
 from ..application import DecisionWarService
 from ..config import BotConfig
 from ..database import Database
-from ..domain.wars import NON_PLAYER_COUNTRY, WarParticipantError
+from ..domain.wars import NON_PLAYER_COUNTRY
 from ..i18n import Translator
 from ..keyboards import (
     control_decision_admin_keyboard,
@@ -83,7 +83,7 @@ def _parse_resource_changes(text: str) -> Optional[Dict[str, Dict[str, int]]]:
         value_str = value_part.strip().replace(",", ".")
         try:
             value = int(float(value_str))
-        except WarParticipantError:
+        except ValueError:
             return None
         changes[scope][name_token] = value
     return changes

@@ -27,6 +27,7 @@ from bot.telegram.admin_decisions import (_apply_control_decision_conditions, _a
                                           _apply_control_decision_uses)
 from bot.telegram.admin_help import admin_help_text
 from bot.telegram.admin_router import handle_admin_actions
+from bot.telegram.text_router import handle_text_message
 from bot.telegram.admin_primitives import (parse_assignments, parse_conditions,
                                            render_condition, render_conditions_html, render_effects_html)
 from bot.telegram.common import _format_control_decision_condition
@@ -85,6 +86,32 @@ def test_structured_rendering_escapes_names_and_callbacks_fit_telegram(tmp_path)
     assert "&lt;B&gt;" in render_effects_html(effects, translate)
     keyboard = control_decision_changes_editor_keyboard(has_selection=True, translate=translate)
     assert all(len(button.callback_data.encode()) <= 64 for row in keyboard.inline_keyboard for button in row)
+
+
+@pytest.mark.anyio("asyncio")
+@pytest.mark.parametrize("value", ["money:not-a-number", "global.tension:nope"])
+async def test_invalid_control_decision_change_text_keeps_editor(tmp_path, value):
+    db, context, _, translate = _setup(tmp_path)
+    state = context.user_data["admin_state"]
+    state["stage"] = "changes"
+    state["input_header"] = "Enter changes"
+    state["message_context"] = {"chat_id": 100, "message_id": 5}
+    before = deepcopy(state["pending_decision"])
+    context.user_data["awaiting_input"] = {
+        "flow": "admin", "handler": "control_decision_changes", "input_type": "string",
+    }
+    message = SimpleNamespace(
+        text=value, entities=None, caption_entities=None,
+        from_user=SimpleNamespace(id=100), reply_text=AsyncMock(),
+    )
+
+    await handle_text_message(SimpleNamespace(effective_user=message.from_user, message=message), context)
+
+    assert message.reply_text.await_args.args[0] == translate("control_decisions", "changes_invalid")
+    assert state["pending_decision"] == before
+    assert state["stage"] == "changes"
+    assert context.user_data["awaiting_input"]["handler"] == "control_decision_changes"
+    context.bot.edit_message_text.assert_awaited_once()
 
 
 @pytest.mark.anyio("asyncio")

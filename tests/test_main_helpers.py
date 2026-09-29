@@ -242,6 +242,8 @@ def test_parse_resource_changes() -> None:
         "globals": {"tension": 2},
     }
     assert admin_decisions._parse_resource_changes("oil 2") is None
+    assert admin_decisions._parse_resource_changes("money:not-a-number") is None
+    assert admin_decisions._parse_resource_changes("global.tension:nope") is None
     assert admin_decisions._parse_resource_changes("") == {"resources": {}, "globals": {}}
 
 
