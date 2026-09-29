@@ -6,6 +6,21 @@ from typing import Any, Mapping
 NON_PLAYER_COUNTRY = "Non-player country"
 
 
+class ReservedCountryNameError(ValueError):
+    pass
+
+
+def is_reserved_country_name(name: Any) -> bool:
+    return isinstance(name, str) and name.strip().casefold() == NON_PLAYER_COUNTRY.casefold()
+
+
+def require_playable_country_name(name: Any) -> None:
+    if is_reserved_country_name(name):
+        raise ReservedCountryNameError(
+            f"{NON_PLAYER_COUNTRY!r} is reserved as a war participant, not a playable country"
+        )
+
+
 class WarParticipantError(ValueError):
     pass
 

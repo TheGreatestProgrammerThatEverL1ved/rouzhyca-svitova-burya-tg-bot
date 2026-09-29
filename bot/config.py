@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, StrictBool, ValidationError, root_validat
 
 from .domain.campaign_modifiers import SUPPORTED_MODIFIER_KEYS
 from .domain.deals import normalize_deal
+from .domain.wars import require_playable_country_name
 from .models import DEFAULT_TRADABLE_RESOURCES
 
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
@@ -84,6 +85,11 @@ class CountryConfig(BaseModel):
     modifiers: Optional[CountryModifiers] = None
     deals: List[DealConfig] = Field(default_factory=list)
 
+    @validator("name")
+    def _reserve_non_player_name(cls, value: str) -> str:
+        require_playable_country_name(value)
+        return value
+
 
 class PlayerSeed(BaseModel):
     """Initial player data to populate the database with."""
@@ -91,6 +97,11 @@ class PlayerSeed(BaseModel):
     user_id: int
     name: Optional[str] = None
     countries: List[str] = Field(default_factory=list)
+
+    @validator("countries", each_item=True)
+    def _reserve_non_player_country(cls, value: str) -> str:
+        require_playable_country_name(value)
+        return value
 
     @root_validator(pre=True)
     def _migrate_singular_country(cls, values: Any) -> Any:
@@ -299,6 +310,11 @@ class BotConfig(BaseModel):
     enable_i18n: bool = False
     default_language: str = "en"
     languages: Dict[str, LanguageMetadata] = Field(default_factory=dict)
+
+    @validator("seed_countries", each_item=True)
+    def _reserve_non_player_seed_country(cls, value: str) -> str:
+        require_playable_country_name(value)
+        return value
 
     @validator("resource_caps", pre=True, allow_reuse=True)
     def _coerce_resource_caps(
@@ -549,6 +565,23 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
             raise
 
         return config
+
+    if isinstance(payload, Mapping):
+        templates = payload.get("countries")
+        for template in (templates if isinstance(templates, list) else []):
+            if isinstance(template, Mapping):
+                require_playable_country_name(template.get("name"))
+        seed_countries = payload.get("seed_countries")
+        for name in (seed_countries if isinstance(seed_countries, list) else []):
+            require_playable_country_name(name)
+        seed_players = payload.get("seed_players")
+        for player in (seed_players if isinstance(seed_players, list) else []):
+            if not isinstance(player, Mapping):
+                continue
+            player_countries = player.get("countries")
+            for name in (player_countries if isinstance(player_countries, list) else []):
+                require_playable_country_name(name)
+            require_playable_country_name(player.get("country"))
 
     if payload is not None:
         try:

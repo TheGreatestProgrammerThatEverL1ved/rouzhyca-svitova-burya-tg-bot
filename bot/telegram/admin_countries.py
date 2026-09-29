@@ -36,6 +36,7 @@ from ..domain.resources import (
     MILITARY_RESOURCES, ResourceBalanceError, apply_resource_change, cap_exempt_balance,
     change_cap_exempt, regular_balance, total_military_strength, is_reserved_pool_name,
 )
+from ..domain.wars import is_reserved_country_name
 from ..presentation import describe_country
 from ..resource_filters import (
     all_resource_names as _all_resource_names,
@@ -171,6 +172,12 @@ async def _handle_custom_country_input(
 
     stage = state.get("custom_stage")
     if stage == "name":
+        if is_reserved_country_name(text):
+            await message.reply_text(translate(
+                "admin_create_country", "message_name_reserved",
+                default="Non-player country is reserved for war participation. Choose another country name.",
+            ))
+            return
         snapshot = db.snapshot()
         if text in snapshot.get("countries", {}):
             await message.reply_text(
@@ -239,6 +246,23 @@ async def _handle_custom_country_input(
                     default="Country name missing. Please provide the name first.",
                 )
             )
+            return
+
+        if is_reserved_country_name(name):
+            state["custom_stage"] = "name"
+            state["custom_data"] = {}
+            await _update_custom_country_message(
+                context, state,
+                translate("admin_create_country", "prompt_name", default=(
+                    "✏️ <b>Custom country creation</b>\n\n"
+                    "Send the name for the new country as a text message."
+                )),
+                reply_markup=_custom_country_creation_keyboard(translate),
+            )
+            await message.reply_text(translate(
+                "admin_create_country", "message_name_reserved",
+                default="Non-player country is reserved for war participation. Choose another country name.",
+            ))
             return
 
         flag_value = text
@@ -662,6 +686,12 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
                 translate("admin_panel", "template_not_found", default="Template not found"),
                 show_alert=True,
             )
+            return
+        if is_reserved_country_name(template.name):
+            await query.answer(translate(
+                "admin_create_country", "message_name_reserved",
+                default="Non-player country is reserved for war participation. Choose another country name.",
+            ), show_alert=True)
             return
         snapshot = db.snapshot()
         if country_name in snapshot.get("countries", {}):

@@ -39,7 +39,9 @@ from .domain.resources import normalize_cap_exempt, validate_reserved_resource_n
 from .domain.country_flags import trade_access
 from .domain.wt_rules import (DEFAULT_THRESHOLDS, apply_wt_transition,
                               validate_receipts, validate_thresholds)
-from .domain.wars import active_war, end_war as end_war_in_state, start_war as start_war_in_state
+from .domain.wars import (active_war, end_war as end_war_in_state,
+                          require_playable_country_name,
+                          start_war as start_war_in_state)
 from .storage import R2Storage
 from .persistence import (
     DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
@@ -223,8 +225,10 @@ class Database:
             after_wt = next_data.get("global_variables", {}).get("tension")
             if type(before_wt) is int and type(after_wt) is int and after_wt > before_wt:
                 apply_wt_transition(next_data, before_wt, after_wt)
-            for country in next_data.get("countries", {}).values():
+            for name, country in next_data.get("countries", {}).items():
+                require_playable_country_name(name)
                 if isinstance(country, dict):
+                    require_playable_country_name(country.get("name"))
                     validate_reserved_resource_names(country)
                     country["cap_exempt"] = normalize_cap_exempt(country.get("cap_exempt", {}))
                     country["can_trade"] = trade_access(country)
@@ -999,6 +1003,9 @@ class Database:
 
     # Country helpers --------------------------------------------------
     def create_country(self, name: str, country: Dict[str, Any]) -> None:
+        require_playable_country_name(name)
+        require_playable_country_name(country.get("name"))
+
         def mutator(data: Dict[str, Any]) -> None:
             record = deepcopy(country)
             if record.get("players") not in (None, []):
@@ -1375,6 +1382,14 @@ def _validate_seed_player_reservation(
 
 def initialise_from_config(config: BotConfig, database: Database) -> None:
     """Populate *database* with seed data defined in *config*."""
+
+    for template in config.countries:
+        require_playable_country_name(template.name)
+    for name in config.seed_countries:
+        require_playable_country_name(name)
+    for player_seed in config.seed_players:
+        for name in player_seed.countries:
+            require_playable_country_name(name)
 
     has_seeds = bool(
         config.seed_countries

@@ -96,6 +96,7 @@
     "message_name_exists": "A country with that name already exists. Please choose another name.",
     "message_name_in_use": "A country with that name already exists. Please provide a different name.",
     "message_name_missing": "Country name missing. Please provide the name first.",
+    "message_name_reserved": "Non-player country is reserved for war participation. Choose another country name.",
     "message_name_set": "Name set to <b>{name}</b>. Now send the flag emoji or text.",
     "message_non_text": "Please send text input for this step.",
     "message_unexpected_step": "Unexpected step. Please use the admin menu to start again.",

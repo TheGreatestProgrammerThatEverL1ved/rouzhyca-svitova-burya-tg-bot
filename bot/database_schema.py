@@ -25,7 +25,7 @@ from .domain.country_flags import trade_access
 from .domain.completed_trades import migrate_legacy, valid_completion
 from .domain.deals import normalize_deal
 from .domain.wt_rules import DEFAULT_THRESHOLDS, validate_receipts, validate_thresholds
-from .domain.wars import war_id, war_number
+from .domain.wars import require_playable_country_name, war_id, war_number
 
 
 logger = logging.getLogger(__name__)
@@ -348,6 +348,12 @@ class DatabaseNormalizer:
     def normalize(self, data: Dict[str, Any]) -> tuple[Dict[str, Any], bool, bool]:
         self._forced_write = False
         pending_write = False
+        countries = data.get("countries")
+        if isinstance(countries, dict):
+            for name, record in countries.items():
+                require_playable_country_name(name)
+                if isinstance(record, dict):
+                    require_playable_country_name(record.get("name"))
         had_tradable_resources_key = "tradable_resources" in data
         if not isinstance(data.get("tradable_resources"), list):
             data["tradable_resources"] = []
