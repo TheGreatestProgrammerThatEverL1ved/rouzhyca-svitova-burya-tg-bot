@@ -213,7 +213,10 @@ class CountryService:
                 storage = resource_storage(staged, key)
                 storage[key] = resource_value(staged, key) + amount * quantity
             expected = {key: resource_value(staged, key) for key in outputs}
-            effective = resolve_effective_modifiers(state, country, record.get("modifiers", {}))
+            prospective_state = {**state, "countries": {**state["countries"], country: staged}}
+            effective = resolve_effective_modifiers(
+                prospective_state, country, staged.get("modifiers", {})
+            )
             enforce_caps(staged, state.get("resource_caps", {}), effective)
             if any(resource_value(staged, key) != value for key, value in expected.items()):
                 result = PurchaseResult("capped", country, resource, quantity, cost, before, before,

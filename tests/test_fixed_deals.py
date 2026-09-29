@@ -9,6 +9,7 @@ import pytest
 from bot.application import CountryService
 from bot.config import CountryConfig, CountryModifiers
 from bot.database import Database, country_record_from_template
+from bot.domain.campaign_modifiers import resolve_effective_modifiers
 from bot.domain.deals import normalize_deal
 from bot.i18n import I18nManager
 from bot.telegram import admin_deals, country as country_ui, text_router
@@ -158,6 +159,86 @@ def test_spent_steel_recalculates_regular_cap_without_consuming_exempt(tmp_path)
     assert record["resources"]["steel"] == 4
     assert record["resources"]["divisions"] == 4
     assert record["cap_exempt"]["divisions"] == 10
+
+
+def test_deal_input_disables_conditional_cap_modifier_before_enforcement(tmp_path):
+    db = _db(tmp_path, deal={"id": "steel", "label": "Steel",
+        "inputs": {"steel": 2}, "outputs": {"influence": 1}, "max_per_move": 1})
+    db.commit(lambda state: state["countries"]["A"].update(
+        modifiers={"division_cap_multiplier": 1.5}))
+    db.commit(lambda state: state["countries"]["A"]["resources"].update(divisions=14))
+    db.commit(lambda state: state["resource_caps"].update(
+        divisions={"per_resource": {"steel": 1}}))
+    db.create_campaign_modifier({
+        "name": "Steel reserve", "enabled": True, "target_mode": "one",
+        "target_countries": ["A"], "modifier_key": "division_cap_multiplier",
+        "multiplier": 2, "conditions": ["steel >= 8"],
+    })
+    assert resolve_effective_modifiers(db.snapshot(), "A")["division_cap_multiplier"] == 3
+
+    result = CountryService(db).purchase_deal_for_player(
+        actor_user_id=1, country="A", deal_id="steel", quantity=1)
+
+    assert result.status == "success"
+    reloaded = Database(path=db.path, remote_mirror=None).snapshot()
+    record = reloaded["countries"]["A"]
+    assert record["resources"]["steel"] == 6
+    assert record["resources"]["divisions"] == 9
+    assert record["extra_resources"]["influence"] == 1
+    assert record["cap_exempt"]["divisions"] == 10
+    assert reloaded["deal_purchases"]["A"]["1"]["steel"] == 1
+    assert resolve_effective_modifiers(reloaded, "A")["division_cap_multiplier"] == 1.5
+
+
+def test_deal_output_enables_conditional_cap_modifier_before_enforcement(tmp_path):
+    db = _db(tmp_path, deal={"id": "influence", "label": "Influence",
+        "inputs": {"money": 1}, "outputs": {"influence": 1}, "max_per_move": 1})
+    db.commit(lambda state: state["countries"]["A"]["resources"].update(divisions=12))
+    db.commit(lambda state: state["resource_caps"].update(
+        divisions={"per_resource": {"steel": 1}}))
+    db.create_campaign_modifier({
+        "name": "Influence bonus", "enabled": True, "target_mode": "one",
+        "target_countries": ["A"], "modifier_key": "division_cap_multiplier",
+        "multiplier": 2, "conditions": ["influence >= 1"],
+    })
+    assert resolve_effective_modifiers(db.snapshot(), "A")["division_cap_multiplier"] == 1
+
+    result = CountryService(db).purchase_deal_for_player(
+        actor_user_id=1, country="A", deal_id="influence", quantity=1)
+
+    assert result.status == "success"
+    state = db.snapshot()
+    record = state["countries"]["A"]
+    assert record["resources"]["money"] == 299
+    assert record["resources"]["divisions"] == 12
+    assert record["extra_resources"]["influence"] == 1
+    assert record["cap_exempt"]["divisions"] == 10
+    assert state["deal_purchases"]["A"]["1"]["influence"] == 1
+    assert resolve_effective_modifiers(state, "A")["division_cap_multiplier"] == 2
+
+
+def test_conditional_post_deal_cap_rejects_direct_output_without_charge(tmp_path):
+    db = _db(tmp_path, deal={"id": "units", "label": "Units",
+        "inputs": {"steel": 2}, "outputs": {"divisions": 1}, "max_per_move": 1})
+    db.commit(lambda state: state["countries"]["A"]["resources"].update(divisions=6))
+    db.commit(lambda state: state["resource_caps"].update(
+        divisions={"per_resource": {"steel": 1}}))
+    db.create_campaign_modifier({
+        "name": "Steel reserve", "enabled": True, "target_mode": "one",
+        "target_countries": ["A"], "modifier_key": "division_cap_multiplier",
+        "multiplier": 2, "conditions": ["steel >= 8"],
+    })
+    before = db.snapshot()
+
+    result = CountryService(db).purchase_deal_for_player(
+        actor_user_id=1, country="A", deal_id="units", quantity=1)
+
+    assert result.status == "capped"
+    assert db.snapshot() == before
+    reloaded = Database(path=db.path, remote_mirror=None).snapshot()
+    assert reloaded["countries"]["A"]["resources"] == before["countries"]["A"]["resources"]
+    assert reloaded["countries"]["A"]["cap_exempt"] == before["countries"]["A"]["cap_exempt"]
+    assert reloaded.get("deal_purchases", {}) == before.get("deal_purchases", {})
 
 
 def test_ownership_revision_and_save_failure(tmp_path):
