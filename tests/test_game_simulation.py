@@ -6,7 +6,7 @@ import pytest
 
 from bot import database as database_module
 from bot import persistence as persistence_module
-from bot.diagnostics import run_game_simulation
+from bot.diagnostics import SimulationInvariantError, run_game_simulation
 from bot.domain.campaign_effects import normalize_scheduled_effect
 from bot.domain.campaign_modifiers import normalize_campaign_modifier
 
@@ -55,6 +55,7 @@ def test_e2e_fixture_represents_current_whole_game_features(tmp_path: Path) -> N
     assert data["trades"] and data["trade_history"]
     assert data["control_decisions"] and data["control_decision_history"]
     assert data["wars"] and data["global_variables"]["move_number"] == 1
+    assert "wt_thresholds" not in data and "wt_threshold_receipts" not in data
     assert any("max" in cap for cap in data["resource_caps"].values())
     assert any(cap.get("per_resource") for cap in data["resource_caps"].values())
 
@@ -93,6 +94,7 @@ def test_simulation_is_repeatable_and_preserves_fixture(tmp_path: Path) -> None:
     assert first.final_state_sha256 == second.final_state_sha256
     assert first.final_state_sha256 == EXPECTED_STATE_DIGEST
     assert first.stable_projection == second.stable_projection
+    assert first.phase7_projection == second.phase7_projection
     assert first.stable_projection["globals"] == {
         "move_number": 4,
         "tension": 6,
@@ -129,6 +131,20 @@ def test_simulation_is_repeatable_and_preserves_fixture(tmp_path: Path) -> None:
     assert first.persistence_reload_ns > 0
     assert len(first.move_timings) == 3
     assert all(timing.duration_ns > 0 for timing in first.move_timings)
+    phase7 = first.phase7_projection
+    stages = {entry["stage"]: entry for entry in phase7["stages"]}
+    assert stages["jump_to_75"]["wt_receipts"] == ["25", "50", "75"]
+    assert stages["construction_at_75"]["countries"]["A"]["money"] == 100
+    assert stages["total_war"]["world_war"] == 1
+    assert stages["drop_reload_construction"]["wt"] == 40
+    assert stages["drop_reload_construction"]["countries"]["A"]["money"] == 0
+    assert stages["active_move_3"]["war_penalty_receipts"] == {}
+    assert stages["active_move_4"]["war_penalty_receipts"] == {"4": ["A", "B", "C"]}
+    assert stages["active_move_5"]["countries"]["A"]["happiness"] == 1
+    assert stages["peace_move_6"]["war_penalty_receipts"] == {
+        "4": ["A", "B", "C"], "5": ["A", "B", "C"]}
+    assert phase7["wars"]["war 0"]["ended_move"] == 5
+    assert first.to_dict()["phase7_projection"] == phase7
 
 
 def test_simulation_never_discovers_r2_or_touches_active_database(
@@ -175,6 +191,15 @@ def test_simulation_never_discovers_r2_or_touches_active_database(
     assert report.operation_counts["remote_uploads"] == 0
     assert active_path.read_bytes() == active_bytes
     assert FIXTURE.read_bytes() != active_bytes
+
+
+def test_phase7_working_path_cannot_replace_source_fixture(tmp_path: Path) -> None:
+    fixture = tmp_path / "phase7_working.json"
+    fixture.write_bytes(FIXTURE.read_bytes())
+    before = fixture.read_bytes()
+    with pytest.raises(SimulationInvariantError, match="Phase 7 working database"):
+        run_game_simulation(fixture, tmp_path)
+    assert fixture.read_bytes() == before
 
 
 def test_database_omitted_mirror_keeps_production_auto_discovery(

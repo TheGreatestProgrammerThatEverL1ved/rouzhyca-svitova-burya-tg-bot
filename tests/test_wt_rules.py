@@ -23,6 +23,7 @@ from bot.domain.wt_rules import building_base_increment
 from bot.config import BotConfig
 from bot.i18n import I18nManager
 from bot.telegram.admin_router import handle_admin_actions
+from bot.telegram.admin_help import admin_help_text
 from bot.telegram.country import _build_country_view_keyboard
 from bot.utils import build_country
 
@@ -313,3 +314,49 @@ def test_admin_wt_controls_are_localized_and_stale_safe(tmp_path):
     assert db.snapshot()["world_war"] == 1
     asyncio.run(handle_admin_actions(query, "wt_rules:world_war:bad", context, config, db))
     assert db.snapshot()["world_war"] == 1
+
+
+def test_admin_cutover_reload_and_live_rule_receipts_in_both_languages(tmp_path):
+    db = _db(tmp_path)
+    legacy = db.snapshot()
+    legacy["global_variables"]["tension"] = 100
+    for key in ("wt_thresholds", "wt_threshold_receipts", "world_war"):
+        legacy.pop(key)
+    db.replace_data(legacy)
+    config = BotConfig(bot_token="token", admins=[7], enable_i18n=True)
+    db.register_player(7)
+    context = SimpleNamespace(user_data={}, application=SimpleNamespace(
+        bot_data={"config": config, "db": db, "i18n": I18nManager(config)}))
+    query = SimpleNamespace(from_user=SimpleNamespace(id=7),
+                            edit_message_text=AsyncMock(), answer=AsyncMock())
+    asyncio.run(handle_admin_actions(query, "wt_rules", context, config, db))
+    assert "World War: 0" in query.edit_message_text.await_args.args[0]
+    assert "base-cost increment: +50 (active" in query.edit_message_text.await_args.args[0]
+    assert db.snapshot()["wt_threshold_receipts"] == {}
+    asyncio.run(handle_admin_actions(query, "wt_rules:fire:50:1", context, config, db))
+    db = Database(path=db.path, remote_mirror=None)
+    db.update_global({"tension": 20})
+    db.update_global({"tension": 75})
+    assert list(db.snapshot()["wt_threshold_receipts"]) == ["50", "25", "75"]
+    assert db.snapshot()["wt_threshold_receipts"]["50"]["source"] == "manual"
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 0
+    assert db.snapshot()["countries"]["A"]["resources"]["happiness"] == 5
+    context.application.bot_data["db"] = db
+    for language, phrase in (("en", "fired in move 1 at WT 100 (manual)"),
+                             ("uk", "спрацював у ході 1 за ГН 100 (вручну)")):
+        db.set_player_language(7, language)
+        asyncio.run(handle_admin_actions(query, "wt_rules", context, config, db))
+        rendered = query.edit_message_text.await_args.args[0]
+        assert phrase in rendered
+        assert ("+50 (active" if language == "en" else "+50 (чинне") in rendered
+        help_text = admin_help_text(I18nManager(config).get_translator(language), "wt_rules")
+        assert "50" in help_text and "100" in help_text
+        asyncio.run(handle_admin_actions(query, "wt_rules:help", context, config, db))
+        callbacks = [button.callback_data for row in query.edit_message_text.await_args.kwargs[
+            "reply_markup"].inline_keyboard for button in row]
+        assert "admin:wt_rules" in callbacks
+    before = db.snapshot()
+    for action in ("wt_rules:world_war:-1", "wt_rules:world_war:xyz",
+                   "wt_rules:fire:75:-1", "wt_rules:fire:999:1"):
+        asyncio.run(handle_admin_actions(query, action, context, config, db))
+    assert db.snapshot() == before

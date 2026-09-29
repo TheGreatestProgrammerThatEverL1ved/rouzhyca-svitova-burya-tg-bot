@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the isolated Phase 4 whole-game simulation and benchmark."""
+"""Run the isolated legacy and 1910 whole-game simulations."""
 from __future__ import annotations
 
 import argparse
@@ -72,6 +72,12 @@ def _print_summary(report) -> None:
         "remote_downloads=0, remote_uploads=0"
     )
     print(f"Stable state: {report.final_state_sha256}")
+    phase7 = report.phase7_projection
+    print(
+        f"1910 Phase 7: {len(phase7['stages'])} checkpoints, "
+        f"{len(phase7['wt_threshold_receipts'])} WT receipts, "
+        f"{len(phase7['long_war_penalty_receipts'])} penalty moves"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

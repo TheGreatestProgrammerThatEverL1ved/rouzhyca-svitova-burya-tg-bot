@@ -34,6 +34,7 @@ from .admin_common import (
 )
 from .admin_entities import _resource_emojis, _show_country_list, _sorted_countries
 from .admin_help import render_admin_help
+from .common import format_war_timing
 from .admin_primitives import parse_assignments, parse_conditions, render_effects_html, spirit_names
 from .spirit_authoring import begin as begin_spirit_authoring
 from .admin_decision_branches import _handle_control_decision_branch
@@ -100,6 +101,7 @@ async def _render_wars_overview(
     wars = db.list_wars()
     active = [war for war in wars if war.get("ended_at") is None]
     ended = [war for war in wars if war.get("ended_at") is not None]
+    current_move = int(db.snapshot()["global_variables"]["move_number"])
     lines = [translate("wars", "overview_title", default="<b>Wars</b>")]
     if message_prefix:
         lines.append(message_prefix)
@@ -109,7 +111,8 @@ async def _render_wars_overview(
             label, _ = _war_label_builder(war, translate)
             start = _format_timestamp(war.get("started_at"))
             suffix = f" ({start})" if start else ""
-            lines.append(f"{label}{suffix}")
+            timing = format_war_timing(war, current_move, translate)
+            lines.append(f"{label}{suffix}{f' — {timing}' if timing else ''}")
     else:
         lines.append(translate("wars", "no_active", default="No active wars."))
     if ended:
@@ -459,12 +462,16 @@ async def _admin_wars_end(
                 ],
             ]
         )
-        await query.edit_message_text(prompt, reply_markup=keyboard)
+        timing = format_war_timing(war_entry, int(db.snapshot()["global_variables"]["move_number"]), translate)
+        await query.edit_message_text(f"{prompt}\n{timing}" if timing else prompt, reply_markup=keyboard)
         return
 
     if params[0] == "confirm" and len(params) > 2:
         war_key = params[1]
         mode = params[2]
+        if mode not in {"plain", "decisions"}:
+            await query.answer(translate("wars", "war_unavailable", default="War unavailable."), show_alert=True)
+            return
         war_entry = db.get_war_by_key(war_key)
         if not war_entry or war_entry.get("ended_at") is not None:
             await query.answer(

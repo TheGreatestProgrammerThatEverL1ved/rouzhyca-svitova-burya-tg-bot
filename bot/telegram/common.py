@@ -151,12 +151,33 @@ def _format_timestamp(timestamp: Optional[float]) -> str:
     return value.strftime("%Y-%m-%d %H:%M UTC")
 
 
+def format_war_timing(
+    entry: Mapping[str, Any], current_move: int | None,
+    translator: Optional[Translator] = None,
+) -> str:
+    if current_move is None or entry.get("ended_at") is not None:
+        return ""
+    started_move = entry.get("started_move")
+    if type(started_move) is not int or started_move < 1 or started_move > current_move:
+        return ""
+    age = current_move - started_move + 1
+    next_move = current_move + 1
+    eligible = next_move - started_move >= 3
+    if translator:
+        return translator(
+            "wars", "timing", active_moves=age, next_move=next_move,
+            eligibility=translator("wars", "eligible" if eligible else "not_eligible"),
+        )
+    return f"active move {age}; move {next_move} penalty: {'eligible' if eligible else 'not eligible'}"
+
+
 def format_war_lines(
     wars: Iterable[Dict[str, Any]],
     country_name: str,
     translator: Optional[Translator] = None,
     *,
     country_flags: Optional[Dict[str, str]] = None,
+    current_move: int | None = None,
 ) -> List[str]:
     lines: List[str] = []
     for entry in wars:
@@ -169,6 +190,7 @@ def format_war_lines(
         identifier = f"{escape(str(entry['id']))} · " if entry.get("id") else ""
         started_at = _format_timestamp(entry.get("started_at"))
         ended_at = _format_timestamp(entry.get("ended_at"))
+        timing = format_war_timing(entry, current_move, translator)
         status = (
             translator("wars", "status_active", default="Active")
             if translator
@@ -208,7 +230,7 @@ def format_war_lines(
         else:
             lines.append(
                 f"⚔️ {identifier}{versus} {opponent_label} "
-                f"({status}{f', {start_text}' if start_text else ''})"
+                f"({status}{f', {start_text}' if start_text else ''}{f', {timing}' if timing else ''})"
             )
     return lines
 
@@ -217,6 +239,8 @@ def format_war_status_lines(
     wars: Iterable[Dict[str, Any]],
     countries: Dict[str, Any],
     translator: Optional[Translator] = None,
+    *,
+    current_move: int | None = None,
 ) -> List[str]:
     flags = {
         name: info.get("flag", "🏳️")
@@ -226,7 +250,8 @@ def format_war_status_lines(
     lines: List[str] = []
     for country_name in sorted(countries):
         country_lines = format_war_lines(
-            wars, country_name, translator, country_flags=flags
+            wars, country_name, translator, country_flags=flags,
+            current_move=current_move,
         )
         label = f"{flags.get(country_name, '🏳️')} {country_name}".strip()
         lines.extend(f"{label} {line}" for line in country_lines)

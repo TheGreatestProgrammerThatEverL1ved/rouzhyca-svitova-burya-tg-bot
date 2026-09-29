@@ -89,6 +89,11 @@ def _report() -> SimulationReport:
             "5bdf89ad4da6fd2cc3f1f2115f23550f90a3de1ebfe9cc91f23469f9395ed1e0"
         ),
         stable_projection={},
+        phase7_projection={
+            "stages": [{}] * 9,
+            "wt_threshold_receipts": {key: {} for key in ("25", "50", "75", "100")},
+            "long_war_penalty_receipts": {"4": [], "5": []},
+        },
     )
 
 

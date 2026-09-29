@@ -263,7 +263,8 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
         async def send_war_status(player_id: int) -> None:
             translator = _get_translator(context, player_id)
             war_lines = _format_war_status_lines(
-                war_entries, countries, translator
+                war_entries, countries, translator,
+                current_move=int(final_snapshot["global_variables"]["move_number"]),
             )
             if not war_lines:
                 return

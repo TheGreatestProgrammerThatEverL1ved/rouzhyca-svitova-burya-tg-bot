@@ -241,6 +241,7 @@ async def show_country_view(
             for name, info in snapshot.get("countries", {}).items()
             if isinstance(info, dict)
         },
+        current_move=int(snapshot["global_variables"]["move_number"]),
     )
     if war_lines:
         war_heading = translate(

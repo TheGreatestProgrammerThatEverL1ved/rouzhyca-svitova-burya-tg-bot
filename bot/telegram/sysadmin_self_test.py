@@ -85,8 +85,8 @@ async def _confirm_self_test(query, translate: Translator) -> None:
             "sysadmin_panel",
             "self_test_confirmation",
             default=(
-                "⚠️ This diagnostic uses the built-in isolated 25-country / "
-                "50-player scenario. It does not use or modify the active game "
+                "⚠️ This diagnostic uses isolated legacy and 1910 Phase 7 "
+                "scenarios. It does not use or modify the active game "
                 "database and does not connect to Cloudflare R2. It may briefly "
                 "use CPU while it runs."
             ),
@@ -105,7 +105,7 @@ def _pass_message(report: SimulationReport, translate: Translator) -> str:
         for timing in report.move_timings
     )
     counts = report.operation_counts
-    return translate(
+    message = translate(
         "sysadmin_panel",
         "self_test_pass",
         default=(
@@ -134,6 +134,13 @@ def _pass_message(report: SimulationReport, translate: Translator) -> str:
         remote_uploads=counts.get("remote_uploads", 0),
         remote_downloads=counts.get("remote_downloads", 0),
         digest=report.final_state_sha256[:16],
+    )
+    phase7 = report.phase7_projection
+    return message + "\n" + translate(
+        "sysadmin_panel", "self_test_phase7",
+        stages=len(phase7["stages"]),
+        thresholds=len(phase7["wt_threshold_receipts"]),
+        penalty_moves=len(phase7["long_war_penalty_receipts"]),
     )
 
 

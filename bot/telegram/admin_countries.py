@@ -2669,6 +2669,7 @@ async def _admin_countries_table(
             name,
             translator,
             country_flags=war_flags,
+            current_move=int(snapshot["global_variables"]["move_number"]),
         )
         if active_wars:
             lines.append(
@@ -2798,6 +2799,7 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                     for name, info in snapshot.get("countries", {}).items()
                     if isinstance(info, dict)
                 },
+                current_move=int(snapshot["global_variables"]["move_number"]),
             )
             if war_lines:
                 wars_heading = admin_translate(

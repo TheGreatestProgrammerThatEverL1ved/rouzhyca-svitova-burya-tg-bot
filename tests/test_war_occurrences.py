@@ -18,7 +18,8 @@ from bot.telegram.admin_decisions import _admin_wars_end, _admin_wars_start, _ap
 from bot.telegram.admin_help import admin_help_text
 from bot.telegram.admin_router import handle_admin_actions
 from bot.telegram.text_router import handle_text_message
-from bot.telegram.common import format_war_lines
+from bot.telegram.common import format_war_lines, format_war_status_lines
+from bot.telegram import admin_moves
 
 
 def _country(name: str, happiness: int = 40) -> dict:
@@ -335,6 +336,61 @@ async def test_admin_stale_list_confirmation_cannot_end_restarted_war(tmp_path):
     assert query.answer.await_args.kwargs["show_alert"] is True
     assert db.get_war_by_key(first["key"])["ended_at"] is not None
     assert db.get_war_by_key(second["key"])["ended_at"] is None
+
+
+@pytest.mark.anyio
+async def test_war_age_and_next_penalty_are_localized_across_views(tmp_path):
+    db = _db(tmp_path, "A", "B")
+    db.start_war("A", "B")
+    _advance(db)
+    _advance(db)
+    db = Database(path=db.path, remote_mirror=None)
+    config, context = _admin_context(db)
+    db.register_player(100)
+    query = _query()
+    for language, age, eligibility, next_move in (
+        ("en", "active move 3", "eligible", "move 4"),
+        ("uk", "активний хід 3", "застосовується", "ході 4"),
+    ):
+        translator = I18nManager(config).get_translator(language)
+        line = format_war_lines(db.list_wars(), "A", translator, current_move=3)[0]
+        assert age in line and eligibility in line and next_move in line
+        summary = format_war_status_lines(db.list_wars(), db.snapshot()["countries"],
+                                          translator, current_move=3)
+        assert any(age in row for row in summary)
+        db.set_player_language(100, language)
+        await handle_admin_actions(query, "wars", context, config, db)
+        assert age in query.edit_message_text.await_args.args[0]
+        await handle_admin_actions(query, "wars:help", context, config, db)
+        callbacks = [button.callback_data for row in query.edit_message_text.await_args.kwargs[
+            "reply_markup"].inline_keyboard for button in row]
+        assert "admin:wars" in callbacks
+    _advance(db)
+    assert "move 5 penalty: eligible" in format_war_lines(
+        db.list_wars(), "A", I18nManager(config).get_translator("en"),
+        current_move=4)[0]
+
+
+@pytest.mark.anyio
+async def test_malicious_war_mode_and_failed_notification_do_not_repeat_penalty(tmp_path):
+    db = _db(tmp_path, "A", "B")
+    db.start_war("A", "B")
+    config, context = _admin_context(db)
+    query = _query()
+    await handle_admin_actions(query, "wars:end:confirm:war 0:invalid", context, config, db)
+    assert query.answer.await_args.kwargs["show_alert"] is True
+    assert db.get_war_by_key("war 0")["ended_at"] is None
+    _advance(db)
+    _advance(db)
+    context.bot = SimpleNamespace(send_message=AsyncMock(side_effect=RuntimeError("delivery failed")))
+    query.message = SimpleNamespace(chat_id=100, delete=AsyncMock())
+    with pytest.raises(RuntimeError, match="delivery failed"):
+        await admin_moves._admin_next_move(query, ["3"], context, config, db)
+    committed = db.snapshot()
+    assert committed["long_war_penalty_receipts"] == {"4": ["A", "B"]}
+    await admin_moves._admin_next_move(query, ["3"], context, config, db)
+    assert db.snapshot() == committed
+    assert query.answer.await_args.kwargs["show_alert"] is True
 
 
 @pytest.mark.anyio

@@ -15,7 +15,8 @@ from typing import Any, Mapping
 
 from telegram import CallbackQuery, Chat, Message, Update, User
 
-from ..application import DecisionWarService, MoveService, TradeService
+from ..application import CountryService, DecisionWarService, MoveService, TradeService
+from ..application.wt_rules import WtRuleService
 from ..config import BotConfig
 from ..database import Database
 from ..domain.campaign_modifiers import resolve_effective_modifiers
@@ -71,6 +72,7 @@ class SimulationReport:
     fixture_sha256: str
     final_state_sha256: str
     stable_projection: Mapping[str, Any]
+    phase7_projection: Mapping[str, Any]
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -96,6 +98,7 @@ class SimulationReport:
             "fixture_sha256": self.fixture_sha256,
             "final_state_sha256": self.final_state_sha256,
             "stable_projection": dict(self.stable_projection),
+            "phase7_projection": dict(self.phase7_projection),
         }
 
 
@@ -543,11 +546,118 @@ def _stable_projection(state: Mapping[str, Any], move_results: list[Any]) -> dic
     }
 
 
+def _run_1910_scenario(work_dir: Path) -> dict[str, Any]:
+    """Exercise configured Phase 7 accounting in a separate local database."""
+    path = work_dir / "phase7_working.json"
+    path.unlink(missing_ok=True)
+    database = _SimulationDatabase(path=path, default_language="en", remote_mirror=None)
+    for name in ("A", "B", "C"):
+        database.create_country(name, {
+            "name": name, "resources": {"money": 500, "happiness": 50,
+            "factories": 0, "military_factories": 0, "shipyards": 0,
+            "divisions": 0, "ships": 0},
+            "extra_resources": {}, "disabled_resources": [], "modifiers": {},
+            "players": [], "deals": [],
+        })
+    database.add_admin(91)
+    stages: list[dict[str, Any]] = []
+
+    def checkpoint(label: str, *, money: tuple[int, int, int],
+                   happiness: int, factories: int, divisions: int,
+                   receipts: list[str], penalty_moves: list[str]) -> None:
+        state = database.snapshot()
+        balances = {name: {key: state["countries"][name]["resources"].get(key, 0)
+                           for key in ("money", "happiness", "factories",
+                                       "military_factories", "divisions", "ships")}
+                    for name in ("A", "B", "C")}
+        for index, name in enumerate(("A", "B", "C")):
+            actual = balances[name]
+            _require(actual["money"] == money[index], f"{label}: {name} money")
+            _require(actual["happiness"] == happiness, f"{label}: {name} happiness")
+            _require(actual["factories"] == (factories if name == "A" else 0),
+                     f"{label}: {name} factories")
+            _require(actual["divisions"] == divisions, f"{label}: {name} divisions")
+            _require(actual["military_factories"] == (1 if "100" in receipts else 0),
+                     f"{label}: {name} military factories")
+            _require(actual["ships"] == 10, f"{label}: {name} ships")
+        _require(list(state["wt_threshold_receipts"]) == receipts,
+                 f"{label}: WT receipts")
+        _require(list(state["long_war_penalty_receipts"]) == penalty_moves,
+                 f"{label}: war penalty receipts")
+        stages.append({"stage": label, "move": state["global_variables"]["move_number"],
+                       "wt": state["global_variables"]["tension"],
+                       "world_war": state["world_war"], "countries": balances,
+                       "wt_receipts": list(receipts),
+                       "war_penalty_receipts": dict(state["long_war_penalty_receipts"])})
+
+    database.update_global({"tension": 75})
+    checkpoint("jump_to_75", money=(250, 250, 250), happiness=35,
+               factories=0, divisions=20, receipts=["25", "50", "75"], penalty_moves=[])
+    purchase = CountryService(database).purchase_building(
+        country="A", resource="factories", base_prices={"factories": 100},
+        global_modifiers={}, modifier_key="factory_cost_multiplier")
+    _require(purchase.status == "success" and purchase.cost == 150,
+             "Phase 7 live WT construction charge")
+    checkpoint("construction_at_75", money=(100, 250, 250), happiness=35,
+               factories=1, divisions=20, receipts=["25", "50", "75"], penalty_moves=[])
+    database.update_global({"tension": 100})
+    _require(WtRuleService(database).set_world_war(actor_user_id=91, expected=0, value=1)
+             == "updated", "World War Admin setting failed")
+    checkpoint("total_war", money=(100, 250, 250), happiness=15,
+               factories=0, divisions=20, receipts=["25", "50", "75", "100"], penalty_moves=[])
+    wars = DecisionWarService(database, clock=lambda: 1_700_000_000.0)
+    _require(wars.start_war("A", "B")["id"] == "war 0", "First Phase 7 war ID")
+    _require(wars.start_war("A", "C")["id"] == "war 1", "Second Phase 7 war ID")
+    MoveService(database).progress(caps={}, expected_move=1)
+    checkpoint("active_move_2", money=(100, 250, 250), happiness=15,
+               factories=0, divisions=30, receipts=["25", "50", "75", "100"], penalty_moves=[])
+    database.update_global({"tension": 40})
+    before_reload = database.snapshot()
+    database = _SimulationDatabase(path=path, default_language="en", remote_mirror=None)
+    _require(database.snapshot() == before_reload, "Phase 7 reload changed state")
+    purchase = CountryService(database).purchase_building(
+        country="A", resource="factories", base_prices={"factories": 100},
+        global_modifiers={}, modifier_key="factory_cost_multiplier")
+    _require(purchase.status == "success" and purchase.cost == 100,
+             "Phase 7 dropped-WT construction charge")
+    checkpoint("drop_reload_construction", money=(0, 250, 250), happiness=15,
+               factories=1, divisions=30, receipts=["25", "50", "75", "100"], penalty_moves=[])
+    for move, money, happiness, penalty_moves in (
+        (2, (50, 250, 250), 15, []),
+        (3, (100, 250, 250), 8, ["4"]),
+        (4, (150, 250, 250), 1, ["4", "5"]),
+    ):
+        MoveService(database).progress(caps={}, expected_move=move)
+        checkpoint(f"active_move_{move + 1}", money=money, happiness=happiness,
+                   factories=1, divisions=20 + 10 * move,
+                   receipts=["25", "50", "75", "100"], penalty_moves=penalty_moves)
+    wars = DecisionWarService(database, clock=lambda: 1_700_000_001.0)
+    _require(wars.end_war("A", "B", occurrence_id="war 0") is not None,
+             "First Phase 7 peace failed")
+    _require(wars.end_war("A", "C", occurrence_id="war 1") is not None,
+             "Second Phase 7 peace failed")
+    MoveService(database).progress(caps={}, expected_move=5)
+    checkpoint("peace_move_6", money=(200, 250, 250), happiness=1,
+               factories=1, divisions=70, receipts=["25", "50", "75", "100"],
+               penalty_moves=["4", "5"])
+    final = database.snapshot()
+    _require(final["long_war_penalty_receipts"] == {"4": ["A", "B", "C"],
+                                                    "5": ["A", "B", "C"]},
+             "Phase 7 flat war penalty ledger")
+    _require(all(final["wt_threshold_receipts"][key]["source"] == "automatic"
+                 for key in ("25", "50", "75", "100")), "Phase 7 WT receipt sources")
+    _require(all(final["wars"][key]["ended_move"] == 5 for key in ("war 0", "war 1")),
+             "Phase 7 peace move ledger")
+    return {"stages": stages, "wt_threshold_receipts": final["wt_threshold_receipts"],
+            "long_war_penalty_receipts": final["long_war_penalty_receipts"],
+            "wars": final["wars"], "remote_downloads": 0, "remote_uploads": 0}
+
+
 def run_game_simulation(
     fixture_path: Path | str,
     work_directory: Path | str,
 ) -> SimulationReport:
-    """Run the deterministic Phase 4 scenario in an explicit isolated directory."""
+    """Run the legacy and 1910 scenarios in an explicit isolated directory."""
 
     total_started = perf_counter_ns()
     fixture = Path(fixture_path).resolve()
@@ -560,6 +670,8 @@ def run_game_simulation(
         working_database_path != fixture,
         "Simulation working database must not replace the source fixture",
     )
+    _require(work_dir / "phase7_working.json" != fixture,
+             "Phase 7 working database must not replace the source fixture")
 
     source_bytes = fixture.read_bytes()
     fixture_hash = _sha256(source_bytes)
@@ -811,6 +923,7 @@ def run_game_simulation(
         "trade_executions": 1,
         "trade_signatures": 4,
     }
+    phase7_projection = _run_1910_scenario(work_dir)
     return SimulationReport(
         scenario_countries=len(final_state["countries"]),
         scenario_players=len(final_state["players"]),
@@ -831,4 +944,5 @@ def run_game_simulation(
         fixture_sha256=fixture_hash,
         final_state_sha256=_sha256(projection_bytes),
         stable_projection=projection,
+        phase7_projection=phase7_projection,
     )

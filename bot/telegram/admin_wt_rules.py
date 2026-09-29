@@ -7,7 +7,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
 from ..application.wt_rules import WtRuleService
-from ..domain.wt_rules import tension
+from ..domain.wt_rules import building_base_increment, tension
 from .admin_help import render_admin_help
 from .common import get_translator
 
@@ -51,16 +51,19 @@ async def handle_admin_wt_rules(query, params, context, config, db) -> None:
     rows = []
     for key in sorted(definitions, key=int):
         definition = definitions[key]
-        status = (translate("wt_rules", "fired", default="fired") if key in receipts
-                  else translate("wt_rules", "unfired", default="unfired"))
+        receipt = receipts.get(key)
+        status = (translate("wt_rules", "receipt", move=receipt["move"],
+                            wt=receipt["wt"], source=translate("wt_rules", receipt["source"]))
+                  if receipt else translate("wt_rules", "unfired", default="unfired"))
         effects = ", ".join(f"{delta:+d} {escape(name)}" for name, delta in definition["effects"].items())
         lines.append(f"• WT {key}: {effects} — {status}")
         if key not in receipts and definition["effects"]:
             rows.append([InlineKeyboardButton(
                 translate("wt_rules", "fire_button", default="Fire WT {threshold} once", threshold=key),
                 callback_data=f"admin:wt_rules:fire:{key}:{definition['revision']}")])
-    lines.append(translate("wt_rules", "live", default=(
-        "Live rule: WT ≥ 50 adds 50 to infrastructure base cost.")))
+    increment = building_base_increment(snapshot, "factories")
+    lines.append(translate("wt_rules", "live_state", increment=increment,
+                           status=translate("wt_rules", "active" if increment else "inactive")))
     for threshold in (25, 75, 100):
         active = translate("wt_rules", "active" if wt >= threshold else "inactive",
                            default="active" if wt >= threshold else "inactive")
