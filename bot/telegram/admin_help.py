@@ -62,7 +62,7 @@ def _global_condition_help(translate: Translator) -> str:
 
 def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
     if topic == "trade_access":
-        return translate("admin_help", "trade_access", default=(
+        access = translate("admin_help", "trade_access", default=(
             "<b>Country trade access</b>\n"
             "• Both countries need trade access to send, sign, and complete standard, silent, or peace trades. "
             "Blocked pending trades keep their signatures until expiry; revocation remains available. "
@@ -71,6 +71,7 @@ def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
             "<code>effects: [{\"type\":\"set_country_flag\",\"target\":\"acting\",\"flag\":\"can_trade\",\"value\":false}]</code>. "
             "Use <code>true</code> to restore access. Spirit state does not change this flag automatically."
         ))
+        return f"{access}\n\n{translate('admin_help', 'completed_trade_conditions', default='Completed bot resource trades are counted from the committed ledger; political agreements and Deals are excluded. Older campaigns may have incomplete history.')}"
     if topic == "spirits":
         return translate("admin_help", "spirits")
     if topic == "triggers":
@@ -227,6 +228,7 @@ async def render_admin_help(
     topic: AdminHelpTopic,
     *,
     back_callback: str,
+    extra_text: str = "",
 ) -> None:
     markup = InlineKeyboardMarkup(
         [
@@ -239,7 +241,7 @@ async def render_admin_help(
         ]
     )
     await query.edit_message_text(
-        admin_help_text(translate, topic),
+        admin_help_text(translate, topic) + (f"\n\n{extra_text}" if extra_text else ""),
         parse_mode=ParseMode.HTML,
         reply_markup=markup,
     )

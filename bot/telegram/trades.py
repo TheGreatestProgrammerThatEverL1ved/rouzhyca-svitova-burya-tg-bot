@@ -705,7 +705,15 @@ async def broadcast_standard_trades(context, db: Database, snapshot: Dict) -> No
                 if not isinstance(history, list):
                     history = []
                     data["trade_history"] = history
-                history.extend(pending_to_archive)
+                archived_ids = {entry.get("trade_id") for entry in history if isinstance(entry, dict)}
+                current_pending_ids = {
+                    entry.get("trade_id") for entry in existing_pending if isinstance(entry, dict)
+                }
+                for entry in pending_to_archive:
+                    trade_id = entry.get("trade_id")
+                    if trade_id in current_pending_ids and trade_id not in archived_ids:
+                        history.append(entry)
+                        archived_ids.add(trade_id)
 
         db.update(mutator)
 

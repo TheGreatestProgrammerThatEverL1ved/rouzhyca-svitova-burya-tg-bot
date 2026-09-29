@@ -315,6 +315,13 @@ async def test_admin_control_uses_live_expected_value_and_role_gate(tmp_path):
     assert db.snapshot()["countries"]["A"]["can_trade"] is True
     await handle_admin_actions(query, callback, context, config, db)
     assert query.answer.await_args.kwargs["show_alert"] is True
+    await handle_admin_actions(query, "trade_access:help", context, config, db)
+    assert "complete from campaign start" in query.edit_message_text.await_args.args[0]
+    assert "completed_trade_count" in query.edit_message_text.await_args.args[0]
+    db.commit(lambda state: state["completed_trade_coverage"].update(
+        status="incomplete_before_cutover", cutover_at=1.0))
+    await handle_admin_actions(query, "trade_access:help", context, config, db)
+    assert "before the ledger cutover is incomplete" in query.edit_message_text.await_args.args[0]
     outsider = SimpleNamespace(from_user=SimpleNamespace(id=55),
                                edit_message_text=AsyncMock(), answer=AsyncMock())
     await handle_admin_actions(outsider, "trade_access", context, config, db)

@@ -14,6 +14,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 from .decision_history import count, reference_exists, total_count, used, used_in_move
+from .completed_trades import TRADE_TYPES, count_completed
 from .resources import MILITARY_RESOURCES, total_military_strength
 
 
@@ -191,6 +192,20 @@ def validate_tree(tree: Any, *, global_only: bool = False) -> int:
                     type(data["move"]["number"]) is not int or data["move"]["number"] < 1
                 ):
                     raise ConditionError("history move must be a positive integer")
+        elif tag == "completed_trade_count":
+            if global_only:
+                raise ConditionError("trade count in global condition")
+            if not isinstance(data, Mapping) or not {"country", "op", "value"} <= set(data) \
+                    or set(data) - {"country", "op", "value", "type", "counterparty"}:
+                raise ConditionError("invalid completed-trade predicate")
+            _country_ref(data["country"])
+            if "counterparty" in data:
+                _country_ref(data["counterparty"])
+            if "type" in data and (not isinstance(data["type"], str) or data["type"] not in TRADE_TYPES):
+                raise ConditionError("invalid trade type")
+            if not isinstance(data["op"], str) or data["op"] not in _OPS \
+                    or type(data["value"]) is not int or data["value"] < 0:
+                raise ConditionError("invalid trade count comparison")
         else:
             raise ConditionError("unknown predicate tag")
 
@@ -295,6 +310,15 @@ def evaluate_tree(tree: Mapping[str, Any], state: Mapping[str, Any], context: Ev
                 raise ConditionError(str(exc)) from exc
             result = spirit["active"] == (data["state"] == "active")
             foreign = False
+        elif tag == "completed_trade_count":
+            country, foreign = resolve_country(data["country"], state, context)
+            counterparty = None
+            if "counterparty" in data:
+                counterparty, other_foreign = resolve_country(data["counterparty"], state, context)
+                foreign |= other_foreign
+            result = _OPS[data["op"]](count_completed(
+                state, country, trade_type=data.get("type"), counterparty=counterparty,
+            ), data["value"])
         else:
             country, foreign = resolve_country(data["country"], state, context)
             test = data["test"]

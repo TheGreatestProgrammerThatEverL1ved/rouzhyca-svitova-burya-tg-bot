@@ -20,8 +20,19 @@ async def handle_admin_trade_access(query, params, context, config, db) -> None:
     state = _admin_state(context)
     state["translator"] = translate
     if params == ["help"]:
+        coverage = db.snapshot().get("completed_trade_coverage", {})
+        if coverage.get("status") == "complete_from_start":
+            coverage_text = translate("admin_help", "trade_coverage_complete", default=(
+                "Completed-trade history is complete from campaign start."
+            ))
+        else:
+            coverage_text = translate("admin_help", "trade_coverage_incomplete", default=(
+                "Completed-trade history before this ledger's cutover is incomplete; "
+                "only proven standard trades were imported. Silent and peace history may be missing."
+            ))
         await render_admin_help(query, translate, "trade_access",
-                                back_callback="admin:trade_access")
+                                back_callback="admin:trade_access",
+                                extra_text=coverage_text)
         return
     if len(params) >= 2 and params[0] == "set":
         token = params[1]

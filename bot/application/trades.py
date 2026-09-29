@@ -7,6 +7,7 @@ from typing import Any, Callable, Mapping
 from ..database import Database
 from ..domain.campaign_modifiers import resolve_all_effective_modifiers
 from ..domain.country_flags import trade_access
+from ..domain.completed_trades import TRADE_TYPES, completion
 from ..domain.economy import enforce_caps
 from ..domain.ownership import player_controls_country
 from ..domain.resources import regular_balance, is_reserved_pool_name
@@ -72,8 +73,11 @@ class TradeService:
             if any(not signatures[country] for country in (from_country, to_country)):
                 raise ValueError("empty_electorate")
             sequence = state.setdefault("sequence", {})
-            trade_id = str(sequence.setdefault("trade_id", 1))
-            sequence["trade_id"] = int(trade_id) + 1
+            next_id = int(sequence.setdefault("trade_id", 1))
+            while str(next_id) in state.get("completed_trades", {}) or str(next_id) in state.get("trades", {}):
+                next_id += 1
+            trade_id = str(next_id)
+            sequence["trade_id"] = next_id + 1
             now = self._clock()
             trade = Trade(
                 trade_id, from_country, to_country, dict(offer_from), dict(offer_to),
@@ -198,6 +202,9 @@ class TradeService:
             return TradeExecutionResult("stale_electorate", trade, {}, {})
         if not trade.is_fully_signed():
             return TradeExecutionResult("not_fully_signed", trade, {}, {})
+        if not isinstance(trade.trade_type, str) or trade.trade_type not in TRADE_TYPES:
+            state["trades"].pop(trade.trade_id, None)
+            return TradeExecutionResult("invalid_trade", trade, {}, {})
         countries = state.get("countries", {})
         if all(country in countries for country in (trade.from_country, trade.to_country)) and not all(
             trade_access(countries[country]) for country in (trade.from_country, trade.to_country)
@@ -207,6 +214,9 @@ class TradeService:
         if error:
             state["trades"].pop(trade.trade_id, None)
             return TradeExecutionResult(error, trade, {}, {})
+        ledger = state.setdefault("completed_trades", {})
+        if trade.trade_id in ledger:
+            raise ValueError("trade completion ID already recorded")
         resources = set(trade.offer_from) | set(trade.offer_to)
         before = _balances(state, trade, resources)
         apply_trade(state, trade)
@@ -214,7 +224,11 @@ class TradeService:
         for country_name in (trade.from_country, trade.to_country):
             enforce_caps(state["countries"][country_name], caps, effective.get(country_name, {}))
         after = _balances(state, trade, resources)
-        war_ended = _end_peace_war(state, trade, self._clock()) if trade.trade_type == "peace" else None
+        completed_at = self._clock()
+        war_ended = _end_peace_war(state, trade, completed_at) if trade.trade_type == "peace" else None
+        ledger[trade.trade_id] = completion(
+            trade, move=state["global_variables"]["move_number"], timestamp=completed_at,
+        )
         if trade.trade_type == "standard":
             pending = state.setdefault("settings", {}).setdefault("pending_trade_broadcasts", [])
             if not isinstance(pending, list):

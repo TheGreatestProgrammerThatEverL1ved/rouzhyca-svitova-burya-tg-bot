@@ -72,6 +72,8 @@ DEFAULT_DB: Dict[str, Any] = {
         "pending_trade_broadcasts": [],
     },
     "trade_history": [],
+    "completed_trades": {},
+    "completed_trade_coverage": {"status": "complete_from_start", "cutover_at": None},
     "resource_caps": {},
     "control_decisions": {},
     "control_decision_choices": {},
@@ -183,6 +185,9 @@ class Database:
         data = deepcopy(DEFAULT_DB)
         for key, value in snapshot.items():
             data[key] = value
+        for key in ("completed_trades", "completed_trade_coverage"):
+            if key not in snapshot:
+                data.pop(key)
         normalised, _, had_tradable_resources_key = self._normalizer.normalize(data)
         with self._lock:
             previous_data = self._data

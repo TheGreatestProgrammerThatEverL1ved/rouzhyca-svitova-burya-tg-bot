@@ -8,6 +8,7 @@ import pytest
 from bot.application.trades import TradeService
 from bot.config import BotConfig
 from bot.database import Database
+from bot.domain.completed_trades import count_completed
 from bot.i18n import I18nManager
 from bot.keyboards import signature_buttons
 from bot.models import Trade
@@ -195,6 +196,8 @@ def test_atomic_last_signature_replay_deadline_and_notification(tmp_path):
     assert state["countries"]["A"]["resources"]["money"] == 15
     assert state["countries"]["B"]["resources"]["money"] == 5
     assert len(state["settings"]["pending_trade_broadcasts"]) == 1
+    assert list(state["completed_trades"]) == [trade.trade_id]
+    assert count_completed(state, "A") == count_completed(state, "B") == 1
     assert service.expire(trade.trade_id) is None
     assert service.add_notification(trade.trade_id, chat_id=1, message_id=1) is False
     service.mark_broadcasted(trade.trade_id, 20.0)

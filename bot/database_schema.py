@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import time
 from copy import deepcopy
 from typing import Any, Dict, List, Optional
@@ -21,6 +22,7 @@ from .domain.decision_approvals import normalize_approval_stages
 from .domain.target_slots import normalize_runtime_definition
 from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names
 from .domain.country_flags import trade_access
+from .domain.completed_trades import migrate_legacy, valid_completion
 
 
 logger = logging.getLogger(__name__)
@@ -360,6 +362,33 @@ class DatabaseNormalizer:
             ]
             pending_write = True
         data["settings"] = settings
+
+        if "completed_trade_coverage" not in data:
+            if data.get("completed_trades"):
+                raise ValueError("completed-trade ledger requires coverage metadata")
+            data["completed_trades"] = migrate_legacy(data)
+            data["completed_trade_coverage"] = {
+                "status": "incomplete_before_cutover", "cutover_at": time.time(),
+            }
+            pending_write = True
+        else:
+            coverage = data["completed_trade_coverage"]
+            if (not isinstance(coverage, dict)
+                    or coverage.get("status") not in ("complete_from_start", "incomplete_before_cutover")
+                    or type(coverage.get("cutover_at")) not in (int, float, type(None))):
+                raise ValueError("invalid completed-trade coverage")
+            cutover = coverage["cutover_at"]
+            if ((coverage["status"] == "incomplete_before_cutover" and
+                 (cutover is None or not math.isfinite(cutover)))
+                    or (coverage["status"] == "complete_from_start" and cutover is not None)):
+                raise ValueError("invalid completed-trade cutover")
+            records = data.get("completed_trades", {})
+            if not isinstance(records, dict) or any(
+                not isinstance(entry, dict) or key != entry.get("trade_id")
+                or not valid_completion(entry) for key, entry in records.items()
+            ):
+                raise ValueError("invalid completed-trade ledger")
+            data["completed_trades"] = records
 
         global_vars = data.setdefault("global_variables", {})
         move_value = global_vars.get("move_number")

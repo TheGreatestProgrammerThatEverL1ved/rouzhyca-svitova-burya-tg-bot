@@ -105,12 +105,19 @@ async def test_trade_execution_transfers_atomically_then_broadcasts_to_history(
     assert snapshot["countries"]["B"]["resources"]["oil"] == 6
     assert "7" not in snapshot["trades"]
     assert snapshot["settings"]["pending_trade_broadcasts"][0]["trade_id"] == "7"
+    assert snapshot["completed_trades"]["7"]["offer_from"] == {"money": 30}
+    assert snapshot["completed_trades"]["7"]["provenance"] == "committed"
 
+    database = Database(path=database.path, remote_mirror=None)
+    context = _context(config, database)
     await trade_workflow.broadcast_standard_trades(context, database, snapshot)
     archived = database.snapshot()
     assert archived["settings"]["pending_trade_broadcasts"] == []
     assert archived["trade_history"][0]["trade_id"] == "7"
     assert archived["trade_history"][0]["broadcasted_at"] is not None
+    await trade_workflow.broadcast_standard_trades(context, database, snapshot)
+    assert len(database.snapshot()["trade_history"]) == 1
+    assert database.snapshot()["completed_trades"] == snapshot["completed_trades"]
 
 
 @pytest.mark.anyio("asyncio")

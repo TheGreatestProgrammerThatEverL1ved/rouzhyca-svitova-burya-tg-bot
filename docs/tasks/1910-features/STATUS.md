@@ -2,7 +2,7 @@
 
 Branch: `features-for-1910`. The accepted Phase 5 checkpoint is `f7ffbdd66c1989a30ec8aae8c9cd5e0dd87e8ef1`.
 
-**Step 6.2 / country trade-access policy is PASS-ready for independent review.** Step 6.1 remains PASS-ready; Step 6.3 has not begun.
+**Step 6.3 / completed-trade ledger and condition queries is PASS-ready for independent review.** Steps 6.1 and 6.2 remain PASS-ready.
 
 Confirmed Q3 in `PLAN.md`: regular `resources.divisions` and `resources.ships` remain scalar; `cap_exempt.divisions` and `cap_exempt.ships` are separate validated pools. Ordinary gains enter regular; losses consume regular before exempt; exact resource sets assign aggregate strength and preserve exempt units up to that total. Zero clears both. Caps and trades use regular balances only. Player country and military condition views use derived totals. Admin Give/Take and explicit exempt controls share the resource mutation boundary. Typed exempt effects run through the existing atomic Decision, Resolution, Trigger, and scheduled effect executor.
 
@@ -14,4 +14,8 @@ Step 6.2 adds strictly validated persisted `can_trade` (legacy default true), se
 
 Validation: focused trade/application/domain/architecture coverage **98 passed**; PLAN T + O + P + E + U + S groups **234 passed**; full hermetic suite **814 passed**. Standalone simulation **PASS**, digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`, zero remote transfers. Compile, eight tracked JSON files, and `git diff --check` passed. New tests cover migration/reload and malformed flags, typed effect rollback, Admin authorization/stale controls, all trade types, blocked/reopened/expired pending trades, dual-controller signing, save rollback, and final-signature/access concurrency. No unresolved Step 6.2 issue is known.
 
-Next bounded task: Step 6.3 / completed-trade ledger and condition queries, after independent Step 6.2 review. Do not begin Step 6.3, merge, deploy, or modify `main` as part of this checkpoint.
+Step 6.3 records each successful resource trade by unique ID in `completed_trades` in the same commit as its transfer, with both countries, type, actual offers, completion move/time, and provenance. Standard broadcast/archive state remains separate; notification retries cannot change the count. The structured `completed_trade_count` predicate supports country, type, and counterparty filters, including a five-trade threshold. Admin trade Help documents the predicate, excludes political agreements and Deals, and displays the campaign's coverage status. Legacy cutover imports only fully signed, inactive standard records from pending broadcasts or broadcast archives, deduplicated by ID. Their actual completion move/time is unknown and remains null; older silent/peace completions cannot be reconstructed. The persisted `incomplete_before_cutover` marker and timestamp preserve that limitation, while a newly created database starts `complete_from_start`.
+
+Validation: focused trade/condition/Help coverage **106 passed**; required T + D + P + U + S gate **274 passed**; full hermetic suite **823 passed**. Standalone simulation **PASS**, digest `e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7`, zero remote transfers. Compile and all eight tracked JSON files passed; Phase-3 benchmark completed (representative trade execution median approximately **40.9 ms**, diagnostic). Save-failure rollback, reload before broadcast, duplicate execution/archival, shared-controller counting, conservative cutover, and 4→5 condition boundary are covered. No unresolved Step 6.3 issue is known.
+
+Next bounded task: Step 6.4 / fixed multi-resource Deals, after independent Step 6.3 review. Do not begin Step 6.4, merge, deploy, or modify `main` as part of this checkpoint.
