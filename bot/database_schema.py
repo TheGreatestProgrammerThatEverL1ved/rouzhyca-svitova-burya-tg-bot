@@ -24,6 +24,7 @@ from .domain.resources import normalize_cap_exempt, validate_reserved_resource_n
 from .domain.country_flags import trade_access
 from .domain.completed_trades import migrate_legacy, valid_completion
 from .domain.deals import normalize_deal
+from .domain.wt_rules import DEFAULT_THRESHOLDS, validate_receipts, validate_thresholds
 
 
 logger = logging.getLogger(__name__)
@@ -402,6 +403,23 @@ class DatabaseNormalizer:
             move_number = 1
             pending_write = True
         global_vars["move_number"] = move_number
+        if "tension" not in global_vars:
+            global_vars["tension"] = 0
+            pending_write = True
+        if "world_war" not in data:
+            data["world_war"] = 0
+            pending_write = True
+        if type(data["world_war"]) is not int or data["world_war"] not in (0, 1):
+            raise ValueError("world_war must be 0 or 1")
+        if "wt_thresholds" not in data:
+            data["wt_thresholds"] = deepcopy(DEFAULT_THRESHOLDS)
+            pending_write = True
+        data["wt_thresholds"] = validate_thresholds(data["wt_thresholds"])
+        if "wt_threshold_receipts" not in data:
+            data["wt_threshold_receipts"] = {}
+            pending_write = True
+        data["wt_threshold_receipts"] = validate_receipts(
+            data["wt_threshold_receipts"], data["wt_thresholds"])
 
         sysadmins = data.get("sysadmins")
         if not isinstance(sysadmins, list):

@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes the fixed Deal editor and Help callbacks.
-    assert len(expressions) == 376
-    assert fingerprint == "7ba70450ec5880d94aa1f644c6185b4e2cb2180e2f70c13ba9c9702927cc9717"
+    # Includes the WT rule recovery and World War controls.
+    assert len(expressions) == 381
+    assert fingerprint == "154c74a6dbf3ad1bd7f583f4b94776bc41bd2b5368764f01f362d349bae426c9"
 
 
 def test_domain_and_application_remain_telegram_independent():
@@ -145,7 +145,7 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
         "edit_texts", "extra_resources", "give_all", "give_resources", "globals",
         "i18n", "modifiers", "national_goal", "next_move", "noop", "panel",
         "remove_country", "remove_player", "resource_adjust", "resource_caps",
-        "take_all", "take_resources",
+        "take_all", "take_resources", "wt_rules",
             "tradable_resources", "trade_access", "triggers", "spirits", "spirit_pick", "wars",
     }
 

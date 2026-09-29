@@ -476,6 +476,12 @@ def admin_panel_keyboard(translate: Optional[Translator] = None, *, move_number:
                 callback_data="admin:globals",
             ),
             InlineKeyboardButton(
+                text=_resolve_text(translate, "admin_panel", "wt_rules", "🌍 WT rules"),
+                callback_data="admin:wt_rules",
+            ),
+        ],
+        [
+            InlineKeyboardButton(
                 text=_resolve_text(translate, "admin_panel", "next_move", "⏭️ Next move"),
                 callback_data=f"admin:next_move:{move_number}",
             ),

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 from html import escape
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from telegram.constants import ParseMode
@@ -263,6 +263,7 @@ async def show_country_view(
         has_control_decisions=bool(decisions),
         has_pending_choices=bool(pending_choices),
         flow_token=flow_token,
+        snapshot=snapshot,
     )
     await query.edit_message_text(
         text,
@@ -281,6 +282,7 @@ def _build_country_view_keyboard(
     has_pending_choices: bool = False,
     effective_modifiers: Optional[Dict[str, float]] = None,
     flow_token: str | None = None,
+    snapshot: Optional[Dict[str, Any]] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     disabled_resources = set(country.disabled_resources)
@@ -311,7 +313,8 @@ def _build_country_view_keyboard(
         if resource in disabled_resources:
             continue
         cost = _calculate_purchase_cost(
-            config, country, resource, effective_modifiers=effective_modifiers
+            config, country, resource, effective_modifiers=effective_modifiers,
+            snapshot=snapshot,
         )
         if cost is None:
             continue
@@ -381,6 +384,7 @@ def _calculate_purchase_cost(
     resource: str,
     *,
     effective_modifiers: Optional[Dict[str, float]] = None,
+    snapshot: Optional[Dict[str, Any]] = None,
 ) -> Optional[int]:
     meta = PURCHASABLE_BUILDINGS.get(resource, {})
     return purchase_cost(
@@ -393,6 +397,7 @@ def _calculate_purchase_cost(
         ),
         resource,
         meta.get("modifier_key"),
+        state=snapshot,
     )
 
 
@@ -600,6 +605,7 @@ async def _handle_country_purchase(
         country,
         resource,
         effective_modifiers=effective_modifiers,
+        snapshot=snapshot,
     )
     if cost is None:
         await query.answer(

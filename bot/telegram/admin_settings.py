@@ -656,7 +656,13 @@ async def _admin_global_variables(
     if params[0] == "delete":
         variable = state.get("variable")
         if variable:
-            db.delete_global(variable)
+            try:
+                db.delete_global(variable)
+            except ValueError:
+                await query.answer(translate("admin_globals", "protected_tension",
+                                             default="World Tension cannot be deleted."),
+                                   show_alert=True)
+                return
             highlight = (variable, translate("general", "none", default="None"))
             state.pop("variable", None)
             state.pop("input_header", None)
@@ -702,6 +708,11 @@ async def _handle_global_variable_name_input(
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
     name = name_text.strip()
+    if name == "world_war":
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_globals", "reserved_world_war",
+                                                    default="Use WT rules to control World War."))
+        return
     if not name:
         if user_message is not None:
             await user_message.reply_text(
@@ -823,6 +834,11 @@ async def _apply_global_variable_value(
         return
 
     parsed_value = _parse_global_value(value_text)
+    if variable == "tension" and type(parsed_value) is not int:
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_globals", "integer_tension",
+                                                    default="World Tension must be an integer."))
+        return
     db.update_global({variable: parsed_value})
     highlight = (variable, parsed_value)
     display_value = _format_global_variable_value(parsed_value, translate)

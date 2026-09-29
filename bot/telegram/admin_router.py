@@ -25,6 +25,7 @@ from .admin_help import render_admin_help
 from .admin_triggers import handle_admin_triggers
 from .admin_spirits import handle_admin_spirits
 from .admin_trade_access import handle_admin_trade_access
+from .admin_wt_rules import handle_admin_wt_rules
 from .spirit_authoring import handle as handle_spirit_authoring
 from .announcements import (
     _sysadmin_announcement, _sysadmin_prompt_announcement_input,
@@ -117,6 +118,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "globals":
         await _admin_global_variables(query, parts[1:], context, config, db)
+        return
+
+    if command == "wt_rules":
+        await handle_admin_wt_rules(query, parts[1:], context, config, db)
         return
 
     if command == "create_country":

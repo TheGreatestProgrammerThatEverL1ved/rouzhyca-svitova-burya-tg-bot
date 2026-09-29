@@ -15,6 +15,7 @@ from .structured_conditions import (
 )
 from .spirits import SpiritError, spirit_from_state
 from .country_flags import set_country_flag, trade_access
+from .wt_rules import apply_wt_transition
 
 
 class EffectError(ValueError):
@@ -52,8 +53,8 @@ def normalize_effects(raw: Any) -> list[dict[str, Any]]:
                     raise EffectError("invalid Spirit id")
             elif kind == "add_global":
                 _name(entry["name"])
-                if entry["name"] == "move_number":
-                    raise EffectError("move_number cannot be changed by an effect")
+                if entry["name"] in {"move_number", "world_war"}:
+                    raise EffectError(f"{entry['name']} cannot be changed by an effect")
             elif kind == "set_country_flag":
                 _country_ref(entry["target"])
             else:
@@ -114,6 +115,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
     changed_countries: set[str] = set()
     changed_globals = False
     changed_spirits: set[str] = set()
+    threshold_fired = False
     for operation in [*_legacy_operations(definition), *typed]:
         kind = operation["type"]
         if kind in {"activate_spirit", "deactivate_spirit"}:
@@ -135,6 +137,8 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
         if kind == "add_global":
             globals_map = staged.setdefault("global_variables", {})
             name = operation["name"]
+            if name == "world_war":
+                raise EffectError("world_war cannot be changed by an effect")
             if operation.get("legacy"):
                 try:
                     before = int(globals_map.get(name, 0))
@@ -146,6 +150,8 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                     raise EffectError(f"invalid global value: {name}")
             after = before + value
             globals_map[name] = after
+            if name == "tension" and after > before:
+                threshold_fired |= bool(apply_wt_transition(staged, before, after))
             changed_globals = True
             outcomes.append({"type": kind, "name": name, "before": before, "after": after})
             continue
@@ -227,9 +233,11 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                    else resource_value(record, resource))
         if balance < 0:
             raise EffectError(f"negative resource: {country}.{resource}")
-    for country in changed_countries:
+    for country in staged["countries"] if threshold_fired else changed_countries:
         state["countries"][country].clear()
         state["countries"][country].update(staged["countries"][country])
+    if threshold_fired:
+        state["wt_threshold_receipts"] = staged["wt_threshold_receipts"]
     if changed_globals:
         state.setdefault("global_variables", {}).clear()
         state["global_variables"].update(staged["global_variables"])

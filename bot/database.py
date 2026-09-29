@@ -37,6 +37,8 @@ from .domain.ownership import (
 from .domain.decision_history import count as decision_use_count, history as decision_history
 from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names
 from .domain.country_flags import trade_access
+from .domain.wt_rules import (DEFAULT_THRESHOLDS, apply_wt_transition,
+                              validate_receipts, validate_thresholds)
 from .storage import R2Storage
 from .persistence import (
     DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
@@ -60,6 +62,9 @@ DEFAULT_DB: Dict[str, Any] = {
     "players": {},
     "trades": {},
     "global_variables": {"tension": 0, "move_number": 1},
+    "world_war": 0,
+    "wt_thresholds": DEFAULT_THRESHOLDS,
+    "wt_threshold_receipts": {},
     "sequence": {"trade_id": 1},
     "admins": [],
     "sysadmins": [],
@@ -208,6 +213,14 @@ class Database:
             previous_data = self._data
             next_data = deepcopy(previous_data)
             mutator(next_data)
+            if next_data.get("world_war") not in (0, 1) or type(next_data["world_war"]) is not int:
+                raise ValueError("world_war must be 0 or 1")
+            definitions = validate_thresholds(next_data.get("wt_thresholds"))
+            validate_receipts(next_data.get("wt_threshold_receipts"), definitions)
+            before_wt = previous_data.get("global_variables", {}).get("tension")
+            after_wt = next_data.get("global_variables", {}).get("tension")
+            if type(before_wt) is int and type(after_wt) is int and after_wt > before_wt:
+                apply_wt_transition(next_data, before_wt, after_wt)
             for country in next_data.get("countries", {}).values():
                 if isinstance(country, dict):
                     validate_reserved_resource_names(country)
@@ -1162,12 +1175,18 @@ class Database:
         return is_registered_player(self.snapshot(), user_id)
 
     def update_global(self, updates: Dict[str, Any]) -> None:
+        if "world_war" in updates:
+            raise ValueError("world_war requires the Admin control")
+        if "tension" in updates and type(updates["tension"]) is not int:
+            raise ValueError("World Tension must be an integer")
         def mutator(data: Dict[str, Any]) -> None:
             data.setdefault("global_variables", {}).update(updates)
 
         self.update(mutator)
 
     def delete_global(self, name: str) -> None:
+        if name == "tension":
+            raise ValueError("World Tension cannot be deleted")
         def mutator(data: Dict[str, Any]) -> None:
             variables = data.setdefault("global_variables", {})
             variables.pop(name, None)

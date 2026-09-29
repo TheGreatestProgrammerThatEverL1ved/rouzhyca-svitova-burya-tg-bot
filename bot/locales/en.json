@@ -3,6 +3,21 @@
     "next_move_executed": "Next move executed for all countries.",
     "next_move_stale": "This move has already advanced. Open Admin Panel again."
   },
+  "wt_rules": {
+    "heading": "<b>World Tension rules</b>",
+    "state": "WT: {wt} · World War: {war}",
+    "fired": "fired",
+    "unfired": "unfired",
+    "live": "Live rule: WT ≥ 50 adds 50 to infrastructure base cost.",
+    "active": "active",
+    "inactive": "inactive",
+    "political_25": "WT ≥ 25: war with a valid casus belli is allowed (human moderation)",
+    "political_75": "WT ≥ 75: casus belli no longer raises WT; artificial war initiator loses 10 happiness (human moderation)",
+    "political_100": "WT ≥ 100 Total War: war without casus belli is allowed (human moderation)",
+    "fire_button": "Fire WT {threshold} once",
+    "war_button": "Set World War to {value}",
+    "stale": "Threshold already fired or control expired."
+  },
   "move_broadcast": {
     "header": "Move {move} control decisions:",
     "control_decision_failed": "Country ({country}) control decision failed due to unmet foreign conditions",
@@ -148,6 +163,9 @@
     "input_instructions": "{header}\n\nSend the value as a message."
   },
   "admin_globals": {
+    "protected_tension": "World Tension cannot be deleted.",
+    "reserved_world_war": "Use WT rules to control World War.",
+    "integer_tension": "World Tension must be an integer.",
     "add_button": "➕ Add variable",
     "back_button": "⬅️ Back",
     "boolean_false": "false",
@@ -229,6 +247,7 @@
     "create_country": "🆕 Create Country",
     "control_decisions": "🎛️ Control decisions",
     "triggers": "⏳ Triggers",
+    "wt_rules": "🌍 WT rules",
     "disable_resources": "🚫 Disable resources",
     "edit_texts": "📝 Edit texts",
     "extra_resources": "➕ Extra resources",
@@ -447,6 +466,7 @@
     "action_unavailable": "Trigger action unavailable"
   },
   "admin_help": {
+    "wt_rules": "<b>World Tension rules</b>\n• Crossing 25/50/75/100 fires each one-time resource bundle at most once. Mandatory losses stop at zero. Jumping over several thresholds fires them in ascending order.\n• Current WT controls live rules: at WT ≥ 50, infrastructure base cost rises by 50 before modifiers; it disappears below 50 and returns if WT rises. Political rules at 25/75/100 are for human moderation.\n• Older campaigns do not replay historical one-time effects. Use Fire once for a specific unfired threshold only when an Admin deliberately decides that consequence is due; this creates the same receipt as crossing.\n• Total War at WT 100 does not set World War. The Admin controls World War separately as 0 or 1.",
     "deals": "<b>Fixed Deals</b>\n• Add exchange accepts <code>money:75, steel:2 -&gt; influence:1</code>. Quantity multiplies every fixed amount. Each amount must be positive. Max per move counts purchased units; 0 is unlimited.\n• Every input must be available in regular balances. Exempt divisions and ships cannot pay. Disabled resources and capped outputs block the whole purchase. Editing a Deal invalidates an open player quantity prompt.\n• Add deal keeps the money-for-one-resource form. Deals are internal exchanges, not completed trades or construction events.",
     "trade_access": "<b>Country trade access</b>\n• Both countries need trade access to send, sign, and complete standard, silent, or peace trades. Blocked pending trades keep their signatures until expiry; revocation remains available. Restore access before expiry to let a live trade continue. Completed trades stay completed.\n• A typed effect can set the flag: <code>effects: [{\"type\":\"set_country_flag\",\"target\":\"acting\",\"flag\":\"can_trade\",\"value\":false}]</code>. Use <code>true</code> to restore access. Spirit state does not change this flag automatically.",
     "resource_pools": "<b>Military resource pools</b>\n• Regular divisions and ships count toward steel/oil caps and are the only units available for trades. Cap-exempt units add to displayed total strength and survive cap changes.\n• Ordinary Give adds regular units. Ordinary Take and negative effects consume regular units first, then cap-exempt units. A loss above the total fails.\n• Exact set of divisions/ships assigns total strength, preserving as many exempt units as fit; set zero clears both pools.\n• Select a cap-exempt pool to inspect it, Give/Take directly, or send <code>=N</code> to set that pool exactly. Typed effects support <code>add_cap_exempt</code> and <code>set_cap_exempt</code> for divisions/ships.",

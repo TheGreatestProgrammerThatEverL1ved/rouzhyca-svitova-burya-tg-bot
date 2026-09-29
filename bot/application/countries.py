@@ -108,6 +108,7 @@ class CountryService:
                 effective,
                 resource,
                 modifier_key,
+                state=state,
             )
             if cost is None:
                 result = PurchaseResult(

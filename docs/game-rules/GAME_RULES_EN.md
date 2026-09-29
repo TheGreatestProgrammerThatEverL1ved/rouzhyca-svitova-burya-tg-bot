@@ -159,11 +159,11 @@ The game has a numeric **Global Tension (WT)** value that starts at 0.
 
 Separately, the game has a global **`world_war`** state (0/1). It is maintained manually by an Admin. Global Tension, including reaching 100%, **must not automatically set `world_war`**.
 
-### One-time Global Tension thresholds
+### One-time consequences and live Global Tension rules
 
-Each threshold below may fire **only once per game**. If Global Tension later decreases and rises again, a threshold that already fired does not fire again. If one Global Tension change crosses several not-yet-fired thresholds at once, **all** of those thresholds fire in ascending order.
+Each resource consequence below may fire **only once per game**. If Global Tension later decreases and rises again, an already-fired consequence does not repeat. If one change crosses several not-yet-fired thresholds, **all** fire in ascending order. Cost and political rules apply only while the current Global Tension meets their conditions.
 
-#### 0–25% — relative peace
+#### Below 25% — relative peace
 
 - Countries may not declare wars except where a Control Decision allows it.
 
@@ -171,23 +171,26 @@ Each threshold below may fire **only once per game**. If Global Tension later de
 
 Once when the threshold is reached:
 
-- all countries receive **−100 finances**;
-- countries may declare war if they have a valid *casus belli*.
+- all countries receive **−100 finances**.
+
+While Global Tension is at least 25, countries may declare war if they have a valid *casus belli*.
 
 #### 50% — international instability
 
 Once when the threshold is reached:
 
-- all countries receive **−15% happiness**;
-- inflation increases the base cost of every infrastructure object by **50 finances**. Once this threshold fires, that price increase **remains active for the rest of the game**, even if Global Tension later decreases.
+- all countries receive **−15% happiness**.
+
+While Global Tension is at least 50, inflation increases the base cost of every infrastructure object by **50 finances**. The increase switches off below 50 and returns if tension rises again.
 
 #### 75% — global arms race
 
 Once when the threshold is reached:
 
 - all countries receive **−150 finances**;
-- all countries receive **+20 soldiers** and **+10 ships**;
-- after this threshold, *casus belli* no longer increases Global Tension and the initiator of an artificial war loses only **10% happiness**. This rule **remains active for the rest of the game**.
+- all countries receive **+20 soldiers** and **+10 ships**.
+
+While Global Tension is at least 75, *casus belli* no longer increases Global Tension and the initiator of an artificial war loses only **10% happiness**.
 
 #### 100% — Total War
 
@@ -197,10 +200,11 @@ Once when the threshold is reached:
 
 - all countries lose **3 factories**;
 - all countries receive **+1 military factory**;
-- countries may declare wars without a *casus belli*; this permission **remains active for the rest of the game**;
 - all countries receive **−20% happiness**.
 
-**Bot relevance:** Global Tension is a global numeric variable. Thresholds should be one-time triggers with persisted “already fired” state; if one change crosses multiple new thresholds, all must fire. Persistent rule changes unlocked by a threshold remain active after Global Tension falls. `world_war` is a separate Admin-managed global flag.
+While Global Tension is at least 100, countries may declare wars without a *casus belli*.
+
+**Bot relevance:** Global Tension is a global numeric variable. One-time resource consequences have persisted “already fired” state; if one change crosses multiple new thresholds, all must fire. Mandatory losses clamp resources at zero. Cost and political rules depend on current tension, so they turn off below their threshold and reactivate when it rises again. `world_war` is a separate Admin-managed global flag.
 
 ## X. Major Crises
 

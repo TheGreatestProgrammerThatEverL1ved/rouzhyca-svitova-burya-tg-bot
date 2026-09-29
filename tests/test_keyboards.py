@@ -205,7 +205,8 @@ def test_admin_panel_keyboard_layout_and_callbacks():
         ["admin:campaign_modifiers", "admin:wars"],
         ["admin:triggers"],
         ["admin:spirits"],
-        ["admin:globals", "admin:next_move:7"],
+        ["admin:globals", "admin:wt_rules"],
+        ["admin:next_move:7"],
         ["admin:announcement", "admin:edit_texts"],
     ]
     actual_action_callbacks = [
