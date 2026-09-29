@@ -17,9 +17,10 @@ DEFAULT_TRADABLE_RESOURCES = [
 class Deal:
     id: str
     label: str
-    resource: str
-    price_per_unit: int
+    inputs: Dict[str, int]
+    outputs: Dict[str, int]
     max_per_move: int
+    revision: int = 1
 
 
 @dataclass

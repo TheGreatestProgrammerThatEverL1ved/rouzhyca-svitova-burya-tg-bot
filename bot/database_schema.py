@@ -23,6 +23,7 @@ from .domain.target_slots import normalize_runtime_definition
 from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names
 from .domain.country_flags import trade_access
 from .domain.completed_trades import migrate_legacy, valid_completion
+from .domain.deals import normalize_deal
 
 
 logger = logging.getLogger(__name__)
@@ -518,6 +519,17 @@ class DatabaseNormalizer:
             for entry in countries.values():
                 if not isinstance(entry, dict):
                     continue
+                deals = entry.get("deals", [])
+                if isinstance(deals, list):
+                    normalized_deals = []
+                    for deal in deals:
+                        try:
+                            normalized_deals.append(normalize_deal(deal))
+                        except ValueError:
+                            normalized_deals.append(deal)
+                    if normalized_deals != deals:
+                        entry["deals"] = normalized_deals
+                        pending_write = True
                 validate_reserved_resource_names(entry)
                 access = trade_access(entry)
                 if "can_trade" not in entry:

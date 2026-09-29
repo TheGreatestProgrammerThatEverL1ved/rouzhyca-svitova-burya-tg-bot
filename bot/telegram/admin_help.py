@@ -19,6 +19,7 @@ AdminHelpTopic = Literal[
     "resource_caps",
     "resource_pools",
     "trade_access",
+    "deals",
     "triggers",
     "spirits",
 ]
@@ -61,6 +62,18 @@ def _global_condition_help(translate: Translator) -> str:
 
 
 def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
+    if topic == "deals":
+        return translate("admin_help", "deals", default=(
+            "<b>Fixed Deals</b>\n"
+            "• Add exchange accepts <code>money:75, steel:2 -&gt; influence:1</code>. "
+            "Each side needs one or more positive fixed amounts; quantity multiplies every amount. "
+            "Max per move is in purchases (0 means unlimited).\n"
+            "• All inputs must be available in regular balances. Exempt divisions/ships cannot pay. "
+            "Disabled resources and capped outputs block the whole purchase. "
+            "Editing a Deal invalidates an open player quantity prompt.\n"
+            "• Add deal keeps the old money-for-one-resource form. Deals are internal exchanges: "
+            "they are not completed trades or construction events."
+        ))
     if topic == "trade_access":
         access = translate("admin_help", "trade_access", default=(
             "<b>Country trade access</b>\n"

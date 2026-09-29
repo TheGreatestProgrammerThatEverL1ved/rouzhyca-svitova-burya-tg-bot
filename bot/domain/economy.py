@@ -53,6 +53,20 @@ def deal_purchase_error(
     return None
 
 
+def bundle_purchase_error(
+    *, quantity: int, max_per_move: int, already_purchased: int,
+    inputs: Mapping[str, int], balances: Mapping[str, int],
+) -> Optional[str]:
+    if type(quantity) is not int or quantity <= 0:
+        return "invalid_quantity"
+    if max_per_move > 0 and already_purchased + quantity > max_per_move:
+        return "move_limit"
+    if any(balances.get(resource, 0) < amount * quantity
+           for resource, amount in inputs.items()):
+        return "insufficient_input"
+    return None
+
+
 _CAP_MULTIPLIERS = {"divisions": "division_cap_multiplier", "ships": "ship_cap_multiplier"}
 
 

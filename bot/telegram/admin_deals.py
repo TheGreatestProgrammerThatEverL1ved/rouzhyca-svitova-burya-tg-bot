@@ -10,8 +10,9 @@ from telegram.constants import ParseMode
 
 from ..config import BotConfig
 from ..database import Database
+from ..domain.deals import normalize_deal
+from ..domain.resources import is_reserved_pool_name
 from ..i18n import Translator
-from ..utils import format_resource_label
 from .admin_common import (
     _admin_state,
     _admin_translator,
@@ -23,7 +24,9 @@ from .admin_common import (
     _store_message_context,
 )
 from .admin_entities import _resource_emojis, _show_country_list
-from .common import _normalise_condition_key, _normalise_deal_entry, _set_awaiting_input
+from .common import (_normalise_condition_key, _normalise_deal_entry,
+                     _set_awaiting_input, format_deal_bundle)
+from .admin_help import render_admin_help
 
 
 def _deal_menu_text(
@@ -63,28 +66,19 @@ def _deal_menu_text(
 
     lines = [header, ""]
     for entry in deals:
-        resource_label = format_resource_label(
-            entry["resource"], emoji_map, translator=translate
-        )
+        exchange = (f"{format_deal_bundle(entry['inputs'], emoji_map, translator=translate)}"
+                    f" → {format_deal_bundle(entry['outputs'], emoji_map, translator=translate)}")
         lines.append(
             translate(
                 "admin_deals",
-                "deal_line",
-                default="• {label}: {resource} @ {price} each (max {max_per_move}/move)",
+                "bundle_line",
+                default="• {label}: {exchange} (max {max_per_move}/move)",
                 label=escape(entry["label"]),
-                resource=escape(resource_label),
-                price=entry["price_per_unit"],
+                exchange=escape(exchange),
                 max_per_move=entry["max_per_move"],
             )
             if translate
-            else (
-                "• {label}: {resource} @ {price} each (max {max_per_move}/move)".format(
-                    label=entry["label"],
-                    resource=resource_label,
-                    price=entry["price_per_unit"],
-                    max_per_move=entry["max_per_move"],
-                )
-            )
+            else f"• {escape(entry['label'])}: {escape(exchange)} (max {entry['max_per_move']}/move)"
         )
     return "\n".join(lines), True
 
@@ -115,6 +109,11 @@ def _deals_menu_keyboard(
     return InlineKeyboardMarkup(
         [
             [InlineKeyboardButton(text=add_label, callback_data="admin:deals:add")],
+            [InlineKeyboardButton(
+                text=(translate("admin_deals", "add_bundle_button", default="➕ Add exchange")
+                      if translate else "➕ Add exchange"),
+                callback_data="admin:deals:add_bundle",
+            )],
             [
                 InlineKeyboardButton(
                     text=edit_label,
@@ -126,6 +125,11 @@ def _deals_menu_keyboard(
                 ),
             ],
             [
+                InlineKeyboardButton(
+                    text=(translate("admin_help", "button", default="❓ Help")
+                          if translate else "❓ Help"),
+                    callback_data="admin:deals:help",
+                ),
                 InlineKeyboardButton(
                     text=back_label, callback_data="admin:deals:country:back"
                 )
@@ -183,9 +187,7 @@ async def _show_deal_list(
     emoji_map = _resource_emojis(context)
 
     def _label_builder(entry: Dict[str, Any]) -> Tuple[str, str]:
-        resource_label = format_resource_label(
-            entry["resource"], emoji_map, translator=translate
-        )
+        resource_label = format_deal_bundle(entry["outputs"], emoji_map, translator=translate)
         label = translate(
             "admin_deals",
             "deal_button",
@@ -243,6 +245,9 @@ async def _admin_deals(query, params: List[str], context, config: BotConfig, db:
         return
 
     stage = params[0]
+    if stage == "help":
+        await render_admin_help(query, translate, "deals", back_callback="admin:deals:menu")
+        return
     if stage == "country":
         if len(params) > 1 and params[1] == "page" and len(params) > 2:
             try:
@@ -340,7 +345,7 @@ async def _admin_deals(query, params: List[str], context, config: BotConfig, db:
         )
         return
 
-    if stage in {"add", "edit", "delete"}:
+    if stage in {"add", "add_bundle", "edit", "delete"}:
         country = state.get("country")
         if not country:
             await query.answer(
@@ -352,11 +357,11 @@ async def _admin_deals(query, params: List[str], context, config: BotConfig, db:
                 show_alert=True,
             )
             return
-        if stage == "add":
+        if stage in {"add", "add_bundle"}:
             deal_id = uuid4().hex
             state.update(
                 {
-                    "deal_action": "add",
+                    "deal_action": stage,
                     "deal_id": deal_id,
                     "deal_pending": {"id": deal_id},
                 }
@@ -472,7 +477,7 @@ async def _admin_deals(query, params: List[str], context, config: BotConfig, db:
                         entry
                         for entry in deals_list
                         if not isinstance(entry, dict)
-                        or str(entry.get("id", "")) != deal_id
+                        or str(entry.get("id", "")).strip() != deal_id
                     ]
 
                 db.update(mutator)
@@ -492,6 +497,7 @@ async def _admin_deals(query, params: List[str], context, config: BotConfig, db:
                     "deal_action": "edit",
                     "deal_id": deal_id,
                     "deal_pending": dict(selected),
+                    "deal_expected_revision": selected["revision"],
                 }
             )
             header = translate(
@@ -565,11 +571,11 @@ async def _apply_deal_label(context, db: Database, text_value: str, user_message
         return
     pending = state.setdefault("deal_pending", {})
     pending["label"] = label
-    header = translate(
-        "admin_deals",
-        "resource_prompt",
-        default="Enter the resource name for this deal.",
-    )
+    bundle = state.get("deal_action") == "add_bundle" or "inputs" in pending
+    header = (translate("admin_deals", "bundle_prompt",
+                        default="Enter a fixed exchange: money:75, steel:2 -> influence:1. Each amount must be positive.")
+              if bundle else translate("admin_deals", "resource_prompt",
+                                       default="Enter the resource name for this deal."))
     state.update(
         {
             "stage": "input",
@@ -582,10 +588,65 @@ async def _apply_deal_label(context, db: Database, text_value: str, user_message
         context,
         {
             "flow": "admin",
-            "handler": "deal_resource",
+            "handler": "deal_bundle" if bundle else "deal_resource",
             "input_type": "string",
         },
     )
+    await _display_input_prompt(context, state, header)
+
+
+def _parse_bundle_text(text: str) -> tuple[dict[str, int], dict[str, int]]:
+    sides = text.split("->")
+    if len(sides) != 2:
+        raise ValueError("expected one -> separator")
+
+    def parse_side(side: str) -> dict[str, int]:
+        entries = {}
+        for item in side.split(","):
+            parts = item.strip().split(":")
+            if len(parts) != 2:
+                raise ValueError("expected resource:amount")
+            raw_name = parts[0].strip().lower()
+            if is_reserved_pool_name(raw_name):
+                raise ValueError("reserved resource")
+            name = _normalise_condition_key(raw_name)
+            number = parts[1].strip()
+            if not name or name in entries or not number.isascii() or not number.isdecimal():
+                raise ValueError("invalid bundle entry")
+            amount = int(number)
+            if amount <= 0:
+                raise ValueError("bundle amounts must be positive")
+            entries[name] = amount
+        if not entries:
+            raise ValueError("empty bundle")
+        return entries
+
+    inputs, outputs = parse_side(sides[0]), parse_side(sides[1])
+    normalize_deal({"id": "draft", "inputs": inputs, "outputs": outputs})
+    return inputs, outputs
+
+
+async def _apply_deal_bundle(context, db: Database, text_value: str, user_message=None) -> None:
+    state = _admin_state(context)
+    translate = state.get("translator") or _admin_translator(
+        context, user_message.from_user.id if user_message is not None else None
+    )
+    try:
+        inputs, outputs = _parse_bundle_text(text_value)
+    except ValueError:
+        if user_message is not None:
+            await user_message.reply_text(translate(
+                "admin_deals", "bundle_invalid",
+                default="Use resource:positive_integer, ... -> resource:positive_integer, ..."
+            ))
+        return
+    pending = state.setdefault("deal_pending", {})
+    pending.pop("resource", None)
+    pending.pop("price_per_unit", None)
+    pending.update(inputs=inputs, outputs=outputs)
+    header = translate("admin_deals", "max_prompt", default="Enter the max per move (0 = unlimited).")
+    state.update({"stage": "input", "input_header": header})
+    _set_awaiting_input(context, {"flow": "admin", "handler": "deal_max", "input_type": "int"})
     await _display_input_prompt(context, state, header)
 
 
@@ -716,13 +777,13 @@ async def _apply_deal_max(context, db: Database, value: int, user_message=None) 
                 parse_mode=ParseMode.HTML,
             )
         return
-    if value <= 0:
+    if value < 0:
         if user_message is not None:
             await user_message.reply_text(
                 translate(
                     "admin_deals",
                     "max_invalid",
-                    default="Max per move must be a positive integer.",
+                    default="Max per move must be zero or a positive integer.",
                 ),
                 parse_mode=ParseMode.HTML,
             )
@@ -737,18 +798,21 @@ async def _apply_deal_max(context, db: Database, value: int, user_message=None) 
     pending = state.setdefault("deal_pending", {})
     deal_id = pending.get("id") or state.get("deal_id") or uuid4().hex
     pending.update({"id": deal_id, "max_per_move": int(value)})
-    deal_data = {
-        "id": deal_id,
-        "label": pending.get("label", ""),
-        "resource": pending.get("resource", ""),
-        "price_per_unit": int(pending.get("price_per_unit", 0)),
-        "max_per_move": int(pending.get("max_per_move", 0)),
-    }
+    try:
+        deal_data = normalize_deal(dict(pending))
+    except ValueError:
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_deals", "bundle_invalid",
+                                                    default="Invalid Deal definition. Reopen the editor."))
+        return
     action = state.get("deal_action", "add")
+    outcome = "saved"
 
     def mutator(data: Dict[str, Dict]) -> None:
+        nonlocal outcome
         country_data = data.get("countries", {}).get(country)
         if not country_data:
+            outcome = "missing"
             return
         deals_list = country_data.get("deals", [])
         if not isinstance(deals_list, list):
@@ -756,15 +820,32 @@ async def _apply_deal_max(context, db: Database, value: int, user_message=None) 
         updated = False
         if action == "edit":
             for index, entry in enumerate(deals_list):
-                if isinstance(entry, dict) and str(entry.get("id", "")) == deal_id:
+                if isinstance(entry, dict) and str(entry.get("id", "")).strip() == deal_id:
+                    try:
+                        live = normalize_deal(entry)
+                    except ValueError:
+                        outcome = "stale"
+                        return
+                    if live["revision"] != state.get("deal_expected_revision"):
+                        outcome = "stale"
+                        return
+                    deal_data["revision"] = live["revision"] + 1
                     deals_list[index] = dict(deal_data)
                     updated = True
                     break
+            if not updated:
+                outcome = "stale"
+                return
         if not updated:
             deals_list.append(dict(deal_data))
         country_data["deals"] = deals_list
 
     db.update(mutator)
+    if outcome != "saved":
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_deals", "edit_stale",
+                                                    default="Deal changed or disappeared. Reopen the editor."))
+        return
     state.update({"deal_pending": {}, "deal_id": None})
     if user_message is not None:
         await user_message.reply_text(

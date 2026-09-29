@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes the country trade-access Admin selector, action, and Help.
-    assert len(expressions) == 374
-    assert fingerprint == "099b6e2daf9f257213b7f6b68de04b585505cd520cedb055d80e49c102c23b51"
+    # Includes the fixed Deal editor and Help callbacks.
+    assert len(expressions) == 376
+    assert fingerprint == "7ba70450ec5880d94aa1f644c6185b4e2cb2180e2f70c13ba9c9702927cc9717"
 
 
 def test_domain_and_application_remain_telegram_independent():

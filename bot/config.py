@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, Field, StrictBool, ValidationError, root_validator, validator
 
 from .domain.campaign_modifiers import SUPPORTED_MODIFIER_KEYS
+from .domain.deals import normalize_deal
 from .models import DEFAULT_TRADABLE_RESOURCES
 
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
@@ -52,9 +53,14 @@ class DealConfig(BaseModel):
 
     id: str
     label: str
-    resource: str
-    price_per_unit: int
-    max_per_move: int
+    inputs: Dict[str, int]
+    outputs: Dict[str, int]
+    max_per_move: int = 0
+    revision: int = 1
+
+    @root_validator(pre=True)
+    def _normalize_format(cls, values: Any) -> Any:
+        return normalize_deal(values)
 
 
 class PurchasePriceModifiers(BaseModel):

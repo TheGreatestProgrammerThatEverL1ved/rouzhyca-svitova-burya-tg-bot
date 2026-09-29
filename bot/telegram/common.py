@@ -10,6 +10,7 @@ from typing import Any, Awaitable, Callable, Dict, Iterable, List, Mapping, Opti
 
 from ..config import BotConfig, resource_caps_to_dict
 from ..database import Database
+from ..domain.deals import normalize_deal
 from ..domain.state_changes import (
     condition_key as _normalise_condition_key,
     conditions as _normalise_condition_entries,
@@ -265,26 +266,17 @@ def _current_move_number(snapshot: Mapping[str, Any]) -> int:
 
 
 def _normalise_deal_entry(entry: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
-    deal_id = str(entry.get("id", "")).strip()
-    label = str(entry.get("label", "")).strip()
-    resource = str(entry.get("resource", "")).strip()
-    if not deal_id or not label or not resource:
+    try:
+        return normalize_deal(entry)
+    except ValueError:
         return None
-    try:
-        price_per_unit = int(entry.get("price_per_unit", 0))
-    except (TypeError, ValueError):
-        price_per_unit = 0
-    try:
-        max_per_move = int(entry.get("max_per_move", 0))
-    except (TypeError, ValueError):
-        max_per_move = 0
-    return {
-        "id": deal_id,
-        "label": label,
-        "resource": resource,
-        "price_per_unit": price_per_unit,
-        "max_per_move": max_per_move,
-    }
+
+
+def format_deal_bundle(bundle: Mapping[str, int], emoji_map=None, *, translator=None) -> str:
+    return ", ".join(
+        f"{amount} {format_resource_label(resource, emoji_map, translator=translator)}"
+        for resource, amount in bundle.items()
+    )
 
 
 def _deal_purchase_count(

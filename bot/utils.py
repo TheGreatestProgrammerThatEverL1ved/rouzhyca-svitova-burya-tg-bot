@@ -121,32 +121,17 @@ def _format_trade_block(
 
 
 def build_country(data: Dict, *, active_spirits: list[dict] | None = None) -> Country:
+    from .domain.deals import normalize_deal
+
     deals: list[Deal] = []
     for entry in data.get("deals", []) or []:
         if not isinstance(entry, dict):
             continue
-        deal_id = str(entry.get("id", "")).strip()
-        label = str(entry.get("label", "")).strip()
-        resource = str(entry.get("resource", "")).strip()
-        if not deal_id or not label or not resource:
+        try:
+            parsed = normalize_deal(entry)
+        except ValueError:
             continue
-        try:
-            price_per_unit = int(entry.get("price_per_unit", 0))
-        except (TypeError, ValueError):
-            price_per_unit = 0
-        try:
-            max_per_move = int(entry.get("max_per_move", 0))
-        except (TypeError, ValueError):
-            max_per_move = 0
-        deals.append(
-            Deal(
-                id=deal_id,
-                label=label,
-                resource=resource,
-                price_per_unit=price_per_unit,
-                max_per_move=max_per_move,
-            )
-        )
+        deals.append(Deal(**parsed))
     return Country(
         name=data["name"],
         flag=data.get("flag", ""),

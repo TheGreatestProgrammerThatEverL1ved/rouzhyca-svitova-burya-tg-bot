@@ -447,6 +447,7 @@
     "action_unavailable": "Trigger action unavailable"
   },
   "admin_help": {
+    "deals": "<b>Fixed Deals</b>\n• Add exchange accepts <code>money:75, steel:2 -&gt; influence:1</code>. Quantity multiplies every fixed amount. Each amount must be positive. Max per move counts purchased units; 0 is unlimited.\n• Every input must be available in regular balances. Exempt divisions and ships cannot pay. Disabled resources and capped outputs block the whole purchase. Editing a Deal invalidates an open player quantity prompt.\n• Add deal keeps the money-for-one-resource form. Deals are internal exchanges, not completed trades or construction events.",
     "trade_access": "<b>Country trade access</b>\n• Both countries need trade access to send, sign, and complete standard, silent, or peace trades. Blocked pending trades keep their signatures until expiry; revocation remains available. Restore access before expiry to let a live trade continue. Completed trades stay completed.\n• A typed effect can set the flag: <code>effects: [{\"type\":\"set_country_flag\",\"target\":\"acting\",\"flag\":\"can_trade\",\"value\":false}]</code>. Use <code>true</code> to restore access. Spirit state does not change this flag automatically.",
     "resource_pools": "<b>Military resource pools</b>\n• Regular divisions and ships count toward steel/oil caps and are the only units available for trades. Cap-exempt units add to displayed total strength and survive cap changes.\n• Ordinary Give adds regular units. Ordinary Take and negative effects consume regular units first, then cap-exempt units. A loss above the total fails.\n• Exact set of divisions/ships assigns total strength, preserving as many exempt units as fit; set zero clears both pools.\n• Select a cap-exempt pool to inspect it, Give/Take directly, or send <code>=N</code> to set that pool exactly. Typed effects support <code>add_cap_exempt</code> and <code>set_cap_exempt</code> for divisions/ships.",
     "triggers": "<b>Control Decision Triggers</b>\n• Trigger v1 is sourced only from committed Control Decision uses. A use in move N with delay d is due on entry to N+d; there are no wall-clock timers or background jobs.\n• A definition governs future scheduling. Every accepted occurrence keeps its own snapshot; edits or disabling affect future uses only. Referenced definitions cannot be deleted.\n• Conditions are checked once at due time. False conditions are permanently skipped; invalid targets or configuration are permanently failed.\n• Effect actions apply typed effects. Resolution actions create a normal Phase-3 request, actionable immediately on the due move through the usual inbox.\n\n<b>Now and later example</b>\nFor France, put <code>money:20</code> in the source Decision’s immediate changes. Select that exact Decision in a Trigger, delay <code>3</code>, condition <code>at war with Germany</code>, and effect <code>add money:-30</code>.\n\n<b>Delayed choice or approval example</b>\nSelect a Decision, delay <code>1</code>, then Resolution action. Enter <code>Decision | Рішення</code> for title and <code>Choose now | Оберіть зараз</code> for description. Add a Player choice, Country Approval, or Admin Approval stage. Set option effects with <code>add money:5</code> or <code>none</code>. For player-selected countries, add target slots and bound effects with the buttons.",
@@ -709,6 +710,11 @@
   },
   "admin_deals": {
     "add_button": "➕ Add deal",
+    "add_bundle_button": "➕ Add exchange",
+    "bundle_line": "• {label}: {exchange} (max {max_per_move}/move)",
+    "bundle_prompt": "Enter a fixed exchange: money:75, steel:2 -> influence:1. Each amount must be positive.",
+    "bundle_invalid": "Use resource:positive_integer, ... -> resource:positive_integer, ...",
+    "edit_stale": "Deal changed or disappeared. Reopen the editor.",
     "country_expired": "Country selection is no longer valid. Please reopen the admin panel.",
     "country_missing": "Country not found.",
     "country_unavailable": "Country not available.",
@@ -721,8 +727,8 @@
     "label_prompt": "Enter a label for the new deal.",
     "label_prompt_edit": "Update the label (current: {current}).",
     "label_required": "Please provide a label for the deal.",
-    "max_invalid": "Max per move must be a positive integer.",
-    "max_prompt": "Enter the max per move.",
+    "max_invalid": "Max per move must be zero or a positive integer.",
+    "max_prompt": "Enter the max per move (0 = unlimited).",
     "menu_header": "<b>{country}</b> – deals.",
     "price_invalid": "Price must be a positive integer.",
     "price_prompt": "Enter the price per unit.",
@@ -761,6 +767,12 @@
   },
   "country_deals": {
     "button": "💰 {label} (-{cost})",
+    "bundle_button": "{label} → {outputs} (−{inputs})",
+    "bundle_quantity_prompt": "Enter quantity for {label}: {inputs} → {outputs} per unit. Max per move: {max_per_move}.",
+    "bundle_insufficient": "Insufficient resources. Need {inputs}.",
+    "bundle_success": "Exchanged {inputs} for {outputs}.",
+    "bundle_capped": "This exchange would exceed a resource cap.",
+    "deal_stale": "This Deal changed. Reopen it to see the current exchange.",
     "deal_missing_alert": "Deal not available.",
     "deal_unavailable_alert": "This deal is not available.",
     "insufficient_funds_alert": "Not enough {money} to buy {amount} {resource}. Need {cost}.",

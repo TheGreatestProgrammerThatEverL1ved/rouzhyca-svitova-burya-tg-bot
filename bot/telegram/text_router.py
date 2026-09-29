@@ -30,7 +30,8 @@ from .admin_countries import (
     _apply_extra_resources, _apply_national_goal, _apply_player_assignment,
     _apply_resource_adjustment, _handle_custom_country_input,
 )
-from .admin_deals import _apply_deal_label, _apply_deal_max, _apply_deal_price, _apply_deal_resource
+from .admin_deals import (_apply_deal_bundle, _apply_deal_label, _apply_deal_max,
+                          _apply_deal_price, _apply_deal_resource)
 from .admin_decision_branches import (_apply_control_decision_branch_effects,
                                       _apply_control_decision_branch_name)
 from .admin_decision_approvals import apply_effects as _apply_control_decision_approval_effects
@@ -208,6 +209,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "deal_label":
             await _apply_deal_label(context, db, text_value, message)
+            return
+        if handler == "deal_bundle":
+            await _apply_deal_bundle(context, db, text_value, message)
             return
         if handler == "deal_resource":
             await _apply_deal_resource(context, db, text_value, message)
