@@ -464,6 +464,27 @@ class DatabaseNormalizer:
             for key, fact in facts.items()
         ):
             raise ValueError("invalid event facts")
+        if "spirit_timer_anchors" not in data:
+            anchors = {}
+            for fact in facts.values():
+                if fact["kind"] == "spirit_changed" and fact["payload"]["active"]:
+                    anchors[fact["related_id"]] = {"move": fact["move"], "event_id": fact["id"]}
+            data["spirit_timer_anchors"] = anchors
+            pending_write = True
+        anchors = data["spirit_timer_anchors"]
+        if not isinstance(anchors, dict) or any(
+            not isinstance(key, str) or not isinstance(value, dict)
+            or set(value) != {"move", "event_id"}
+            or type(value["move"]) is not int or value["move"] < 1
+            or not isinstance(value["event_id"], str)
+            or not isinstance(facts.get(value["event_id"]), dict)
+            or facts[value["event_id"]]["kind"] != "spirit_changed"
+            or facts[value["event_id"]]["related_id"] != key
+            or facts[value["event_id"]]["payload"]["active"] is not True
+            or facts[value["event_id"]]["move"] != value["move"]
+            for key, value in anchors.items()
+        ):
+            raise ValueError("invalid Spirit timer anchors")
         sequence = data.setdefault("sequence", {})
         if not isinstance(sequence, dict):
             raise ValueError("invalid sequence")

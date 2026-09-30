@@ -82,9 +82,13 @@ DYNAMIC_KEYS_BY_SLOT = {
         "select_source_country", "select_source_decision", "select_stage_country",
     },
     ("bot/telegram/admin_triggers.py", "_prompt", "triggers"): {
-        "prompt_name", "prompt_delay", "prompt_conditions", "prompt_effects",
+        "prompt_name", "prompt_delay", "prompt_source", "prompt_conditions", "prompt_effects",
         "prompt_title", "prompt_description", "prompt_option_label",
         "prompt_option_effects", "prompt_bound_value",
+    },
+    ("bot/telegram/admin_triggers.py", "handle_admin_triggers", "triggers"): {
+        "initialize_initialized", "initialize_already_initialized",
+        "initialize_stale", "initialize_unauthorized",
     },
     ("bot/telegram/admin_primitives.py", "_label", "admin_primitives"): {
         "acting", "target_binding", "move_current", "move_source",

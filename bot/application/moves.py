@@ -14,7 +14,7 @@ from ..domain.economy import enforce_caps
 from ..domain.event_facts import reconcile_caps
 from ..domain.resources import BASE_RESOURCES, resource_value
 from .resolutions import create_resolution_in_state
-from .triggers import dispatch_due_occurrences
+from .triggers import dispatch_committed_sources, dispatch_due_occurrences
 
 
 class StaleMoveError(ValueError):
@@ -91,6 +91,8 @@ class MoveService:
             nonlocal result
             if current_move(state) != expected_move:
                 raise StaleMoveError(f"Move {expected_move} has already advanced")
+            source_before = {"sequence": {"event_fact_id": state["sequence"].get("event_fact_id", 0)},
+                             "wt_threshold_receipts": dict(state.get("wt_threshold_receipts", {}))}
             persisted_caps = state.get("resource_caps")
             effective_caps = (
                 persisted_caps
@@ -110,7 +112,11 @@ class MoveService:
                     raise ValueError("duplicate resolution for consumed decision")
                 result.created_resolution_ids.append(created.resolution["id"])
             first_trigger_event = state["sequence"].get("event_fact_id", 0)
-            if dispatch_due_occurrences(state, expected_move + 1, result):
+            source_applied = dispatch_committed_sources(
+                state, source_before, state.pop("_trigger_source_refs", []),
+                result=result, mark_progress=True)
+            legacy_applied = dispatch_due_occurrences(state, expected_move + 1, result)
+            if source_applied or legacy_applied:
                 cap_modifiers = resolve_all_effective_modifiers(deepcopy(state))
                 cap_haircuts: dict[tuple[str, str], int] = {}
                 for name, info in state.get("countries", {}).items():

@@ -148,6 +148,18 @@ def validate_tree(tree: Any, *, global_only: bool = False) -> int:
             _country_ref(data["country"])
             if "with" in data:
                 _country_ref(data["with"])
+        elif tag == "war_duration":
+            if global_only:
+                raise ConditionError("war duration in global condition")
+            if not isinstance(data, Mapping) or set(data) not in (
+                {"country", "op", "moves"}, {"country", "with", "op", "moves"}
+            ):
+                raise ConditionError("invalid war duration predicate")
+            _country_ref(data["country"])
+            if "with" in data:
+                _country_ref(data["with"])
+            if data["op"] not in _OPS or type(data["moves"]) is not int or data["moves"] < 1:
+                raise ConditionError("invalid war duration comparison")
         elif tag == "spirit":
             _keys(data, {"id", "state"})
             _name(data["id"])
@@ -307,6 +319,26 @@ def evaluate_tree(tree: Mapping[str, Any], state: Mapping[str, Any], context: Ev
             result = any(
                 war.get("ended_at") is None and country in war.get("countries", [])
                 and (opponent is None or opponent in war.get("countries", []))
+                for war in state.get("wars", {}).values()
+            )
+        elif tag == "war_duration":
+            country, foreign = resolve_country(data["country"], state, context)
+            opponent = None
+            if "with" in data:
+                ref = data["with"]
+                opponent = (NON_PLAYER_COUNTRY if isinstance(ref, Mapping)
+                            and isinstance(ref.get("fixed"), str)
+                            and ref["fixed"].casefold() == NON_PLAYER_COUNTRY.casefold()
+                            else None)
+                if opponent is None:
+                    opponent, _ = resolve_country(ref, state, context)
+            result = any(
+                war.get("ended_at") is None and country in war.get("countries", [])
+                and (opponent is None or opponent in war.get("countries", []))
+                and type(war.get("started_move")) is int
+                and war["started_move"] <= context.evaluation_move
+                and _OPS[data["op"]](context.evaluation_move - war["started_move"] + 1,
+                                      data["moves"])
                 for war in state.get("wars", {}).values()
             )
         elif tag == "spirit":

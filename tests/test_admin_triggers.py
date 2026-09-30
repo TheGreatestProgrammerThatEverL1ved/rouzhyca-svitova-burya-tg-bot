@@ -1,4 +1,6 @@
 from copy import deepcopy
+import json
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -8,6 +10,7 @@ from bot.application import DecisionWarService, MoveService, ResolutionService, 
 from bot.application.moves import StaleMoveError
 from bot.config import BotConfig
 from bot.database import Database
+from bot.domain.triggers import normalize_source
 from bot.i18n import I18nManager
 from bot.telegram.admin_router import handle_admin_actions
 from bot.telegram.admin_triggers import _new_stage, apply_trigger_input
@@ -618,6 +621,55 @@ def test_bilingual_help_examples_use_actual_parsers(tmp_path):
         assert parse_conditions("at war with Germany") == ["at war with Germany"]
         assert parse_branch_effects("add money:-30")[0]["value"] == -30
         assert _parse_resource_changes("money:20")["resources"]["money"] == 20
+        sources = [normalize_source(json.loads(example)) for example in re.findall(
+            r'<code>(\{"kind":.*?\})</code>', text)]
+        assert {item["kind"] for item in sources} >= {
+            "spirit_tick", "world_war_war_active", "world_war_changed", "opening_move"}
+        assert parse_conditions('tree: {"war_duration":{"country":"acting","op":">=","moves":4}}')
+        assert parse_branch_effects(
+            'effects: [{"type":"set_country_flag","target":"acting",'
+            '"flag":"can_trade","value":true}]')[0]["value"] is True
+
+
+@pytest.mark.anyio("asyncio")
+async def test_admin_authors_and_views_opening_source_in_existing_editor(tmp_path):
+    env = _setup(tmp_path)
+    _, db, context, query, _, country, _ = env
+    await _route(env, "triggers:new")
+    await _type(env, "name", "Open trade")
+    await _type(env, "source", json.dumps({"kind": "opening_move", "country": country,
+                                           "move": 2}))
+    assert "delay_moves" not in context.user_data["admin_state"]["trigger_draft"]
+    await _type(env, "effects", "add money:5")
+    draft = deepcopy(context.user_data["admin_state"]["trigger_draft"])
+    await _route(env, "triggers:help:editor")
+    assert context.user_data["admin_state"]["trigger_draft"] == draft
+    assert _callbacks(query) == ["admin:triggers:editor"]
+    await _route(env, "triggers:editor")
+    await _route(env, "triggers:save")
+    definition = next(iter(db.snapshot()["trigger_definitions"].values()))
+    assert definition["source"] == {"kind": "opening_move", "country": country,
+                                    "move": 2}
+    assert "opening_move" in query.edit_message_text.await_args.args[0]
+    MoveService(db).progress(caps={}, expected_move=1)
+    assert db.snapshot()["countries"][country]["resources"]["money"] == 35
+    await _route(env, "triggers:occurrences")
+    selected = next(item for item in _callbacks(query) if ":occurrences:select:" in item)
+    await _route(env, selected.split("admin:", 1)[1])
+    shown = query.edit_message_text.await_args.args[0]
+    assert "opening_move" in shown and "Due move: 2" in shown
+
+
+@pytest.mark.anyio("asyncio")
+async def test_invalid_source_json_keeps_admin_draft(tmp_path):
+    env = _setup(tmp_path)
+    _, _, context, _, message, *_ = env
+    await _route(env, "triggers:new")
+    before = deepcopy(context.user_data["admin_state"]["trigger_draft"])
+    await _type(env, "source", '{"kind":"spirit_tick","country":"France",'
+                               '"spirit_id":"s","anchor":{},"first_move":0,"interval_moves":1}')
+    assert context.user_data["admin_state"]["trigger_draft"] == before
+    assert "invalid" in message.reply_text.await_args.args[0].lower()
 
 
 @pytest.mark.anyio("asyncio")

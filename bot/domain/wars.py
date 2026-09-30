@@ -94,6 +94,10 @@ def start_war(state: dict[str, Any], country_a: str, country_b: str, *,
         "end_reason": None, "end_metadata": {},
     }
     state["wars"][key] = entry
+    state.setdefault("_trigger_source_refs", []).append({
+        "id": f"war_started:{key}", "kind": "war_started",
+        "move": entry["started_move"], "related_id": key, "cause_id": key,
+    })
     return {**entry, "key": key}
 
 
@@ -126,6 +130,10 @@ def end_war(state: dict[str, Any], *, timestamp: float,
     entry["end_reason"] = reason or entry.get("end_reason")
     if metadata is not None:
         entry["end_metadata"] = dict(metadata)
+    state.setdefault("_trigger_source_refs", []).append({
+        "id": f"war_ended:{key}", "kind": "war_ended",
+        "move": entry["ended_move"], "related_id": key, "cause_id": key,
+    })
     return {**entry, "key": key}
 
 

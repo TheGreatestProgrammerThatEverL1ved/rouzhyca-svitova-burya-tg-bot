@@ -84,6 +84,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "completed_trades": {},
     "completed_trade_coverage": {"status": "complete_from_start", "cutover_at": None},
     "event_facts": {},
+    "spirit_timer_anchors": {},
     "event_fact_coverage": {"status": "complete_from_start", "cutover_move": None,
                             "cutover_sequence": None},
     "resource_caps": {},
@@ -202,7 +203,7 @@ class Database:
         for key, value in snapshot.items():
             data[key] = value
         for key in ("completed_trades", "completed_trade_coverage",
-                    "event_facts", "event_fact_coverage"):
+                    "event_facts", "event_fact_coverage", "spirit_timer_anchors"):
             if key not in snapshot:
                 data.pop(key)
         normalised, _, had_tradable_resources_key = self._normalizer.normalize(data)
@@ -235,6 +236,15 @@ class Database:
             after_wt = next_data.get("global_variables", {}).get("tension")
             if type(before_wt) is int and type(after_wt) is int and after_wt > before_wt:
                 apply_wt_transition(next_data, before_wt, after_wt)
+            from .application.triggers import dispatch_committed_sources
+            transition_refs = next_data.pop("_trigger_source_refs", [])
+            progress = next_data.pop("_trigger_dispatch_progress", None)
+            prior_for_dispatch = (previous_data if progress is None else {
+                "sequence": {"event_fact_id": progress["event_fact_id"]},
+                "wt_threshold_receipts": {key: {} for key in progress["wt_threshold_receipts"]},
+            })
+            dispatch_committed_sources(next_data, prior_for_dispatch, transition_refs)
+            validate_receipts(next_data.get("wt_threshold_receipts"), definitions)
             for name, country in next_data.get("countries", {}).items():
                 require_playable_country_name(name)
                 if isinstance(country, dict):

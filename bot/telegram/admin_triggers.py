@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from html import escape
+import json
 import re
 from typing import Any, Mapping
 from uuid import uuid4
@@ -13,7 +14,7 @@ from telegram.constants import ParseMode
 from ..application.triggers import TriggerService
 from ..domain.decision_branches import normalize_player_branch_effects
 from ..domain.target_slots import normalize_target_slots, validate_slot_effects
-from ..domain.triggers import TriggerError, normalize_definition, normalize_occurrence
+from ..domain.triggers import TriggerError, normalize_definition, normalize_occurrence, normalize_source
 from .admin_common import (_admin_state, _build_list_keyboard, _clear_awaiting_input,
                            _display_input_prompt, _resolve_keyboard_token, _store_message_context)
 from .admin_help import render_admin_help
@@ -149,7 +150,8 @@ async def _list(query, context, db, state, kind, page=0):
             icon = "✅" if record["enabled"] else "⏸️"
             return f"{icon} {record['name'][:50]}", key
         return _tr(state, "occurrence_list_label", status=_status(state, record["status"]),
-                   name=record["trigger"]["name"][:32], source_move=record["source"]["use_move"],
+                   name=record["trigger"]["name"][:32],
+                   source_move=record["source"].get("use_move", record["source"].get("move")),
                    due_move=record["due_move"]), key
     keyboard = _build_list_keyboard(context, items, page, prefix=namespace,
                                     back_callback=ROOT, label_builder=label,
@@ -177,6 +179,8 @@ def _lookup(db, kind, key):
 
 def _source_name(db, definition, state):
     source = definition["source"]
+    if source["kind"] != "decision_used":
+        return _tr(state, "source_detail", source=_safe(json.dumps(source, ensure_ascii=False)))
     collection = db.snapshot().get("control_decisions", {})
     decisions = collection.get(source["country"], []) if isinstance(collection, Mapping) else []
     if not isinstance(decisions, list):
@@ -202,9 +206,22 @@ async def _definition(query, context, db, state, key):
         return
     lines = [_tr(state, "definition_identity", name=_safe(value["name"]),
                  trigger_id=_safe(value["id"]), revision=value["revision"]),
-             _source_name(db, value, state), _tr(state, "delay_moves", delay=value["delay_moves"]),
+             _source_name(db, value, state),
              _tr(state, "definition_status", status=_tr(state, "enabled" if value["enabled"] else "disabled")),
              _tr(state, "action_line", action=_action(state, value["action"]["kind"]))]
+    if value["source"]["kind"] == "decision_used":
+        lines.insert(2, _tr(state, "delay_moves", delay=value["delay_moves"]))
+    else:
+        lines.insert(2, _tr(state, "immediate_availability"))
+    lines.append(_tr(state, "editor_conditions", count=len(value["conditions"])))
+    if value["conditions"]:
+        lines.append(render_conditions_html(value["conditions"], state["translator"],
+                                            spirit_names(db.snapshot())))
+    if value["action"]["kind"] == "effects":
+        lines.append(render_effects_html(value["action"]["effects"], state["translator"],
+                                         spirit_names(db.snapshot())))
+    else:
+        lines.append(_tr(state, "editor_stages", count=len(value["action"]["stages"])))
     state["selected_trigger_revision"] = value["revision"]
     rows = [[(_tr(state, "edit"), "edit"), (_tr(state, "disable" if value["enabled"] else "enable"), "toggle")],
             [(_tr(state, "delete"), "delete")], [(_tr(state, "back"), "definitions")]]
@@ -223,14 +240,24 @@ async def _occurrence(query, context, db, state, key):
         trigger, source = value["trigger"], value["source"]
         lines = [_tr(state, "definition_identity", name=_safe(trigger["name"]),
                      trigger_id=_safe(trigger["id"]), revision=trigger["revision"]),
-                 _tr(state, "occurrence_id", occurrence_id=_safe(value["id"])),
-                 _tr(state, "occurrence_decision", country=_safe(source["country"]),
-                     number=source["decision_number"], name=_safe(source["decision_name"])),
-                 _tr(state, "occurrence_decision_id", decision_id=_safe(source["decision_id"]),
-                     revision=source["decision_revision"]),
-                 _tr(state, "occurrence_use_id", use_id=_safe(source["use_id"])),
-                 _tr(state, "occurrence_moves", source_move=source["use_move"], due_move=value["due_move"]),
-                 _tr(state, "occurrence_status", status=_status(state, value["status"]))]
+                 _tr(state, "occurrence_id", occurrence_id=_safe(value["id"]))]
+        if source["kind"] == "decision_used":
+            lines.extend([_tr(state, "occurrence_decision", country=_safe(source["country"]),
+                              number=source["decision_number"], name=_safe(source["decision_name"])),
+                          _tr(state, "occurrence_decision_id", decision_id=_safe(source["decision_id"]),
+                              revision=source["decision_revision"]),
+                          _tr(state, "occurrence_use_id", use_id=_safe(source["use_id"]))])
+        else:
+            lines.append(_tr(state, "source_detail", source=_safe(json.dumps(source, ensure_ascii=False))))
+        lines.extend([_tr(state, "occurrence_moves",
+                          source_move=source.get("use_move", source.get("move")),
+                          due_move=value["due_move"]),
+                      _tr(state, "occurrence_status", status=_status(state, value["status"])),
+                      _tr(state, "editor_conditions", count=len(value["conditions"])),
+                      _tr(state, "action_line", action=_action(state, value["action"]["kind"]))])
+        if value["conditions"]:
+            lines.append(render_conditions_html(value["conditions"], state["translator"],
+                                                spirit_names(db.snapshot())))
         result = value["result"] or {}
         if result:
             lines.append(_tr(state, "result_move", move=_safe(result.get("move", "?"))))
@@ -259,12 +286,16 @@ async def _editor(query, context, db, state, *, message=None):
         return
     source = draft.get("source") or {}
     action = draft.get("action") or {}
+    source_line = (_tr(state, "editor_source", country=_safe(source.get("country") or "—"),
+                       decision_id=_safe(source.get("decision_id") or "—"))
+                   if source.get("kind") == "decision_used" else
+                   _tr(state, "source_detail", source=_safe(json.dumps(source, ensure_ascii=False))))
     lines = [_tr(state, "editor_heading"), _tr(state, "editor_name", name=_safe(draft.get("name") or "—")),
-             _tr(state, "editor_source", country=_safe(source.get("country") or "—"),
-                 decision_id=_safe(source.get("decision_id") or "—")),
-             _tr(state, "delay_moves", delay=draft.get("delay_moves", 1)),
+             source_line,
              _tr(state, "editor_conditions", count=len(draft.get("conditions", []))),
              _tr(state, "action_line", action=_action(state, action.get("kind", "—")))]
+    lines.insert(3, _tr(state, "delay_moves", delay=draft.get("delay_moves", 1))
+                 if source.get("kind") == "decision_used" else _tr(state, "immediate_availability"))
     if draft.get("conditions"):
         lines.append(render_conditions_html(draft["conditions"], state["translator"],
                                             spirit_names(db.snapshot())))
@@ -275,10 +306,13 @@ async def _editor(query, context, db, state, *, message=None):
         lines.append(_tr(state, "editor_stages", count=len(action.get("stages", []))))
         lines.append(_tr(state, "editor_slots", count=len(action.get("target_slots", []))))
     rows = [[(_tr(state, "edit_name"), "input:name"), (_tr(state, "select_source"), "source")],
-            [(_tr(state, "edit_delay"), "input:delay"), (_tr(state, "edit_conditions"), "input:conditions")],
+            [(_tr(state, "source_json"), "input:source")],
+            [(_tr(state, "edit_conditions"), "input:conditions")],
             [(state["translator"]("spirits", "require_active"), "sp:c:active"),
              (state["translator"]("spirits", "require_inactive"), "sp:c:inactive")],
             [(_tr(state, "effect_action"), "action:effects"), (_tr(state, "resolution_action"), "action:resolution")]]
+    if source.get("kind") == "decision_used":
+        rows.insert(2, [(_tr(state, "edit_delay"), "input:delay")])
     if action.get("kind") == "effects":
         rows.append([(_tr(state, "edit_effects"), "input:effects")])
         rows.append([(state["translator"]("spirits", "effect_activate"), "sp:e:activate"),
@@ -446,7 +480,8 @@ async def _selector(query, context, db, state, kind, page=0):
 
 async def _prompt(query, context, state, field):
     labels = {field: _tr(state, key) for field, key in {
-        "name": "prompt_name", "delay": "prompt_delay", "conditions": "prompt_conditions",
+        "name": "prompt_name", "delay": "prompt_delay", "source": "prompt_source",
+        "conditions": "prompt_conditions",
         "effects": "prompt_effects", "title": "prompt_title", "description": "prompt_description",
         "option_label": "prompt_option_label", "option_effects": "prompt_option_effects",
         "bound_value": "prompt_bound_value"}.items()}
@@ -464,7 +499,7 @@ async def apply_trigger_input(context, db, value, message):
     draft = state.get("trigger_draft")
     awaiting = context.user_data.get("awaiting_input", {})
     field = awaiting.get("field")
-    if not isinstance(draft, dict) or field not in {"name", "delay", "conditions", "effects", "title", "description", "option_label", "option_effects", "bound_value"}:
+    if not isinstance(draft, dict) or field not in {"name", "delay", "source", "conditions", "effects", "title", "description", "option_label", "option_effects", "bound_value"}:
         _clear_awaiting_input(context)
         error = _tr(state, "editor_expired")
         await message.reply_text(error)
@@ -474,6 +509,13 @@ async def apply_trigger_input(context, db, value, message):
             if not value.strip():
                 raise ValueError(_tr(state, "name_required"))
             draft["name"] = value.strip()
+        elif field == "source":
+            source = normalize_source(json.loads(value))
+            draft["source"] = source
+            if source["kind"] == "decision_used":
+                draft.setdefault("delay_moves", 1)
+            else:
+                draft.pop("delay_moves", None)
         elif field == "delay":
             delay = int(value)
             if delay < 1:
@@ -529,7 +571,12 @@ async def handle_admin_triggers(query, params, context, config, db):
         await _show(query, context, state, _tr(state, "home_heading"), Markup([
             [_button(_tr(state, "definitions"), "definitions"), _button(_tr(state, "occurrences"), "occurrences")],
             [_button(_tr(state, "event_facts"), "facts")],
+            [_button(_tr(state, "initialize_campaign"), "initialize")],
             [_button(_tr(state, "help"), "help:home"), Button(_tr(state, "back"), callback_data="admin:panel")]]))
+        return
+    if action == "initialize":
+        result = service.initialize_campaign(actor_user_id=query.from_user.id)
+        await _alert(query, _tr(state, f"initialize_{result}"))
         return
     if action == "facts":
         facts = service.recent_source_refs(actor_user_id=query.from_user.id)
@@ -675,6 +722,7 @@ async def handle_admin_triggers(query, params, context, config, db):
                 await _alert(query, _tr(state, "country_unavailable"))
                 return
             draft["source"] = {"kind": "decision_used", "country": value, "decision_id": ""}
+            draft.setdefault("delay_moves", 1)
             await _selector(query, context, db, state, "source_decision")
         elif kind == "source_decision":
             country = draft["source"]["country"]
