@@ -109,14 +109,102 @@ def test_recurring_choices_coexist_and_survive_deactivation(tmp_path):
                                  expected_revision=2)
     _advance(db, 5)
     assert len(db.snapshot()["resolutions"]) == 2
-    assert SpiritService(db).delete(actor_user_id=10, spirit_id="s",
-                                    expected_revision=3).status == "deleted"
+    deletion = SpiritService(db).delete(actor_user_id=10, spirit_id="s",
+                                        expected_revision=3)
+    assert deletion.status == "referenced"
+    assert deletion.reference == f"trigger_definitions:{definition['id']}"
     assert TriggerService(db).save(actor_user_id=10, candidate={**definition, "enabled": False},
                                    expected_revision=1).status == "updated"
+    assert SpiritService(db).delete(actor_user_id=10, spirit_id="s",
+                                    expected_revision=3).status == "referenced"
     pending_second = db.snapshot()["resolutions"][pending[1]["id"]]
     assert ResolutionService(db).respond(
         resolution_id=pending_second["id"], expected_revision=1, stage_id="choice",
         expected_stage_revision=1, option_id="no", actor_user_id=11).status == "resolved"
+
+
+@pytest.mark.parametrize("ids", [
+    ("a-deactivate", "m-effect", "z-choice"),
+    ("z-deactivate", "a-effect", "m-choice"),
+])
+def test_one_spirit_tick_preserves_all_subscribers_when_effect_deactivates(tmp_path, ids):
+    db = _world(tmp_path)
+    spirit = SpiritService(db).save(actor_user_id=10, candidate={
+        "id": "s", "country": "A", "name": "Spirit", "description": "",
+        "active": False, "modifiers": {},
+    }).spirit
+    source = {"kind": "spirit_tick", "country": "A", "spirit_id": "s",
+              "anchor": "campaign", "first_move": 2, "interval_moves": 1}
+    actions = [
+        {"kind": "effects", "effects": [{"type": "deactivate_spirit", "spirit_id": "s"}]},
+        _effect(7), _choice(),
+    ]
+    for definition_id, action in zip(ids, actions):
+        assert TriggerService(db).save(actor_user_id=10, candidate={
+            "id": definition_id, "name": definition_id, "enabled": True,
+            "source": source, "conditions": [], "action": action,
+        }).status == "created"
+    SpiritService(db).set_active(actor_user_id=10, spirit_id="s", active=True,
+                                 expected_revision=spirit["revision"])
+    _advance(db, 1)
+    state = db.snapshot()
+    occurrences = {item["trigger"]["id"]: item
+                   for item in state["trigger_occurrences"].values()}
+    assert set(occurrences) == set(ids)
+    assert {key: item["status"] for key, item in occurrences.items()} == {
+        ids[0]: "applied", ids[1]: "applied", ids[2]: "dispatched"}
+    assert {item["source"]["id"] for item in occurrences.values()} == {"spirit:s:move:2"}
+    assert state["spirits"]["s"]["active"] is False
+    assert state["countries"]["A"]["resources"]["money"] == 7
+    request = next(iter(state["resolutions"].values()))
+    assert request["source"]["definition"]["id"] == occurrences[ids[2]]["id"]
+    assert request["source"]["definition"]["status"] == "pending"
+    assert request["status"] == "pending"
+    db = Database(path=db.path, remote_mirror=None)
+    _advance(db, 2)
+    assert len(db.snapshot()["trigger_occurrences"]) == 3
+    assert db.snapshot()["resolutions"][request["id"]]["status"] == "pending"
+    assert ResolutionService(db).respond(
+        resolution_id=request["id"], expected_revision=1, stage_id="choice",
+        expected_stage_revision=1, option_id="yes", actor_user_id=11).status == "resolved"
+
+
+@pytest.mark.parametrize("source_kind", ["spirit_tick", "spirit_changed"])
+@pytest.mark.parametrize("surviving_record", ["definition", "occurrence", "resolution"])
+def test_spirit_source_references_block_deletion_after_reload(
+        tmp_path, source_kind, surviving_record):
+    db = _world(tmp_path)
+    spirit = SpiritService(db).save(actor_user_id=10, candidate={
+        "id": "s", "country": "A", "name": "Spirit", "description": "",
+        "active": False, "modifiers": {},
+    }).spirit
+    source = ({"kind": "spirit_tick", "country": "A", "spirit_id": "s",
+               "anchor": "campaign", "first_move": 2, "interval_moves": 1}
+              if source_kind == "spirit_tick" else
+              {"kind": "spirit_changed", "country": "A", "spirit_id": "s",
+               "active": True})
+    definition = _trigger(db, source, action=_choice())
+    if surviving_record != "definition":
+        SpiritService(db).set_active(actor_user_id=10, spirit_id="s", active=True,
+                                     expected_revision=spirit["revision"])
+        if source_kind == "spirit_tick":
+            _advance(db, 1)
+        occurrence = next(iter(db.snapshot()["trigger_occurrences"].values()))
+        request = next(iter(db.snapshot()["resolutions"].values()))
+        db.commit(lambda state: state["trigger_definitions"].clear())
+        if surviving_record == "resolution":
+            db.commit(lambda state: state["trigger_occurrences"].clear())
+    db = Database(path=db.path, remote_mirror=None)
+    service = SpiritService(db)
+    expected = (f"trigger_definitions:{definition['id']}" if surviving_record == "definition"
+                else f"trigger_occurrences:{occurrence['id']}" if surviving_record == "occurrence"
+                else f"resolutions:{request['id']}")
+    assert service.reference(actor_user_id=10, spirit_id="s") == expected
+    deletion = service.delete(actor_user_id=10, spirit_id="s",
+                              expected_revision=1 if surviving_record == "definition" else 2)
+    assert deletion.status == "referenced"
+    assert deletion.reference == expected
+    assert "s" in db.snapshot()["spirits"]
 
 
 def test_world_war_and_war_order_is_independent(tmp_path):

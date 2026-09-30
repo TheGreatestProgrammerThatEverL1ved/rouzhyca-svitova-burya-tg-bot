@@ -177,26 +177,32 @@ def dispatch_committed_sources(state: dict[str, Any], previous: Mapping[str, Any
         if ref["kind"] == "spirit_changed" and ref["payload"]["active"]:
             state.setdefault("spirit_timer_anchors", {})[ref["related_id"]] = {
                 "move": ref["move"], "event_id": ref["id"]}
-        for definition in definitions:
-            if not definition["enabled"] or definition["source"]["kind"] == "decision_used":
+        candidates = [
+            (definition, identity, related_id)
+            for definition in definitions
+            if definition["enabled"] and definition["source"]["kind"] != "decision_used"
+            for identity, related_id in source_candidates(state, definition, ref)
+        ]
+        parent_chain = chains.get(ref["cause_id"], ())
+        created_ids = []
+        for definition, identity, related_id in candidates:
+            occurrence = schedule_source(
+                state, definition, identity=identity, related_id=related_id,
+                move=ref["move"], available_move=max(ref["move"], current_move(state)))
+            if occurrence is None:
                 continue
-            for identity, related_id in source_candidates(state, definition, ref):
-                parent_chain = chains.get(ref["cause_id"], ())
-                occurrence = schedule_source(
-                    state, definition, identity=identity, related_id=related_id,
-                    move=ref["move"], available_move=max(ref["move"], current_move(state)))
-                if occurrence is None:
-                    continue
-                if definition["id"] in parent_chain:
-                    raise TriggerError(f"Trigger source cycle: {' -> '.join((*parent_chain, definition['id']))}")
-                if len(parent_chain) >= 16 or produced >= 256:
-                    raise TriggerError(f"Trigger dependency limit at {ref['id']} ({definition['id']})")
-                produced += 1
-                result.created_trigger_ids.append(occurrence["id"])
-                chains[occurrence["id"]] = (*parent_chain, definition["id"])
-                applied = (dispatch_due_occurrences(state, current_move(state), result,
-                                                   only_ids={occurrence["id"]}) or applied)
-                collect()
+            if definition["id"] in parent_chain:
+                raise TriggerError(f"Trigger source cycle: {' -> '.join((*parent_chain, definition['id']))}")
+            if len(parent_chain) >= 16 or produced >= 256:
+                raise TriggerError(f"Trigger dependency limit at {ref['id']} ({definition['id']})")
+            produced += 1
+            result.created_trigger_ids.append(occurrence["id"])
+            chains[occurrence["id"]] = (*parent_chain, definition["id"])
+            created_ids.append(occurrence["id"])
+        for occurrence_id in created_ids:
+            applied = (dispatch_due_occurrences(state, current_move(state), result,
+                                               only_ids={occurrence_id}) or applied)
+            collect()
     if mark_progress:
         state["_trigger_dispatch_progress"] = {
             "event_fact_id": cursor, "wt_threshold_receipts": sorted(seen_receipts)}

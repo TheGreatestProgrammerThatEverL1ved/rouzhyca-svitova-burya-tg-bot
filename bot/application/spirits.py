@@ -46,6 +46,11 @@ def _contains_reference(value: Any, spirit_id: str) -> bool:
                 and value["type"] in {"activate_spirit", "deactivate_spirit"}
                 and value.get("spirit_id") == spirit_id):
             return True
+        if (isinstance(value.get("kind"), str)
+                and value["kind"] in {"spirit_tick", "spirit_changed"}
+                and (value.get("spirit_id") == spirit_id
+                     or value.get("related_id") == spirit_id)):
+            return True
         return any(_contains_reference(item, spirit_id) for item in value.values())
     return isinstance(value, list) and any(_contains_reference(item, spirit_id) for item in value)
 
