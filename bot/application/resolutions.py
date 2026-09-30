@@ -372,7 +372,9 @@ class ResolutionService:
                 status = "advanced"
             else:
                 effects = apply_effects(state, {"effects": _selected_effects(selected, record)},
-                                        _effect_context(record, move))
+                                        _effect_context(record, move),
+                                        source_kind="resolution", source_id=f"{resolution_id}:{stage_id}:{option_id}",
+                                        cause_id=resolution_id)
                 record["responses"].append(response)
                 record["status"] = "resolved"
                 record["outcome"] = {"status": option["result"], "effects": effects}

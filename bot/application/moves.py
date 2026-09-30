@@ -11,6 +11,8 @@ from ..domain.decision_history import legacy_definition_id
 from ..domain.state_changes import apply_changes
 from ..domain.campaign_modifiers import resolve_all_effective_modifiers
 from ..domain.economy import enforce_caps
+from ..domain.event_facts import reconcile_caps
+from ..domain.resources import BASE_RESOURCES, resource_value
 from .resolutions import create_resolution_in_state
 from .triggers import dispatch_due_occurrences
 
@@ -107,10 +109,17 @@ class MoveService:
                 if created.status != "created":
                     raise ValueError("duplicate resolution for consumed decision")
                 result.created_resolution_ids.append(created.resolution["id"])
+            first_trigger_event = state["sequence"].get("event_fact_id", 0)
             if dispatch_due_occurrences(state, expected_move + 1, result):
                 cap_modifiers = resolve_all_effective_modifiers(deepcopy(state))
+                cap_haircuts: dict[tuple[str, str], int] = {}
                 for name, info in state.get("countries", {}).items():
+                    before_cap = {resource: resource_value(info, resource)
+                                  for resource in set(BASE_RESOURCES) | info.get("extra_resources", {}).keys()}
                     enforce_caps(info, effective_caps, cap_modifiers.get(name, {}))
+                    for resource, before in before_cap.items():
+                        cap_haircuts[name, resource] = max(0, before - resource_value(info, resource))
+                reconcile_caps(state, since_sequence=first_trigger_event, haircuts=cap_haircuts)
             result.state = state
 
         self._database.commit(commit)

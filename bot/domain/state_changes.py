@@ -313,7 +313,9 @@ def projection_has_negative(
         from .effects import apply_effects, EffectError
         try:
             move = int(state.get("global_variables", {}).get("move_number", 1))
-            apply_effects(deepcopy(state), definition, EvaluationContext(country, move))
+            apply_effects(deepcopy({key: value for key, value in state.items()
+                                    if key != "event_facts"}),
+                          definition, EvaluationContext(country, move))
         except EffectError as exc:
             if str(exc).startswith("negative resource:"):
                 return True
@@ -338,11 +340,14 @@ def projection_has_negative(
 
 
 def apply_changes(
-    state: dict[str, Any], country: str, definition: Mapping[str, Any]
+    state: dict[str, Any], country: str, definition: Mapping[str, Any], *,
+    source_kind: str | None = None, source_id: str | None = None,
+    cause_id: str | None = None,
 ) -> list[dict[str, Any]]:
     from .effects import apply_effects
     move = int(state.get("global_variables", {}).get("move_number", 1))
-    return apply_effects(state, definition, EvaluationContext(country, move))
+    return apply_effects(state, definition, EvaluationContext(country, move),
+                         source_kind=source_kind, source_id=source_id, cause_id=cause_id)
 
 
 def apply_global_changes(

@@ -87,6 +87,11 @@ async def test_sysadmin_database_upload_replaces_snapshot(tmp_path):
     await sysadmin_database.handle_document_message(update, context)
 
     assert "Imported" in db.snapshot()["countries"]
+    assert db.snapshot()["event_fact_coverage"] == {
+        "status": "incomplete_before_cutover", "cutover_move": 1,
+        "cutover_sequence": 0,
+    }
+    assert db.snapshot()["event_facts"] == {}
     assert "sysadmin_state" not in context.user_data
     message.reply_text.assert_awaited_once()
 

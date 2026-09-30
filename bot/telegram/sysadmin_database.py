@@ -112,7 +112,7 @@ async def handle_document_message(update: Update, context: ContextTypes.DEFAULT_
         await _render_sysadmin_database_upload_prompt(context, translate, state)
         return
     try:
-        db.replace_data(snapshot)
+        db.replace_data(snapshot, event_mode="recovery")
         _refresh_application_cache(context, config, db)
     except Exception:
         logger.exception("Failed to replace database from uploaded snapshot", exc_info=True)
@@ -222,7 +222,7 @@ async def _sysadmin_delete_database(
 
     snapshot = db.snapshot()
     payload = _database_reset_payload(snapshot)
-    db.replace_data(payload)
+    db.replace_data(payload, event_mode="recovery")
     _refresh_application_cache(context, config, db)
     _clear_sysadmin_state(context)
     confirmation = translate(

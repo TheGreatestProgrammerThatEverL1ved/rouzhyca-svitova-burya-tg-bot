@@ -102,8 +102,16 @@ def test_terminal_effects_once_and_round_trip(world, option, outcome, money):
     assert winning.status == "resolved"
     assert winning.resolution["outcome"]["status"] == outcome
     assert db.snapshot()["countries"]["A"]["resources"]["money"] == money
+    facts = [fact for fact in db.snapshot()["event_facts"].values()
+             if fact["source"]["kind"] == "resolution"]
+    assert len(facts) == (1 if option == "yes" else 0)
+    if facts:
+        assert facts[0]["cause_id"] == accepted["id"]
+        assert facts[0]["payload"]["requested_delta"] == 5
     assert _respond(service, accepted, option=option).status == "already_resolved"
     assert db.snapshot()["countries"]["A"]["resources"]["money"] == money
+    assert len([fact for fact in db.snapshot()["event_facts"].values()
+                if fact["source"]["kind"] == "resolution"]) == len(facts)
 
     restored_db = Database(path=db.path, remote_mirror=None)
     restored = ResolutionService(restored_db)

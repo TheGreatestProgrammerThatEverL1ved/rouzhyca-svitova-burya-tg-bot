@@ -23,6 +23,7 @@ from .domain.target_slots import normalize_runtime_definition
 from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names
 from .domain.country_flags import trade_access
 from .domain.completed_trades import migrate_legacy, valid_completion
+from .domain.event_facts import valid_fact
 from .domain.deals import normalize_deal
 from .domain.wt_rules import DEFAULT_THRESHOLDS, validate_receipts, validate_thresholds
 from .domain.wars import require_playable_country_name, war_id, war_number
@@ -438,6 +439,45 @@ class DatabaseNormalizer:
             move_number = 1
             pending_write = True
         global_vars["move_number"] = move_number
+        if "event_fact_coverage" not in data:
+            if data.get("event_facts"):
+                raise ValueError("event facts require coverage metadata")
+            data["event_facts"] = {}
+            data["event_fact_coverage"] = {"status": "incomplete_before_cutover",
+                                           "cutover_move": move_number,
+                                           "cutover_sequence": 0}
+            pending_write = True
+        coverage = data["event_fact_coverage"]
+        if (not isinstance(coverage, dict) or set(coverage) != {
+                "status", "cutover_move", "cutover_sequence"}
+                or coverage["status"] not in {"complete_from_start", "incomplete_before_cutover"}
+                or (coverage["status"] == "complete_from_start" and
+                    (coverage["cutover_move"] is not None or coverage["cutover_sequence"] is not None))
+                or (coverage["status"] == "incomplete_before_cutover" and
+                    (type(coverage["cutover_move"]) is not int or coverage["cutover_move"] < 1
+                     or type(coverage["cutover_sequence"]) is not int
+                     or coverage["cutover_sequence"] < 0))):
+            raise ValueError("invalid event fact coverage")
+        facts = data.get("event_facts")
+        if not isinstance(facts, dict) or any(
+            not isinstance(fact, dict) or key != fact.get("id") or not valid_fact(fact)
+            for key, fact in facts.items()
+        ):
+            raise ValueError("invalid event facts")
+        sequence = data.setdefault("sequence", {})
+        if not isinstance(sequence, dict):
+            raise ValueError("invalid sequence")
+        event_number = sequence.get("event_fact_id", 0)
+        if type(event_number) is not int or event_number < 0:
+            raise ValueError("invalid event fact sequence")
+        if (coverage["status"] == "incomplete_before_cutover"
+                and coverage["cutover_sequence"] > event_number):
+            raise ValueError("event fact sequence trails cutover")
+        if "event_fact_id" not in sequence:
+            sequence["event_fact_id"] = 0
+            pending_write = True
+        if any(int(key.split(":", 1)[1]) > event_number for key in facts):
+            raise ValueError("event fact sequence trails facts")
         if "tension" not in global_vars:
             global_vars["tension"] = 0
             pending_write = True

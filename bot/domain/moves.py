@@ -8,11 +8,12 @@ from .campaign_effects import apply_scheduled_effects
 from .campaign_modifiers import resolve_all_effective_modifiers
 from .state_changes import apply_changes, condition_failures, projection_has_negative
 from .economy import calculate_production, enforce_caps
-from .resources import BASE_RESOURCES, apply_resource_change
+from .resources import BASE_RESOURCES, apply_resource_change, resource_value
 from .decision_history import append_use, count as decision_use_count, legacy_definition_id
 from .target_slots import normalize_runtime_definition
 from .triggers import decision_use_scheduling_issue, schedule_decision_use
 from .wars import apply_long_war_penalty
+from .event_facts import append_fact, reconcile_caps, resource_change
 
 
 @dataclass
@@ -63,6 +64,7 @@ def resolve_move(
 ) -> MoveResult:
     state = deepcopy(source)
     move = current_move(state)
+    first_event = state.get("sequence", {}).get("event_fact_id", 0)
     tracked = ("money", "divisions", "ships")
     result = MoveResult(
         state=state,
@@ -83,7 +85,12 @@ def resolve_move(
             _country(info, production_modifiers.get(name, {}))
         )
         for resource, delta in (("money", money), ("divisions", divisions), ("ships", ships)):
+            before = int(info.get("resources", {}).get(resource, 0))
             apply_resource_change(info, resource, delta)
+            resource_change(state, source_kind="production", source_id=f"{move}:{name}:{resource}",
+                            cause_id=f"move:{move}", country=name, resource=resource,
+                            before=before, requested_delta=delta,
+                            after=int(info.get("resources", {}).get(resource, 0)))
         selection = choices.get(name)
         if not selection or int(selection.get("move", 0)) != move:
             continue
@@ -125,8 +132,9 @@ def resolve_move(
                 "reason": "trigger_scheduling_unavailable", "detail": scheduling_issue,
             }
             continue
-        apply_changes(state, name, entry)
         use = append_use(state, name, entry, move)
+        apply_changes(state, name, entry, source_kind="decision_used",
+                      source_id=use["id"], cause_id=use["id"])
         result.created_trigger_ids.extend(
             occurrence["id"] for occurrence in schedule_decision_use(state, use)
         )
@@ -151,12 +159,20 @@ def resolve_move(
     result.skipped_scheduled_effects = scheduled_result.skipped
     cap_snapshot = deepcopy(state)
     cap_modifiers = resolve_all_effective_modifiers(cap_snapshot)
+    cap_haircuts: dict[tuple[str, str], int] = {}
     for name, info in countries.items():
+        before_cap = {resource: resource_value(info, resource)
+                      for resource in set(BASE_RESOURCES) | info.get("extra_resources", {}).keys()}
         enforce_caps(info, caps, cap_modifiers.get(name, {}))
+        for resource, before in before_cap.items():
+            cap_haircuts[name, resource] = max(0, before - resource_value(info, resource))
+    reconcile_caps(state, since_sequence=first_event, haircuts=cap_haircuts)
     for name, selection in list(choices.items()):
         if int(selection.get("move", 0)) == move:
             choices.pop(name, None)
     state["global_variables"]["move_number"] = move + 1
+    append_fact(state, "move_opened", source_kind="move", source_id=str(move + 1),
+                cause_id=f"move:{move + 1}")
     # Opening-move rules run after the previous move's Decisions/effects, before due Triggers.
     apply_long_war_penalty(state, move + 1)
     return result

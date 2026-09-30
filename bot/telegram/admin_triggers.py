@@ -528,7 +528,22 @@ async def handle_admin_triggers(query, params, context, config, db):
     if action == "home":
         await _show(query, context, state, _tr(state, "home_heading"), Markup([
             [_button(_tr(state, "definitions"), "definitions"), _button(_tr(state, "occurrences"), "occurrences")],
+            [_button(_tr(state, "event_facts"), "facts")],
             [_button(_tr(state, "help"), "help:home"), Button(_tr(state, "back"), callback_data="admin:panel")]]))
+        return
+    if action == "facts":
+        facts = service.recent_source_refs(actor_user_id=query.from_user.id)
+        lines = [_tr(state, "event_facts")]
+        if not facts:
+            lines.append(_tr(state, "empty"))
+        for fact in facts:
+            source = fact["source"]
+            lines.append(_tr(state, "event_fact_line", move=fact["move"],
+                             kind=_safe(fact["kind"]), country=_safe(fact["country"] or "–"),
+                             source=_safe(f"{source['kind']}:{source['id']}"),
+                             event_id=_safe(fact["id"])))
+        await _show(query, context, state, "\n".join(lines),
+                    _markup([(_tr(state, "back"), "home")]))
         return
     if action in {"definitions", "occurrences"}:
         page = int(params[2]) if len(params) > 2 and params[1] == "page" and params[2].isdigit() else 0

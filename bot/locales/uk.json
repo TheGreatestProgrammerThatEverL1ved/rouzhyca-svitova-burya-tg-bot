@@ -310,6 +310,8 @@
     "new": "➕ Новий тригер",
     "definitions": "<b>Визначення тригерів</b>",
     "occurrences": "<b>Випадки тригерів</b>",
+    "event_facts": "<b>Останні факти джерел</b>",
+    "event_fact_line": "Хід {move} · {kind} · {country} · {source} · {event_id}",
     "status_pending": "очікує",
     "status_applied": "застосовано",
     "status_skipped": "пропущено",

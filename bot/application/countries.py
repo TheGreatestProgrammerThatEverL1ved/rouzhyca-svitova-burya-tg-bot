@@ -12,6 +12,7 @@ from ..domain.moves import current_move
 from ..domain.ownership import player_controls_country
 from ..domain.country_flags import set_country_flag, trade_access
 from ..domain.resources import resource_storage, resource_value
+from ..domain.event_facts import append_fact, resource_change
 
 
 @dataclass(frozen=True)
@@ -60,28 +61,30 @@ class CountryService:
         base_prices: Mapping[str, Any],
         global_modifiers: Mapping[str, Any],
         modifier_key: str | None,
+        quantity: int = 1,
     ) -> PurchaseResult:
         return self._purchase_building(
             country=country, resource=resource, base_prices=base_prices,
             global_modifiers=global_modifiers, modifier_key=modifier_key,
-            actor_user_id=None,
+            actor_user_id=None, quantity=quantity,
         )
 
     def purchase_building_for_player(
         self, *, actor_user_id: int, country: str, resource: str,
         base_prices: Mapping[str, Any], global_modifiers: Mapping[str, Any],
         modifier_key: str | None,
+        quantity: int = 1,
     ) -> PurchaseResult:
         return self._purchase_building(
             country=country, resource=resource, base_prices=base_prices,
             global_modifiers=global_modifiers, modifier_key=modifier_key,
-            actor_user_id=actor_user_id,
+            actor_user_id=actor_user_id, quantity=quantity,
         )
 
     def _purchase_building(
         self, *, country: str, resource: str, base_prices: Mapping[str, Any],
         global_modifiers: Mapping[str, Any], modifier_key: str | None,
-        actor_user_id: int | None,
+        actor_user_id: int | None, quantity: int,
     ) -> PurchaseResult:
         result: PurchaseResult | None = None
 
@@ -90,14 +93,17 @@ class CountryService:
             if actor_user_id is not None and not player_controls_country(
                 state, actor_user_id, country
             ):
-                result = PurchaseResult("unauthorized", country, resource, 1, 0, {}, {})
+                result = PurchaseResult("unauthorized", country, resource, quantity, 0, {}, {})
+                return
+            if type(quantity) is not int or quantity < 1:
+                result = PurchaseResult("invalid", country, resource, quantity, 0, {}, {})
                 return
             record = state.get("countries", {}).get(country)
             if not record:
-                result = PurchaseResult("missing", country, resource, 1, 0, {}, {})
+                result = PurchaseResult("missing", country, resource, quantity, 0, {}, {})
                 return
             if resource in set(record.get("disabled_resources", [])):
-                result = PurchaseResult("disabled", country, resource, 1, 0, {}, {})
+                result = PurchaseResult("disabled", country, resource, quantity, 0, {}, {})
                 return
             effective = resolve_effective_modifiers(
                 state, country, record.get("modifiers", {})
@@ -112,19 +118,31 @@ class CountryService:
             )
             if cost is None:
                 result = PurchaseResult(
-                    "unavailable", country, resource, 1, 0, {}, {}
+                    "unavailable", country, resource, quantity, 0, {}, {}
                 )
                 return
+            cost *= quantity
             money = resource_value(record, "money")
             amount = resource_value(record, resource)
             before = {"money": money, resource: amount}
             if money < cost:
-                result = PurchaseResult("insufficient", country, resource, 1, cost, before, before)
+                result = PurchaseResult("insufficient", country, resource, quantity, cost, before, before)
                 return
             record.setdefault("resources", {})["money"] = money - cost
-            resource_storage(record, resource)[resource] = amount + 1
-            after = {"money": money - cost, resource: amount + 1}
-            result = PurchaseResult("success", country, resource, 1, cost, before, after)
+            resource_storage(record, resource)[resource] = amount + quantity
+            after = {"money": money - cost, resource: amount + quantity}
+            cause = f"purchase:{country}:{resource}:{current_move(state)}:{state['sequence'].get('event_fact_id', 0) + 1}"
+            resource_change(state, source_kind="building_purchase", source_id=cause,
+                            cause_id=cause, country=country, resource="money",
+                            before=money, requested_delta=-cost, after=money - cost)
+            resource_change(state, source_kind="building_purchase", source_id=cause,
+                            cause_id=cause, country=country, resource=resource,
+                            before=amount, requested_delta=quantity, after=amount + quantity)
+            if resource in {"factories", "military_factories", "shipyards"}:
+                append_fact(state, "construction_completed", source_kind="building_purchase",
+                            source_id=cause, cause_id=cause, country=country,
+                            payload={"resource": resource, "quantity": quantity})
+            result = PurchaseResult("success", country, resource, quantity, cost, before, after)
 
         self._database.commit(mutate)
         assert result is not None
@@ -229,6 +247,13 @@ class CountryService:
                 str(purchase_move), {}
             )[deal_id] = purchased + quantity
             after = {key: resource_value(record, key) for key in touched}
+            cause = f"deal:{deal_id}:{country}:{purchase_move}:{state['sequence'].get('event_fact_id', 0) + 1}"
+            for key in sorted(touched):
+                resource_change(state, source_kind="deal_purchase", source_id=cause,
+                                cause_id=cause, country=country, resource=key,
+                                before=before[key],
+                                requested_delta=quantity * (outputs.get(key, 0) - inputs.get(key, 0)),
+                                after=after[key])
             remaining = max(0, maximum - purchased - quantity) if maximum > 0 else None
             result = PurchaseResult("success", country, resource, quantity, cost, before, after, remaining, label,
                                     {key: value * quantity for key, value in inputs.items()},

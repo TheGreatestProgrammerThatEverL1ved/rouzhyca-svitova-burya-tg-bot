@@ -35,6 +35,7 @@ from .domain.ownership import (
     singular_player_country,
 )
 from .domain.decision_history import count as decision_use_count, history as decision_history
+from .domain.event_facts import mark_recovery_cutover
 from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names
 from .domain.country_flags import trade_access
 from .domain.wt_rules import (DEFAULT_THRESHOLDS, apply_wt_transition,
@@ -68,7 +69,7 @@ DEFAULT_DB: Dict[str, Any] = {
     "world_war": 0,
     "wt_thresholds": DEFAULT_THRESHOLDS,
     "wt_threshold_receipts": {},
-    "sequence": {"trade_id": 1, "war_id": 0},
+    "sequence": {"trade_id": 1, "war_id": 0, "event_fact_id": 0},
     "admins": [],
     "sysadmins": [],
     "tradable_resources": [],
@@ -82,6 +83,9 @@ DEFAULT_DB: Dict[str, Any] = {
     "trade_history": [],
     "completed_trades": {},
     "completed_trade_coverage": {"status": "complete_from_start", "cutover_at": None},
+    "event_facts": {},
+    "event_fact_coverage": {"status": "complete_from_start", "cutover_move": None,
+                            "cutover_sequence": None},
     "resource_caps": {},
     "control_decisions": {},
     "control_decision_choices": {},
@@ -188,16 +192,22 @@ class Database:
     ) -> bool:
         return self._store.shutdown_remote(timeout)
 
-    def replace_data(self, snapshot: Dict[str, Any]) -> Dict[str, Any]:
+    def replace_data(self, snapshot: Dict[str, Any], *, event_mode: str = "preserve") -> Dict[str, Any]:
+        """Replace a snapshot; recovery imports explicitly start a new fact cutover."""
         if not isinstance(snapshot, dict):
             raise ValueError("Database snapshot must be a JSON object")
+        if event_mode not in {"preserve", "recovery"}:
+            raise ValueError("invalid event mode")
         data = deepcopy(DEFAULT_DB)
         for key, value in snapshot.items():
             data[key] = value
-        for key in ("completed_trades", "completed_trade_coverage"):
+        for key in ("completed_trades", "completed_trade_coverage",
+                    "event_facts", "event_fact_coverage"):
             if key not in snapshot:
                 data.pop(key)
         normalised, _, had_tradable_resources_key = self._normalizer.normalize(data)
+        if event_mode == "recovery":
+            mark_recovery_cutover(normalised)
         with self._lock:
             previous_data = self._data
             previous_had_key = self._had_tradable_resources_key
@@ -1167,13 +1177,18 @@ class Database:
     def is_player_registered(self, user_id: int) -> bool:
         return is_registered_player(self.snapshot(), user_id)
 
-    def update_global(self, updates: Dict[str, Any]) -> None:
+    def update_global(self, updates: Dict[str, Any], *, cause_id: str | None = None) -> None:
         if "world_war" in updates:
             raise ValueError("world_war requires the Admin control")
         if "tension" in updates and type(updates["tension"]) is not int:
             raise ValueError("World Tension must be an integer")
         def mutator(data: Dict[str, Any]) -> None:
+            before = data.setdefault("global_variables", {}).get("tension")
             data.setdefault("global_variables", {}).update(updates)
+            after = data["global_variables"].get("tension")
+            if ("tension" in updates and type(before) is int and type(after) is int
+                    and after > before):
+                apply_wt_transition(data, before, after, cause_id=cause_id)
 
         self.update(mutator)
 

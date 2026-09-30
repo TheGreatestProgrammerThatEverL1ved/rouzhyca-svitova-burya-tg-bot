@@ -6,6 +6,7 @@ from typing import Any, Mapping
 
 from .resources import (MILITARY_RESOURCES, apply_resource_change, resource_value,
                         total_military_strength)
+from .event_facts import resource_change
 
 
 DEFAULT_THRESHOLDS: dict[str, dict[str, Any]] = {
@@ -78,7 +79,8 @@ def building_base_increment(state: Mapping[str, Any], resource: str) -> int:
                if wt >= int(key))
 
 
-def fire_threshold(state: dict[str, Any], key: str, *, source: str) -> None:
+def fire_threshold(state: dict[str, Any], key: str, *, source: str,
+                   cause_id: str | None = None) -> None:
     definitions = validate_thresholds(state.get("wt_thresholds", DEFAULT_THRESHOLDS))
     if key not in definitions:
         raise ValueError("unknown WT threshold")
@@ -88,18 +90,24 @@ def fire_threshold(state: dict[str, Any], key: str, *, source: str) -> None:
     definition = definitions[key]
     if not definition["effects"]:
         raise ValueError("WT threshold has no one-time consequence")
-    for country in state.get("countries", {}).values():
+    for country_name, country in state.get("countries", {}).items():
         for resource, delta in definition["effects"].items():
             balance = (total_military_strength(country, resource)
                        if resource in MILITARY_RESOURCES else resource_value(country, resource))
             applied = max(-balance, delta) if delta < 0 else delta
             apply_resource_change(country, resource, applied)
+            resource_change(state, source_kind="wt_threshold", source_id=key,
+                            cause_id=cause_id or f"wt:{key}", country=country_name,
+                            resource=resource, before=balance, requested_delta=delta,
+                            after=balance + applied, related_id=key,
+                            pool="aggregate" if resource in MILITARY_RESOURCES else "regular")
     receipts[key] = {"threshold": int(key), "revision": definition["revision"],
                      "move": int(state.get("global_variables", {}).get("move_number", 1)),
                      "wt": tension(state), "source": source}
 
 
-def apply_wt_transition(state: dict[str, Any], before: int, after: int) -> list[str]:
+def apply_wt_transition(state: dict[str, Any], before: int, after: int,
+                        *, cause_id: str | None = None) -> list[str]:
     if type(before) is not int or type(after) is not int:
         raise ValueError("World Tension must be an integer")
     definitions = validate_thresholds(state.get("wt_thresholds", DEFAULT_THRESHOLDS))
@@ -107,6 +115,6 @@ def apply_wt_transition(state: dict[str, Any], before: int, after: int) -> list[
     for key in sorted(definitions, key=int):
         if (definitions[key]["effects"] and before < int(key) <= after
                 and key not in state.get("wt_threshold_receipts", {})):
-            fire_threshold(state, key, source="automatic")
+            fire_threshold(state, key, source="automatic", cause_id=cause_id)
             fired.append(key)
     return fired

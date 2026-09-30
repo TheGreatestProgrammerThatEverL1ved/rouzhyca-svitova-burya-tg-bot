@@ -7,6 +7,7 @@ import pytest
 from bot.application import TradeService
 from bot.database import Database
 from bot.domain.completed_trades import count_completed
+from bot.domain.event_facts import source_refs
 from bot.domain.structured_conditions import ConditionError, EvaluationContext, evaluate_tree, normalize_conditions
 from bot.models import Trade
 from bot.utils import trade_to_record
@@ -47,6 +48,20 @@ def test_completion_is_committed_once_with_actual_offers_and_move(tmp_path, kind
     assert TradeService(db).execute(result.trade, caps={}).status == "missing"
     assert len(Database(path=db.path, remote_mirror=None).snapshot()["completed_trades"]) == 1
     assert len(state["settings"]["pending_trade_broadcasts"]) == (kind == "standard")
+    assert [ref["id"] for ref in source_refs(state, kind="trade_completed")] == ["completed_trade:1"]
+    assert not any(fact["kind"] == "trade_completed" for fact in state["event_facts"].values())
+    assert {fact["cause_id"] for fact in state["event_facts"].values()} == {"1"}
+
+
+def test_failed_transfer_does_not_emit_resource_or_completion_fact(tmp_path):
+    db = _db(tmp_path)
+    trade = Trade("too-much", "A", "B", {"money": 1000}, {},
+                  {"A": {1: True}, "B": {2: True}}, 1.0, 100.0)
+    db.upsert_trade(trade.trade_id, trade_to_record(trade))
+    assert TradeService(db).execute(trade, caps={}).status != "success"
+    state = db.snapshot()
+    assert state["event_facts"] == {}
+    assert list(source_refs(state, kind="trade_completed")) == []
 
 
 def test_trade_count_boundary_filters_and_validation(tmp_path):

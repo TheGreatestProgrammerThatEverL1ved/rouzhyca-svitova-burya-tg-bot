@@ -1,7 +1,6 @@
 """Admin resource-cap and country-modifier workflows."""
 from __future__ import annotations
 
-from copy import deepcopy
 from html import escape
 import re
 from typing import Any, Dict, List, Mapping, Optional
@@ -14,12 +13,11 @@ from ..database import Database
 from ..domain.campaign_modifiers import (
     MODIFIER_ALIASES,
     canonical_modifier_key as _canonical_modifier_key,
-    resolve_all_effective_modifiers,
 )
 from ..i18n import Translator
 from ..keyboards import admin_panel_keyboard
 from ..presentation import modifier_label
-from ..utils import build_country, enforce_caps, format_resource_label
+from ..utils import format_resource_label
 from .admin_common import (
     _admin_state,
     _admin_translator,
@@ -61,21 +59,8 @@ def _modifier_value(
 
 
 def _apply_caps_to_all_countries(db: Database, caps: Mapping[str, Any]) -> None:
-    if not caps:
-        return
-
-    def mutator(data: Dict[str, Any]) -> None:
-        evaluation_state = deepcopy(data)
-        effective_by_country = resolve_all_effective_modifiers(evaluation_state)
-        for name, info in data.get("countries", {}).items():
-            payload = dict(info)
-            payload.setdefault("name", name)
-            country = build_country(payload)
-            enforce_caps(country, caps, effective_by_country.get(name, {}))
-            info.setdefault("resources", {})
-            info["resources"].update(country.resources)
-
-    db.update(mutator)
+    from ..application.admin_resources import AdminResourceService
+    AdminResourceService(db).enforce_new_caps(caps)
 
 
 def _format_ratio_value(value: Any) -> str:

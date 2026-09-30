@@ -11,6 +11,7 @@ from bot.application import DecisionWarService, MoveService, TriggerService
 from bot.config import BotConfig
 from bot.database import Database
 from bot.domain.wars import NON_PLAYER_COUNTRY
+from bot.domain.event_facts import source_refs
 from bot.domain.state_changes import country_at_war
 from bot.domain.structured_conditions import EvaluationContext, evaluate_tree
 from bot.i18n import I18nManager
@@ -133,6 +134,12 @@ def test_opening_penalty_precedes_due_trigger_conditions(tmp_path):
     assert result.applied_triggers
     assert result.applied_triggers[0]["result"]["move"] == 4
     assert _happiness(db, "A") == 33
+    state = db.snapshot()
+    assert {ref["country"] for ref in source_refs(state, kind="war_duration_reached")} == {"A", "B"}
+    penalties = [fact for fact in state["event_facts"].values()
+                 if fact["source"]["kind"] == "long_war_penalty"]
+    assert {fact["country"] for fact in penalties} == {"A", "B"}
+    assert all(fact["payload"]["requested_delta"] == -7 for fact in penalties)
 
 
 def test_ended_before_boundary_stops_and_restart_resets_age(tmp_path):

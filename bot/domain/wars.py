@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Any, Mapping
+from .event_facts import resource_change
 
 NON_PLAYER_COUNTRY = "Non-player country"
 
@@ -148,7 +149,11 @@ def apply_long_war_penalty(state: dict[str, Any], move: int) -> list[str]:
         if name in already_applied:
             continue
         resources = countries[name].setdefault("resources", {})
-        resources["happiness"] = max(0, int(resources.get("happiness", 0)) - 7)
+        before = int(resources.get("happiness", 0))
+        resources["happiness"] = max(0, before - 7)
+        resource_change(state, source_kind="long_war_penalty", source_id=f"{move}:{name}",
+                        cause_id=f"move:{move}", country=name, resource="happiness",
+                        before=before, requested_delta=-7, after=resources["happiness"])
         applied.append(name)
     if applied:
         receipts[str(move)] = sorted(already_applied.union(applied))

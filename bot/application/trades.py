@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from ..database import Database
+from ..domain.event_facts import resource_change
 from ..domain.campaign_modifiers import resolve_all_effective_modifiers
 from ..domain.country_flags import trade_access
 from ..domain.completed_trades import TRADE_TYPES, completion
@@ -225,6 +226,16 @@ class TradeService:
         for country_name in (trade.from_country, trade.to_country):
             enforce_caps(state["countries"][country_name], caps, effective.get(country_name, {}))
         after = _balances(state, trade, resources)
+        for country_name in (trade.from_country, trade.to_country):
+            for resource in sorted(resources):
+                offered = (trade.offer_from if country_name == trade.from_country else trade.offer_to)
+                received = (trade.offer_to if country_name == trade.from_country else trade.offer_from)
+                resource_change(state, source_kind="completed_trade", source_id=trade.trade_id,
+                                cause_id=trade.trade_id, country=country_name, resource=resource,
+                                before=before[country_name][resource],
+                                requested_delta=received.get(resource, 0) - offered.get(resource, 0),
+                                after=after[country_name][resource], related_id=(
+                                    trade.to_country if country_name == trade.from_country else trade.from_country))
         completed_at = self._clock()
         war_ended = _end_peace_war(state, trade, completed_at) if trade.trade_type == "peace" else None
         ledger[trade.trade_id] = completion(

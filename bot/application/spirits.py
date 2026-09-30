@@ -12,6 +12,7 @@ from ..domain.resolutions import normalize_resolution
 from ..domain.campaign_effects import normalize_scheduled_effect
 from ..domain.campaign_modifiers import normalize_campaign_modifier
 from ..domain.spirits import SpiritError, normalize_spirit
+from ..domain.event_facts import append_fact
 from ..domain.triggers import normalize_definition, normalize_occurrence
 from ..roles import role_ids_from_state
 
@@ -157,6 +158,11 @@ class SpiritService:
             if existing is not None and payload["country"] != current["country"]:
                 raise SpiritError("Spirit country cannot change")
             records[spirit_id] = payload
+            if payload["active"] != (current["active"] if existing is not None else False):
+                append_fact(state, "spirit_changed", source_kind="admin_spirit_save",
+                            source_id=f"{spirit_id}:{revision}", cause_id=f"admin:{actor_user_id}",
+                            country=payload["country"], related_id=spirit_id,
+                            payload={"spirit_id": spirit_id, "active": payload["active"]})
             result = SpiritResult("created" if existing is None else "updated", deepcopy(payload))
 
         self._database.commit(mutate)
@@ -194,6 +200,11 @@ class SpiritService:
             current["active"] = active
             current["revision"] += 1
             records[spirit_id] = current
+            append_fact(state, "spirit_changed", source_kind="admin_spirit_state",
+                        source_id=f"{spirit_id}:{current['revision']}",
+                        cause_id=f"admin:{actor_user_id}", country=current["country"],
+                        related_id=spirit_id,
+                        payload={"spirit_id": spirit_id, "active": active})
             result = SpiritResult("updated", deepcopy(current))
 
         self._database.commit(mutate)
@@ -230,6 +241,12 @@ class SpiritService:
                 return
             del records[spirit_id]
             retired.append(spirit_id)
+            if current["active"]:
+                append_fact(state, "spirit_changed", source_kind="admin_spirit_delete",
+                            source_id=f"{spirit_id}:{current['revision']}",
+                            cause_id=f"admin:{actor_user_id}", country=current["country"],
+                            related_id=spirit_id,
+                            payload={"spirit_id": spirit_id, "active": False})
             result = SpiritResult("deleted", deepcopy(current))
 
         self._database.commit(mutate)

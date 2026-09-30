@@ -839,7 +839,9 @@ async def _apply_global_variable_value(
             await user_message.reply_text(translate("admin_globals", "integer_tension",
                                                     default="World Tension must be an integer."))
         return
-    db.update_global({variable: parsed_value})
+    from ..application.admin_globals import AdminGlobalService
+    AdminGlobalService(db).set_value(variable, parsed_value,
+                                    actor_id=getattr(getattr(user_message, "from_user", None), "id", None))
     highlight = (variable, parsed_value)
     display_value = _format_global_variable_value(parsed_value, translate)
     value_html = f"<code>{escape(display_value)}</code>"

@@ -16,6 +16,7 @@ from .structured_conditions import (
 from .spirits import SpiritError, spirit_from_state
 from .country_flags import set_country_flag, trade_access
 from .wt_rules import apply_wt_transition
+from .event_facts import append_fact, resource_change
 
 
 class EffectError(ValueError):
@@ -93,12 +94,15 @@ def _legacy_operations(definition: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
-                  context: EvaluationContext) -> list[dict[str, Any]]:
+                  context: EvaluationContext, *, source_kind: str | None = None,
+                  source_id: str | None = None, cause_id: str | None = None) -> list[dict[str, Any]]:
     """Validate against current state and publish the complete bundle only on success.
 
     Legacy deltas precede typed operations. Typed operations then run in list order;
     an add after a set modifies that assignment, while a later set replaces earlier adds.
     """
+    if source_kind is not None and (not source_id or not cause_id):
+        raise EffectError("effect fact source and cause are required")
     typed = normalize_effects(definition.get("effects", []))
     source_globals = state.get("global_variables", {})
     for operation in typed:
@@ -109,14 +113,22 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
             raise EffectError(f"unknown global value: {name}")
         if type(source_globals[name]) is not int:
             raise EffectError(f"invalid global value: {name}")
-    staged = deepcopy(state)
+    existing_facts = state.get("event_facts")
+    if existing_facts is not None and not isinstance(existing_facts, dict):
+        raise EffectError("event_facts collection is malformed")
+    staged = deepcopy({key: value for key, value in state.items() if key != "event_facts"})
+    if existing_facts is not None:
+        next_id = f"event:{staged.get('sequence', {}).get('event_fact_id', 0) + 1}"
+        if next_id in existing_facts:
+            raise EffectError("event fact sequence trails facts")
+        staged["event_facts"] = {}
     outcomes: list[dict[str, Any]] = []
     assignments: set[tuple[str, str, str]] = set()
     changed_countries: set[str] = set()
     changed_globals = False
     changed_spirits: set[str] = set()
     threshold_fired = False
-    for operation in [*_legacy_operations(definition), *typed]:
+    for operation_index, operation in enumerate([*_legacy_operations(definition), *typed]):
         kind = operation["type"]
         if kind in {"activate_spirit", "deactivate_spirit"}:
             spirit_id = operation["spirit_id"]
@@ -130,6 +142,11 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                 staged["spirits"][spirit_id]["active"] = after
                 staged["spirits"][spirit_id]["revision"] += 1
                 changed_spirits.add(spirit_id)
+                if source_kind is not None:
+                    append_fact(staged, "spirit_changed", source_kind=source_kind,
+                                source_id=f"{source_id}:{operation_index}", cause_id=cause_id,
+                                country=spirit["country"], related_id=spirit_id,
+                                payload={"spirit_id": spirit_id, "active": after})
             outcomes.append({"type": kind, "spirit_id": spirit_id,
                              "before": before, "after": after})
             continue
@@ -151,7 +168,8 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
             after = before + value
             globals_map[name] = after
             if name == "tension" and after > before:
-                threshold_fired |= bool(apply_wt_transition(staged, before, after))
+                threshold_fired |= bool(apply_wt_transition(staged, before, after,
+                                                             cause_id=cause_id))
             changed_globals = True
             outcomes.append({"type": kind, "name": name, "before": before, "after": after})
             continue
@@ -225,6 +243,14 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
             except ValueError as exc:
                 raise EffectError(f"negative resource: {country}.{resource}") from exc
         changed_countries.add(country)
+        if source_kind is not None:
+            resource_change(staged, source_kind=source_kind,
+                            source_id=f"{source_id}:{operation_index}", cause_id=cause_id,
+                            country=country, resource=resource, before=before,
+                            requested_delta=(after - before if kind in {"set_resource", "set_cap_exempt"}
+                                             else value), after=after,
+                            pool=("cap_exempt" if exempt_effect else "aggregate"
+                                  if resource in MILITARY_RESOURCES else "regular"))
         outcomes.append({"type": kind, "country": country, "resource": resource,
                          "before": before, "after": after})
     for country, resource in {(item["country"], item["resource"]) for item in outcomes if "resource" in item}:
@@ -238,6 +264,9 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
         state["countries"][country].update(staged["countries"][country])
     if threshold_fired:
         state["wt_threshold_receipts"] = staged["wt_threshold_receipts"]
+    if staged.get("event_facts"):
+        state.setdefault("event_facts", {}).update(staged["event_facts"])
+        state["sequence"] = staged["sequence"]
     if changed_globals:
         state.setdefault("global_variables", {}).clear()
         state["global_variables"].update(staged["global_variables"])

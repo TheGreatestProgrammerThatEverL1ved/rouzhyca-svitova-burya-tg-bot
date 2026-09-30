@@ -90,6 +90,21 @@ async def _author_effect(env, *, delay=3, condition="at war with Germany", name=
 
 
 @pytest.mark.anyio("asyncio")
+async def test_recent_fact_diagnostic_shows_source_and_move(tmp_path):
+    env = _setup(tmp_path)
+    _, db, context, query, *_ = env
+    from bot.application.admin_resources import AdminResourceService
+    AdminResourceService(db).adjust_single(country="France", resource="happiness", delta=-2,
+                                            actor_id=10)
+    await _route(env, "triggers:facts")
+    text = query.edit_message_text.await_args.args[0]
+    assert "Move 1" in text
+    assert "admin_resource" in text
+    assert "event:1" in text
+    assert _callbacks(query) == ["admin:triggers:home"]
+
+
+@pytest.mark.anyio("asyncio")
 async def test_routed_create_reload_edit_toggle_stale_and_help(tmp_path):
     env = _setup(tmp_path, long=True)
     config, db, context, query, _, country, decision = env

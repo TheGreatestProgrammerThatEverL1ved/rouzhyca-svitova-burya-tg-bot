@@ -16,12 +16,9 @@ from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from ..application import OwnershipService
+from ..application.admin_resources import AdminResourceService
 from ..config import BotConfig
 from ..database import Database, country_record_from_template
-from ..domain.campaign_modifiers import (
-    resolve_all_effective_modifiers,
-    resolve_effective_modifiers,
-)
 from ..domain.expressions import (
     evaluate_condition as domain_evaluate_condition,
     evaluate_numeric as domain_evaluate_numeric,
@@ -33,18 +30,17 @@ from ..keyboards import admin_panel_keyboard
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import BASE_RESOURCES
 from ..domain.resources import (
-    MILITARY_RESOURCES, ResourceBalanceError, apply_resource_change, cap_exempt_balance,
-    change_cap_exempt, regular_balance, total_military_strength, is_reserved_pool_name,
+    MILITARY_RESOURCES, ResourceBalanceError, cap_exempt_balance,
+    regular_balance, total_military_strength, is_reserved_pool_name,
 )
 from ..domain.wars import is_reserved_country_name
 from ..presentation import describe_country
 from ..resource_filters import (
     all_resource_names as _all_resource_names,
     resource_list_for_country,
-    resource_storage_for_country,
     shared_base_resources as _shared_base_resources,
 )
-from ..utils import build_country, enforce_caps, format_resource_label, trade_from_record
+from ..utils import build_country, format_resource_label, trade_from_record
 from .admin_common import (
     _admin_state,
     _admin_translator,
@@ -4075,48 +4071,12 @@ async def _apply_resource_adjustment(
         if not country:
             return
 
-        def mutator(data: Dict[str, Dict]) -> None:
-            country_data = data.get("countries", {}).get(country)
-            if not country_data:
-                return
-            if pool == "cap_exempt":
-                before_value = cap_exempt_balance(country_data, resource)
-                change_cap_exempt(country_data, resource,
-                                  set_amount if set_amount is not None else delta,
-                                  set_value=set_amount is not None)
-            elif resource in MILITARY_RESOURCES:
-                before_value = total_military_strength(country_data, resource)
-                apply_resource_change(country_data, resource, delta)
-            else:
-                resources = resource_storage_for_country(country_data, resource)
-                try:
-                    before_value = int(resources.get(resource, 0))
-                except (TypeError, ValueError):
-                    before_value = 0
-                resources[resource] = before_value + delta
-            if caps_active:
-                payload = dict(country_data)
-                payload.setdefault("name", country)
-                country_obj = build_country(payload)
-                enforce_caps(
-                    country_obj,
-                    caps,
-                    resolve_effective_modifiers(data, country),
-                )
-                country_data.setdefault("resources", {}).update(country_obj.resources)
-            if pool == "cap_exempt":
-                after_value = cap_exempt_balance(country_data, resource)
-            elif resource in MILITARY_RESOURCES:
-                after_value = total_military_strength(country_data, resource)
-            else:
-                try:
-                    after_value = int(resources.get(resource, 0))
-                except (TypeError, ValueError):
-                    after_value = before_value + delta
-            changes[country] = (before_value, after_value)
-
         try:
-            db.update(mutator)
+            changes = AdminResourceService(db).adjust_single(
+                country=country, resource=resource, delta=delta, pool=pool,
+                set_amount=set_amount, caps=caps if caps_active else None,
+                actor_id=getattr(getattr(user_message, "from_user", None), "id", None),
+            )
         except ResourceBalanceError:
             if user_message is not None:
                 await user_message.reply_text(translate(
@@ -4327,79 +4287,24 @@ async def _apply_resource_adjustment(
                     return
                 condition_used = True
 
-            def mutator(data: Dict[str, Dict]) -> None:
-                nonlocal applied, total_countries
-                adjusted_countries: List[str] = []
-                before_values: Dict[str, int] = {}
-                intended_deltas: Dict[str, int] = {}
-                for country_name, country_data in data.get("countries", {}).items():
-                    if not expression_used:
-                        total_countries += 1
-                    disabled = set(country_data.get("disabled_resources", []))
-                    if skip_disabled and resource in disabled:
-                        continue
-                    if condition_expr and not expression_used:
-                        variables = _resource_expression_variables(
-                            country_data,
-                            allowed_identifiers or set(),
-                            global_values or {},
-                        )
-                        if not _evaluate_condition_expression(
-                            condition_expr, variables
-                        ):
-                            continue
-                    country_delta = delta
-                    if expression_used:
-                        country_delta = expression_deltas.get(country_name)
-                    if not country_delta:
-                        continue
-                    if resource in MILITARY_RESOURCES:
-                        before_value = total_military_strength(country_data, resource)
-                        apply_resource_change(country_data, resource, country_delta)
-                    else:
-                        resources = country_data.setdefault("resources", {})
-                        try:
-                            before_value = int(resources.get(resource, 0))
-                        except (TypeError, ValueError):
-                            before_value = 0
-                        resources[resource] = before_value + country_delta
-                    before_values[country_name] = before_value
-                    intended_deltas[country_name] = country_delta
-                    adjusted_countries.append(country_name)
-                    applied += 1
-
-                if caps_active:
-                    effective_by_country = resolve_all_effective_modifiers(data)
-                    for country_name in adjusted_countries:
-                        country_data = data["countries"][country_name]
-                        payload = dict(country_data)
-                        payload.setdefault("name", country_name)
-                        country_obj = build_country(payload)
-                        enforce_caps(
-                            country_obj,
-                            caps,
-                            effective_by_country.get(country_name, {}),
-                        )
-                        country_data.setdefault("resources", {}).update(
-                            country_obj.resources
-                        )
-
-                for country_name in adjusted_countries:
-                    country_data = data["countries"][country_name]
-                    resources = country_data.setdefault("resources", {})
-                    before_value = before_values[country_name]
-                    if resource in MILITARY_RESOURCES:
-                        after_value = total_military_strength(country_data, resource)
-                    else:
-                        try:
-                            after_value = int(resources.get(resource, 0))
-                        except (TypeError, ValueError):
-                            after_value = before_value + intended_deltas[country_name]
-                    if before_value != after_value:
-                        changes[country_name] = (before_value, after_value)
+            def eligible(_country_name, country_data):
+                if not condition_expr or expression_used:
+                    return True
+                variables = _resource_expression_variables(
+                    country_data, allowed_identifiers or set(), global_values or {}
+                )
+                return _evaluate_condition_expression(condition_expr, variables)
 
             try:
-                db.update(mutator)
+                changes, applied, counted = AdminResourceService(db).adjust_many(
+                    resource=resource, delta=delta,
+                    expression_deltas=expression_deltas if expression_used else None,
+                    skip_disabled=skip_disabled, eligible=eligible,
+                    caps=caps if caps_active else None,
+                    actor_id=getattr(getattr(user_message, "from_user", None), "id", None),
+                    count_countries=not expression_used,
+                )
+                total_countries += counted
             except ResourceBalanceError:
                 if user_message is not None:
                     await user_message.reply_text(translate(
@@ -4697,27 +4602,10 @@ async def _apply_extra_resources(
             return
         updates.append((resource_name, amount))
 
-    def mutator(data: Dict[str, Dict]) -> None:
-        country_data = data.get("countries", {}).get(country)
-        if not country_data:
-            return
-        extras = country_data.setdefault("extra_resources", {})
-        for resource_name, amount in updates:
-            if amount <= 0:
-                extras.pop(resource_name, None)
-            else:
-                extras[resource_name] = int(amount)
-        cleaned: Dict[str, int] = {}
-        for key, value in extras.items():
-            try:
-                amount_int = int(value)
-            except (TypeError, ValueError):
-                continue
-            if amount_int > 0:
-                cleaned[key] = amount_int
-        country_data["extra_resources"] = cleaned
-
-    db.update(mutator)
+    AdminResourceService(db).set_extra_resources(
+        country=country, updates=updates,
+        actor_id=getattr(getattr(user_message, "from_user", None), "id", None),
+    )
     snapshot = db.snapshot()
     info = snapshot.get("countries", {}).get(country)
     if not info:

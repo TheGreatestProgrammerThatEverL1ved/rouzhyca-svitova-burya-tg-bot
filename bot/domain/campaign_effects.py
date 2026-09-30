@@ -251,14 +251,19 @@ def apply_scheduled_effects(
             continue
         if not effect.is_due(move):
             continue
-        evaluation_state = deepcopy(state)
+        evaluation_state = deepcopy({key: value for key, value in state.items()
+                                     if key != "event_facts"})
+        if "event_facts" in state:
+            evaluation_state["event_facts"] = state["event_facts"]
         if effect.scope == GLOBAL_SCOPE:
             if not global_conditions_pass(effect.to_dict(), evaluation_state,
                                           context=EvaluationContext(None, move)):
                 _skip(result, effect, "conditions")
                 continue
             try:
-                apply_effects(state, effect.to_dict(), EvaluationContext(None, move))
+                apply_effects(state, effect.to_dict(), EvaluationContext(None, move),
+                              source_kind="scheduled_effect", source_id=f"{effect.id}:{move}",
+                              cause_id=f"scheduled:{effect.id}:{move}")
             except EffectError:
                 if effect.effects:
                     raise
@@ -305,7 +310,9 @@ def apply_scheduled_effects(
             if projection_has_negative(evaluation_state, country, definition):
                 _skip(result, effect, "negative_resource", country=country)
                 continue
-            apply_effects(state, definition, EvaluationContext(country, move))
+            apply_effects(state, definition, EvaluationContext(country, move),
+                          source_kind="scheduled_effect", source_id=f"{effect.id}:{move}:{country}",
+                          cause_id=f"scheduled:{effect.id}:{move}")
             result.applied.append(
                 {
                     "id": effect.id,

@@ -10,6 +10,7 @@ from uuid import uuid4
 from ..config import BotConfig
 from ..database import Database
 from ..domain.effects import apply_effects
+from ..domain.event_facts import source_refs
 from ..domain.moves import MoveResult
 from ..domain.state_changes import strict_conditions_pass
 from ..domain.structured_conditions import EvaluationContext
@@ -66,7 +67,9 @@ def dispatch_due_occurrences(state: dict[str, Any], entered_move: int,
             continue
         if occurrence["action"]["kind"] == "effects":
             try:
-                effects = apply_effects(state, occurrence["action"], context)
+                effects = apply_effects(state, occurrence["action"], context,
+                                        source_kind="trigger_occurrence", source_id=occurrence["id"],
+                                        cause_id=occurrence["id"])
             except (ValueError, TypeError, KeyError, AttributeError) as exc:
                 record["status"] = "failed"
                 record["result"] = {"move": entered_move, "reason": "invalid_effects",
@@ -146,6 +149,18 @@ class TriggerService:
         if not self._authorized(state, actor_user_id):
             raise PermissionError("Admin role required")
         return state.get("trigger_occurrences", {})
+
+    def recent_source_refs(self, *, actor_user_id: int, limit: int = 20) -> list[dict[str, Any]]:
+        state = self._database.snapshot()
+        if not self._authorized(state, actor_user_id):
+            raise PermissionError("Admin role required")
+        if not isinstance(state.get("event_facts", {}), Mapping):
+            raise ValueError("event_facts collection is malformed")
+        return sorted(source_refs(state), key=lambda item: (
+            item["move"],
+            int(item["id"].split(":", 1)[1]) if item["id"].startswith("event:") else -1,
+            item["id"],
+        ))[-limit:]
 
     def save(self, *, actor_user_id: int, candidate: Mapping[str, Any],
              expected_revision: int = 0) -> TriggerResult:

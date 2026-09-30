@@ -310,6 +310,8 @@
     "new": "➕ New Trigger",
     "definitions": "<b>Trigger definitions</b>",
     "occurrences": "<b>Trigger occurrences</b>",
+    "event_facts": "<b>Recent source facts</b>",
+    "event_fact_line": "Move {move} · {kind} · {country} · {source} · {event_id}",
     "status_pending": "pending",
     "status_applied": "applied",
     "status_skipped": "skipped",
