@@ -1178,6 +1178,8 @@ class Database:
         return is_registered_player(self.snapshot(), user_id)
 
     def update_global(self, updates: Dict[str, Any], *, cause_id: str | None = None) -> None:
+        if "move_number" in updates:
+            raise ValueError("move_number requires MoveService.progress")
         if "world_war" in updates:
             raise ValueError("world_war requires the Admin control")
         if "tension" in updates and type(updates["tension"]) is not int:
@@ -1193,6 +1195,8 @@ class Database:
         self.update(mutator)
 
     def delete_global(self, name: str) -> None:
+        if name == "move_number":
+            raise ValueError("move_number requires MoveService.progress")
         if name == "tension":
             raise ValueError("World Tension cannot be deleted")
         def mutator(data: Dict[str, Any]) -> None:

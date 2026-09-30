@@ -169,6 +169,7 @@
   },
   "admin_globals": {
     "protected_tension": "World Tension cannot be deleted.",
+    "protected_move_number": "Use Admin Next Move to advance the move number.",
     "reserved_world_war": "Use WT rules to control World War.",
     "integer_tension": "World Tension must be an integer.",
     "add_button": "➕ Add variable",

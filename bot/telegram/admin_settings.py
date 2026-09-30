@@ -42,6 +42,8 @@ def _build_global_variable_keyboard(
     _reset_keyboard_tokens(state, namespace)
     if values:
         for name in sorted(values.keys()):
+            if name == "move_number":
+                continue
             value = values[name]
             display = _format_global_variable_value(value, translate)
             token = _register_keyboard_token(state, namespace, name, prefix="g")
@@ -468,6 +470,11 @@ async def _admin_global_variables(
     if params[0] == "select" and len(params) > 1:
         token = params[1]
         variable = _resolve_keyboard_token(context, "admin:globals:select", token)
+        if variable == "move_number":
+            await query.answer(translate("admin_globals", "protected_move_number",
+                                         default="Use Admin Next Move to advance the move number."),
+                               show_alert=True)
+            return
         if not variable:
             await query.answer(
                 translate(
@@ -606,6 +613,11 @@ async def _admin_global_variables(
 
     if params[0] == "value":
         variable = state.get("variable")
+        if variable == "move_number":
+            await query.answer(translate("admin_globals", "protected_move_number",
+                                         default="Use Admin Next Move to advance the move number."),
+                               show_alert=True)
+            return
         if not variable:
             await query.answer(
                 translate(
@@ -656,6 +668,11 @@ async def _admin_global_variables(
     if params[0] == "delete":
         variable = state.get("variable")
         if variable:
+            if variable == "move_number":
+                await query.answer(translate("admin_globals", "protected_move_number",
+                                             default="Use Admin Next Move to advance the move number."),
+                                   show_alert=True)
+                return
             try:
                 db.delete_global(variable)
             except ValueError:
@@ -708,6 +725,11 @@ async def _handle_global_variable_name_input(
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
     name = name_text.strip()
+    if name == "move_number":
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_globals", "protected_move_number",
+                                                    default="Use Admin Next Move to advance the move number."))
+        return
     if name == "world_war":
         if user_message is not None:
             await user_message.reply_text(translate("admin_globals", "reserved_world_war",
@@ -795,6 +817,15 @@ async def _apply_global_variable_value(
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
     variable = state.get("variable")
+    if variable == "move_number":
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_globals", "protected_move_number",
+                                                    default="Use Admin Next Move to advance the move number."))
+        state.update({"flow": "global_variables", "stage": "list"})
+        state.pop("variable", None)
+        _clear_awaiting_input(context)
+        await _render_global_variable_menu(context, state, db)
+        return
     if not variable:
         if user_message is not None:
             await user_message.reply_text(
