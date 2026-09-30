@@ -420,13 +420,37 @@ class DatabaseNormalizer:
                  (cutover is None or not math.isfinite(cutover)))
                     or (coverage["status"] == "complete_from_start" and cutover is not None)):
                 raise ValueError("invalid completed-trade cutover")
-            records = data.get("completed_trades", {})
-            if not isinstance(records, dict) or any(
-                not isinstance(entry, dict) or key != entry.get("trade_id")
-                or not valid_completion(entry) for key, entry in records.items()
-            ):
-                raise ValueError("invalid completed-trade ledger")
-            data["completed_trades"] = records
+        records = data.get("completed_trades", {})
+        if not isinstance(records, dict) or any(
+            not isinstance(entry, dict) or key != entry.get("trade_id")
+            or not valid_completion(entry) for key, entry in records.items()
+        ):
+            raise ValueError("invalid completed-trade ledger")
+        sequence = data.setdefault("sequence", {})
+        if not isinstance(sequence, dict):
+            raise ValueError("invalid sequence")
+        ordered = sorted((entry for entry in records.values()
+                          if entry["provenance"] == "committed"),
+                         key=lambda entry: (entry["completed_at"], entry["trade_id"]))
+        existing = [entry["sequence"] for entry in ordered if "sequence" in entry]
+        if len(existing) != len(set(existing)):
+            raise ValueError("duplicate completed-trade sequence")
+        next_number = max(existing, default=0)
+        for entry in ordered:
+            if "sequence" not in entry:
+                next_number += 1
+                entry["sequence"] = next_number
+                pending_write = True
+        sequence_number = sequence.get("trade_completion_id", 0)
+        if type(sequence_number) is not int or sequence_number < 0:
+            raise ValueError("invalid completed-trade sequence")
+        if sequence_number < next_number:
+            sequence["trade_completion_id"] = next_number
+            pending_write = True
+        elif "trade_completion_id" not in sequence:
+            sequence["trade_completion_id"] = 0
+            pending_write = True
+        data["completed_trades"] = records
 
         global_vars = data.setdefault("global_variables", {})
         move_value = global_vars.get("move_number")
@@ -581,6 +605,16 @@ class DatabaseNormalizer:
                 if normalized != data[key]:
                     pending_write = True
                 data[key] = normalized
+        from .domain.trigger_counters import valid_progress
+        if "trigger_counter_progress" not in data:
+            data["trigger_counter_progress"] = {}
+            pending_write = True
+        progress = data.setdefault("trigger_counter_progress", {})
+        if not isinstance(progress, dict) or any(
+            not isinstance(key, str) or not valid_progress(value)
+            for key, value in progress.items()
+        ):
+            raise ValueError("invalid Trigger counter progress")
         if "spirits" not in data:
             data["spirits"] = {}
             pending_write = True

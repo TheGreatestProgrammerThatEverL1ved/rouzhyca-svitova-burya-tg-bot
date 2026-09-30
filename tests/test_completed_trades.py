@@ -40,7 +40,7 @@ def test_completion_is_committed_once_with_actual_offers_and_move(tmp_path, kind
     assert state["completed_trades"]["1"] == {
         "trade_id": "1", "from_country": "A", "to_country": "B", "trade_type": kind,
         "offer_from": {"money": 2}, "offer_to": {}, "completed_move": 4,
-        "completed_at": 12.5, "provenance": "committed",
+        "completed_at": 12.5, "provenance": "committed", "sequence": 1,
     }
     assert count_completed(state, "A") == count_completed(state, "B") == 1
     assert count_completed(state, "A", trade_type=kind, counterparty="B") == 1
@@ -51,6 +51,21 @@ def test_completion_is_committed_once_with_actual_offers_and_move(tmp_path, kind
     assert [ref["id"] for ref in source_refs(state, kind="trade_completed")] == ["completed_trade:1"]
     assert not any(fact["kind"] == "trade_completed" for fact in state["event_facts"].values())
     assert {fact["cause_id"] for fact in state["event_facts"].values()} == {"1"}
+
+
+def test_existing_committed_ledger_gets_stable_ordering_on_reload(tmp_path):
+    db = _db(tmp_path)
+    assert _execute(db, 1).status == "success"
+    old = db.snapshot()
+    old["completed_trades"]["1"].pop("sequence")
+    old["sequence"].pop("trade_completion_id")
+    db.replace_data(old)
+    first = db.snapshot()
+    assert first["completed_trades"]["1"]["sequence"] == 1
+    assert first["sequence"]["trade_completion_id"] == 1
+    assert Database(path=db.path, remote_mirror=None).snapshot() == first
+    assert _execute(db, 2).status == "success"
+    assert db.snapshot()["completed_trades"]["2"]["sequence"] == 2
 
 
 def test_failed_transfer_does_not_emit_resource_or_completion_fact(tmp_path):

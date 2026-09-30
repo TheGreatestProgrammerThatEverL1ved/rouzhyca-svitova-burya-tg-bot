@@ -14,7 +14,8 @@ from telegram.constants import ParseMode
 from ..application.triggers import TriggerService
 from ..domain.decision_branches import normalize_player_branch_effects
 from ..domain.target_slots import normalize_target_slots, validate_slot_effects
-from ..domain.triggers import TriggerError, normalize_definition, normalize_occurrence, normalize_source
+from ..domain.triggers import (COUNTER_KINDS, TriggerError, normalize_definition,
+                               normalize_occurrence, normalize_source)
 from .admin_common import (_admin_state, _build_list_keyboard, _clear_awaiting_input,
                            _display_input_prompt, _resolve_keyboard_token, _store_message_context)
 from .admin_help import render_admin_help
@@ -193,6 +194,52 @@ def _source_name(db, definition, state):
                decision_id=_safe(source["decision_id"]))
 
 
+def _counter_lines(db, state, source, definition_id=None):
+    if source.get("kind") not in COUNTER_KINDS:
+        return []
+    kind = source["kind"]
+    if kind == "resource_gain":
+        preview = _tr(state, "preview_resource_gain", country=_safe(source["country"]),
+                      resource=_safe(source["resource"]), pool=_safe(source["pool"]),
+                      sources=_safe(", ".join(source["source_kinds"])),
+                      threshold=source["threshold"])
+        excludes = _tr(state, "excludes_resource_gain")
+    elif kind == "construction_count":
+        preview = _tr(state, "preview_construction_count", country=_safe(source["country"]),
+                      types=_safe(", ".join(source["types"])), threshold=source["threshold"])
+        excludes = _tr(state, "excludes_construction_count")
+    else:
+        preview = _tr(state, "preview_completed_trade_count", country=_safe(source["country"]),
+                      types=_safe(", ".join(source["types"])),
+                      counterparty=_safe(source.get("counterparty", _tr(state, "any_counterparty"))),
+                      threshold=source["threshold"])
+        excludes = _tr(state, "excludes_completed_trade_count")
+    repeat = _tr(state, "repeat_once" if source["repeat"] == "once" else "repeat_each_threshold")
+    lines = [_tr(state, "counter_preview_heading"), preview, excludes,
+             _tr(state, "counter_repeat", repeat=repeat)]
+    snapshot = db.snapshot()
+    definitions = snapshot.get("trigger_definitions", {})
+    progress_records = snapshot.get("trigger_counter_progress", {})
+    definition = definitions.get(definition_id) if definition_id and isinstance(definitions, Mapping) else None
+    progress = (progress_records.get(definition_id)
+                if definition_id and isinstance(progress_records, Mapping) else None)
+    if (isinstance(definition, Mapping) and definition.get("source") == source
+            and isinstance(progress, Mapping)):
+        lines.append(_tr(state, "counter_progress", total=progress["total"],
+                         remainder=progress["remainder"], move=_safe(progress["move"] or "–")))
+        lines.append(_tr(state, "counter_cutover",
+                         event=progress["cutover_event_fact_id"],
+                         trade=progress["cutover_trade_sequence"],
+                         event_coverage=_safe(progress["event_coverage"]),
+                         trade_coverage=_safe(progress["trade_coverage"])))
+    else:
+        lines.append(_tr(state, "counter_new_cutover"))
+        lines.append(_tr(state, "counter_current_coverage",
+                         event_coverage=_safe(snapshot["event_fact_coverage"]["status"]),
+                         trade_coverage=_safe(snapshot["completed_trade_coverage"]["status"])))
+    return lines
+
+
 async def _definition(query, context, db, state, key):
     value, problem = _lookup(db, "definitions", key)
     state["selected_trigger"] = key
@@ -209,6 +256,7 @@ async def _definition(query, context, db, state, key):
              _source_name(db, value, state),
              _tr(state, "definition_status", status=_tr(state, "enabled" if value["enabled"] else "disabled")),
              _tr(state, "action_line", action=_action(state, value["action"]["kind"]))]
+    lines.extend(_counter_lines(db, state, value["source"], value["id"]))
     if value["source"]["kind"] == "decision_used":
         lines.insert(2, _tr(state, "delay_moves", delay=value["delay_moves"]))
     else:
@@ -294,6 +342,7 @@ async def _editor(query, context, db, state, *, message=None):
              source_line,
              _tr(state, "editor_conditions", count=len(draft.get("conditions", []))),
              _tr(state, "action_line", action=_action(state, action.get("kind", "—")))]
+    lines.extend(_counter_lines(db, state, source, draft.get("id")))
     lines.insert(3, _tr(state, "delay_moves", delay=draft.get("delay_moves", 1))
                  if source.get("kind") == "decision_used" else _tr(state, "immediate_availability"))
     if draft.get("conditions"):
@@ -589,6 +638,18 @@ async def handle_admin_triggers(query, params, context, config, db):
                              kind=_safe(fact["kind"]), country=_safe(fact["country"] or "–"),
                              source=_safe(f"{source['kind']}:{source['id']}"),
                              event_id=_safe(fact["id"])))
+            if fact["kind"] == "resource_changed":
+                payload = fact["payload"]
+                lines.append(_tr(state, "resource_fact_detail", resource=_safe(payload["resource"]),
+                                 requested=payload["requested_delta"], applied=payload["applied_delta"]))
+            elif fact["kind"] == "construction_completed":
+                payload = fact["payload"]
+                lines.append(_tr(state, "construction_fact_detail", resource=_safe(payload["resource"]),
+                                 quantity=payload["quantity"]))
+            elif fact["kind"] == "trade_completed":
+                lines.append(_tr(state, "trade_fact_detail", sequence=_safe(fact.get("trade_sequence")),
+                                 trade_type=_safe(fact.get("trade_type")),
+                                 counterparty=_safe(fact.get("related_id"))))
         await _show(query, context, state, "\n".join(lines),
                     _markup([(_tr(state, "back"), "home")]))
         return

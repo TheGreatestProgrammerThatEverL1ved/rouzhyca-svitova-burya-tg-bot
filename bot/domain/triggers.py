@@ -7,8 +7,15 @@ import json
 from typing import Any, Callable, Iterator, Mapping
 
 from .effects import normalize_effects
+from .resources import MILITARY_RESOURCES
 from .resolutions import normalize_resolution
 from .structured_conditions import normalize_conditions
+
+COUNTER_KINDS = {"resource_gain", "construction_count", "completed_trade_count"}
+RESOURCE_SOURCES = {"production", "decision_used", "resolution", "scheduled_effect",
+                    "deal_purchase", "completed_trade", "building_purchase", "wt_threshold",
+                    "long_war_penalty", "trigger_occurrence", "admin_resource",
+                    "admin_extra_resource"}
 
 
 class TriggerError(ValueError):
@@ -56,11 +63,15 @@ def normalize_source(raw: Any) -> dict[str, Any]:
         "world_war_war_active": {"kind", "country"},
         "war_duration": {"kind", "country", "minimum_moves", "repeat"},
         "wt_threshold_fired": {"kind", "country", "threshold"},
+        "resource_gain": {"kind", "country", "resource", "pool", "source_kinds",
+                          "threshold", "accumulation", "repeat"},
+        "construction_count": {"kind", "country", "types", "threshold", "repeat"},
+        "completed_trade_count": {"kind", "country", "types", "threshold", "repeat"},
     }
     expected = fields.get(kind)
     if expected is None:
         raise TriggerError("unsupported trigger source kind")
-    allowed = (expected, expected | {"with"}) if kind in {
+    allowed = (expected, expected | {"counterparty"}) if kind == "completed_trade_count" else (expected, expected | {"with"}) if kind in {
         "war_started", "war_ended", "world_war_war_active", "war_duration"
     } else (expected,)
     if set(raw) not in allowed:
@@ -98,7 +109,37 @@ def normalize_source(raw: Any) -> dict[str, Any]:
             source["repeat"] = raw["repeat"]
     elif kind == "wt_threshold_fired":
         source["threshold"] = _name(raw["threshold"], "WT threshold")
+    elif kind in COUNTER_KINDS:
+        source["threshold"] = _positive(raw["threshold"], "counter threshold")
+        if not isinstance(raw["repeat"], str) or raw["repeat"] not in {"each_threshold", "once"}:
+            raise TriggerError("invalid counter repeat policy")
+        source["repeat"] = raw["repeat"]
+        if kind == "resource_gain":
+            source["resource"] = _name(raw["resource"], "watched resource")
+            if not isinstance(raw["pool"], str) or raw["pool"] not in {"regular", "aggregate", "cap_exempt"}:
+                raise TriggerError("invalid watched pool")
+            source["pool"] = raw["pool"]
+            if source["pool"] != "regular" and source["resource"] not in MILITARY_RESOURCES:
+                raise TriggerError("watched pool is unavailable for this resource")
+            if raw["accumulation"] != "positive_applied_per_move":
+                raise TriggerError("invalid resource gain accumulation policy")
+            source["accumulation"] = raw["accumulation"]
+            source["source_kinds"] = _choices(raw["source_kinds"], RESOURCE_SOURCES, "resource sources")
+        else:
+            allowed_types = ({"factories", "military_factories", "shipyards"}
+                             if kind == "construction_count" else {"standard", "silent", "peace"})
+            source["types"] = _choices(raw["types"], allowed_types, "counter types")
+            if kind == "completed_trade_count" and "counterparty" in raw:
+                source["counterparty"] = _name(raw["counterparty"], "trade counterparty")
     return source
+
+
+def _choices(raw: Any, allowed: set[str], field: str) -> list[str]:
+    if (not isinstance(raw, list) or not raw or any(
+            not isinstance(item, str) or item not in allowed for item in raw)
+            or len(raw) != len(set(raw))):
+        raise TriggerError(f"invalid {field}")
+    return sorted(raw)
 
 
 def normalize_action(raw: Any) -> dict[str, Any]:
@@ -227,7 +268,8 @@ def _normalize_source_occurrence(raw: Mapping[str, Any], trigger: Mapping[str, A
     if source["kind"] not in {
         "opening_move", "spirit_changed", "spirit_tick", "world_war_changed",
         "war_started", "war_ended", "world_war_war_active", "war_duration",
-        "wt_threshold_fired"
+        "wt_threshold_fired", "resource_gain", "construction_count",
+        "completed_trade_count",
     }:
         raise TriggerError("unsupported occurrence source kind")
     occurrence_id = _name(raw["id"], "occurrence id")

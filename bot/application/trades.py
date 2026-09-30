@@ -238,9 +238,18 @@ class TradeService:
                                     trade.to_country if country_name == trade.from_country else trade.from_country))
         completed_at = self._clock()
         war_ended = _end_peace_war(state, trade, completed_at) if trade.trade_type == "peace" else None
+        sequence = state.setdefault("sequence", {}).get("trade_completion_id", 0) + 1
+        state["sequence"]["trade_completion_id"] = sequence
         ledger[trade.trade_id] = completion(
             trade, move=state["global_variables"]["move_number"], timestamp=completed_at,
+            sequence=sequence,
         )
+        state.setdefault("_trigger_source_refs", []).append({
+            "id": f"completed_trade:{trade.trade_id}", "kind": "trade_completed",
+            "move": state["global_variables"]["move_number"],
+            "trade_id": trade.trade_id, "trade_sequence": sequence,
+            "cause_id": trade.trade_id,
+        })
         if trade.trade_type == "standard":
             pending = state.setdefault("settings", {}).setdefault("pending_trade_broadcasts", [])
             if not isinstance(pending, list):

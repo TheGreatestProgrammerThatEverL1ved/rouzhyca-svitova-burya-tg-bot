@@ -5,7 +5,7 @@ from copy import deepcopy
 from collections import deque
 from dataclasses import dataclass
 from time import time
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 from uuid import uuid4
 
 from ..config import BotConfig
@@ -15,8 +15,9 @@ from ..domain.event_facts import append_fact, source_refs, valid_fact
 from ..domain.moves import MoveResult, current_move
 from ..domain.state_changes import strict_conditions_pass
 from ..domain.structured_conditions import EvaluationContext
+from ..domain.trigger_counters import crossings, new_progress
 from ..domain.triggers import (TriggerError, normalize_definition, normalize_occurrence,
-                               schedule_source, source_candidates, valid_records)
+                               schedule_source, source_candidates, valid_records, COUNTER_KINDS)
 from ..roles import role_ids_from_state
 from .resolutions import create_resolution_in_state
 
@@ -28,7 +29,8 @@ class TriggerResult:
 
 
 def dispatch_due_occurrences(state: dict[str, Any], entered_move: int,
-                             result: MoveResult, *, only_ids: set[str] | None = None) -> bool:
+                             result: MoveResult, *, only_ids: set[str] | None = None,
+                             after_effect: Callable[[dict[str, Any], int], None] | None = None) -> bool:
     """Resolve due snapshots within the caller's move transaction.
 
     Returns whether an effect bundle applied, so the caller can repeat cap handling.
@@ -72,6 +74,7 @@ def dispatch_due_occurrences(state: dict[str, Any], entered_move: int,
             result.skipped_triggers.append(deepcopy(record))
             continue
         if occurrence["action"]["kind"] == "effects":
+            first_effect_fact = state.get("sequence", {}).get("event_fact_id", 0)
             try:
                 effects = apply_effects(state, occurrence["action"], context,
                                         source_kind="trigger_occurrence", source_id=occurrence["id"],
@@ -82,6 +85,8 @@ def dispatch_due_occurrences(state: dict[str, Any], entered_move: int,
                                     "detail": str(exc)}
                 result.failed_triggers.append(deepcopy(record))
                 continue
+            if after_effect is not None:
+                after_effect(state, first_effect_fact)
             record["status"] = "applied"
             record["result"] = {"move": entered_move, "effects": effects}
             result.applied_triggers.append(deepcopy(record))
@@ -131,7 +136,8 @@ def dispatch_due_occurrences(state: dict[str, Any], entered_move: int,
 def dispatch_committed_sources(state: dict[str, Any], previous: Mapping[str, Any],
                                transition_refs: list[dict[str, Any]], *,
                                result: MoveResult | None = None,
-                               mark_progress: bool = False) -> bool:
+                               mark_progress: bool = False,
+                               after_effect: Callable[[dict[str, Any], int], None] | None = None) -> bool:
     """Consume newly committed facts and transitions within the current JSON transaction."""
     definitions = sorted(valid_records(state.get("trigger_definitions", {}), normalize_definition),
                          key=lambda item: item["id"])
@@ -156,7 +162,8 @@ def dispatch_committed_sources(state: dict[str, Any], previous: Mapping[str, Any
                 raise TriggerError(f"missing or invalid source fact: event:{number}")
             queue.append({"id": fact["id"], "kind": fact["kind"], "move": fact["move"],
                           "country": fact["country"], "related_id": fact["related_id"],
-                          "payload": fact["payload"], "cause_id": fact["cause_id"]})
+                          "payload": fact["payload"], "source": fact["source"],
+                          "cause_id": fact["cause_id"]})
         cursor = latest
         for threshold, receipt in sorted(state.get("wt_threshold_receipts", {}).items()):
             if threshold not in seen_receipts:
@@ -181,7 +188,9 @@ def dispatch_committed_sources(state: dict[str, Any], previous: Mapping[str, Any
             (definition, identity, related_id)
             for definition in definitions
             if definition["enabled"] and definition["source"]["kind"] != "decision_used"
-            for identity, related_id in source_candidates(state, definition, ref)
+            for identity, related_id in (
+                crossings(state, definition, ref) if definition["source"]["kind"] in COUNTER_KINDS
+                else source_candidates(state, definition, ref))
         ]
         parent_chain = chains.get(ref["cause_id"], ())
         created_ids = []
@@ -201,7 +210,8 @@ def dispatch_committed_sources(state: dict[str, Any], previous: Mapping[str, Any
             created_ids.append(occurrence["id"])
         for occurrence_id in created_ids:
             applied = (dispatch_due_occurrences(state, current_move(state), result,
-                                               only_ids={occurrence_id}) or applied)
+                                               only_ids={occurrence_id},
+                                               after_effect=after_effect) or applied)
             collect()
     if mark_progress:
         state["_trigger_dispatch_progress"] = {
@@ -313,6 +323,13 @@ class TriggerService:
                 spirit = state.get("spirits", {}).get(source["spirit_id"])
                 if not isinstance(spirit, Mapping) or spirit.get("country") != source["country"]:
                     raise TriggerError("source Spirit identity is missing or belongs to another country")
+            if needs_live_source and source["kind"] == "resource_gain":
+                country = state["countries"][source["country"]]
+                if (source["resource"] not in country.get("resources", {})
+                        and source["resource"] not in country.get("extra_resources", {})):
+                    raise TriggerError("watched resource is missing")
+            if needs_live_source and source.get("counterparty") not in (None, *state.get("countries", {})):
+                raise TriggerError("trade counterparty is missing")
             if needs_live_source and "with" in source and source["with"] not in state.get("countries", {}) \
                     and source["with"] != "Non-player country":
                 raise TriggerError("source war opponent is missing")
@@ -320,6 +337,14 @@ class TriggerService:
                     and source["threshold"] not in state.get("wt_thresholds", {})):
                 raise TriggerError("source WT threshold is missing")
             definitions[trigger_id] = payload
+            progress = state.setdefault("trigger_counter_progress", {})
+            if source["kind"] in COUNTER_KINDS:
+                if existing is None or source != normalized_existing["source"] or trigger_id not in progress:
+                    progress[trigger_id] = new_progress(state, revision)
+                else:
+                    progress[trigger_id]["revision"] = revision
+            else:
+                progress.pop(trigger_id, None)
             result = TriggerResult("created" if existing is None else "updated", deepcopy(payload))
 
         self._database.commit(mutate)
@@ -381,6 +406,7 @@ class TriggerService:
                     result = TriggerResult("referenced", deepcopy(existing))
                 else:
                     del definitions[trigger_id]
+                    state.setdefault("trigger_counter_progress", {}).pop(trigger_id, None)
                     result = TriggerResult("deleted", deepcopy(existing))
 
         self._database.commit(mutate)

@@ -112,9 +112,28 @@ class MoveService:
                     raise ValueError("duplicate resolution for consumed decision")
                 result.created_resolution_ids.append(created.resolution["id"])
             first_trigger_event = state["sequence"].get("event_fact_id", 0)
+            def cap_trigger_effect(next_state: dict[str, Any], since_sequence: int) -> None:
+                if not effective_caps or not any(
+                    (fact := next_state["event_facts"].get(f"event:{number}"))
+                    and fact["kind"] == "resource_changed"
+                    and fact["payload"]["applied_delta"] > 0
+                    for number in range(since_sequence + 1,
+                                        next_state["sequence"].get("event_fact_id", since_sequence) + 1)
+                ):
+                    return
+                cap_modifiers = resolve_all_effective_modifiers(deepcopy(next_state))
+                haircuts: dict[tuple[str, str], int] = {}
+                for name, info in next_state.get("countries", {}).items():
+                    before_cap = {resource: resource_value(info, resource)
+                                  for resource in set(BASE_RESOURCES) | info.get("extra_resources", {}).keys()}
+                    enforce_caps(info, effective_caps, cap_modifiers.get(name, {}))
+                    for resource, before in before_cap.items():
+                        haircuts[name, resource] = max(0, before - resource_value(info, resource))
+                reconcile_caps(next_state, since_sequence=since_sequence, haircuts=haircuts)
+
             source_applied = dispatch_committed_sources(
                 state, source_before, state.pop("_trigger_source_refs", []),
-                result=result, mark_progress=True)
+                result=result, mark_progress=True, after_effect=cap_trigger_effect)
             legacy_applied = dispatch_due_occurrences(state, expected_move + 1, result)
             if source_applied or legacy_applied:
                 cap_modifiers = resolve_all_effective_modifiers(deepcopy(state))

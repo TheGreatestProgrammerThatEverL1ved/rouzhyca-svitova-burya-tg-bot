@@ -88,6 +88,18 @@ def mark_recovery_cutover(state: dict[str, Any]) -> None:
         "cutover_move": int(state["global_variables"]["move_number"]),
         "cutover_sequence": state["sequence"].get("event_fact_id", 0),
     }
+    from .trigger_counters import valid_progress
+    for progress in state.get("trigger_counter_progress", {}).values():
+        if not valid_progress(progress):
+            raise ValueError("invalid Trigger counter progress")
+        progress.update(
+            cutover_event_fact_id=state["sequence"].get("event_fact_id", 0),
+            cutover_trade_sequence=state["sequence"].get("trade_completion_id", 0),
+            last_event_fact_id=state["sequence"].get("event_fact_id", 0),
+            last_trade_sequence=state["sequence"].get("trade_completion_id", 0),
+            event_coverage="incomplete_before_cutover",
+            move=None, remainder=0,
+        )
 
 
 def resource_change(state: dict[str, Any], *, source_kind: str, source_id: str,
@@ -162,7 +174,8 @@ def source_refs(state: Mapping[str, Any], *, kind: str | None = None) -> Iterato
             continue
         ref = {"id": fact["id"], "kind": fact["kind"], "move": fact["move"],
                "country": fact["country"], "related_id": fact["related_id"],
-               "source": fact["source"], "cause_id": fact["cause_id"]}
+               "source": fact["source"], "payload": fact["payload"],
+               "cause_id": fact["cause_id"]}
         if emit(ref):
             yield ref
     for use in state.get("control_decision_history", {}).get("uses", []):
@@ -181,6 +194,8 @@ def source_refs(state: Mapping[str, Any], *, kind: str | None = None) -> Iterato
         ref = {"id": f"completed_trade:{trade_id}", "kind": "trade_completed",
                "move": completion["completed_move"], "country": completion["from_country"],
                "related_id": completion["to_country"],
+               "trade_id": trade_id, "trade_sequence": completion.get("sequence"),
+               "trade_type": completion["trade_type"],
                "source": {"kind": "completed_trade", "id": trade_id},
                "cause_id": trade_id}
         if emit(ref):

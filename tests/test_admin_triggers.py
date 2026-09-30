@@ -104,6 +104,7 @@ async def test_recent_fact_diagnostic_shows_source_and_move(tmp_path):
     assert "Move 1" in text
     assert "admin_resource" in text
     assert "event:1" in text
+    assert "requested -2, applied -2" in text
     assert _callbacks(query) == ["admin:triggers:home"]
 
 
@@ -624,7 +625,8 @@ def test_bilingual_help_examples_use_actual_parsers(tmp_path):
         sources = [normalize_source(json.loads(example)) for example in re.findall(
             r'<code>(\{"kind":.*?\})</code>', text)]
         assert {item["kind"] for item in sources} >= {
-            "spirit_tick", "world_war_war_active", "world_war_changed", "opening_move"}
+            "spirit_tick", "world_war_war_active", "world_war_changed", "opening_move",
+            "resource_gain", "construction_count", "completed_trade_count"}
         assert parse_conditions('tree: {"war_duration":{"country":"acting","op":">=","moves":4}}')
         assert parse_branch_effects(
             'effects: [{"type":"set_country_flag","target":"acting",'
@@ -658,6 +660,32 @@ async def test_admin_authors_and_views_opening_source_in_existing_editor(tmp_pat
     await _route(env, selected.split("admin:", 1)[1])
     shown = query.edit_message_text.await_args.args[0]
     assert "opening_move" in shown and "Due move: 2" in shown
+
+
+@pytest.mark.anyio("asyncio")
+async def test_counter_preview_cutover_and_progress_in_admin_editor(tmp_path):
+    env = _setup(tmp_path)
+    _, db, context, query, _, country, _ = env
+    source = {"kind": "resource_gain", "country": country, "resource": "happiness",
+              "pool": "regular", "source_kinds": ["admin_resource"], "threshold": 10,
+              "accumulation": "positive_applied_per_move", "repeat": "each_threshold"}
+    await _route(env, "triggers:new")
+    await _type(env, "name", "Happiness gain")
+    await _type(env, "source", json.dumps(source))
+    await _route(env, "triggers:editor")
+    shown = query.edit_message_text.await_args.args[0]
+    assert "positive applied" in shown and "earlier facts do not count" in shown
+    assert "admin_resource" in shown
+    await _type(env, "effects", "add money:1")
+    await _route(env, "triggers:save")
+    definition = next(iter(db.snapshot()["trigger_definitions"].values()))
+    shown = query.edit_message_text.await_args.args[0]
+    assert "Cutover: event #" in shown and "Progress: 0 crossings" in shown
+    from bot.application.admin_resources import AdminResourceService
+    AdminResourceService(db).adjust_single(country=country, resource="happiness", delta=10)
+    await _route(env, "triggers:detail")
+    assert "Progress: 1 crossings" in query.edit_message_text.await_args.args[0]
+    assert db.snapshot()["trigger_definitions"][definition["id"]]["revision"] == 1
 
 
 @pytest.mark.anyio("asyncio")

@@ -10,12 +10,13 @@ from ..models import Trade
 TRADE_TYPES = {"standard", "silent", "peace"}
 
 
-def completion(trade: Trade, *, move: int, timestamp: float) -> dict[str, Any]:
+def completion(trade: Trade, *, move: int, timestamp: float, sequence: int) -> dict[str, Any]:
     return {
         "trade_id": trade.trade_id, "from_country": trade.from_country,
         "to_country": trade.to_country, "trade_type": trade.trade_type,
         "offer_from": dict(trade.offer_from), "offer_to": dict(trade.offer_to),
         "completed_move": move, "completed_at": timestamp, "provenance": "committed",
+        "sequence": sequence,
     }
 
 
@@ -45,7 +46,9 @@ def valid_completion(entry: Any) -> bool:
     if entry.get("provenance") == "committed":
         return (type(entry.get("completed_move")) is int and entry["completed_move"] >= 1
                 and type(entry.get("completed_at")) in (int, float)
-                and math.isfinite(entry["completed_at"]))
+                and math.isfinite(entry["completed_at"])
+                and ("sequence" not in entry or
+                     type(entry["sequence"]) is int and entry["sequence"] >= 1))
     provenance = entry.get("provenance")
     return (isinstance(provenance, str)
             and provenance in {"legacy_pending_broadcast", "legacy_standard_archive"}
