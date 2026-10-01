@@ -587,13 +587,36 @@ independent review. **Phase 9 stays HOLD, production import 0/18.**
 
 ---
 
+# Prerequisite before Phase 9 — One-time campaign bootstrap
+
+Authorized starting checkpoint: `39f90cae0b8a14314a57ad7d3153a3042349c1b9`.
+Implement an explicit `campaign_bootstrap` bundle with versioned `dataset_id`,
+complete initial countries and persisted Decision/Spirit/Trigger definitions.
+Reuse authoring validators; validate cross-references before one atomic save with
+`campaign_bootstrap_receipt`. Settings/roles alone remain fresh; persisted campaign
+evidence and a retained `campaign_state_seen` guard protect played/deleted legacy
+campaigns. Matching receipts preserve edits/deletions; existing campaigns and
+mismatched IDs receive no imported definitions. Legacy seed behavior stays intact.
+No automatic opening move, gameplay facts, production dossier or migration engine.
+
+Done when: generic-fixture startup/reload/no-op/edit/delete/reference/save-failure
+and fake-R2 tests pass, plus affected D/E/T/P/O/U/S gates, full hermetic suite,
+deterministic simulation, compile/JSON/contracts/diff checks. See
+[configuration documentation](../../configuration/CAMPAIGN_BOOTSTRAP.md) and STATUS
+for current evidence. Stop after commit/push and independent-review handoff;
+**Phase 9 stays HOLD — 0/18 imported**. The historical HOLD document stays intact.
+
+---
+
 # Phase 9 — 1910 country data import
 
 Current import gate: accepted gameplay prerequisites are complete, including
 country fixed caps and clarification `13b9764...`. The fresh import attempt is
-HOLD on the verified first-campaign production-bootstrap boundary described in
-[PHASE9_IMPORT_HOLD.md](PHASE9_IMPORT_HOLD.md); obtain authorization for that
-bounded prerequisite before changing startup policy. Production import is 0/18.
+HOLD after the verified first-campaign production-bootstrap boundary described in
+[PHASE9_IMPORT_HOLD.md](PHASE9_IMPORT_HOLD.md). The separately authorized bootstrap
+prerequisite is implemented and **PASS-ready for independent review**, not yet
+independently accepted. Production import is 0/18. Do not resume import until
+independent acceptance and a fresh session from the new checkpoint.
 The Phase 9 scope and acceptance criteria below remain unchanged.
 
 ## Purpose

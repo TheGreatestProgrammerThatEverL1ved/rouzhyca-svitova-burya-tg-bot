@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field, StrictBool, ValidationError, root_validator, validator
+from pydantic import BaseModel, Field, StrictBool, StrictStr, ValidationError, root_validator, validator
 
 from .domain.campaign_modifiers import SUPPORTED_MODIFIER_KEYS
 from .domain.deals import normalize_deal
@@ -299,12 +299,19 @@ class CountryConfig(BaseModel):
     flag: str
     resources: Dict[str, int]
     description: str = ""
+    national_goal: str = ""
+    cap_exempt: Dict[str, int] = Field(default_factory=dict)
     extra_resources: Dict[str, int] = Field(default_factory=dict)
     disabled_resources: List[str] = Field(default_factory=list)
     can_trade: StrictBool = True
     resource_caps: Dict[str, ResourceCapConfig] = Field(default_factory=dict)
     modifiers: Optional[CountryModifiers] = None
     deals: List[DealConfig] = Field(default_factory=list)
+
+    @validator("cap_exempt", pre=True)
+    def _exempt_pools(cls, value: Any) -> Dict[str, int]:
+        from .domain.resources import normalize_cap_exempt
+        return normalize_cap_exempt(value)
 
     @validator("resource_caps", pre=True)
     def _fixed_caps(cls, value: Any) -> Dict[str, ResourceCapConfig]:
@@ -313,6 +320,25 @@ class CountryConfig(BaseModel):
     @validator("name")
     def _reserve_non_player_name(cls, value: str) -> str:
         require_playable_country_name(value)
+        return value
+
+
+class CampaignBootstrap(BaseModel):
+    """Opt-in, one-time complete campaign definitions; never a runtime mirror."""
+
+    dataset_id: StrictStr
+    countries: List[CountryConfig]
+    control_decisions: Dict[str, List[Dict[str, Any]]] = Field(default_factory=dict)
+    spirits: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
+    trigger_definitions: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
+
+    class Config:
+        extra = "forbid"
+
+    @validator("dataset_id")
+    def _identity(cls, value: str) -> str:
+        if not value.strip() or value != value.strip():
+            raise ValueError("dataset_id must be a stable non-empty identifier (include version)")
         return value
 
 
@@ -342,6 +368,7 @@ class BotConfig(BaseModel):
     tradable_resources: List[str] = Field(
         default_factory=lambda: list(DEFAULT_TRADABLE_RESOURCES)
     )
+    campaign_bootstrap: Optional[CampaignBootstrap] = None
     countries: List[CountryConfig] = Field(default_factory=list)
     seed_countries: List[str] = Field(default_factory=list)
     seed_players: List[PlayerSeed] = Field(default_factory=list)
@@ -349,6 +376,14 @@ class BotConfig(BaseModel):
     enable_i18n: bool = False
     default_language: str = "en"
     languages: Dict[str, LanguageMetadata] = Field(default_factory=dict)
+
+    @root_validator
+    def _separate_campaign_seeds(cls, values: Dict[str, Any]) -> Dict[str, Any]:
+        if values.get("campaign_bootstrap") is not None and any(
+            values.get(key) for key in ("seed_countries", "seed_players", "seed_global_variables")
+        ):
+            raise ValueError("campaign_bootstrap cannot be combined with legacy gameplay seeds")
+        return values
 
     @validator("seed_countries", each_item=True)
     def _reserve_non_player_seed_country(cls, value: str) -> str:
@@ -530,6 +565,15 @@ def _parse_admin_ids(raw_admins: Any, *, source: str) -> List[int]:
     return admin_ids
 
 
+def _unique_config_object(items: List[Any]) -> Dict[str, Any]:
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError(f"duplicate campaign configuration key: {key}")
+        result[key] = value
+    return result
+
+
 def load_config(path: Optional[Path] = None) -> BotConfig:
     """Load the bot configuration from JSON and environment variables.
 
@@ -596,14 +640,19 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
         try:
             config = BotConfig(**resolved_payload)
         except ValidationError as exc:
-            LOGGER.warning(
-                "Config file %s has invalid structure. Recreating with default configuration: %s",
-                config_path,
-                exc,
-            )
+            if config_payload.get("campaign_bootstrap") is not None:
+                LOGGER.error("Invalid campaign bootstrap configuration %s: %s", config_path, exc)
+            else:
+                LOGGER.warning(
+                    "Config file %s has invalid structure. Recreating with default configuration: %s",
+                    config_path, exc,
+                )
             raise
 
         return config
+
+    if isinstance(payload, Mapping) and payload.get("campaign_bootstrap") is not None:
+        payload = json.loads(raw_data, object_pairs_hook=_unique_config_object)
 
     if isinstance(payload, Mapping):
         templates = payload.get("countries")
@@ -626,6 +675,8 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
         try:
             return _build_config(payload)
         except ValidationError:
+            if isinstance(payload, Mapping) and payload.get("campaign_bootstrap") is not None:
+                raise
             payload = None
     else:
         LOGGER.warning(

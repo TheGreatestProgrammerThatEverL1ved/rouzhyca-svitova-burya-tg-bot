@@ -35,6 +35,7 @@ from .domain.ownership import (
     replace_countries,
     singular_player_country,
 )
+from .domain.decisions import normalize_decision
 from .domain.decision_history import count as decision_use_count, history as decision_history
 from .domain.event_facts import mark_recovery_cutover
 from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names
@@ -173,7 +174,12 @@ class Database:
         data = self._store.load()
         if data is None:
             raise RuntimeError("JSON store disappeared while loading")
+        from .campaign_bootstrap import campaign_evidence
+        seen_campaign = bool(campaign_evidence(data))
         data, pending_write, had_tradable_resources_key = self._normalizer.normalize(data)
+        if seen_campaign and not data.get("campaign_bootstrap_receipt") and not data.get("campaign_state_seen"):
+            data["campaign_state_seen"] = True
+            pending_write = True
         self._had_tradable_resources_key = had_tradable_resources_key
         self._pending_write_after_load = pending_write
         return data
@@ -231,6 +237,11 @@ class Database:
             previous_data = self._data
             next_data = deepcopy(previous_data)
             mutator(next_data)
+            from .campaign_bootstrap import campaign_evidence
+            if (not next_data.get("campaign_bootstrap_receipt")
+                    and not next_data.get("campaign_state_seen")
+                    and (campaign_evidence(previous_data) or campaign_evidence(next_data))):
+                next_data["campaign_state_seen"] = True
             if next_data.get("world_war") not in (0, 1) or type(next_data["world_war"]) is not int:
                 raise ValueError("world_war must be 0 or 1")
             definitions = validate_thresholds(next_data.get("wt_thresholds"))
@@ -716,116 +727,7 @@ class Database:
             decision = {**existing, **supplied}
             if "one_time" in supplied and "max_uses" not in supplied:
                 decision.pop("max_uses", None)
-        name = str(decision.get("name", "")).strip()
-        description = str(decision.get("description", "")).strip()
-        changes_raw = decision.get("resource_changes", {})
-        if not isinstance(changes_raw, dict):
-            raise ValueError("resource_changes must be a mapping")
-        changes: Dict[str, int] = {}
-        for resource, delta in changes_raw.items():
-            if resource is None:
-                continue
-            key = str(resource).strip()
-            if not key:
-                continue
-            try:
-                changes[key] = int(delta)
-            except (TypeError, ValueError) as exc:
-                raise ValueError("resource change values must be integers") from exc
-        global_raw = decision.get("global_changes", {})
-        if not isinstance(global_raw, dict):
-            raise ValueError("global_changes must be a mapping")
-        global_changes: Dict[str, int] = {}
-        for variable, delta in global_raw.items():
-            if variable is None:
-                continue
-            key = str(variable).strip()
-            if not key:
-                continue
-            try:
-                global_changes[key] = int(delta)
-            except (TypeError, ValueError) as exc:
-                raise ValueError("global change values must be integers") from exc
-        country_changes_raw = decision.get("country_resource_changes", {})
-        if isinstance(country_changes_raw, list):
-            country_changes_entries = country_changes_raw
-        elif isinstance(country_changes_raw, dict):
-            country_changes_entries = [
-                {"country": country_name, "resources": resources}
-                for country_name, resources in country_changes_raw.items()
-            ]
-        else:
-            raise ValueError("country_resource_changes must be a mapping or list")
-        country_resource_changes: Dict[str, Dict[str, int]] = {}
-        for entry in country_changes_entries:
-            if not isinstance(entry, dict):
-                continue
-            country_name = str(entry.get("country", "")).strip()
-            if not country_name:
-                continue
-            resources = entry.get("resources")
-            if isinstance(resources, dict):
-                resource_items = resources.items()
-            else:
-                resource = entry.get("resource")
-                delta = entry.get("delta")
-                resource_items = [(resource, delta)]
-            for resource, delta in resource_items:
-                if resource is None:
-                    continue
-                resource_key = str(resource).strip()
-                if not resource_key:
-                    continue
-                try:
-                    country_resource_changes.setdefault(country_name, {})[resource_key] = int(delta)
-                except (TypeError, ValueError) as exc:
-                    raise ValueError(
-                        "country resource change values must be integers"
-                    ) from exc
-        from .domain.structured_conditions import normalize_conditions
-        from .domain.effects import normalize_effects
-        from .domain.target_slots import normalize_runtime_definition
-        conditions = normalize_conditions(decision.get("conditions"), validate_legacy=False)
-        effects = normalize_effects(decision.get("effects", []))
-        enabled = bool(decision.get("enabled", True))
-        if "max_uses" in decision:
-            max_uses_raw = decision.get("max_uses")
-        elif "one_time" in decision:
-            max_uses_raw = 1 if bool(decision.get("one_time", False)) else 0
-        else:
-            max_uses_raw = 1
-        try:
-            max_uses = int(max_uses_raw)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("max_uses must be an integer") from exc
-        if max_uses < 0:
-            max_uses = 0
-        payload = {
-            "number": number,
-            "name": name,
-            "description": description,
-            "enabled": enabled,
-            "max_uses": max_uses,
-            "resource_changes": changes,
-            "global_changes": global_changes,
-            "country_resource_changes": country_resource_changes,
-            "effects": effects,
-            "conditions": conditions,
-        }
-        runtime = normalize_runtime_definition(
-            {key: decision[key] for key in ("target_slots", "player_branch", "approval_stages",
-                                            "resolution_effects") if decision.get(key) is not None},
-            countries=self.snapshot().get("countries", {}))
-        if runtime["target_slots"] and any(
-            effect["type"] in {"add_resource", "set_resource", "add_cap_exempt", "set_cap_exempt", "set_country_flag"} and (
-                isinstance(effect["target"], dict) and "binding" in effect["target"]
-                or "resource" in effect and isinstance(effect["resource"], dict) and "binding" in effect["resource"])
-            for effect in effects
-        ):
-            raise ValueError("immediate effects cannot use next-move target bindings")
-        for key, value in runtime.items():
-            if value:
-                payload[key] = value
+        payload = normalize_decision(decision, countries=self.snapshot().get("countries", {}))
 
         def mutator(data: Dict[str, Any]) -> None:
             entries = data.setdefault("control_decisions", {}).setdefault(country, [])
@@ -1333,7 +1235,7 @@ def country_record_from_template(
         "name": template.name,
         "flag": template.flag,
         "resources": dict(template_data.get("resources", {})),
-        "cap_exempt": {"divisions": 0, "ships": 0},
+        "cap_exempt": normalize_cap_exempt(template.cap_exempt),
         "can_trade": template.can_trade,
         **({"resource_caps": resource_caps_to_dict(template.resource_caps)}
            if template.resource_caps else {}),
@@ -1417,8 +1319,12 @@ def _validate_seed_player_reservation(
         )
 
 
-def initialise_from_config(config: BotConfig, database: Database) -> None:
-    """Populate *database* with seed data defined in *config*."""
+def initialise_from_config(config: BotConfig, database: Database) -> Optional[str]:
+    """Apply opt-in campaign bootstrap, otherwise preserve legacy optional seeding."""
+
+    if config.campaign_bootstrap is not None:
+        from .campaign_bootstrap import initialise_campaign
+        return initialise_campaign(config, database)
 
     for template in config.countries:
         require_playable_country_name(template.name)

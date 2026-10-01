@@ -356,6 +356,13 @@ class DatabaseNormalizer:
                 require_playable_country_name(name)
                 if isinstance(record, dict):
                     require_playable_country_name(record.get("name"))
+        if "campaign_bootstrap_receipt" in data:
+            receipt = data["campaign_bootstrap_receipt"]
+            if (not isinstance(receipt, dict) or set(receipt) != {"dataset_id"}
+                    or not isinstance(receipt["dataset_id"], str)
+                    or not receipt["dataset_id"].strip()
+                    or receipt["dataset_id"] != receipt["dataset_id"].strip()):
+                raise ValueError("invalid campaign bootstrap receipt")
         had_tradable_resources_key = "tradable_resources" in data
         if not isinstance(data.get("tradable_resources"), list):
             data["tradable_resources"] = []

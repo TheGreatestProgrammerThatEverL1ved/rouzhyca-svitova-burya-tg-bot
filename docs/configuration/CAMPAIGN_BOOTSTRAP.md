@@ -1,0 +1,91 @@
+# One-time campaign bootstrap
+
+`config.json` may opt into `campaign_bootstrap`. No production 1910 bundle is
+installed by this prerequisite. Phase 9 remains HOLD, 0/18 imported.
+
+```json
+{
+  "campaign_bootstrap": {
+    "dataset_id": "my-campaign:v1",
+    "countries": [
+      {
+        "name": "Example",
+        "flag": "🏳️",
+        "description": "Full manual narrative",
+        "national_goal": "Campaign goal",
+        "resources": {"money": 100, "divisions": 10},
+        "cap_exempt": {"divisions": 3, "ships": 0},
+        "extra_resources": {},
+        "disabled_resources": [],
+        "can_trade": true,
+        "resource_caps": {"steel": {"max": 85}},
+        "deals": []
+      }
+    ],
+    "control_decisions": {},
+    "spirits": {},
+    "trigger_definitions": {}
+  }
+}
+```
+
+Countries use `CountryConfig`, including optional supported base `modifiers`.
+Omitted modifiers use `default_modifiers`. Country caps accept fixed min/max only.
+Decisions are grouped by exact country name, with the persisted fields accepted
+by the Admin authoring normalizer plus explicit stable `id` and positive
+`revision`. Numbers must be positive and unique within a country; Decision IDs
+must be unique across the bundle. Structured conditions, effects, branches,
+approvals, target slots and resolution effects use the existing engine formats.
+Spirits and Triggers are dictionaries keyed by their persisted `id`, carrying
+complete persisted definitions including `revision`. See the small executable
+[generic fixture](../../tests/fixtures/campaign_bootstrap.json) for all three
+collections. It is test data, not a production campaign.
+
+Do not combine this bundle with `seed_countries`, `seed_players` or
+`seed_global_variables`; clear those collections when opting in. Legacy
+`countries` are templates and are not imported in bundle mode. Without a bundle,
+all legacy seeding behavior remains, including recreation of missing seeds.
+Registration password and global cap defaults can still bootstrap fresh settings.
+
+## Installation and receipt
+
+Startup validates the entire bundle and its country/Decision/Spirit references,
+then installs it through the existing atomic JSON save. The top-level database
+receipt is `"campaign_bootstrap_receipt": {"dataset_id": "my-campaign:v1"}`.
+Definitions and receipt commit together; save failure rolls back memory and
+leaves the previous local file intact, so retry is safe. Normal asynchronous R2
+mirroring retains its existing local-commit/convergence semantics.
+
+A matching receipt makes later initialization a no-op, including after Admin
+edits or deletions. Configuration is an initializer; persisted balances, caps,
+access flags, definitions and policy become authoritative. Changing dataset ID
+returns/logs `dataset_mismatch` without migration, replacement or append. An
+existing campaign without a receipt returns/logs `existing_campaign` and imports
+nothing. Successful installation returns `applied`; a matching receipt returns
+`already_applied`.
+
+Freshness uses persisted state, never file existence. Settings, roles, tradable
+resources, global caps, translations and ordinary seed metadata are benign.
+Countries, players, progression/nondefault globals, history, definitions,
+occurrences, counters, effects, modifiers, wars, gameplay receipts, nondefault
+sequences and incomplete ledger coverage block bootstrap. Unknown nonempty schema
+extensions also block it. `campaign_state_seen: true` retains campaign evidence
+when a legacy campaign is observed on load or commit, even if its last country
+is subsequently deleted. It is an initialization guard, not a gameplay fact.
+Historical snapshots that already lost all evidence cannot be reconstructed;
+bootstrap never guesses missing history from timestamps.
+
+Bootstrap emits no gameplay facts and does not open move 1. Use the existing
+explicit Admin campaign initialization (`TriggerService.initialize_campaign`)
+for the opening action after installation.
+
+## Intentionally starting a fresh campaign
+
+Stop the bot and archive the full existing database, including its receipt and
+history. Provision an intentionally empty campaign storage location: both the
+local JSON location and the configured R2 database key/prefix must be empty (or
+use a separate R2 prefix for the new campaign), otherwise startup restores the old
+campaign. Configure and validate the new bundle, then start the bot normally.
+This is an operator-controlled campaign reset, not a dataset-ID upgrade. Deleting
+countries or changing the checked-in ID alone never resets an existing campaign.
+No running campaign is reset by this feature.

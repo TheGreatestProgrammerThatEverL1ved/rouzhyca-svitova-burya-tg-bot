@@ -94,6 +94,11 @@ The supported runtime is Python 3.12, declared in `.python-version` for local to
 
    The bot binds the webhook listener to `PORT` on `0.0.0.0` and registers `WEBHOOK_URL/<bot_token>` with Telegram. Installing `requirements.txt` includes the `rate-limiter`, `job-queue`, and `webhooks` extras required by the composed application. Startup fails early when `BOT_TOKEN` is missing. Game progress persists to the ignored `data/database.json`; back it up or configure R2 if it must survive loss of the local filesystem.
 
+For complete first-campaign definitions, use the opt-in
+[campaign bootstrap](docs/configuration/CAMPAIGN_BOOTSTRAP.md). It installs once
+with a durable dataset receipt and protects existing campaigns and later Admin
+edits/deletions. Legacy optional seeds keep their existing behavior.
+
 ## Deploying to Heroku
 
 1. **Set config vars**
