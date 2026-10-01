@@ -1,40 +1,110 @@
 # 1910 feature program — status
 
-Branch: `features-for-1910`. Starting remote checkpoint: `301eef114a6fc290d1de93e3796f9c2d09a6bde2`, verified with `git ls-remote origin refs/heads/features-for-1910` on 2026-10-01 before changes; the worktree was clean. Phase 1–8 previously accepted checkpoint: `f54028835353ce91945cfdafe569a663d215d189`.
+Branch: `features-for-1910`. Accepted Phase 1–8 checkpoint:
+`9741a5710f1378948e08e1674c246bb7841287fe`, including the Greece lifecycle
+refinement, independently accepted by the current user goal. Local HEAD and
+`origin/features-for-1910` both matched that SHA on 2026-10-01 before work;
+the worktree was clean.
 
-**Phase 8 / Step 8.4 was reopened narrowly because production-import review exposed the Greece lifecycle gap. The generic refinement and clean acceptance fixture now pass and are ready for independent re-review. This is not an independent Phase 8 PASS. Phase 9 remains HOLD, with 0/18 production countries/factions imported.**
+**Phase 9: HOLD on a newly verified country resource-cap capability gap.
+Production import coverage remains 0/18. The previous Greece HOLD is resolved
+and is not a blocker. Phase 9 is not PASS-ready.**
 
-## Generic capability and compatibility
+## Exact unsupported mechanic
 
-Transition Trigger sources `world_war_changed`, `spirit_changed`, `war_started` and `war_ended` optionally accept `repeat: "once"`. They use the existing occurrence key with a stable `once` source identity, scoped to Trigger ID/source kind, rather than a distinct transition fact ID. The first accepted matching transition consumes the source; skipped/failed results are terminal as before. Disabling/re-enabling, editing actions/conditions/country/selector, duplicate delivery and reload do not reset that receipt. Persistence failure rolls back the fact, occurrence and effects together and permits a safe retry.
+The corrected canonical dossier's starting-resource sections specify different
+iron (`steel`) maxima:
 
-No new persistence collection or schema migration is needed. Accepted occurrence/request snapshots remain immutable. Definitions without the option retain their exact normalized source shape and distinct-transition behavior. No occurrence-history scan, candidate-selection scan or move/cap scanning strategy changed; the policy only selects a constant source identity. A benchmark rerun is therefore not required for this bounded refinement.
+| Country | Canonical wording | Required maximum |
+| --- | --- | --- |
+| Австро-Угорщина | `Залізо: 130(200 max)` | 200 |
+| Бельгія | `Залізо: 35(не можете мати більше ніж 100)` | 100 |
+| Польща | `Залізо: 30(max 85)` | 85 |
+| УНР | `Залізо: 25(45 max при Австро-Угорщині)(80 при незалежності)` | 45 / 80 according to human-established political state |
+| Угорщина | `Залізо: 20(45 max при Австро-Угорщині)(85 при незалежності)` | 45 / 85 according to human-established political state |
 
-Admin authoring uses the existing Other source JSON editor. EN/UK Help includes a real once-only World War example, supported transition families, omission behavior and terminal consumption semantics. Both examples pass the actual parser; Help remains within 4096 characters (EN 3898, UK 3946). Existing authoring controls, roles and callback contracts are unchanged.
+Source: `docs/game-rules/Svitova_Burya_Countries.md`. These resource maxima are
+not classified as manual or Phase 10 work by `MANUAL_MECHANICS.md`,
+`RECONCILIATION.md`, `SOURCE_CORRECTIONS.md`, or `TODO_LOW_PRIORITY.md`.
+The manual construction restrictions and political independence adjudication
+remain separate; this finding does not authorize automating either.
 
-## Clean Greece acceptance
+Existing fixed caps are **global**, not country-specific:
 
-The synthetic `eirene_activated` resource is removed entirely from `tests/test_phase8_acceptance.py`. Greece uses only the actual Spirit plus two Admin-authored generic definitions:
+- `Database.get_resource_caps` / `set_resource_cap` store one shared mapping.
+- `bot/domain/economy.py:enforce_caps` uses that supplied mapping; only the
+  dynamic division/ship caps have country multipliers.
+- `CountryConfig` has no country resource-cap configuration.
+- `SUPPORTED_MODIFIER_KEYS` and `normalize_spirit` have no fixed steel-cap
+  primitive. A `steel_cap` Spirit or conditional modifier is rejected.
+- `normalize_source` does not accept a general `resource_changed` Trigger
+  source. Resource-gain counters are bounded gain-crossing mechanics, not a
+  replacement for authoritative country cap enforcement.
 
-- Inactive `Діти Ерени` activates on `world_war_changed` to 1 with `repeat: "once"`.
-- Existing `world_war_war_active` grants +20 steel/+25 divisions and deactivates the active Spirit in one reward commit, independently of event order.
+## Isolated reproduction
 
-Tests prove war-first and World-War-first orderings, activation before reward, reload between activation and reward, reload after completion, duplicate first-transition delivery both before and after reward, later flag 1→0→1 with the original war still active, and flag 1→0/peace/later 0→1/new war. Completed lifecycles remain inactive with one reward and unchanged accepted occurrences. Separate fixture assertions compare country/global state before and after authoring and require exactly the canonical Spirit and two generic definitions: no extra resource, fake global, dummy Spirit or player-visible lifecycle marker. Neutral recurring Greece choices remain manual.
+Pure cap enforcement with the accepted happiness/divisions/ships mapping leaves
+steel balances Belgium 135, Poland 130, Austria-Hungary 255, Germany 160 intact.
+Adding shared `steel: {"max": 100}` changes **all four** to 100, including Germany.
+Thus the existing fixed-cap configuration cannot preserve these distinct limits.
 
-The rest of Step 8.4 was re-reviewed and passed unchanged: Russia duration/restarted/overlapping wars; Ottoman timed choices, pending requests and foreign approvals; Britain exact bands, recurring effects and fixed Deals; Poland requested happiness and built-infrastructure counters; USA move-5 trade access; Romania authoritative five-trade readiness. The isolated combined Phase 8 simulation still matches across two runs with legacy follow-up, scheduled effects, WT/war accounting, caps and manual boundaries.
+An additional real-service probe used `Database(..., remote_mirror=None)` in a
+temporary directory, `TriggerService.save`, and `AdminResourceService.adjust_single`:
+
+- `resource_gain`, threshold 1, `positive_applied_per_move`, `each_threshold`,
+  all accepted gameplay resource-source kinds;
+- condition acting-country steel >100; action exact-set steel=100;
+- +100 steel from 35 reaches 100 through the authored Trigger;
+- a subsequent legitimate +300 request raises
+  `Trigger dependency limit at event:3 (probe)` and rolls the transaction back.
+
+The workaround therefore rejects valid resource operations and scales with units
+gained. Importing it would not faithfully implement a cap. No probe state or
+temporary file was retained, and no production/test/engine configuration changed.
+
+## Import representation and remaining acceptance
+
+Proposed representation, not implemented: a narrow deterministic builder that
+reads canonical Markdown country/decision/Spirit names, complete descriptions,
+national goals and starting resources, combined with checked-in JSON definitions
+for accepted executable mechanics. Production definitions must have source
+references; the completeness audit must derive source coverage independently.
+No Phase 8 fixture data has been copied as production import data.
+
+All 18-country completeness, production normalize/reload/rendering, imported
+behavior and simulation gates remain outstanding. Manual portions, Belgium 12/13,
+unknown effects, resolved Q1–Q6, accepted Greece/Poland/Britain/Russia/Ottoman/USA/
+Romania mappings, and deferred Phase 10 boundaries must be preserved.
 
 ## Validation
 
-- Pre-change focused baseline: `.venv/bin/python -m pytest -q tests/test_trigger_sources.py tests/test_phase8_acceptance.py tests/test_admin_triggers.py tests/test_i18n.py tests/test_i18n_contract.py`: **85 passed**.
-- Final focused transition/Step 8.4/Admin/i18n: `.venv/bin/python -m pytest -q tests/test_trigger_sources.py tests/test_phase8_acceptance.py tests/test_admin_triggers.py tests/test_admin_help.py tests/test_i18n.py tests/test_i18n_contract.py`: **112 passed**. Covers ordinary transition recurrence, once-only policy validation, normalization/reload, immutable pending requests, editing selectors, terminal skipped/failed receipts and save rollback/retry.
-- PLAN D + E + T + P + O + U + S gate: **307 passed** across the named decision, trade, economy, persistence, ownership, UI and system suites. The full suite below also includes newer trade/source/condition suites.
-- `.venv/bin/python -m pytest -q`: **1032 passed**.
-- `.venv/bin/python scripts/run_game_simulation.py --json`: **PASS**; legacy final digest `5bdf89ad4da6fd2cc3f1f2115f23550f90a3de1ebfe9cc91f23469f9395ed1e0`, Phase 7 scenario PASS, zero remote downloads/uploads. The full suite includes the twice-run composed Phase 8 deterministic simulation.
-- `.venv/bin/python -m compileall -q bot scripts tests`: passed; all **eight tracked JSON files** parse; EN/UK JSON comparison confirms only Trigger Help changed.
-- `git diff --check`: passed. Final diff is confined to generic transition policy, acceptance/regression tests, Trigger Help and this program's PLAN/STATUS. No Phase 9 import or speculative query/scripting engine work.
+- Focused existing cap/modifier/Spirit/counter/Phase 8 baseline:
+  `.venv/bin/python -m pytest -q tests/test_resource_caps.py tests/test_campaign_modifiers.py tests/test_spirits.py tests/test_trigger_counters.py tests/test_phase8_acceptance.py`:
+  **130 passed in 3.96s**.
+- The two isolated probes above reproduced the cap gap and counter rollback.
+- Full hermetic baseline: `.venv/bin/python -m pytest -q`:
+  **1032 passed in 16.81s**, including existing D + E + T + P + O + U + S,
+  callback/command/i18n contracts and composed Phase 8 deterministic tests.
+- `.venv/bin/python scripts/run_game_simulation.py --json`: **PASS**,
+  legacy digest `5bdf89ad4da6fd2cc3f1f2115f23550f90a3de1ebfe9cc91f23469f9395ed1e0`,
+  Phase 7 scenario included, zero remote downloads/uploads. This is an unchanged
+  baseline simulation, not an imported-1910 acceptance result.
+- `.venv/bin/python -m compileall -q bot scripts tests`: passed;
+  all **eight tracked JSON files** parse; `git diff --check`: passed.
+- No runtime scanning changed; no benchmark rerun is required for this
+  documentation-only HOLD checkpoint.
 
-No live database, Telegram, R2 or Heroku state was touched. No production country definitions or imported-data audits/tests were added. The Q4 documentation correction accepted at the starting checkpoint remains intact.
+No live Telegram, R2, Heroku, production database, or other remote runtime state
+was touched. Only this handoff changes.
 
 ## Next bounded step
 
-Stop for independent re-review of the reopened Phase 8 / Step 8.4 refinement. Phase 9 stays HOLD at 0/18 until that prerequisite is independently accepted and a later goal resumes import. Preserve resolved Q1–Q6 and manual boundaries. Do not begin Phase 10, merge, deploy, modify `main` or open a PR.
+Stop for independent review of the country-specific resource-cap gap, as required
+by the current goal's immediate-HOLD rule. A separately authorized and accepted
+generic prerequisite is needed before resuming the complete Phase 9 import,
+unless the user explicitly clarifies these source caps as manual. Do not silently
+downgrade them, hard-code country logic, invent hidden state, or broaden the engine
+inside Phase 9. Political-state changes must retain human adjudication.
+
+Do not begin Phase 10, final validation/refinement/operator reconciliation,
+history cleanup, PR, merge, deployment, or modifications to `main`.
