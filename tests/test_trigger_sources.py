@@ -12,7 +12,7 @@ from bot.application.triggers import TriggerService
 from bot.application.wt_rules import WtRuleService
 from bot.database import Database
 from bot.domain.structured_conditions import EvaluationContext, evaluate_tree
-from bot.domain.triggers import TriggerError
+from bot.domain.triggers import TriggerError, normalize_source
 from bot.application.decisions import DecisionWarService
 
 
@@ -321,15 +321,20 @@ def test_source_effects_feed_queue_and_cycles_roll_back(tmp_path):
     assert db.snapshot() == before
 
 
-def test_source_save_failure_rolls_back_fact_occurrence_and_effect(tmp_path, monkeypatch):
+@pytest.mark.parametrize("policy", [{}, {"repeat": "once"}])
+def test_source_save_failure_rolls_back_fact_occurrence_and_effect(tmp_path, monkeypatch, policy):
     db = _world(tmp_path)
-    _trigger(db, {"kind": "world_war_changed", "country": "A", "to": 1})
+    _trigger(db, {"kind": "world_war_changed", "country": "A", "to": 1, **policy})
     before = db.snapshot()
     monkeypatch.setattr(db, "_write", lambda: (_ for _ in ()).throw(OSError("disk failure")))
     with pytest.raises(OSError, match="disk failure"):
         WtRuleService(db).set_world_war(actor_user_id=10, expected=0, value=1)
     assert db.snapshot() == before
     assert Database(path=db.path, remote_mirror=None).snapshot() == before
+    monkeypatch.undo()
+    WtRuleService(db).set_world_war(actor_user_id=10, expected=0, value=1)
+    assert len(db.snapshot()["trigger_occurrences"]) == 1
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 1
 
 
 def test_request_save_failure_rolls_back_move_one_receipt_and_request(tmp_path, monkeypatch):
@@ -398,6 +403,108 @@ def test_source_edit_disable_and_duplicate_delivery_preserve_accepted_occurrence
     WtRuleService(db).set_world_war(actor_user_id=10, expected=0, value=1)
     assert len(db.snapshot()["trigger_occurrences"]) == 1
     assert db.snapshot()["countries"]["A"]["resources"]["money"] == 1
+
+
+@pytest.mark.parametrize("kind,fields", [
+    ("world_war_changed", {"to": 1}),
+    ("spirit_changed", {"spirit_id": "s", "active": True}),
+    ("war_started", {"with": "B"}),
+    ("war_ended", {}),
+])
+@pytest.mark.parametrize("once", [False, True])
+def test_transition_repeat_policy_is_durable_and_legacy_sources_recur(tmp_path, kind, fields, once):
+    db = _world(tmp_path)
+    if kind == "spirit_changed":
+        SpiritService(db).save(actor_user_id=10, candidate={
+            "id": "s", "country": "A", "name": "Spirit", "description": "",
+            "active": False, "modifiers": {}})
+    raw = {"kind": kind, "country": "A", **fields, **({"repeat": "once"} if once else {})}
+    assert normalize_source(raw) == raw
+    definition = _trigger(db, raw)
+    for cycle in range(2):
+        if kind == "world_war_changed":
+            WtRuleService(db).set_world_war(actor_user_id=10, expected=0, value=1)
+        elif kind == "spirit_changed":
+            revision = db.snapshot()["spirits"]["s"]["revision"]
+            SpiritService(db).set_active(actor_user_id=10, spirit_id="s", active=True,
+                                         expected_revision=revision)
+        else:
+            war = db.start_war("A", "B")
+            if kind == "war_ended":
+                db.end_war("A", "B", occurrence_id=war["id"])
+        state = db.snapshot()
+        assert state["trigger_definitions"][definition["id"]]["source"] == raw
+        assert len(state["trigger_occurrences"]) == (1 if once else cycle + 1)
+        assert state["countries"]["A"]["resources"]["money"] == (1 if once else cycle + 1)
+        if cycle == 0:
+            accepted = deepcopy(state["trigger_occurrences"])
+        elif once:
+            assert state["trigger_occurrences"] == accepted
+        db = Database(path=db.path, remote_mirror=None)
+        assert db.snapshot() == state
+        if kind == "world_war_changed":
+            WtRuleService(db).set_world_war(actor_user_id=10, expected=1, value=0)
+        elif kind == "spirit_changed":
+            revision = db.snapshot()["spirits"]["s"]["revision"]
+            SpiritService(db).set_active(actor_user_id=10, spirit_id="s", active=False,
+                                         expected_revision=revision)
+        elif kind == "war_started":
+            db.end_war("A", "B", occurrence_id=war["id"])
+
+
+@pytest.mark.parametrize("repeat", [None, False, 1, [], {}, "each_transition", "once_per_war"])
+def test_invalid_transition_repeat_policy_is_rejected(repeat):
+    with pytest.raises(TriggerError, match="repeat policy"):
+        normalize_source({"kind": "world_war_changed", "country": "A", "to": 1,
+                          "repeat": repeat})
+
+
+def test_once_transition_edit_does_not_reset_identity_or_pending_snapshot(tmp_path):
+    db = _world(tmp_path)
+    definition = _trigger(db, {"kind": "world_war_changed", "country": "A", "to": 1,
+                               "repeat": "once"}, action=_choice())
+    WtRuleService(db).set_world_war(actor_user_id=10, expected=0, value=1)
+    accepted = db.snapshot()
+    assert next(iter(accepted["trigger_occurrences"].values()))["status"] == "dispatched"
+    updated = TriggerService(db).save(actor_user_id=10, candidate={
+        **definition, "enabled": False, "action": _effect(99)}, expected_revision=1).definition
+    # Even selection changes retain the receipt for this definition/source kind.
+    updated = TriggerService(db).save(actor_user_id=10, candidate={
+        **updated, "enabled": True,
+        "source": {**updated["source"], "country": "B", "to": 0}},
+        expected_revision=2).definition
+    db = Database(path=db.path, remote_mirror=None)
+    WtRuleService(db).set_world_war(actor_user_id=10, expected=1, value=0)
+    WtRuleService(db).set_world_war(actor_user_id=10, expected=0, value=1)
+    state = db.snapshot()
+    assert state["trigger_occurrences"] == accepted["trigger_occurrences"]
+    assert state["resolutions"] == accepted["resolutions"]
+    assert state["countries"] == accepted["countries"]
+    request = next(iter(state["resolutions"].values()))
+    assert ResolutionService(db).respond(
+        resolution_id=request["id"], expected_revision=1, stage_id="choice",
+        expected_stage_revision=1, option_id="yes", actor_user_id=11).status == "resolved"
+
+
+@pytest.mark.parametrize("terminal", ["skipped", "failed"])
+def test_once_transition_terminal_failure_is_consumed_not_retried(tmp_path, terminal):
+    db = _world(tmp_path)
+    definition = _trigger(db, {"kind": "world_war_changed", "country": "A", "to": 1,
+                               "repeat": "once"},
+                          conditions=["money > 0"] if terminal == "skipped" else [],
+                          action={"kind": "effects", "effects": [
+                              {"type": "activate_spirit", "spirit_id": "missing"}]
+                          } if terminal == "failed" else _effect())
+    WtRuleService(db).set_world_war(actor_user_id=10, expected=0, value=1)
+    accepted = db.snapshot()["trigger_occurrences"]
+    assert next(iter(accepted.values()))["status"] == terminal
+    TriggerService(db).save(actor_user_id=10, candidate={
+        **definition, "conditions": [], "action": _effect()}, expected_revision=1)
+    db = Database(path=db.path, remote_mirror=None)
+    WtRuleService(db).set_world_war(actor_user_id=10, expected=1, value=0)
+    WtRuleService(db).set_world_war(actor_user_id=10, expected=0, value=1)
+    assert db.snapshot()["trigger_occurrences"] == accepted
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 0
 
 
 def test_opening_sources_run_before_due_decision_triggers_and_receive_move_caps(tmp_path):

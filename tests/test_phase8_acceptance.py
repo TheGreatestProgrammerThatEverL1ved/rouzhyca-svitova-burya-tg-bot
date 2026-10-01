@@ -71,7 +71,7 @@ def world(path):
                           "shipyards": 0, "ships": 5},
             "extra_resources": ({"imperial_influence": 50} if name == "Britain" else
                                 {"elite_support": 0} if name == "Poland" else
-                                {"eirene_activated": 0} if name == "Greece" else {}),
+                                {}),
             "disabled_resources": [], "modifiers": {}, "players": [], "deals": [],
             "can_trade": name != "USA",
         })
@@ -413,19 +413,37 @@ def test_ottoman_early_removal_requires_both_foreign_approvals(tmp_path, decline
 
 def greece(db):
     spirit(db, "children_of_eirene", "Greece", active=False)
-    source(db, "greece_activate", "Greece", {"kind": "world_war_changed", "to": 1},
-           effects=[effect("eirene_activated", 1),
-                    {"type": "activate_spirit", "spirit_id": "children_of_eirene"}],
-           conditions=[{"compare": {"left": {"resource": {"country": "acting", "name": "eirene_activated"}},
-                                    "op": "==", "right": {"number": 0}}}])
+    source(db, "greece_activate", "Greece", {
+        "kind": "world_war_changed", "to": 1, "repeat": "once"},
+        effects=[{"type": "activate_spirit", "spirit_id": "children_of_eirene"}])
     source(db, "greece_war_entry", "Greece", {"kind": "world_war_war_active"},
            effects=[effect("steel", 20), effect("divisions", 25),
                     {"type": "deactivate_spirit", "spirit_id": "children_of_eirene"}],
            conditions=[{"spirit": {"id": "children_of_eirene", "state": "active"}}])
 
 
+def test_greece_fixture_uses_only_canonical_visible_state_and_generic_sources(tmp_path):
+    db = world(tmp_path)
+    initial = db.snapshot()
+    greece(db)
+    state = reload(db).snapshot()
+    assert state["countries"] == initial["countries"]
+    assert state["global_variables"] == initial["global_variables"]
+    assert state["world_war"] == initial["world_war"]
+    assert set(state["spirits"]) == {"children_of_eirene"}
+    assert set(state["trigger_definitions"]) == {"greece_activate", "greece_war_entry"}
+    assert state["trigger_definitions"]["greece_activate"]["source"] == {
+        "kind": "world_war_changed", "country": "Greece", "to": 1, "repeat": "once"}
+    assert state["trigger_definitions"]["greece_activate"]["action"] == action(
+        {"type": "activate_spirit", "spirit_id": "children_of_eirene"})
+    assert state["trigger_definitions"]["greece_war_entry"]["action"] == action(
+        effect("steel", 20), effect("divisions", 25),
+        {"type": "deactivate_spirit", "spirit_id": "children_of_eirene"})
+
+
 @pytest.mark.parametrize("first", ["war", "world_war"])
-def test_greece_one_time_transition_both_orders(tmp_path, first):
+@pytest.mark.parametrize("peace", [False, True])
+def test_greece_one_time_transition_both_orders(tmp_path, first, peace):
     db = world(tmp_path)
     greece(db)
     assert occurrences(db, "greece_war_entry") == []
@@ -437,18 +455,44 @@ def test_greece_one_time_transition_both_orders(tmp_path, first):
     else:
         assert WtRuleService(db).set_world_war(actor_user_id=10, expected=0, value=1) == "updated"
         assert balance(db, "Greece", "steel") == 50
+        assert db.snapshot()["spirits"]["children_of_eirene"]["active"] is True
+        activated = db.snapshot()
+        db = reload(db)
+        assert db.snapshot() == activated
+        ref = next(source_refs(db.snapshot(), kind="world_war_changed"))
+        db.commit(lambda state: state.setdefault("_trigger_source_refs", []).extend([ref, ref]))
+        assert db.snapshot() == activated
         db.start_war("Greece", "Germany")
     assert (balance(db, "Greece", "steel"), balance(db, "Greece", "divisions")) == (70, 225)
     assert not db.snapshot()["spirits"]["children_of_eirene"]["active"]
-    assert balance(db, "Greece", "eirene_activated") == 1
-    accepted = deepcopy(occurrences(db, "greece_war_entry"))
+    activation = occurrences(db, "greece_activate")
+    assert len(activation) == 1 and activation[0]["status"] == "applied"
+    activation_facts = [item for item in source_refs(db.snapshot(), kind="spirit_changed")
+                        if item["related_id"] == "children_of_eirene"
+                        and item["payload"]["active"] is True]
+    assert len(activation_facts) == 1
+    assert activation_facts[0]["cause_id"] == activation[0]["id"]
+    accepted = db.snapshot()
     db = reload(db)
+    assert db.snapshot() == accepted
+    ref = next(source_refs(db.snapshot(), kind="world_war_changed"))
+    db.commit(lambda state: state.setdefault("_trigger_source_refs", []).extend([ref, ref]))
+    assert db.snapshot() == accepted
     assert WtRuleService(db).set_world_war(actor_user_id=10, expected=1, value=0) == "updated"
+    if peace:
+        war = next(item for item in db.snapshot()["wars"].values()
+                   if item["ended_at"] is None)
+        db.end_war("Greece", "Germany", occurrence_id=war["id"])
     assert WtRuleService(db).set_world_war(actor_user_id=10, expected=0, value=1) == "updated"
-    assert occurrences(db, "greece_war_entry") == accepted
-    assert len(occurrences(db, "greece_activate")) == 2
-    assert [item["status"] for item in occurrences(db, "greece_activate")] == ["applied", "skipped"]
     assert db.snapshot()["spirits"]["children_of_eirene"]["active"] is False
+    if peace:
+        db.start_war("Greece", "Germany")
+    db = reload(db)
+    assert db.snapshot()["trigger_occurrences"] == accepted["trigger_occurrences"]
+    assert (balance(db, "Greece", "steel"), balance(db, "Greece", "divisions")) == (70, 225)
+    assert db.snapshot()["spirits"]["children_of_eirene"]["active"] is False
+    assert db.snapshot()["countries"]["Greece"]["extra_resources"] == {}
+    assert db.snapshot()["global_variables"] == accepted["global_variables"]
     assert_sources(db)
 
 

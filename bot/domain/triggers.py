@@ -12,6 +12,7 @@ from .resolutions import normalize_resolution
 from .structured_conditions import normalize_conditions
 
 COUNTER_KINDS = {"resource_gain", "construction_count", "completed_trade_count"}
+TRANSITION_KINDS = {"spirit_changed", "world_war_changed", "war_started", "war_ended"}
 RESOURCE_SOURCES = {"production", "decision_used", "resolution", "scheduled_effect",
                     "deal_purchase", "completed_trade", "building_purchase", "wt_threshold",
                     "long_war_penalty", "trigger_occurrence", "admin_resource",
@@ -74,9 +75,15 @@ def normalize_source(raw: Any) -> dict[str, Any]:
     allowed = (expected, expected | {"counterparty"}) if kind == "completed_trade_count" else (expected, expected | {"with"}) if kind in {
         "war_started", "war_ended", "world_war_war_active", "war_duration"
     } else (expected,)
+    if kind in TRANSITION_KINDS:
+        allowed += tuple(fields | {"repeat"} for fields in allowed)
     if set(raw) not in allowed:
         raise TriggerError("invalid trigger source fields")
     source = {"kind": kind, "country": _name(raw["country"], "source country")}
+    if kind in TRANSITION_KINDS and "repeat" in raw:
+        if raw["repeat"] != "once":
+            raise TriggerError("invalid transition repeat policy")
+        source["repeat"] = "once"
     if kind == "decision_used":
         source["decision_id"] = _name(raw["decision_id"], "source decision id")
     elif kind == "opening_move":
@@ -423,13 +430,15 @@ def source_candidates(state: Mapping[str, Any], definition: Mapping[str, Any],
     if kind == "decision_used":
         return
     move = ref["move"]
+    # A consumed once source survives definition edits and distinct transition facts.
+    transition_identity = "once" if source.get("repeat") == "once" else ref["id"]
     if kind == "opening_move" and ref["kind"] == "move_opened" and move == source["move"]:
         yield f"move:{move}", None
     elif kind == "spirit_changed" and ref["kind"] == "spirit_changed":
         if (ref.get("related_id") == source["spirit_id"]
                 and ref.get("country") == source["country"]
                 and ref.get("payload", {}).get("active") is source["active"]):
-            yield ref["id"], source["spirit_id"]
+            yield transition_identity, source["spirit_id"]
     elif kind == "spirit_tick" and ref["kind"] in {"move_opened", "spirit_changed"}:
         spirit = state.get("spirits", {}).get(source["spirit_id"])
         if (not isinstance(spirit, Mapping) or not spirit.get("active")
@@ -449,12 +458,12 @@ def source_candidates(state: Mapping[str, Any], definition: Mapping[str, Any],
             yield f"spirit:{source['spirit_id']}:move:{move}", source["spirit_id"]
     elif kind == "world_war_changed" and ref["kind"] == "world_war_changed":
         if ref.get("payload", {}).get("after") == source["to"]:
-            yield ref["id"], None
+            yield transition_identity, None
     elif kind in {"war_started", "war_ended"} and ref["kind"] == kind:
         war = state.get("wars", {}).get(ref.get("related_id"))
         if (isinstance(war, Mapping) and source["country"] in war.get("countries", [])
                 and ("with" not in source or source["with"] in war.get("countries", []))):
-            yield ref["id"], ref["related_id"]
+            yield transition_identity, ref["related_id"]
     elif kind == "world_war_war_active" and ref["kind"] in {
         "world_war_changed", "war_started"
     } and state.get("world_war") == 1:

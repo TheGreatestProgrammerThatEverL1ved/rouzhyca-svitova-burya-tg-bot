@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from bot.application import DecisionWarService, MoveService, ResolutionService, TriggerService
+from bot.application.wt_rules import WtRuleService
 from bot.application.moves import StaleMoveError
 from bot.config import BotConfig
 from bot.database import Database
@@ -627,6 +628,7 @@ def test_bilingual_help_examples_use_actual_parsers(tmp_path):
         assert {item["kind"] for item in sources} >= {
             "spirit_tick", "world_war_war_active", "world_war_changed", "opening_move",
             "resource_gain", "construction_count", "completed_trade_count"}
+        assert next(item for item in sources if item["kind"] == "world_war_changed")["repeat"] == "once"
         resource_example = next(item for item in sources if item["kind"] == "resource_gain")
         assert normalize_source({**resource_example, "accumulation": "positive_requested_per_move"})[
             "accumulation"] == "positive_requested_per_move"
@@ -635,6 +637,39 @@ def test_bilingual_help_examples_use_actual_parsers(tmp_path):
         assert parse_branch_effects(
             'effects: [{"type":"set_country_flag","target":"acting",'
             '"flag":"can_trade","value":true}]')[0]["value"] is True
+
+
+@pytest.mark.anyio("asyncio")
+async def test_admin_authors_once_transition_and_edits_without_resetting_receipt(tmp_path):
+    env = _setup(tmp_path)
+    config, db, context, query, _, country, _ = env
+    await _route(env, "triggers:new")
+    await _type(env, "name", "First World War")
+    source = {"kind": "world_war_changed", "country": country, "to": 1, "repeat": "once"}
+    await _type(env, "source", json.dumps(source))
+    await _type(env, "effects", "add money:5")
+    draft = deepcopy(context.user_data["admin_state"]["trigger_draft"])
+    await _route(env, "triggers:help:editor")
+    assert context.user_data["admin_state"]["trigger_draft"] == draft
+    await _route(env, "triggers:editor")
+    await _route(env, "triggers:save")
+    definition = next(iter(db.snapshot()["trigger_definitions"].values()))
+    assert definition["source"] == source
+    assert "once" in query.edit_message_text.await_args.args[0]
+    assert WtRuleService(db, config=config).set_world_war(actor_user_id=10, expected=0, value=1) == "updated"
+    accepted = db.snapshot()["trigger_occurrences"]
+    assert len(accepted) == 1
+    assert next(iter(accepted.values()))["status"] == "applied"
+    await _route(env, "triggers:edit")
+    await _type(env, "effects", "add money:99")
+    await _route(env, "triggers:save")
+    db = Database(path=db.path, remote_mirror=None)
+    assert db.snapshot()["trigger_definitions"][definition["id"]]["revision"] == 2
+    assert db.snapshot()["trigger_definitions"][definition["id"]]["source"] == source
+    assert WtRuleService(db, config=config).set_world_war(actor_user_id=10, expected=1, value=0) == "updated"
+    assert WtRuleService(db, config=config).set_world_war(actor_user_id=10, expected=0, value=1) == "updated"
+    assert db.snapshot()["trigger_occurrences"] == accepted
+    assert db.snapshot()["countries"][country]["resources"]["money"] == 35
 
 
 @pytest.mark.anyio("asyncio")

@@ -1,41 +1,40 @@
 # 1910 feature program — status
 
-Branch: `features-for-1910`. Accepted Phase 1–8 checkpoint: `f54028835353ce91945cfdafe569a663d215d189`. On 2026-10-01, local HEAD and `git ls-remote origin refs/heads/features-for-1910` both matched that checkpoint before changes. The Phase 9 run is authorized by the current task, but **Phase 9 is HOLD for independent review**.
+Branch: `features-for-1910`. Starting remote checkpoint: `301eef114a6fc290d1de93e3796f9c2d09a6bde2`, verified with `git ls-remote origin refs/heads/features-for-1910` on 2026-10-01 before changes; the worktree was clean. Phase 1–8 previously accepted checkpoint: `f54028835353ce91945cfdafe569a663d215d189`.
 
-## Import coverage
+**Phase 8 / Step 8.4 was reopened narrowly because production-import review exposed the Greece lifecycle gap. The generic refinement and clean acceptance fixture now pass and are ready for independent re-review. This is not an independent Phase 8 PASS. Phase 9 remains HOLD, with 0/18 production countries/factions imported.**
 
-**0/18 production countries/factions imported.** No import representation, production definitions, completeness audit or imported-data behavior tests have been added. The import gate below failed before selecting a representation or changing the engine. Existing Phase 8 fixtures remain test-only; their green results do not prove the production import lifecycle.
+## Generic capability and compatibility
 
-The stale permanent +50 infrastructure/building base-cost wording in `Countries_to_implement.md` is corrected to resolved Q4: active while current WT >=50, off below 50, active again on recrossing. Runtime behavior is unchanged.
+Transition Trigger sources `world_war_changed`, `spirit_changed`, `war_started` and `war_ended` optionally accept `repeat: "once"`. They use the existing occurrence key with a stable `once` source identity, scoped to Trigger ID/source kind, rather than a distinct transition fact ID. The first accepted matching transition consumes the source; skipped/failed results are terminal as before. Disabling/re-enabling, editing actions/conditions/country/selector, duplicate delivery and reload do not reset that receipt. Persistence failure rolls back the fact, occurrence and effects together and permits a safe retry.
 
-## Concrete missing generic capability
+No new persistence collection or schema migration is needed. Accepted occurrence/request snapshots remain immutable. Definitions without the option retain their exact normalized source shape and distinct-transition behavior. No occurrence-history scan, candidate-selection scan or move/cap scanning strategy changed; the policy only selects a constant source identity. A benchmark rerun is therefore not required for this bounded refinement.
 
-Greece `Діти Ерени` must activate when World War starts, grant +20 steel/+25 divisions once when `world_war == 1 AND Greece at war`, and stay deactivated after that reward, including later World War flag changes and peace/restarted wars. The neutral recurring choice remains manual.
+Admin authoring uses the existing Other source JSON editor. EN/UK Help includes a real once-only World War example, supported transition families, omission behavior and terminal consumption semantics. Both examples pass the actual parser; Help remains within 4096 characters (EN 3898, UK 3946). Existing authoring controls, roles and callback contracts are unchanged.
 
-`tests/test_phase8_acceptance.py:greece` currently gates activation with the test-only `eirene_activated` extra resource. That is implementation bookkeeping, not a canonical resource, and cannot be imported. The accepted engine can persist the required historical evidence but cannot use it to gate this activation:
+## Clean Greece acceptance
 
-- `bot/domain/triggers.py:source_candidates`: `world_war_war_active` has a stable country occurrence identity, so the reward already runs once. `world_war_changed` instead creates a distinct identity for each transition fact; it has no once-only policy.
-- `bot/domain/structured_conditions.py:validate_tree` / `_operand`: definitions cannot query an applied Trigger occurrence, prior Spirit activation, `spirit_timer_anchors`, or another internal receipt. The Spirit predicate tests only active/inactive, which cannot distinguish never activated from permanently finished.
-- `bot/domain/effects.py:normalize_effects`: effects cannot disable a Trigger or write an internal lifecycle marker. `set_country_flag` supports only `can_trade`; repurposing it would change gameplay.
-- `bot/presentation.py:describe_country`: all extra resources and global variables are displayed. Moving the synthetic receipt to a global variable would still expose bookkeeping as game state. Extra dummy Spirits would also add player-visible, noncanonical mechanics.
+The synthetic `eirene_activated` resource is removed entirely from `tests/test_phase8_acceptance.py`. Greece uses only the actual Spirit plus two Admin-authored generic definitions:
 
-**Required capability for independent review:** a generic durable, non-player-facing once-only activation guard, such as an accepted once policy for the transition source or a predicate over existing applied-occurrence/Spirit lifecycle receipts. Its identity must survive reload and later distinct transition facts. This is a capability gap, not an unresolved change to Greece's accepted gameplay. Do not implement a new primitive inside Phase 9 or substitute initial activation, manual activation, a fake resource, or country-specific Python.
+- Inactive `Діти Ерени` activates on `world_war_changed` to 1 with `repeat: "once"`.
+- Existing `world_war_war_active` grants +20 steel/+25 divisions and deactivates the active Spirit in one reward commit, independently of event order.
 
-## Reproduction and validation
+Tests prove war-first and World-War-first orderings, activation before reward, reload between activation and reward, reload after completion, duplicate first-transition delivery both before and after reward, later flag 1→0→1 with the original war still active, and flag 1→0/peace/later 0→1/new war. Completed lifecycles remain inactive with one reward and unchanged accepted occurrences. Separate fixture assertions compare country/global state before and after authoring and require exactly the canonical Spirit and two generic definitions: no extra resource, fake global, dummy Spirit or player-visible lifecycle marker. Neutral recurring Greece choices remain manual.
 
-An isolated temporary pytest probe reused the actual Phase 8 `world`/`greece` authoring helpers and services, removed Greece's `eirene_activated` resource, and updated `greece_activate` through `TriggerService.save(expected_revision=1)` to contain only `activate_spirit(children_of_eirene)` with an inactive-Spirit condition. The `world_war_war_active` reward definition stayed unchanged.
+The rest of Step 8.4 was re-reviewed and passed unchanged: Russia duration/restarted/overlapping wars; Ottoman timed choices, pending requests and foreign approvals; Britain exact bands, recurring effects and fixed Deals; Poland requested happiness and built-infrastructure counters; USA move-5 trade access; Romania authoritative five-trade readiness. The isolated combined Phase 8 simulation still matches across two runs with legacy follow-up, scheduled effects, WT/war accounting, caps and manual boundaries.
 
-For both war-first and flag-first orders, the probe verified the +20/+25 reward, immediate deactivation, unchanged complete snapshots across **two reloads**, and an unchanged reward occurrence/balance after a later flag 1→0→1. It tested that later flag change both with the original war still active and after peace. All **four cases failed only the terminal inactive-State assertion**: the second World War activation made the Spirit active again. The simpler unguarded activation has the same defect. The temporary probe was removed; no failing/xfail test or weakened acceptance test is checked in.
+## Validation
 
-Validation at this HOLD:
+- Pre-change focused baseline: `.venv/bin/python -m pytest -q tests/test_trigger_sources.py tests/test_phase8_acceptance.py tests/test_admin_triggers.py tests/test_i18n.py tests/test_i18n_contract.py`: **85 passed**.
+- Final focused transition/Step 8.4/Admin/i18n: `.venv/bin/python -m pytest -q tests/test_trigger_sources.py tests/test_phase8_acceptance.py tests/test_admin_triggers.py tests/test_admin_help.py tests/test_i18n.py tests/test_i18n_contract.py`: **112 passed**. Covers ordinary transition recurrence, once-only policy validation, normalization/reload, immutable pending requests, editing selectors, terminal skipped/failed receipts and save rollback/retry.
+- PLAN D + E + T + P + O + U + S gate: **307 passed** across the named decision, trade, economy, persistence, ownership, UI and system suites. The full suite below also includes newer trade/source/condition suites.
+- `.venv/bin/python -m pytest -q`: **1032 passed**.
+- `.venv/bin/python scripts/run_game_simulation.py --json`: **PASS**; legacy final digest `5bdf89ad4da6fd2cc3f1f2115f23550f90a3de1ebfe9cc91f23469f9395ed1e0`, Phase 7 scenario PASS, zero remote downloads/uploads. The full suite includes the twice-run composed Phase 8 deterministic simulation.
+- `.venv/bin/python -m compileall -q bot scripts tests`: passed; all **eight tracked JSON files** parse; EN/UK JSON comparison confirms only Trigger Help changed.
+- `git diff --check`: passed. Final diff is confined to generic transition policy, acceptance/regression tests, Trigger Help and this program's PLAN/STATUS. No Phase 9 import or speculative query/scripting engine work.
 
-- `.venv/bin/python -m pytest -q tests/test_phase8_acceptance.py tests/test_trigger_sources.py tests/test_structured_conditions.py tests/test_wt_rules.py`: **96 passed**.
-- `.venv/bin/python -m pytest -q`: **1009 passed**; this is the existing engine baseline, not Phase 9 acceptance.
-- `.venv/bin/python scripts/run_game_simulation.py --json`: **PASS**, legacy final digest `5bdf89ad4da6fd2cc3f1f2115f23550f90a3de1ebfe9cc91f23469f9395ed1e0`, Phase 7 scenario PASS, zero remote downloads/uploads.
-- Compile, all eight tracked JSON files and `git diff --check`: passed.
-
-No occurrence/move scanning representation changed, so no benchmark rerun was required. Phase 9 completeness, actual-import reload/rendering/behavior gates and imported simulation remain unperformed because there is no production import yet. No live database, Telegram, R2 or Heroku state was touched.
+No live database, Telegram, R2 or Heroku state was touched. No production country definitions or imported-data audits/tests were added. The Q4 documentation correction accepted at the starting checkpoint remains intact.
 
 ## Next bounded step
 
-Independent review of the Greece activation capability gap and authorization of a separate generic prerequisite if needed. After that prerequisite is accepted, resume the complete 18-country Phase 9 import and its original validation gates; preserve resolved Q1–Q6, all manual text, empty Belgium 12/13, unknown effects and Phase 10 exclusions. Do not begin Phase 10, merge, deploy, modify `main` or open a final PR.
+Stop for independent re-review of the reopened Phase 8 / Step 8.4 refinement. Phase 9 stays HOLD at 0/18 until that prerequisite is independently accepted and a later goal resumes import. Preserve resolved Q1–Q6 and manual boundaries. Do not begin Phase 10, merge, deploy, modify `main` or open a PR.
