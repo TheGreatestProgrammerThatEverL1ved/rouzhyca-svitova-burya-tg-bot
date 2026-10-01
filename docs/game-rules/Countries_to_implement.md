@@ -630,6 +630,8 @@ Political Power is extra currency.
 - `Брест-Литовській договір`: Admin Approval; open-ended PP/resources/diplomacy manual.
 
 ## Hungary
+- Starting `Фабрики: 0 (max 2)` is a simple unconditional fixed country cap and should be enforced through the accepted country `resource_caps` primitive (`factories.max = 2`), **not** through a Trigger. A purchase that would exceed the cap is rejected by the bot without charging its cost; do not invent a money-loss penalty from the source text.
+- The old conditional Hungary steel `45 / 85` cap is removed by `SOURCE_CORRECTIONS.md` and must not be imported.
 - `Віденський контроль` manual.
 - `Монархія на двох — вигода для обох` manual; Main Commandant does not create bot role.
 - `Мадяризація`: corrected fixed numeric version, no AH approval.
@@ -684,6 +686,8 @@ Do not implement opportunistically:
 Do not import all countries before required generic primitives are stable.
 
 When importing:
+- before importing caps, scan the source for every resource limit. Import only unconditional fixed `min`/`max` bounds that remain authorized by `SOURCE_CORRECTIONS.md`; conditional/political caps are removed unless the user explicitly re-approves them;
+- for any future **New rulebook**, if a cap depends on political status, autonomy/independence, Spirit state, controller, another resource/state condition, or anything more complex than one unconditional fixed bound, stop and ask the user whether it should be added, then double-check the correction/audit docs before implementation;
 - canonical corrected dossier supplies full text;
 - full manual descriptions stay intact;
 - automatic effects use structured generic definitions;

@@ -8,6 +8,8 @@ These are explicit corrections/clarifications supplied by the user after the ini
 - Global Tension threshold effects are one-time-only.
 - `world_war` remains a separate Admin-maintained global 0/1 flag; 100% tension does not set it automatically.
 - The supplied amendment's 100% Global Tension heading is misnamed. Correct name: **`Тотальна війна` / `Total War`**. This is still only the 100% tension threshold, not the separate `world_war` flag.
+- **Conditional resource caps are removed from the rules.** Do not import resource caps whose bound depends on political status, controller, autonomy/independence, Spirit state, or another condition. This explicitly removes the old UNR steel `45 max under Austria-Hungary / 80 when independent` and Hungary steel `45 max under Austria-Hungary / 85 when independent` rules. Simple unconditional fixed bounds such as `max: 200` remain valid.
+- On every future **New rulebook** import/review, actively scan for resource caps more complex than one unconditional fixed `min`/`max`. If any appear, stop and ask the user whether that cap should be added before implementing or importing it; double-check this correction and the current implementation contract rather than assuming the new wording supersedes it.
 
 ## Німецька імперія
 - Decision 16 `Гетьманат Скоропадського`: `УНР: 15% щастя` means **−15 happiness**.
