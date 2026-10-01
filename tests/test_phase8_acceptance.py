@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from html import unescape
 import json
+from pathlib import Path
+import re
 
 import pytest
 
@@ -20,19 +23,35 @@ from bot.database import Database
 from bot.domain.event_facts import source_refs
 from bot.domain.structured_conditions import EvaluationContext, evaluate_tree
 from bot.models import Trade
+from bot.presentation import paginate_markdown_html
 from bot.utils import trade_to_record
 
 
 COUNTRIES = ("Russia", "Ottoman Empire", "Britain", "Greece", "Poland", "USA", "Romania", "France", "Germany")
 PLAYERS = {"Ottoman Empire": (11, 12), "France": (21, 22), "Britain": (31, 32),
            "USA": (41, 42), "Romania": (51, 52), "Germany": (61, 62)}
-MANUAL_TEXT = {
-    "prison_of_nations": "Commanders judge combat efficiency, mobilization, and the first three war moves' attack and front restrictions.",
-    "silk_shackles": "Commanders decide political consent, geography, combat, and unspecified narrative outcomes.",
-    "imperial_balance": "Commanders handle random events, colonial support and rebellion, politics, autonomy, reforms, and changed prices.",
-    "children_of_eirene": "Commanders handle the neutral every-two-moves choice of +125 finances or +10 happiness and national schism crises.",
-    "ocean_legacy": "Commanders judge war and treaty politics and factory steel and oil yields.",
+COUNTRY_SOURCE = (Path(__file__).resolve().parents[1] /
+                  "docs/game-rules/Svitova_Burya_Countries.md").read_text(encoding="utf-8")
+DESCRIPTION_SECTIONS = {
+    "prison_of_nations": ("Тюрма народів", "### Тюрма народів\n", "\n### Вєлікая Пабєда!"),
+    "silk_shackles": ("Шовкові кайдани", "### Шовкові кайдани\n", "\n### Меч і півмісяць"),
+    "imperial_balance": ("Імперська рівновага", "## Унікальна механіка: «Імперська рівновага»\n",
+                         "\n## Міжнародні домовленості"),
+    "children_of_eirene": ("Діти Ерени", "### Діти Ерени\n", "\n## Унікальна механіка:"),
+    "ocean_legacy": ("За океаном", "### За океаном\n", "\n## Національна мета"),
 }
+
+
+def canonical_description(spirit_id):
+    _, start, end = DESCRIPTION_SECTIONS[spirit_id]
+    assert COUNTRY_SOURCE.count(start) == 1
+    section = COUNTRY_SOURCE.split(start, 1)[1]
+    assert end in section
+    return section.split(end, 1)[0].strip()
+
+
+MANUAL_TEXT = {spirit_id: canonical_description(spirit_id)
+               for spirit_id in DESCRIPTION_SECTIONS}
 
 
 def world(path):
@@ -83,7 +102,8 @@ def source(db, id, country, source, effects=None, conditions=(), resolution=None
 
 def spirit(db, id, country, *, active):
     result = SpiritService(db).save(actor_user_id=10, candidate={
-        "id": id, "country": country, "name": id, "description": MANUAL_TEXT[id],
+        "id": id, "country": country, "name": DESCRIPTION_SECTIONS[id][0],
+        "description": MANUAL_TEXT[id],
         "active": active, "modifiers": {},
     })
     assert result.status == "created"
@@ -168,8 +188,8 @@ def test_britain_prospective_bands_and_deals_are_separate(tmp_path):
     db = world(tmp_path)
     britain(db)
     db.commit(lambda state: state["countries"]["Britain"]["deals"].append({
-        "id": "fixed_oil", "label": "Approved fixed exchange", "inputs": {"imperial_influence": 10},
-        "outputs": {"oil": 20}, "max_per_move": 0}))
+        "id": "fixed_oil", "label": "Approved 1:1 Influence for oil",
+        "inputs": {"imperial_influence": 10}, "outputs": {"oil": 10}, "max_per_move": 0}))
     assert TriggerService(db).initialize_campaign(actor_user_id=10) == "initialized"
     AdminResourceService(db).adjust_single(country="Britain", resource="imperial_influence", delta=40)
     assert balance(db, "Britain", "money") == 1000
@@ -184,7 +204,7 @@ def test_britain_prospective_bands_and_deals_are_separate(tmp_path):
     assert "1:1.5" not in json.dumps(db.snapshot()["countries"]["Britain"]["deals"])
     assert "1:1.5" not in db.snapshot()["spirits"]["imperial_balance"]["description"]
     assert balance(db, "Britain", "imperial_influence") == 80
-    assert balance(db, "Britain", "oil") == 70
+    assert balance(db, "Britain", "oil") == 60
     db = reload(db)
     advance(db, 3)
     assert balance(db, "Britain", "money") == 1050
@@ -554,6 +574,62 @@ def test_usa_move_five_access_releases_queued_trade_without_spirit_dependency(tm
     db = reload(db)
     assert occurrences(db, "usa_trade_open") == accepted
     assert_sources(db)
+
+
+def test_mixed_mechanic_full_descriptions_survive_player_render_without_manual_effects(tmp_path):
+    db = world(tmp_path)
+    spirit(db, "prison_of_nations", "Russia", active=True)
+    source(db, "russia_long_war", "Russia",
+           {"kind": "spirit_tick", "spirit_id": "prison_of_nations", "anchor": "campaign",
+            "first_move": 1, "interval_moves": 1},
+           effects=[effect("divisions", -15)],
+           conditions=[{"war_duration": {"country": "acting", "op": ">=", "moves": 5}}])
+    ottoman(db)
+    britain(db)
+    greece(db)
+    spirit(db, "ocean_legacy", "USA", active=True)
+    source(db, "usa_trade_open", "USA", {"kind": "opening_move", "move": 5},
+           effects=[{"type": "set_country_flag", "target": "acting", "flag": "can_trade",
+                     "value": True}])
+    expected_sources = {"russia_long_war", "ottoman_activate", "ottoman_loss",
+                        "ottoman_choice", "ottoman_terminal", "britain_golden",
+                        "britain_crisis_penalty", "greece_activate", "greece_war_entry",
+                        "usa_trade_open"}
+    manual_landmarks = {
+        "prison_of_nations": ("Після 4 ходу", "Базова ефективність військ= 50%",
+                              "перші три ходи ви не можете атакувати"),
+        "silk_shackles": ("На 4 хід активується", "за згоди Франції та Британії"),
+        "imperial_balance": ("Можете обміняти вплив на залізо чи нафту, як 1:1",
+                             "Все залежить від вашої фантазії",
+                             "домініони дають більше підтримки", "колонії можуть бунтувати"),
+        "children_of_eirene": ("кожні 2 ходи отримайте на вибір +125 фін.",
+                               "одразу отримайте +20 заліза та +25 солдатів"),
+        "ocean_legacy": ("До початку 5-го ходу", "потрібна серйозна причина",
+                         "США не можуть оголошувати війни до 7-го ходу"),
+    }
+    before = db.snapshot()
+    assert set(before["trigger_definitions"]) == expected_sources
+    assert TriggerService(db).initialize_campaign(actor_user_id=10) == "initialized"
+    db = reload(db)
+    after = db.snapshot()
+    for country in ("Russia", "Ottoman Empire", "Britain", "Greece", "USA"):
+        for field in ("resources", "extra_resources", "can_trade"):
+            assert after["countries"][country][field] == before["countries"][country][field]
+    assert after["resolutions"] == {}
+    for spirit_id, landmarks in manual_landmarks.items():
+        saved = after["spirits"][spirit_id]
+        assert saved["description"] == canonical_description(spirit_id)
+        assert saved["modifiers"] == {}
+        pages = paginate_markdown_html(saved["description"])
+        assert all(len(page) <= 1800 for page in pages)
+        visible = unescape("".join(re.sub(r"<[^>]+>", "", page) for page in pages))
+        readable = " ".join(visible.split())
+        for line in saved["description"].splitlines():
+            content = " ".join(line.strip().lstrip("#- ").split())
+            if content:
+                assert content in readable
+        assert all(landmark in readable for landmark in landmarks)
+    assert "1:1.5" not in after["spirits"]["imperial_balance"]["description"]
 
 
 def test_romania_five_committed_trades_condition_and_no_invented_recipient_effect(tmp_path):
