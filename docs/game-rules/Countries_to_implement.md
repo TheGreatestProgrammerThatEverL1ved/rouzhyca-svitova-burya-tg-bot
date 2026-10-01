@@ -418,9 +418,9 @@ Political war permission remains human-enforced.
 ## 50% International Instability
 Automatic:
 - every country −15 happiness;
-- permanently +50 finances to base cost of each infrastructure/building object.
+- +50 finances to base cost of each infrastructure/building object while current World Tension is >=50%.
 
-Cost increase remains after tension falls.
+The happiness loss fires once. The base-cost increase switches off below 50% and becomes active again if tension rises back to 50% or higher (resolved Q4).
 
 ## 75% Global Arms Race
 Automatic:
