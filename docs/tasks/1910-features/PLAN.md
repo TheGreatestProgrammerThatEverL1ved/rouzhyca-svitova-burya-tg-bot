@@ -589,6 +589,13 @@ independent review. **Phase 9 stays HOLD, production import 0/18.**
 
 # Phase 9 — 1910 country data import
 
+Current import gate: accepted gameplay prerequisites are complete, including
+country fixed caps and clarification `13b9764...`. The fresh import attempt is
+HOLD on the verified first-campaign production-bootstrap boundary described in
+[PHASE9_IMPORT_HOLD.md](PHASE9_IMPORT_HOLD.md); obtain authorization for that
+bounded prerequisite before changing startup policy. Production import is 0/18.
+The Phase 9 scope and acceptance criteria below remain unchanged.
+
 ## Purpose
 
 Import the corrected 18-country/faction dossier only after required generic primitives are accepted.
