@@ -199,11 +199,14 @@ def _counter_lines(db, state, source, definition_id=None):
         return []
     kind = source["kind"]
     if kind == "resource_gain":
-        preview = _tr(state, "preview_resource_gain", country=_safe(source["country"]),
+        requested = source["accumulation"] == "positive_requested_per_move"
+        preview = _tr(state, "preview_resource_gain_requested" if requested else "preview_resource_gain",
+                      country=_safe(source["country"]),
                       resource=_safe(source["resource"]), pool=_safe(source["pool"]),
                       sources=_safe(", ".join(source["source_kinds"])),
                       threshold=source["threshold"])
-        excludes = _tr(state, "excludes_resource_gain")
+        excludes = _tr(state, "excludes_resource_gain_requested" if requested
+                       else "excludes_resource_gain")
     elif kind == "construction_count":
         preview = _tr(state, "preview_construction_count", country=_safe(source["country"]),
                       types=_safe(", ".join(source["types"])), threshold=source["threshold"])

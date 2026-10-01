@@ -121,7 +121,8 @@ def normalize_source(raw: Any) -> dict[str, Any]:
             source["pool"] = raw["pool"]
             if source["pool"] != "regular" and source["resource"] not in MILITARY_RESOURCES:
                 raise TriggerError("watched pool is unavailable for this resource")
-            if raw["accumulation"] != "positive_applied_per_move":
+            if raw["accumulation"] not in {"positive_applied_per_move",
+                                           "positive_requested_per_move"}:
                 raise TriggerError("invalid resource gain accumulation policy")
             source["accumulation"] = raw["accumulation"]
             source["source_kinds"] = _choices(raw["source_kinds"], RESOURCE_SOURCES, "resource sources")

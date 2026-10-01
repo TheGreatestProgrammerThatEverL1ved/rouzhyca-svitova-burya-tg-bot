@@ -457,7 +457,7 @@ def poland(db):
     source(db, "poland_happiness", "Poland", {
         "kind": "resource_gain", "resource": "happiness", "pool": "regular",
         "source_kinds": list(POLAND_HAPPINESS_SOURCES),
-        "threshold": 10, "accumulation": "positive_applied_per_move", "repeat": "each_threshold",
+        "threshold": 10, "accumulation": "positive_requested_per_move", "repeat": "each_threshold",
     }, effects=[effect("elite_support", 1)])
     source(db, "poland_construction", "Poland", {
         "kind": "construction_count", "types": ["factories", "military_factories", "shipyards"],
@@ -465,7 +465,7 @@ def poland(db):
     }, effects=[effect("elite_support", 1)])
 
 
-def test_poland_applied_gain_and_built_infrastructure(tmp_path):
+def test_poland_requested_gain_and_built_infrastructure(tmp_path):
     db = world(tmp_path)
     poland(db)
     admin = AdminResourceService(db)
@@ -483,15 +483,15 @@ def test_poland_applied_gain_and_built_infrastructure(tmp_path):
     admin.adjust_single(country="Poland", resource="happiness", delta=-10)
     admin.adjust_single(country="Poland", resource="happiness", delta=10,
                         caps={"happiness": {"max": 75}})
-    assert balance(db, "Poland", "elite_support") == 3
-    assert db.snapshot()["trigger_counter_progress"]["poland_happiness"]["remainder"] == 5
+    assert balance(db, "Poland", "elite_support") == 4
+    assert db.snapshot()["trigger_counter_progress"]["poland_happiness"]["remainder"] == 0
     advance(db, 2)
     assert db.snapshot()["trigger_counter_progress"]["poland_happiness"]["remainder"] == 0
     admin.adjust_single(country="Poland", resource="happiness", delta=-10)
     admin.adjust_single(country="Poland", resource="happiness", delta=5)
-    assert balance(db, "Poland", "elite_support") == 3
-    admin.adjust_single(country="Poland", resource="happiness", delta=5)
     assert balance(db, "Poland", "elite_support") == 4
+    admin.adjust_single(country="Poland", resource="happiness", delta=5)
+    assert balance(db, "Poland", "elite_support") == 5
     before = balance(db, "Poland", "elite_support")
     purchase = CountryService(db)
     assert purchase.purchase_building(country="Poland", resource="factories", quantity=1,
@@ -527,18 +527,21 @@ def test_poland_applied_gain_and_built_infrastructure(tmp_path):
     assert_sources(db)
 
 
-def test_poland_requested_ten_from_95_counts_only_five_applied(tmp_path):
+@pytest.mark.parametrize("requested,awards", [(10, 1), (20, 2)])
+def test_poland_capped_happiness_credits_requested_gain(tmp_path, requested, awards):
     db = world(tmp_path)
     AdminResourceService(db).adjust_single(country="Poland", resource="happiness", delta=45,
                                            gameplay=False)
     poland(db)
     admin = AdminResourceService(db)
-    admin.adjust_single(country="Poland", resource="happiness", delta=10,
+    admin.adjust_single(country="Poland", resource="happiness", delta=requested,
                         caps={"happiness": {"max": 100}})
     fact = next(item for item in source_refs(db.snapshot(), kind="resource_changed")
                 if item["country"] == "Poland")
-    assert (fact["payload"]["requested_delta"], fact["payload"]["applied_delta"]) == (10, 5)
-    assert balance(db, "Poland", "elite_support") == 0
+    assert balance(db, "Poland", "happiness") == 100
+    assert (fact["payload"]["requested_delta"], fact["payload"]["applied_delta"]) == (requested, 5)
+    assert balance(db, "Poland", "elite_support") == awards
+    assert db.snapshot()["trigger_counter_progress"]["poland_happiness"]["remainder"] == 0
     db = reload(db)
     advance(db, 2)
     assert db.snapshot()["trigger_counter_progress"]["poland_happiness"]["remainder"] == 0
@@ -547,7 +550,7 @@ def test_poland_requested_ten_from_95_counts_only_five_applied(tmp_path):
     admin.adjust_single(country="Poland", resource="happiness", delta=5)
     admin.adjust_single(country="Poland", resource="happiness", delta=5,
                         caps={"happiness": {"max": 100}})
-    assert balance(db, "Poland", "elite_support") == 1
+    assert balance(db, "Poland", "elite_support") == awards + 1
 
 
 def test_poland_counts_happiness_from_a_completed_deal_without_replaying_or_self_triggering(tmp_path):

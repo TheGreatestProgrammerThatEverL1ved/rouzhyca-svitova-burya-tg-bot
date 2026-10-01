@@ -95,6 +95,53 @@ def test_capped_gain_and_move_boundary_discards_remainder(tmp_path):
     assert len(occurrences(db, definition)) == 1
 
 
+def test_requested_policy_uses_requested_delta_and_preserves_applied_policy(tmp_path):
+    db = world(tmp_path, happiness=95)
+    requested = counter(db, resource_source(accumulation="positive_requested_per_move"))
+    applied = counter(db, resource_source())
+    admin = AdminResourceService(db)
+    admin.adjust_single(country="A", resource="happiness", delta=20,
+                        caps={"happiness": {"max": 100}})
+    fact = next(item for item in db.snapshot()["event_facts"].values()
+                if item["kind"] == "resource_changed" and item["payload"]["resource"] == "happiness")
+    assert (fact["payload"]["requested_delta"], fact["payload"]["applied_delta"]) == (20, 5)
+    assert len(occurrences(db, requested)) == 2
+    assert len(occurrences(db, applied)) == 0
+    assert db.snapshot()["trigger_counter_progress"][requested["id"]]["remainder"] == 0
+    assert db.snapshot()["trigger_counter_progress"][applied["id"]]["remainder"] == 5
+    admin.adjust_single(country="A", resource="happiness", delta=10,
+                        caps={"happiness": {"max": 100}})
+    capped_fact = [item for item in db.snapshot()["event_facts"].values()
+                   if item["kind"] == "resource_changed"
+                   and item["payload"]["resource"] == "happiness"][-1]
+    assert (capped_fact["payload"]["requested_delta"],
+            capped_fact["payload"]["applied_delta"]) == (10, 0)
+    assert len(occurrences(db, requested)) == 3
+    assert len(occurrences(db, applied)) == 0
+    db = Database(path=db.path, remote_mirror=None)
+    assert db.snapshot()["trigger_definitions"][applied["id"]]["source"]["accumulation"] == "positive_applied_per_move"
+    assert len(occurrences(db, requested)) == 3
+    assert len(occurrences(db, applied)) == 0
+
+
+def test_requested_policy_keeps_positive_remainder_across_negative_within_move_only(tmp_path):
+    db = world(tmp_path)
+    definition = counter(db, resource_source(accumulation="positive_requested_per_move"))
+    admin = AdminResourceService(db)
+    admin.adjust_single(country="A", resource="happiness", delta=5)
+    admin.adjust_single(country="A", resource="happiness", delta=-5)
+    admin.adjust_single(country="A", resource="happiness", delta=5)
+    assert len(occurrences(db, definition)) == 1
+    admin.adjust_single(country="A", resource="happiness", delta=5)
+    assert db.snapshot()["trigger_counter_progress"][definition["id"]]["remainder"] == 5
+    MoveService(db).progress(caps={}, expected_move=1)
+    assert db.snapshot()["trigger_counter_progress"][definition["id"]]["remainder"] == 0
+    admin.adjust_single(country="A", resource="happiness", delta=5)
+    assert len(occurrences(db, definition)) == 1
+    db = Database(path=db.path, remote_mirror=None)
+    assert len(occurrences(db, definition)) == 1
+
+
 def test_resource_country_resource_and_source_filters(tmp_path):
     db = world(tmp_path)
     definition = counter(db, resource_source())

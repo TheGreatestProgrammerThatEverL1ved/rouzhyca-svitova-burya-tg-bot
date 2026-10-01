@@ -101,7 +101,9 @@ def crossings(state: dict[str, Any], definition: Mapping[str, Any],
                     or payload.get("pool") != source["pool"]
                     or ref.get("source", {}).get("kind") not in source["source_kinds"]):
                 return []
-            amount, related_id = max(0, payload["applied_delta"]), source["resource"]
+            delta = ("requested_delta" if source["accumulation"] == "positive_requested_per_move"
+                     else "applied_delta")
+            amount, related_id = max(0, payload[delta]), source["resource"]
             if progress["move"] != ref["move"]:
                 progress["move"], progress["remainder"] = ref["move"], 0
     if amount <= 0:

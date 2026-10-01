@@ -28,9 +28,9 @@ def _country(money=0):
             "modifiers": {}, "players": [], "deals": []}
 
 
-def _setup(tmp_path, *, repeat=False, long=False):
-    config = BotConfig(bot_token="token", admins=[10], default_language="en", enable_i18n=True)
-    db = Database(path=tmp_path / "game.json", remote_mirror=None)
+def _setup(tmp_path, *, repeat=False, long=False, language="en"):
+    config = BotConfig(bot_token="token", admins=[10], default_language=language, enable_i18n=True)
+    db = Database(path=tmp_path / "game.json", default_language=language, remote_mirror=None)
     country = "France " + "L" * 100 if long else "France"
     db.create_country(country, _country(30))
     db.create_country("Germany", _country())
@@ -627,6 +627,10 @@ def test_bilingual_help_examples_use_actual_parsers(tmp_path):
         assert {item["kind"] for item in sources} >= {
             "spirit_tick", "world_war_war_active", "world_war_changed", "opening_move",
             "resource_gain", "construction_count", "completed_trade_count"}
+        resource_example = next(item for item in sources if item["kind"] == "resource_gain")
+        assert normalize_source({**resource_example, "accumulation": "positive_requested_per_move"})[
+            "accumulation"] == "positive_requested_per_move"
+        assert "positive_requested_per_move" in text and "positive_applied_per_move" in text
         assert parse_conditions('tree: {"war_duration":{"country":"acting","op":">=","moves":4}}')
         assert parse_branch_effects(
             'effects: [{"type":"set_country_flag","target":"acting",'
@@ -686,6 +690,37 @@ async def test_counter_preview_cutover_and_progress_in_admin_editor(tmp_path):
     await _route(env, "triggers:detail")
     assert "Progress: 1 crossings" in query.edit_message_text.await_args.args[0]
     assert db.snapshot()["trigger_definitions"][definition["id"]]["revision"] == 1
+
+
+@pytest.mark.anyio("asyncio")
+@pytest.mark.parametrize("language,requested_label,cap_label", [
+    ("en", "positive requested", "cap reduces or removes"),
+    ("uk", "додатні запитані", "ліміт зменшив або повністю зрізав"),
+])
+async def test_requested_resource_gain_preview_help_and_save(
+    tmp_path, language, requested_label, cap_label
+):
+    env = _setup(tmp_path, language=language)
+    _, db, context, query, _, country, _ = env
+    source = {"kind": "resource_gain", "country": country, "resource": "happiness",
+              "pool": "regular", "source_kinds": ["admin_resource"], "threshold": 10,
+              "accumulation": "positive_requested_per_move", "repeat": "each_threshold"}
+    await _route(env, "triggers:new")
+    await _type(env, "name", "Requested happiness")
+    await _type(env, "source", json.dumps(source))
+    await _route(env, "triggers:editor")
+    shown = query.edit_message_text.await_args.args[0]
+    assert requested_label in shown and cap_label in shown
+    await _route(env, "triggers:help:editor")
+    help_text = query.edit_message_text.await_args.args[0]
+    assert "positive_requested_per_move" in help_text
+    assert "positive_applied_per_move" in help_text
+    assert len(help_text) < 4096
+    await _route(env, "triggers:editor")
+    await _type(env, "effects", "add money:1")
+    await _route(env, "triggers:save")
+    definition = next(iter(db.snapshot()["trigger_definitions"].values()))
+    assert definition["source"] == normalize_source(source)
 
 
 @pytest.mark.anyio("asyncio")
