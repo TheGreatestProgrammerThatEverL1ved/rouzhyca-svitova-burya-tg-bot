@@ -22,6 +22,7 @@ from bot.application.wt_rules import WtRuleService
 from bot.database import Database
 from bot.domain.event_facts import source_refs
 from bot.domain.structured_conditions import EvaluationContext, evaluate_tree
+from bot.domain.triggers import RESOURCE_SOURCES
 from bot.models import Trade
 from bot.presentation import paginate_markdown_html
 from bot.utils import trade_to_record
@@ -52,6 +53,11 @@ def canonical_description(spirit_id):
 
 MANUAL_TEXT = {spirit_id: canonical_description(spirit_id)
                for spirit_id in DESCRIPTION_SECTIONS}
+POLAND_HAPPINESS_SOURCES = (
+    "admin_extra_resource", "admin_resource", "building_purchase", "completed_trade",
+    "deal_purchase", "decision_used", "long_war_penalty", "production", "resolution",
+    "scheduled_effect", "trigger_occurrence", "wt_threshold",
+)
 
 
 def world(path):
@@ -447,9 +453,10 @@ def test_greece_one_time_transition_both_orders(tmp_path, first):
 
 
 def poland(db):
+    assert set(POLAND_HAPPINESS_SOURCES) == RESOURCE_SOURCES
     source(db, "poland_happiness", "Poland", {
         "kind": "resource_gain", "resource": "happiness", "pool": "regular",
-        "source_kinds": ["admin_resource", "trigger_occurrence", "scheduled_effect"],
+        "source_kinds": list(POLAND_HAPPINESS_SOURCES),
         "threshold": 10, "accumulation": "positive_applied_per_move", "repeat": "each_threshold",
     }, effects=[effect("elite_support", 1)])
     source(db, "poland_construction", "Poland", {
@@ -541,6 +548,38 @@ def test_poland_requested_ten_from_95_counts_only_five_applied(tmp_path):
     admin.adjust_single(country="Poland", resource="happiness", delta=5,
                         caps={"happiness": {"max": 100}})
     assert balance(db, "Poland", "elite_support") == 1
+
+
+def test_poland_counts_happiness_from_a_completed_deal_without_replaying_or_self_triggering(tmp_path):
+    db = world(tmp_path)
+    poland(db)
+    db.commit(lambda state: state["countries"]["Poland"]["deals"].append({
+        "id": "happiness_exchange", "label": "Approved happiness exchange",
+        "inputs": {"money": 10}, "outputs": {"happiness": 5}, "max_per_move": 0}))
+    AdminResourceService(db).adjust_single(country="Poland", resource="happiness", delta=5)
+    assert db.snapshot()["trigger_counter_progress"]["poland_happiness"]["remainder"] == 5
+    assert CountryService(db).purchase_deal(
+        country="Poland", deal_id="happiness_exchange", quantity=1, move=1).status == "success"
+    facts = [item for item in source_refs(db.snapshot(), kind="resource_changed")
+             if item["country"] == "Poland" and item["payload"]["resource"] == "happiness"]
+    deal_gain = next(item for item in facts if item["source"]["kind"] == "deal_purchase")
+    assert (deal_gain["payload"]["requested_delta"],
+            deal_gain["payload"]["applied_delta"]) == (5, 5)
+    assert balance(db, "Poland", "elite_support") == 1
+    assert len(occurrences(db, "poland_happiness")) == 1
+    assert db.snapshot()["trigger_counter_progress"]["poland_happiness"]["remainder"] == 0
+    assert db.snapshot()["completed_trades"] == {}
+    assert any(item["source"]["kind"] == "trigger_occurrence"
+               and item["payload"]["resource"] == "elite_support"
+               for item in source_refs(db.snapshot(), kind="resource_changed"))
+    db = reload(db)
+    db.commit(lambda state: state.setdefault("_trigger_source_refs", []).extend([deal_gain, deal_gain]))
+    assert balance(db, "Poland", "elite_support") == 1
+    assert len(occurrences(db, "poland_happiness")) == 1
+    AdminResourceService(db).adjust_single(country="Poland", resource="happiness", delta=10,
+                                           gameplay=False)
+    assert balance(db, "Poland", "elite_support") == 1
+    assert len(occurrences(db, "poland_happiness")) == 1
 
 
 def test_usa_move_five_access_releases_queued_trade_without_spirit_dependency(tmp_path):
