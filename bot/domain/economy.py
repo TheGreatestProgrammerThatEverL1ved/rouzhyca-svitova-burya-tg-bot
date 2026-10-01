@@ -82,6 +82,22 @@ def _number(value: Any, cast):
         return None
 
 
+def effective_resource_caps(
+    country: Mapping[str, Any], caps: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    """Country fixed bounds replace only matching default bounds, retaining ratios."""
+    overrides = country.get("resource_caps", {})
+    if not overrides:
+        return caps
+    merged = dict(caps)
+    for resource, bounds in overrides.items():
+        entry = dict(caps.get(resource, {}))
+        entry.update({key: bounds[key] for key in ("min", "max")
+                      if key in bounds and bounds[key] not in (None, "")})
+        merged[resource] = entry
+    return merged
+
+
 def enforce_caps(
     country: MutableMapping[str, Any],
     caps: Mapping[str, Any],
@@ -90,7 +106,13 @@ def enforce_caps(
     effective_modifiers = (
         modifiers if modifiers is not None else country.get("modifiers", {})
     )
-    for resource, config in caps.items():
+    caps = effective_resource_caps(country, caps)
+    # Apply fixed-only limits before resource-derived ceilings.
+    entries = caps.items()
+    if country.get("resource_caps"):
+        entries = sorted(entries, key=lambda item: bool(item[1].get("per_resource"))
+                         if isinstance(item[1], Mapping) else False)
+    for resource, config in entries:
         if is_reserved_pool_name(resource):
             continue
         if not isinstance(config, Mapping):

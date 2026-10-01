@@ -303,6 +303,10 @@ def _resource_caps_list_keyboard(
                 )
             ]
         )
+    rows.append([InlineKeyboardButton(
+        text=translate("admin_resource_caps", "country_button", default="🌐 Country limits"),
+        callback_data="admin:resource_caps:country",
+    )])
     rows.append(
         [
             InlineKeyboardButton(
@@ -989,6 +993,10 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
 async def _admin_resource_caps(
     query, params: List[str], context, config: BotConfig, db: Database
 ) -> None:
+    if params and params[0] == "country":
+        from .admin_country_caps import handle_country_caps
+        await handle_country_caps(query, params[1:], context, config, db)
+        return
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id if query else None)
     state["translator"] = translate
@@ -999,6 +1007,8 @@ async def _admin_resource_caps(
     emoji_map = _resource_emojis(context)
 
     if not params:
+        _clear_awaiting_input(context)
+        state.pop("country_cap_tokens", None)
         state["stage"] = "list"
         state.pop("resource", None)
         state.pop("ratio_base", None)

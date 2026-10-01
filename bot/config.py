@@ -72,25 +72,6 @@ class PurchasePriceModifiers(BaseModel):
     shipyards: float = 1.0
 
 
-class CountryConfig(BaseModel):
-    """Configuration for a single country entry."""
-
-    name: str
-    flag: str
-    resources: Dict[str, int]
-    description: str = ""
-    extra_resources: Dict[str, int] = Field(default_factory=dict)
-    disabled_resources: List[str] = Field(default_factory=list)
-    can_trade: StrictBool = True
-    modifiers: Optional[CountryModifiers] = None
-    deals: List[DealConfig] = Field(default_factory=list)
-
-    @validator("name")
-    def _reserve_non_player_name(cls, value: str) -> str:
-        require_playable_country_name(value)
-        return value
-
-
 class PlayerSeed(BaseModel):
     """Initial player data to populate the database with."""
 
@@ -275,6 +256,64 @@ def resource_caps_to_dict(
             cap_model = cap
         payload[name] = resource_cap_to_dict(cap_model)
     return payload
+
+
+def parse_country_resource_caps(value: Any) -> Dict[str, ResourceCapConfig]:
+    """Strict fixed-bound subset of the shared cap format for country state."""
+    from .domain.resources import is_reserved_pool_name
+    if not isinstance(value, Mapping):
+        raise ValueError("country resource_caps must be a mapping")
+    parsed = {}
+    for name, raw in value.items():
+        if (not isinstance(name, str) or not name.strip() or name != name.strip()
+                or is_reserved_pool_name(name)):
+            raise ValueError("invalid country cap resource")
+        payload = resource_cap_to_dict(raw) if isinstance(raw, ResourceCapConfig) else raw
+        if not isinstance(payload, Mapping) or set(payload) - {"min", "max", "per_resource"}:
+            raise ValueError("country resource caps support only fixed min/max bounds")
+        if payload.get("per_resource"):
+            raise ValueError("country resource caps support only fixed min/max bounds")
+        try:
+            parsed[name] = ResourceCapConfig(**payload)
+        except (OverflowError, TypeError) as exc:
+            raise ValueError("invalid country resource cap bounds") from exc
+    return parsed
+
+
+def normalize_country_resource_caps(
+    country: Mapping[str, Any], defaults: Mapping[str, Any],
+) -> Dict[str, Dict[str, Any]]:
+    from .domain.economy import effective_resource_caps
+    normalized = resource_caps_to_dict(parse_country_resource_caps(country.get("resource_caps", {})))
+    if normalized:
+        effective = effective_resource_caps({"resource_caps": normalized}, defaults)
+        for resource in normalized:
+            ResourceCapConfig(**effective[resource])
+    return normalized
+
+
+class CountryConfig(BaseModel):
+    """Configuration for a single country entry."""
+
+    name: str
+    flag: str
+    resources: Dict[str, int]
+    description: str = ""
+    extra_resources: Dict[str, int] = Field(default_factory=dict)
+    disabled_resources: List[str] = Field(default_factory=list)
+    can_trade: StrictBool = True
+    resource_caps: Dict[str, ResourceCapConfig] = Field(default_factory=dict)
+    modifiers: Optional[CountryModifiers] = None
+    deals: List[DealConfig] = Field(default_factory=list)
+
+    @validator("resource_caps", pre=True)
+    def _fixed_caps(cls, value: Any) -> Dict[str, ResourceCapConfig]:
+        return parse_country_resource_caps(value)
+
+    @validator("name")
+    def _reserve_non_player_name(cls, value: str) -> str:
+        require_playable_country_name(value)
+        return value
 
 
 class LanguageMetadata(BaseModel):

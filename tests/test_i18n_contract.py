@@ -54,6 +54,14 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/telegram/admin_country_caps.py", "_tr", "admin_resource_caps"): {
+        "country_prompt", "country_heading", "country_defaults", "country_overrides",
+        "country_global", "country_effective", "list_empty", "list_add_button",
+        "button_set_min", "button_set_max", "button_clear_min", "button_clear_max",
+        "detail_remove_button", "alerts.selection_expired", "inputs.add_header",
+        "inputs.set_min_header", "inputs.set_max_header", "country_updated",
+        "country_invalid_bounds", "country_save_failed", "inputs.invalid_resource_name",
+    },
     ("bot/telegram/admin_wt_rules.py", "handle_admin_wt_rules", "wt_rules"): {
         "active", "inactive", "political_25", "political_75", "political_100",
     },

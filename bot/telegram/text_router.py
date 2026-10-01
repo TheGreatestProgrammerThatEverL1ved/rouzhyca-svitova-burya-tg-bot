@@ -48,6 +48,7 @@ from .admin_localization import (
     _apply_edit_text_add_value, _apply_edit_text_update,
     _apply_locale_override_name, _apply_registration_password,
 )
+from .admin_country_caps import apply_country_cap_input
 from .admin_economy import (
     _apply_modifier_update, _apply_resource_cap_add, _apply_resource_cap_bound,
     _apply_resource_cap_ratio_add, _apply_resource_cap_ratio_update,
@@ -185,6 +186,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 await _apply_resource_adjustment(context, config, db, text_value, message)
             else:
                 await _apply_resource_adjustment(context, config, db, int(parsed_value), message)
+            return
+        if handler == "country_resource_cap_input":
+            await apply_country_cap_input(context, config, db, parsed_value, user_id, message)
             return
         if handler == "resource_caps_add":
             await _apply_resource_cap_add(context, config, db, text_value, message)

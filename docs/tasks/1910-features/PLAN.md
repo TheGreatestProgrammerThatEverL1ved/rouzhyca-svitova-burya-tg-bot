@@ -567,6 +567,26 @@ Before Step 0 acceptance, verify every numbered major step has a coherent indepe
 
 ---
 
+# Prerequisite after Phase 8 — Country fixed resource caps
+
+Implement optional human-editable `countries[name].resource_caps` with fixed
+`min`/`max` bounds, reusing the existing cap model and enforcement engine. Global
+caps remain defaults; merge only explicitly supplied country bounds and retain
+global ratios/modifiers. Legacy campaigns receive no fabricated country limits.
+Provide authorized Admin inspect/add/set/clear/remove workflows and EN/UK Help;
+political status and manual construction/Spirit restrictions stay human-run.
+
+Acceptance: characterize shared caps first; prove country isolation, config/seed/
+normalize/reload/recovery, every cap caller, military pools, requested/applied
+facts, permission/stale handling and atomic save rollback. Audit canonical fixed
+caps; HOLD on any materially different unsupported non-manual type. Run focused
+and D + E + T + P + O + U + S regression gates, full hermetic pytest, deterministic
+simulation, compile/JSON/contracts/diff checks and a relevant cap/move benchmark.
+Commit and push only this prerequisite, verify remote HEAD, then stop for
+independent review. **Phase 9 stays HOLD, production import 0/18.**
+
+---
+
 # Phase 9 — 1910 country data import
 
 ## Purpose

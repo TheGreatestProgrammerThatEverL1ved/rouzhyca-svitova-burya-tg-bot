@@ -138,6 +138,7 @@ def build_country(data: Dict, *, active_spirits: list[dict] | None = None) -> Co
         resources={key: int(data.get("resources", {}).get(key, 0)) for key in BASE_RESOURCES},
         cap_exempt={key: int(data.get("cap_exempt", {}).get(key, 0)) for key in ("divisions", "ships")},
         can_trade=data.get("can_trade", True),
+        resource_caps=data.get("resource_caps", {}),
         national_goal=data.get("national_goal", ""),
         description=data.get("description", ""),
         extra_resources=data.get("extra_resources", {}),

@@ -7,7 +7,8 @@ import time
 from copy import deepcopy
 from typing import Any, Dict, List, Optional
 
-from .config import parse_resource_caps, resource_cap_to_dict
+from .config import (parse_resource_caps, resource_cap_to_dict,
+                     normalize_country_resource_caps)
 from .domain.campaign_effects import normalize_scheduled_effects
 from .domain.campaign_modifiers import normalize_campaign_modifiers
 from .domain.ownership import normalize_ownership
@@ -704,6 +705,10 @@ class DatabaseNormalizer:
                     if normalized_deals != deals:
                         entry["deals"] = normalized_deals
                         pending_write = True
+                country_caps = normalize_country_resource_caps(entry, data.get("resource_caps", {}))
+                if "resource_caps" in entry and entry["resource_caps"] != country_caps:
+                    entry["resource_caps"] = country_caps
+                    pending_write = True
                 validate_reserved_resource_names(entry)
                 access = trade_access(entry)
                 if "can_trade" not in entry:

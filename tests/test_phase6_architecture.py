@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes the WT rule controls and War Help callback.
-    assert len(expressions) == 382
-    assert fingerprint == "e23b4dc0dc263ff4d5e05e8e69772a22080ecc91fb492dd986c831a0d1af4253"
+    # Includes the country fixed-cap controls inside the resource-cap menu.
+    assert len(expressions) == 385
+    assert fingerprint == "3f359c3f0cc49f49b9ca716ababda26f359e3663b1acc8fc96eb55c577a6beb2"
 
 
 def test_domain_and_application_remain_telegram_independent():

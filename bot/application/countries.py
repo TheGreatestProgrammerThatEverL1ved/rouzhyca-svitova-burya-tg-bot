@@ -128,16 +128,26 @@ class CountryService:
             if money < cost:
                 result = PurchaseResult("insufficient", country, resource, quantity, cost, before, before)
                 return
-            record.setdefault("resources", {})["money"] = money - cost
-            resource_storage(record, resource)[resource] = amount + quantity
-            after = {"money": money - cost, resource: amount + quantity}
+            staged = deepcopy(record) if record.get("resource_caps") else record
+            staged.setdefault("resources", {})["money"] = money - cost
+            resource_storage(staged, resource)[resource] = amount + quantity
+            if record.get("resource_caps"):
+                enforce_caps(staged, state.get("resource_caps", {}), effective)
+                if resource_value(staged, resource) != amount + quantity:
+                    result = PurchaseResult("capped", country, resource, quantity, cost, before, before)
+                    return
+            if staged is not record:
+                record.clear()
+                record.update(staged)
+            after = {"money": resource_value(record, "money"),
+                     resource: resource_value(record, resource)}
             cause = f"purchase:{country}:{resource}:{current_move(state)}:{state['sequence'].get('event_fact_id', 0) + 1}"
             resource_change(state, source_kind="building_purchase", source_id=cause,
                             cause_id=cause, country=country, resource="money",
-                            before=money, requested_delta=-cost, after=money - cost)
+                            before=money, requested_delta=-cost, after=after["money"])
             resource_change(state, source_kind="building_purchase", source_id=cause,
                             cause_id=cause, country=country, resource=resource,
-                            before=amount, requested_delta=quantity, after=amount + quantity)
+                            before=amount, requested_delta=quantity, after=after[resource])
             if resource in {"factories", "military_factories", "shipyards"}:
                 append_fact(state, "construction_completed", source_kind="building_purchase",
                             source_id=cause, cause_id=cause, country=country,

@@ -113,10 +113,15 @@ class MoveService:
                 result.created_resolution_ids.append(created.resolution["id"])
             first_trigger_event = state["sequence"].get("event_fact_id", 0)
             def cap_trigger_effect(next_state: dict[str, Any], since_sequence: int) -> None:
-                if not effective_caps or not any(
+                if not effective_caps and not any(
+                    record.get("resource_caps") for record in next_state.get("countries", {}).values()
+                ):
+                    return
+                if not any(
                     (fact := next_state["event_facts"].get(f"event:{number}"))
                     and fact["kind"] == "resource_changed"
-                    and fact["payload"]["applied_delta"] > 0
+                    and (fact["payload"]["applied_delta"] > 0
+                         or next_state.get("countries", {}).get(fact["country"], {}).get("resource_caps"))
                     for number in range(since_sequence + 1,
                                         next_state["sequence"].get("event_fact_id", since_sequence) + 1)
                 ):
@@ -128,7 +133,9 @@ class MoveService:
                                   for resource in set(BASE_RESOURCES) | info.get("extra_resources", {}).keys()}
                     enforce_caps(info, effective_caps, cap_modifiers.get(name, {}))
                     for resource, before in before_cap.items():
-                        haircuts[name, resource] = max(0, before - resource_value(info, resource))
+                        adjustment = before - resource_value(info, resource)
+                        haircuts[name, resource] = (adjustment if info.get("resource_caps")
+                                                    else max(0, adjustment))
                 reconcile_caps(next_state, since_sequence=since_sequence, haircuts=haircuts)
 
             source_applied = dispatch_committed_sources(
@@ -143,7 +150,9 @@ class MoveService:
                                   for resource in set(BASE_RESOURCES) | info.get("extra_resources", {}).keys()}
                     enforce_caps(info, effective_caps, cap_modifiers.get(name, {}))
                     for resource, before in before_cap.items():
-                        cap_haircuts[name, resource] = max(0, before - resource_value(info, resource))
+                        adjustment = before - resource_value(info, resource)
+                        cap_haircuts[name, resource] = (adjustment if info.get("resource_caps")
+                                                        else max(0, adjustment))
                 reconcile_caps(state, since_sequence=first_trigger_event, haircuts=cap_haircuts)
             result.state = state
 

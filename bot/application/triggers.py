@@ -30,7 +30,8 @@ class TriggerResult:
 
 def dispatch_due_occurrences(state: dict[str, Any], entered_move: int,
                              result: MoveResult, *, only_ids: set[str] | None = None,
-                             after_effect: Callable[[dict[str, Any], int], None] | None = None) -> bool:
+                             after_effect: Callable[[dict[str, Any], int], None] | None = None,
+                             caps: Mapping[str, Any] | None = None) -> bool:
     """Resolve due snapshots within the caller's move transaction.
 
     Returns whether an effect bundle applied, so the caller can repeat cap handling.
@@ -78,7 +79,8 @@ def dispatch_due_occurrences(state: dict[str, Any], entered_move: int,
             try:
                 effects = apply_effects(state, occurrence["action"], context,
                                         source_kind="trigger_occurrence", source_id=occurrence["id"],
-                                        cause_id=occurrence["id"])
+                                        cause_id=occurrence["id"],
+                                        caps=caps)
             except (ValueError, TypeError, KeyError, AttributeError) as exc:
                 record["status"] = "failed"
                 record["result"] = {"move": entered_move, "reason": "invalid_effects",
@@ -211,7 +213,9 @@ def dispatch_committed_sources(state: dict[str, Any], previous: Mapping[str, Any
         for occurrence_id in created_ids:
             applied = (dispatch_due_occurrences(state, current_move(state), result,
                                                only_ids={occurrence_id},
-                                               after_effect=after_effect) or applied)
+                                               after_effect=after_effect,
+                                               caps=(state.get("resource_caps", {})
+                                                     if after_effect is None else None)) or applied)
             collect()
     if mark_progress:
         state["_trigger_dispatch_progress"] = {

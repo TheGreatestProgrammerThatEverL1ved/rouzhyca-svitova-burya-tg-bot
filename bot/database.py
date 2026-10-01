@@ -18,6 +18,7 @@ from .config import (
     CountryModifiers,
     PlayerSeed,
     parse_resource_caps,
+    normalize_country_resource_caps,
     resource_cap_to_dict,
     resource_caps_to_dict,
 )
@@ -251,6 +252,9 @@ class Database:
                 require_playable_country_name(name)
                 if isinstance(country, dict):
                     require_playable_country_name(country.get("name"))
+                    if "resource_caps" in country:
+                        country["resource_caps"] = normalize_country_resource_caps(
+                            country, next_data.get("resource_caps", {}))
                     validate_reserved_resource_names(country)
                     country["cap_exempt"] = normalize_cap_exempt(country.get("cap_exempt", {}))
                     country["can_trade"] = trade_access(country)
@@ -1331,6 +1335,8 @@ def country_record_from_template(
         "resources": dict(template_data.get("resources", {})),
         "cap_exempt": {"divisions": 0, "ships": 0},
         "can_trade": template.can_trade,
+        **({"resource_caps": resource_caps_to_dict(template.resource_caps)}
+           if template.resource_caps else {}),
         "description": template_data.get("description", ""),
         "extra_resources": dict(template_data.get("extra_resources", {})),
         "disabled_resources": list(template_data.get("disabled_resources", [])),

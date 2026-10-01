@@ -165,7 +165,9 @@ def resolve_move(
                       for resource in set(BASE_RESOURCES) | info.get("extra_resources", {}).keys()}
         enforce_caps(info, caps, cap_modifiers.get(name, {}))
         for resource, before in before_cap.items():
-            cap_haircuts[name, resource] = max(0, before - resource_value(info, resource))
+            adjustment = before - resource_value(info, resource)
+            cap_haircuts[name, resource] = (adjustment if info.get("resource_caps")
+                                           else max(0, adjustment))
     reconcile_caps(state, since_sequence=first_event, haircuts=cap_haircuts)
     for name, selection in list(choices.items()):
         if int(selection.get("move", 0)) == move:

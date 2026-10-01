@@ -696,6 +696,10 @@ async def _handle_country_purchase(
                 default=f"✅ Purchased {building_label} for {cost_display}.",
             )
             await query.message.reply_text(reply_text)
+    elif status == "capped":
+        await query.answer(translate("country_purchase", "purchase_capped",
+                                    default="This purchase would exceed a resource limit."),
+                           show_alert=True)
     elif status == "disabled":
         await query.answer(
             translate(

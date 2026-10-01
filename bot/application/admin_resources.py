@@ -51,11 +51,12 @@ class AdminResourceService:
                 except (TypeError, ValueError):
                     before = 0
                 values[resource] = before + delta
-            if caps:
+            if caps or record.get("resource_caps"):
                 payload = dict(record)
                 payload.setdefault("name", country)
                 country_obj = build_country(payload)
-                enforce_caps(country_obj, caps, resolve_effective_modifiers(state, country))
+                enforce_caps(country_obj, caps or state.get("resource_caps", {}),
+                             resolve_effective_modifiers(state, country))
                 record.setdefault("resources", {}).update(country_obj.resources)
             if pool == "cap_exempt":
                 after = cap_exempt_balance(record, resource)
@@ -122,14 +123,17 @@ class AdminResourceService:
                 intended[country_name] = country_delta
                 adjusted.append(country_name)
                 applied += 1
-            if caps:
+            if caps or any(state["countries"][name].get("resource_caps") for name in adjusted):
                 effective = resolve_all_effective_modifiers(state)
                 for country_name in adjusted:
                     record = state["countries"][country_name]
+                    if not caps and not record.get("resource_caps"):
+                        continue
                     payload = dict(record)
                     payload.setdefault("name", country_name)
                     country_obj = build_country(payload)
-                    enforce_caps(country_obj, caps, effective.get(country_name, {}))
+                    enforce_caps(country_obj, caps or state.get("resource_caps", {}),
+                                 effective.get(country_name, {}))
                     record.setdefault("resources", {}).update(country_obj.resources)
             for country_name in adjusted:
                 record = state["countries"][country_name]
@@ -180,6 +184,10 @@ class AdminResourceService:
                 if amount > 0:
                     cleaned[name] = amount
             record["extra_resources"] = cleaned
+            if record.get("resource_caps"):
+                from ..domain.economy import enforce_caps as enforce_record_caps
+                enforce_record_caps(record, state.get("resource_caps", {}),
+                                    resolve_effective_modifiers(state, country))
             if gameplay:
                 if any(name not in final_updates and before.get(name) != cleaned.get(name)
                        for name in before):
@@ -202,8 +210,6 @@ class AdminResourceService:
 
     def enforce_new_caps(self, caps: Mapping[str, Any]) -> None:
         """Normalize balances after a cap policy edit; this is not gameplay production."""
-        if not caps:
-            return
 
         def mutate(state: dict[str, Any]) -> None:
             effective = resolve_all_effective_modifiers(deepcopy(state))

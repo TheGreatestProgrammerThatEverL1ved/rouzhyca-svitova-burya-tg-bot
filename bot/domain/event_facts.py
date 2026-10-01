@@ -122,7 +122,7 @@ def reconcile_caps(state: dict[str, Any], *, since_sequence: int,
     reduction not attributable to a positive operation is normalization and
     does not become a gameplay fact.
     """
-    if not any(amount > 0 for amount in haircuts.values()) or "event_facts" not in state:
+    if not any(amount != 0 for amount in haircuts.values()) or "event_facts" not in state:
         return
     records = state["event_facts"]
     latest = state["sequence"]["event_fact_id"]
@@ -132,7 +132,7 @@ def reconcile_caps(state: dict[str, Any], *, since_sequence: int,
         if (fact and fact["kind"] == "resource_changed"
                 and fact["payload"]["pool"] != "cap_exempt"):
             key = fact["country"], fact["payload"]["resource"]
-            if haircuts.get(key, 0) > 0:
+            if haircuts.get(key, 0) != 0:
                 grouped.setdefault(key, []).append(fact)
     for key, facts in grouped.items():
         remaining = haircuts[key]
@@ -140,6 +140,10 @@ def reconcile_caps(state: dict[str, Any], *, since_sequence: int,
             left["payload"]["after"] == right["payload"]["before"]
             for left, right in zip(facts, facts[1:])
         )
+        if remaining < 0:
+            # A configured floor credits the final operation, preserving its request.
+            facts[-1]["payload"]["applied_delta"] -= remaining
+            remaining = 0
         for fact in reversed(facts):
             payload = fact["payload"]
             reduction = min(remaining, max(0, payload["applied_delta"]))

@@ -95,7 +95,8 @@ def _legacy_operations(definition: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                   context: EvaluationContext, *, source_kind: str | None = None,
-                  source_id: str | None = None, cause_id: str | None = None) -> list[dict[str, Any]]:
+                  source_id: str | None = None, cause_id: str | None = None,
+                  caps: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
     """Validate against current state and publish the complete bundle only on success.
 
     Legacy deltas precede typed operations. Typed operations then run in list order;
@@ -259,6 +260,26 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                    else resource_value(record, resource))
         if balance < 0:
             raise EffectError(f"negative resource: {country}.{resource}")
+    # Moves defer caps to their established boundary. Outside moves, opted-in
+    # countries enforce their policy without changing legacy uncapped bundles.
+    if caps is not None and any(staged["countries"][name].get("resource_caps")
+                                for name in changed_countries):
+        from .economy import enforce_caps
+        from .campaign_modifiers import resolve_all_effective_modifiers
+        from .event_facts import reconcile_caps
+        effective = resolve_all_effective_modifiers(deepcopy(staged))
+        haircuts = {}
+        for name in staged["countries"] if threshold_fired else changed_countries:
+            record = staged["countries"][name]
+            if not record.get("resource_caps"):
+                continue
+            before_cap = {resource: resource_value(record, resource)
+                          for resource in set(BASE_RESOURCES) | record.get("extra_resources", {}).keys()}
+            enforce_caps(record, caps, effective.get(name, {}))
+            for resource, before in before_cap.items():
+                haircuts[name, resource] = before - resource_value(record, resource)
+        reconcile_caps(staged, since_sequence=state.get("sequence", {}).get("event_fact_id", 0),
+                       haircuts=haircuts)
     for country in staged["countries"] if threshold_fired else changed_countries:
         state["countries"][country].clear()
         state["countries"][country].update(staged["countries"][country])

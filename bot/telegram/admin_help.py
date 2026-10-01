@@ -222,7 +222,11 @@ def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
                 "cap.\n"
                 "Example: divisions per steel = <code>1.5</code>, steel = <code>20</code> → "
                 "dynamic division cap = <code>30</code> before cap modifiers and any fixed maximum. "
-                "Division and ship caps limit only regular units; cap-exempt units remain intact."
+                "Division and ship caps limit only regular units; cap-exempt units remain intact.\n"
+                "Global caps are defaults. Country fixed limits replace only the configured "
+                "minimum/maximum for that country. Clearing a bound restores its global default.\n"
+                "Changing a cap does not decide political status. After the human gameplay "
+                "decision, an Admin may manually update the cap in Country limits."
             ),
         )
     if topic == "resource_pools":
