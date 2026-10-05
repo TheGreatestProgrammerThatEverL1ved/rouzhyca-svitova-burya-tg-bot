@@ -83,6 +83,13 @@ A resumed 18-country preflight exposed two Austria-Hungary source ambiguities; t
 
 These are source corrections only; no new engine primitive is required. Production remains 0/18 until the next fresh-session import attempt.
 
+A later resumed preflight exposed three additional unsigned numeric effects; the user resolved them explicitly and the canonical dossier/correction contract now carry the signs:
+- Germany Decision 3 `Розвиток підводних човнів`: Germany **−100 finances** (definite operation cost), plus the already written −30 ships.
+- Ottoman Decision 5 `Переслідування неприборканих народів`: **−10 happiness, −50 finances, +25 soldiers**.
+- Ottoman Decision 6 `Мусульманські біженці`: factory branch **+1 factory, +75 finances, +10 happiness**; mobilization branch **+1 military factory, +20 soldiers, −15 happiness**.
+
+These are source corrections only; no new engine primitive is required. Production remains 0/18 until the next fresh-session import attempt.
+
 ## Next bounded step
 
 Restart Phase 9 in a fresh session from the current documentation checkpoint and perform the full corrected 18/18 preflight/import. The Deal prerequisite is accepted and the Austria-Hungary source questions are resolved. If another genuine source ambiguity or unsupported automatic primitive appears, HOLD rather than guess.

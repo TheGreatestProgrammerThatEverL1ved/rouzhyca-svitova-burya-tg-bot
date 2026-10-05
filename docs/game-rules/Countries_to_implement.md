@@ -508,6 +508,7 @@ The corrected dossier holds full text. These bullets are implementation override
 
 ## German Empire
 - `Спадщина Німецької промисловості` manual.
+- Decision 3 `Розвиток підводних човнів`: Germany pays **−100 finances** and −30 ships; other deterministic country/global effects follow the corrected dossier, while US protest/veto/casus-belli consequences remain manual.
 - `Тотальна війна` automatic via decision history/count.
 - `Розвиток флоту` automatic with cap-exempt ships.
 - `Гроші — ось наша головна зброя` fully manual, including money removal.
@@ -541,8 +542,8 @@ The corrected dossier holds full text. These bullets are implementation override
 - `Меч і півмісяць` manual.
 - `Освітіть тіні європейських купців`: branch.
 - `Закрити ворота в світ`: Admin Approval; access/geography manual.
-- `Переслідування неприборканих народів`: numeric automatic; nation/non-numeric effects manual.
-- `Мусульманські біженці`: branch.
+- Decision 5 `Переслідування неприборканих народів`: deterministic Ottoman effects are **−10 happiness, −50 finances, +25 soldiers**; selected nation/non-numeric consequences manual.
+- Decision 6 `Мусульманські біженці`: automatic player branch. Factory branch = **+1 factory, +75 finances, +10 happiness**. Mobilization branch = **+1 military factory, +20 soldiers, −15 happiness**.
 - `Золота залізниця`: Germany Approval; railway access manual.
 - `Економічний протекціонізм`: Spirit-active condition once Spirits exist.
 

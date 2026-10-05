@@ -13,6 +13,7 @@ These are explicit corrections/clarifications supplied by the user after the ini
 
 ## Німецька імперія
 - Decision 16 `Гетьманат Скоропадського`: `УНР: 15% щастя` means **−15 happiness**.
+- Decision 3 `Розвиток підводних човнів`: Germany's operation cost is **−100 finances** (plus −30 ships). The old unsigned `100 фін.` is explicitly a cost, not a gain.
 
 ## Австро-Угорщина
 - Decision 3 `Пограбування Боснії`: the loyalty loss is **−30 Прихильності Боснійців та Хорватів**. The old wording `Сербів та Хорватів` was a source typo; there is no separate Serbian-loyalty meter here.
@@ -24,6 +25,13 @@ These are explicit corrections/clarifications supplied by the user after the ini
 
 ## Російська імперія
 - Decision 7 `Галицько-Буковинське генерал-губернаторство`: source text `УНР: - % 15 щастя` means **UNR −15 happiness** (and −50 finances). Do not interpret it as +15.
+
+## Османська імперія
+- Decision 5 `Переслідування неприборканих народів`: Ottoman deterministic effects are **−10 happiness, −50 finances, +25 soldiers**. The old unsigned `10 щастя` is negative.
+- Decision 6 `Мусульманські біженці`:
+  - `Відправити на фабрики`: **+1 factory, +75 finances, +10 happiness**.
+  - `Мобілізувати`: **+1 military factory, +20 soldiers, −15 happiness**.
+  - These signs are explicit corrections; do not reinterpret the unsigned source values.
 
 ## Великобританія
 - Correct decision name: **`Реконструкція флоту`**, not `Рекострукція флоту`.
