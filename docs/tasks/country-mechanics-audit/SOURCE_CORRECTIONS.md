@@ -14,6 +14,9 @@ These are explicit corrections/clarifications supplied by the user after the ini
 ## Німецька імперія
 - Decision 16 `Гетьманат Скоропадського`: `УНР: 15% щастя` means **−15 happiness**.
 
+## Російська імперія
+- Decision 7 `Галицько-Буковинське генерал-губернаторство`: source text `УНР: - % 15 щастя` means **UNR −15 happiness** (and −50 finances). Do not interpret it as +15.
+
 ## Великобританія
 - Correct decision name: **`Реконструкція флоту`**, not `Рекострукція флоту`.
 - `Імперська рівновага / Золота епоха імперії`: remove the line saying resource exchange becomes **1:1.5** (example 15 influence → 10 oil).
@@ -26,6 +29,7 @@ These are explicit corrections/clarifications supplied by the user after the ini
 
 ## Сербія
 - National Spirit `Всі сили для домовини!`: grant **20 cap-exempt soldiers**, not 40. Combat-efficiency text remains manual.
+- Its deterministic exchange is **20 happiness + 100 finances → 20 cap-exempt soldiers**. The source gives no per-move or per-game use limit, so it is **unlimited**; do not invent a once-per-move/once-per-game restriction. Production mapping should use a generic Deal capability that can output to the cap-exempt military pool; Serbia itself must not require country-specific Python.
 
 ## Греція
 - `Французька військова місія` is Control Decision **5**, separate from decision 4 despite the source formatting.

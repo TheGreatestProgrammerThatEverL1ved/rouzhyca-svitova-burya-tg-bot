@@ -527,6 +527,7 @@ The corrected dossier holds full text. These bullets are implementation override
 
 ## Russian Empire
 - `Колос на глиняних ногах`: construction-limit feature deferred/low priority.
+- Decision 7 `Галицько-Буковинське генерал-губернаторство`: UNR receives **−15 happiness** and −50 finances; the malformed source `- % 15` is explicitly negative per `SOURCE_CORRECTIONS.md`.
 - `Тюрма народів`: recurring Spirit effect waits for Trigger v2; combat manual.
 - `Вєлікая Пабєда!` manual.
 - `Хвиля патріотизму`: immediate formal effect/condition + Trigger-v1 timer; political context manual.
@@ -596,7 +597,7 @@ The corrected dossier holds full text. These bullets are implementation override
 ## Serbia
 - `Сербський націоналізм` manual/low priority.
 - `Порохова бочка` manual/low priority.
-- `Всі сили для домовини!`: 20 cap-exempt soldiers + fixed costs automatic; combat manual.
+- `Всі сили для домовини!`: automatic deterministic exchange **20 happiness + 100 finances → 20 cap-exempt soldiers**; combat efficiency manual. Implement through the generic Deal system once Deals support cap-exempt military outputs. It is **unlimited** (`max_per_move = 0`); the source defines no use limit. Do not add Serbia-specific execution logic.
 - `Місцева дипломатія`: Admin Approval.
 - `Сараєвське вбивство`: history + OR + move timing automatic; casus belli/Major Crisis manual.
 - `Французьке фінансування`: France Approval; free-form loan manual.

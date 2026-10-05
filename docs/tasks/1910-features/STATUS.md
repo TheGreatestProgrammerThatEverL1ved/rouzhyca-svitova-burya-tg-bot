@@ -4,7 +4,7 @@ Branch: `features-for-1910`.
 Required refinement starting checkpoint: `067ecd0e86c3467e3c37985eaa716866639f468c`.
 Local and remote HEAD matched exactly and the worktree was clean before changes.
 
-**Bootstrap prerequisite: PASS-ready for independent review.**
+**Bootstrap prerequisite: independently accepted at `00145dd51f650ad0be9a46d9133e3b3dec06fef0`.**
 **Phase 9: HOLD — 0/18 production countries imported.**
 
 Phases 1–8, Greece lifecycle, country fixed caps and clarification `13b9764...`
@@ -90,11 +90,14 @@ All tests are hermetic; no active database or live services were accessed.
   installation/persistence/Deal code, the generic fixture, PLAN or the import HOLD
   document. No benchmark: this refinement is startup/config validation only.
 
+## Current Phase 9 import gate
+
+The next production preflight found one remaining generic capability gap and one source-sign ambiguity. The user resolved both explicitly:
+- Serbia `Всі сили для домовини!` is an unlimited exchange: 20 happiness + 100 finances → 20 cap-exempt soldiers. Authorize a **generic** Deal extension for cap-exempt military outputs; use `max_per_move = 0`; no Serbia-specific Python.
+- Russia Decision 7 `Галицько-Буковинське генерал-губернаторство` applies **UNR −15 happiness** (plus −50 finances), not +15.
+
+The Russian item is now a source clarification only. The Serbia item is a bounded engine prerequisite. Production `config.json` and the 18-country dossier remain unchanged at 0/18 until that generic Deal prerequisite is independently accepted.
+
 ## Next bounded step
 
-Independent review of this bootstrap prerequisite and its fail-closed country
-refinement at the pushed checkpoint.
-It is PASS-ready, not independently accepted. After acceptance, restart Phase 9
-in a fresh session from that checkpoint and perform the full corrected 18/18
-import and its original completeness/persistence/behavior/UX validation gates.
-Do not resume import in this session. No Phase 10, PR, merge, deploy or `main` work.
+Implement only the generic cap-exempt Deal-output prerequisite in a fresh session, validate it independently, and keep Phase 9 HOLD at 0/18. After independent PASS, resume the full 18-country import in another fresh session. No Phase 10, PR, merge, deploy or `main` work.
