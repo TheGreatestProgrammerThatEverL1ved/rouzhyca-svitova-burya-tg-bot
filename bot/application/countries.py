@@ -11,7 +11,9 @@ from ..domain.deals import normalize_deal
 from ..domain.moves import current_move
 from ..domain.ownership import player_controls_country
 from ..domain.country_flags import set_country_flag, trade_access
-from ..domain.resources import resource_storage, resource_value
+from ..domain.resources import (
+    cap_exempt_balance, change_cap_exempt, resource_storage, resource_value,
+)
 from ..domain.event_facts import append_fact, resource_change
 
 
@@ -28,6 +30,7 @@ class PurchaseResult:
     deal_label: str = ""
     inputs: dict[str, int] | None = None
     outputs: dict[str, int] | None = None
+    cap_exempt_outputs: dict[str, int] | None = None
 
 
 class CountryService:
@@ -204,6 +207,7 @@ class CountryService:
                 return
             inputs = definition["inputs"]
             outputs = definition["outputs"]
+            exempt_outputs = definition.get("cap_exempt_outputs", {})
             maximum = definition["max_per_move"]
             resource = next(iter(outputs)) if len(outputs) == 1 else ""
             if expected_revision is not None and expected_revision != definition["revision"]:
@@ -214,11 +218,13 @@ class CountryService:
                 return
             label = definition["label"]
             cost = inputs.get("money", 0) * quantity
-            if (set(inputs) | set(outputs)) & set(record.get("disabled_resources", [])):
+            if (set(inputs) | set(outputs) | set(exempt_outputs)) & set(record.get("disabled_resources", [])):
                 result = PurchaseResult("disabled", country, resource, quantity, cost, {}, {})
                 return
             touched = set(inputs) | set(outputs)
             before = {key: resource_value(record, key) for key in touched}
+            exempt_before = {key: cap_exempt_balance(record, key) for key in exempt_outputs}
+            scaled_exempt = {key: value * quantity for key, value in exempt_outputs.items()}
             purchase_move = current_move(state) if actor_user_id is not None else move
             purchases = state.get("deal_purchases", {}).get(country, {}).get(str(purchase_move), {})
             purchased = _integer(purchases.get(deal_id))
@@ -233,7 +239,8 @@ class CountryService:
                 remaining = max(0, maximum - purchased) if maximum > 0 else None
                 result = PurchaseResult(status, country, resource, quantity, cost, before, before, remaining, label,
                                         {key: value * quantity for key, value in inputs.items()},
-                                        {key: value * quantity for key, value in outputs.items()})
+                                        {key: value * quantity for key, value in outputs.items()},
+                                        scaled_exempt)
                 return
             staged = deepcopy(record)
             for key, amount in inputs.items():
@@ -241,6 +248,8 @@ class CountryService:
             for key, amount in outputs.items():
                 storage = resource_storage(staged, key)
                 storage[key] = resource_value(staged, key) + amount * quantity
+            for key, amount in scaled_exempt.items():
+                change_cap_exempt(staged, key, amount)
             expected = {key: resource_value(staged, key) for key in outputs}
             prospective_state = {**state, "countries": {**state["countries"], country: staged}}
             effective = resolve_effective_modifiers(
@@ -264,10 +273,16 @@ class CountryService:
                                 before=before[key],
                                 requested_delta=quantity * (outputs.get(key, 0) - inputs.get(key, 0)),
                                 after=after[key])
+            for key, amount in sorted(scaled_exempt.items()):
+                resource_change(state, source_kind="deal_purchase", source_id=cause,
+                                cause_id=cause, country=country, resource=key,
+                                before=exempt_before[key], requested_delta=amount,
+                                after=cap_exempt_balance(record, key), pool="cap_exempt")
             remaining = max(0, maximum - purchased - quantity) if maximum > 0 else None
             result = PurchaseResult("success", country, resource, quantity, cost, before, after, remaining, label,
                                     {key: value * quantity for key, value in inputs.items()},
-                                    {key: value * quantity for key, value in outputs.items()})
+                                    {key: value * quantity for key, value in outputs.items()},
+                                    scaled_exempt)
 
         self._database.commit(mutate)
         assert result is not None

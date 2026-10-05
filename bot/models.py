@@ -21,6 +21,7 @@ class Deal:
     outputs: Dict[str, int]
     max_per_move: int
     revision: int = 1
+    cap_exempt_outputs: Dict[str, int] = field(default_factory=dict)
 
 
 @dataclass

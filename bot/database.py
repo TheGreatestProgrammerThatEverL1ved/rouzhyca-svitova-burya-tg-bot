@@ -25,6 +25,7 @@ from .config import (
 from .database_schema import DatabaseNormalizer
 from .domain.campaign_effects import normalize_scheduled_effect
 from .domain.campaign_modifiers import normalize_campaign_modifier
+from .domain.deals import normalize_deal
 from .domain.ownership import (
     add_country as add_player_country_edge,
     is_registered_player,
@@ -1242,7 +1243,7 @@ def country_record_from_template(
         "description": template_data.get("description", ""),
         "extra_resources": dict(template_data.get("extra_resources", {})),
         "disabled_resources": list(template_data.get("disabled_resources", [])),
-        "deals": [dict(entry) for entry in template_data.get("deals", [])],
+        "deals": [normalize_deal(entry) for entry in template_data.get("deals", [])],
         "modifiers": modifiers,
         "national_goal": template_data.get("national_goal", ""),
         "players": [],

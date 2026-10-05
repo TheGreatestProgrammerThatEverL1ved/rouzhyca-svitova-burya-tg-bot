@@ -342,10 +342,13 @@ def _build_country_view_keyboard(
             ]
         )
     for deal_index, deal in enumerate(country.deals):
-        if (set(deal.inputs) | set(deal.outputs)) & disabled_resources:
+        if (set(deal.inputs) | set(deal.outputs) | set(deal.cap_exempt_outputs)) & disabled_resources:
             continue
         cost_display = format_deal_bundle(deal.inputs, resource_emojis, translator=translate)
-        output_display = format_deal_bundle(deal.outputs, resource_emojis, translator=translate)
+        output_display = format_deal_bundle(
+            deal.outputs, resource_emojis, translator=translate,
+            cap_exempt=deal.cap_exempt_outputs,
+        )
         label = translate(
             "country_deals",
             "bundle_button",
@@ -783,7 +786,7 @@ async def _handle_country_deal_purchase(
         await show_country_view(query, context, config, db, country_name=country_name)
         return
     disabled = set(country_record.get("disabled_resources", []))
-    if (set(deal["inputs"]) | set(deal["outputs"])) & disabled:
+    if (set(deal["inputs"]) | set(deal["outputs"]) | set(deal.get("cap_exempt_outputs", {}))) & disabled:
         await query.answer(
             translate(
                 "country_deals",
@@ -797,7 +800,7 @@ async def _handle_country_deal_purchase(
     price_per_unit = deal["inputs"].get("money", 0)
     max_per_move = int(deal.get("max_per_move", 0))
     if not (set(deal["inputs"]) == {"money"} and len(deal["outputs"]) == 1
-            and price_per_unit >= 200):
+            and price_per_unit >= 200 and not deal.get("cap_exempt_outputs")):
         used = _deal_purchase_count(snapshot, country_name, deal_id)
         remaining = max(0, max_per_move - used)
         if max_per_move > 0 and remaining <= 0:
@@ -812,7 +815,10 @@ async def _handle_country_deal_purchase(
             await show_country_view(query, context, config, db, country_name=country_name)
             return
         input_display = format_deal_bundle(deal["inputs"], _resource_emojis(context), translator=translate)
-        output_display = format_deal_bundle(deal["outputs"], _resource_emojis(context), translator=translate)
+        output_display = format_deal_bundle(
+            deal["outputs"], _resource_emojis(context), translator=translate,
+            cap_exempt=deal.get("cap_exempt_outputs"),
+        )
         prompt = translate(
             "country_deals",
             "bundle_quantity_prompt",
@@ -882,7 +888,10 @@ async def _process_country_deal_purchase(
     price_per_unit = purchase.cost // quantity if quantity > 0 else 0
     emoji_map = _resource_emojis(context)
     inputs_display = format_deal_bundle(purchase.inputs or {}, emoji_map, translator=translate)
-    outputs_display = format_deal_bundle(purchase.outputs or {}, emoji_map, translator=translate)
+    outputs_display = format_deal_bundle(
+        purchase.outputs or {}, emoji_map, translator=translate,
+        cap_exempt=purchase.cap_exempt_outputs,
+    )
     if status == "insufficient":
         alert_text = translator(
             "country_deals", "bundle_insufficient",

@@ -115,6 +115,37 @@ Notes:
 * `modifiers` contains static/base country multipliers. The supported canonical keys are `factory_production`, `military_factory_production`, `shipyard_production`, `division_cap_multiplier`, `ship_cap_multiplier`, `factory_cost_multiplier`, `military_factory_cost_multiplier`, and `shipyard_cost_multiplier`.
 * Persisted `income_multiplier` is a compatibility alias for `factory_production` only. `factory_production` wins when both keys exist. Unknown legacy modifier keys may remain preserved in JSON, but they are inert and are not presented as supported capabilities.
 
+Deals normalize the legacy `resource` / `price_per_unit` form to fixed ordinary
+`inputs` and `outputs` bundles. A separate optional `cap_exempt_outputs` bundle
+grants only `divisions` and `ships` into the existing `cap_exempt` military pool:
+
+```json
+{
+  "id": "military-exchange",
+  "label": "Military exchange",
+  "inputs": {"happiness": 20, "money": 100},
+  "outputs": {},
+  "cap_exempt_outputs": {"divisions": 20},
+  "max_per_move": 0,
+  "revision": 1
+}
+```
+
+Every bundle amount is a positive integer. Inputs must be nonempty and spend
+ordinary balances only. At least one output pool must be nonempty; `outputs` may
+be omitted for an exempt-only Deal. Empty exempt output bundles are omitted from
+persisted definitions, keeping ordinary Deal records unchanged. Quantity scales
+all bundles; `max_per_move: 0` means unlimited. A failed limit, affordability or
+regular-output cap check rejects the whole purchase without costs, gains, counts
+or facts. Exempt gains bypass regular military caps. Successful changes emit
+`deal_purchase` facts with separate `regular` and `cap_exempt` pools; exempt
+requested and applied deltas equal the configured amount times quantity.
+
+Admin **Add exchange** accepts
+`money:100, happiness:20 -> cap-exempt: divisions:20`. To combine pools, use
+`money:100 -> oil:1 ; cap-exempt: ships:5`. The existing editor, Help and purchase
+summaries show exempt units explicitly. Deals do not make those units tradable.
+
 ***
 
 ## `players` (map: user_id string → player record)

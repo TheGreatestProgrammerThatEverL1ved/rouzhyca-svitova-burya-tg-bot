@@ -42,6 +42,13 @@ Optional base `modifiers` must use the canonical supported modifier names;
 Omitted modifiers use `default_modifiers`. Deals retain both canonical
 `inputs`/`outputs` and compatibility `resource`/`price_per_unit` formats, with
 shared `id`, `label`, `max_per_move` and `revision` fields; formats cannot be mixed.
+Canonical Deals also accept optional `cap_exempt_outputs`, a separate positive
+integer bundle restricted to `divisions` and `ships`. Ordinary inputs are required;
+at least one ordinary or exempt output is required. For exempt-only Deals,
+`outputs` may be empty or omitted. See [Deal schema](../../formatting.md) for JSON
+and Admin authoring examples. Unknown/typo fields, nonmilitary exempt keys and
+malformed amounts fail validation before bootstrap. Legacy Deals keep their
+existing format, and receipt/freshness behavior is unchanged.
 Resource/currency names and description/national-goal text remain opaque data.
 Country caps accept fixed min/max only.
 Decisions are grouped by exact country name, with the persisted fields accepted

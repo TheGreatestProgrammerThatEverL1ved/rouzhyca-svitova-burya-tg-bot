@@ -298,11 +298,20 @@ def _normalise_deal_entry(entry: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
         return None
 
 
-def format_deal_bundle(bundle: Mapping[str, int], emoji_map=None, *, translator=None) -> str:
-    return ", ".join(
+def format_deal_bundle(bundle: Mapping[str, int], emoji_map=None, *, translator=None,
+                       cap_exempt: Mapping[str, int] | None = None) -> str:
+    parts = [
         f"{amount} {format_resource_label(resource, emoji_map, translator=translator)}"
         for resource, amount in bundle.items()
-    )
+    ]
+    if cap_exempt:
+        label = (translator("admin_primitives", "cap_exempt", default="cap-exempt")
+                 if translator else "cap-exempt")
+        parts.extend(
+            f"{amount} {format_resource_label(resource, emoji_map, translator=translator)} ({label})"
+            for resource, amount in cap_exempt.items()
+        )
+    return ", ".join(parts)
 
 
 def _deal_purchase_count(

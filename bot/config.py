@@ -56,6 +56,7 @@ class DealConfig(BaseModel):
     label: str
     inputs: Dict[str, int]
     outputs: Dict[str, int]
+    cap_exempt_outputs: Dict[str, int] = Field(default_factory=dict)
     max_per_move: int = 0
     revision: int = 1
 
@@ -363,8 +364,8 @@ class CampaignBootstrap(BaseModel):
             if not isinstance(deal, Mapping):
                 continue  # DealConfig's normalizer validates the shape.
             allowed = {"id", "label", "max_per_move", "revision"}
-            if "inputs" in deal or "outputs" in deal:
-                allowed.update({"inputs", "outputs"})
+            if "inputs" in deal or "outputs" in deal or "cap_exempt_outputs" in deal:
+                allowed.update({"inputs", "outputs", "cap_exempt_outputs"})
             else:
                 allowed.update({"resource", "price_per_unit"})
             unknown = set(deal) - allowed

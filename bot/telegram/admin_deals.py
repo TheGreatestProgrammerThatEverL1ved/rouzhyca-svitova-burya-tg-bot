@@ -66,8 +66,12 @@ def _deal_menu_text(
 
     lines = [header, ""]
     for entry in deals:
-        exchange = (f"{format_deal_bundle(entry['inputs'], emoji_map, translator=translate)}"
-                    f" → {format_deal_bundle(entry['outputs'], emoji_map, translator=translate)}")
+        inputs = format_deal_bundle(entry["inputs"], emoji_map, translator=translate)
+        outputs = format_deal_bundle(
+            entry["outputs"], emoji_map, translator=translate,
+            cap_exempt=entry.get("cap_exempt_outputs"),
+        )
+        exchange = f"{inputs} → {outputs}"
         lines.append(
             translate(
                 "admin_deals",
@@ -573,7 +577,9 @@ async def _apply_deal_label(context, db: Database, text_value: str, user_message
     pending["label"] = label
     bundle = state.get("deal_action") == "add_bundle" or "inputs" in pending
     header = (translate("admin_deals", "bundle_prompt",
-                        default="Enter a fixed exchange: money:75, steel:2 -> influence:1. Each amount must be positive.")
+                        default="Enter a fixed exchange: money:75, steel:2 -> influence:1. "
+                                "For cap-exempt units: money:100, happiness:20 -> cap-exempt: divisions:20. "
+                                "Combine outputs: oil:1 ; cap-exempt: ships:5. Each amount must be positive.")
               if bundle else translate("admin_deals", "resource_prompt",
                                        default="Enter the resource name for this deal."))
     state.update(
@@ -595,7 +601,7 @@ async def _apply_deal_label(context, db: Database, text_value: str, user_message
     await _display_input_prompt(context, state, header)
 
 
-def _parse_bundle_text(text: str) -> tuple[dict[str, int], dict[str, int]]:
+def _parse_bundle_text(text: str) -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
     sides = text.split("->")
     if len(sides) != 2:
         raise ValueError("expected one -> separator")
@@ -621,9 +627,20 @@ def _parse_bundle_text(text: str) -> tuple[dict[str, int], dict[str, int]]:
             raise ValueError("empty bundle")
         return entries
 
-    inputs, outputs = parse_side(sides[0]), parse_side(sides[1])
-    normalize_deal({"id": "draft", "inputs": inputs, "outputs": outputs})
-    return inputs, outputs
+    output_parts = sides[1].split("cap-exempt:")
+    if len(output_parts) > 2:
+        raise ValueError("expected at most one cap-exempt output bundle")
+    regular_text = output_parts[0].strip()
+    if len(output_parts) == 2 and regular_text:
+        if not regular_text.endswith(";"):
+            raise ValueError("separate regular and cap-exempt outputs with ;")
+        regular_text = regular_text[:-1].strip()
+    inputs = parse_side(sides[0])
+    outputs = parse_side(regular_text) if regular_text else {}
+    exempt = parse_side(output_parts[1]) if len(output_parts) == 2 else {}
+    normalize_deal({"id": "draft", "inputs": inputs, "outputs": outputs,
+                    "cap_exempt_outputs": exempt})
+    return inputs, outputs, exempt
 
 
 async def _apply_deal_bundle(context, db: Database, text_value: str, user_message=None) -> None:
@@ -632,18 +649,21 @@ async def _apply_deal_bundle(context, db: Database, text_value: str, user_messag
         context, user_message.from_user.id if user_message is not None else None
     )
     try:
-        inputs, outputs = _parse_bundle_text(text_value)
+        inputs, outputs, exempt = _parse_bundle_text(text_value)
     except ValueError:
         if user_message is not None:
             await user_message.reply_text(translate(
                 "admin_deals", "bundle_invalid",
-                default="Use resource:positive_integer, ... -> resource:positive_integer, ..."
+                default="Use positive fixed amounts. For exempt outputs: money:100 -> cap-exempt: divisions:20."
             ))
         return
     pending = state.setdefault("deal_pending", {})
     pending.pop("resource", None)
     pending.pop("price_per_unit", None)
+    pending.pop("cap_exempt_outputs", None)
     pending.update(inputs=inputs, outputs=outputs)
+    if exempt:
+        pending["cap_exempt_outputs"] = exempt
     header = translate("admin_deals", "max_prompt", default="Enter the max per move (0 = unlimited).")
     state.update({"stage": "input", "input_header": header})
     _set_awaiting_input(context, {"flow": "admin", "handler": "deal_max", "input_type": "int"})
