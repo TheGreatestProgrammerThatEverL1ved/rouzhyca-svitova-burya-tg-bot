@@ -10,7 +10,7 @@ Legend:
 
 ## Cross-cutting confirmed direction
 
-- Global `world_war` = Admin-maintained 0/1 flag.
+- Global `world_war` = Admin-maintained 0/1 flag, exposed through Global Variables and global conditions, independent of tension.
 - Global Tension thresholds = persisted **one-time triggers**.
 - Add richer conditions: NOT / OR / any-of, decision history, foreign-country war state.
 - Add a generic **Trigger** system in two stages: **Trigger v1** supports Control-Decision-driven triggers/timers only, but its data model/API must be designed with Trigger v2 in mind; **Trigger v2** replaces/extends v1 to National Spirits and other persistent/event-driven mechanics.
@@ -54,9 +54,10 @@ Legend:
 - `Технології` — **AUTO + MANUAL**: deterministic resource effects automatic; all other content manual.
 
 ## Османська імперія
-- `Шовкові кайдани` — **AUTO in Trigger v2** using named-spirit state, timers/conditions, and reusable branches. Until Trigger v2 is implemented, its recurring/timed behavior is manual.
+- `Шовкові кайдани` — **AUTO in Trigger v2** using named-spirit state, timers/conditions, and reusable branches. Move-8 factory/military-factory losses clamp at zero and still deactivate the Spirit. Until Trigger v2 is implemented, its recurring/timed behavior is manual.
 - `Меч і півмісяць` — **MANUAL**.
 - `Освітіть тіні європейських купців` — **AUTO** through player branch.
+- `Шовкові кайдани` removal by an unnamed Control Decision — **MANUAL / deferred**: Admin deactivation; Decision 1 does not remove it. Automatic expiry/France+Britain approval routes remain accepted.
 - `Закрити ворота в світ` — **AUTO + Admin APPROVAL** for the manual condition; trade-access narrative remains manual.
 - `Переслідування неприборканих народів` — **AUTO + MANUAL**: deterministic resources automatic; selected nation and nonnumeric consequences manual.
 - `Мусульманські біженці` — **AUTO** through branches.
@@ -140,7 +141,7 @@ Legend:
 - Political Power remains an extra currency.
 - `В чужій тіні` — **MANUAL**.
 - `Праця народу` — **MANUAL**.
-- `Українські січові стрільці` — **AUTO** decision-history condition + **Austria-Hungary APPROVAL**.
+- `Українські січові стрільці` — **AUTO** decision-history condition + **Austria-Hungary APPROVAL**, granting +40 regular soldiers on acceptance.
 - `I Універсал` — **Admin APPROVAL** for the manual Tsar-removal condition; after approval the numeric effects and deactivation of `В чужій тіні` are automatic. Autonomy/political state remains manual.
 - `II Універсал` — **AUTO**: decision 6 used OR happiness <25%, plus Spirit removal.
 - `Брест-Литовській договір` — **Admin APPROVAL**; open-ended Political Power/resource exchange and diplomacy remain manual.

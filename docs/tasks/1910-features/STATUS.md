@@ -1,95 +1,100 @@
 # 1910 feature program — status
 
 Branch: `features-for-1910`.
-Starting checkpoint: `ae2546374dcde58e4761e00f511012da62085a19`.
-Before implementation, local HEAD and remote `origin/features-for-1910` matched
-that checkpoint exactly, with a clean worktree and no subsequent local commits.
-The initially lagging workspace was fast-forwarded after preserving pre-existing
-preflight drafts in the stash named `Preserve pre-existing Phase 9 preflight drafts
-before ae25463 Deal prerequisite`.
+Starting checkpoint: `a8eb8336b8dd2f48af790cae6b118660c12c644d`.
+Local/fetched/live remote HEAD were verified equal and the worktree clean before
+implementation. Superseded preflight drafts were preserved in stash
+`Preserve superseded Phase 9 preflight drafts before authoritative a8eb833 checkpoint`.
+Live remote was rechecked at the same checkpoint before committing.
 
-**Generic cap-exempt Deal prerequisite: independently accepted at `f90d2edcc25cf47c73778e2b25e5868cbf92962b`.**
-**Phase 9: HOLD — 0/18 production countries imported.**
+Phases 1–8 and the independently accepted Greece lifecycle, fixed caps, one-time
+fail-closed bootstrap and cap-exempt Deal prerequisites remain accepted.
 
-Phases 1–8, Greece lifecycle, fixed country caps and the bootstrap prerequisite
-remain independently accepted. Russia Decision 7's UNR happiness ambiguity is
-already resolved as **−15**, with no engine work required. The Serbia
-`Всі сили для домовини!` exchange capability is the only prerequisite addressed
-here: ordinary 20 happiness + 100 finances → 20 cap-exempt divisions, unlimited
-(`max_per_move = 0`); combat efficiency remains manual. Serbia itself is not
-imported. No production data, historical HOLD document, Phase 10, `bot/main.py`,
-PR, merge, deployment or live-service changes.
+**Phase 9: PASS-ready for independent review — 18/18 production countries imported**
 
-## Current implementation
+## Production coverage
 
-Fixed Deals support optional `cap_exempt_outputs`, restricted to positive integer
-`divisions`/`ships` gains. Ordinary inputs and outputs retain their existing
-semantics. Canonical and legacy ordinary persisted Deal records are unchanged.
-Config/bootstrap, runtime models, Admin authoring and database reload preserve
-exempt output definitions; bootstrap unknown-field validation remains fail closed.
+`config.json` now has one `campaign_bootstrap`, dataset `svitova-burya-1910:v1`:
+18 countries/factions, 202 Decisions, 36 dossier Spirits plus Imperial Balance
+and Elite Support (38 named definitions), 14 Triggers and 9 Deals. The source
+completeness audit covers every country, Decision number/title/full description,
+Spirit/full description, starting balance, extra currency, initial state,
+repeatability, branch/approval, Deal and stable ID. Goals and starting resources
+have dedicated fields; manual narratives remain visible. Exampleland and all
+competing seeds are cleared; existing global defaults match the checkpoint.
 
-The existing serialized purchase pipeline stages both pools, checks ordinary
-limits/affordability/caps and commits resources, purchase count and authoritative
-facts together. Exempt units bypass regular caps and cannot pay inputs or be
-traded. Gains emit one `deal_purchase` fact per exempt resource with
-`pool: cap_exempt` and true requested/applied amounts. The existing generic Trigger
-pipeline observes them once; no additional counter or aggregate fact is created.
-Admin Add exchange/edit, Help, player buttons, quantity prompts and confirmations
-identify exempt units in EN/UK. Schema and examples are documented in
-[formatting.md](../../../formatting.md) and
-[CAMPAIGN_BOOTSTRAP.md](../../configuration/CAMPAIGN_BOOTSTRAP.md).
+Actual production tests prove fresh installation, durable receipt, no startup
+facts/opening move, explicit initialization, byte-stable repeated startup,
+reload, mismatch refusal and preservation of existing campaigns/Admin edits and
+deletions. Representative gameplay covers corrected immediate effects, history,
+branches, Country/Admin Approval, delayed/recurring Triggers, Spirit lifecycle,
+Poland requested-happiness/construction counters, cap-exempt gains/Serbia's
+unlimited Deal, exact assignments, fixed caps, USA trade unlock, committed-trade
+readiness and pending work across reload. All player/Admin country and Decision
+pages and full descriptions are checked in EN/UK against Telegram limits.
 
-## Validation actually performed
+## Confirmed rules and generic runtime fixes
 
-All tests use isolated storage and synthetic actors/configuration; no live
-Telegram, R2, Heroku, active database or developer credentials were accessed.
+All `SOURCE_CORRECTIONS.md` items are applied, including Germany 3/16,
+Austria-Hungary 3/10, Ottoman 5/6, Russia 7, Hungary 1, Serbia's unlimited
+20-unit exempt Deal, deleted conditional caps and the title/deadline corrections.
+Additional user confirmations are recorded in the corresponding documents:
+- UNR Decision 5 grants +40 **regular** soldiers after Austria-Hungary approval.
+- The Ottoman unnamed-Decision removal route is deferred to manual Admin
+  deactivation. Decision 1 does not remove it; move-8 expiry and France/Britain
+  approval removal remain automatic.
+- Ottoman move-8 mandatory −2 factories / −2 military factories clamp at zero
+  and still deactivate. Generic negative `add_resource` effects may opt into
+  `clamp_at_zero: true`; ordinary costs keep rejecting insufficient balances.
+  Tests cover zero/insufficient/sufficient balances, requested/applied facts,
+  invalid authoring, sibling rollback, save failure and reload.
+- World War is exposed through Global Variables read/edit/conditions/localization
+  with Admin-only 0/1 transitions, independent of WT. The existing top-level
+  persisted flag remains canonical, with no duplicate global or migration.
 
-- Before behavior changes, existing characterization coverage was identified for
-  limits, cap rejection, rollback, event facts and reload. Baseline:
-  `.venv/bin/python -m pytest -q tests/test_fixed_deals.py tests/test_cap_exempt_units.py tests/test_cap_exempt_queries.py tests/test_event_facts.py tests/test_trigger_counters.py tests/test_campaign_bootstrap.py`
-  — **224 passed in 1.71s**.
-- New `tests/test_cap_exempt_deals.py` adds **100 generic cases** covering both
-  military pools, scaling, unlimited/finite limits, individual/mixed insufficient
-  inputs, mixed outputs/cap rejection, reload/counts, concurrent affordability and
-  limits, malformed/nonmilitary/invalid amounts, input/ownership/revision guards,
-  save rollback, direct/file bootstrap fail-closed validation, canonical/legacy
-  compatibility, Admin editing and localized player flows, and requested/applied
-  Trigger counters without duplicate counting or reload replay.
-- Focused final gate:
-  `.venv/bin/python -m pytest -q tests/test_cap_exempt_deals.py tests/test_fixed_deals.py tests/test_cap_exempt_units.py tests/test_cap_exempt_queries.py tests/test_resource_caps.py tests/test_country_resource_caps.py tests/test_resource_filters.py tests/test_resource_formatting.py tests/test_event_facts.py tests/test_trigger_counters.py tests/test_trigger_sources.py tests/test_trigger_dispatch.py tests/test_campaign_bootstrap.py tests/test_runtime_config.py tests/test_config_admin_parsing.py tests/test_database.py tests/test_phase1_persistence.py tests/test_persistence_boundary.py --tb=short`
-  — **495 passed in 8.51s**.
-- All 33 existing D + E + T + P + O + U + S suite files listed under PLAN's gate
-  groups, including architecture, permissions, economy/trades, persistence,
-  i18n/contracts and simulation/self-test: **307 passed in 10.81s**.
-- Final `.venv/bin/python -m pytest -q` — **1314 passed in 38.18s**.
-- `.venv/bin/python scripts/run_game_simulation.py --json` — **PASS**; 25 countries,
-  50 players, 3 moves, 18 local saves, 15 synthetic Telegram updates, zero remote
-  downloads/uploads. Accepted global-rule/war scenario also passed. Final digest:
+Bootstrap initializes counter progress using the existing authoring helper in
+its atomic installation; failed save rolls definitions/progress/receipt back.
+Receipt/freshness behavior is unchanged. Generic rendering now handles war-age
+and completed-trade predicates and paginates long Decision lists. No
+country-specific production Python or new engine architecture is introduced.
+
+## Manual and deferred boundary
+
+Political status, diplomacy, map/front/province movement, combat, route access,
+arbitrary outcomes and other reconciled human judgments remain manual and in
+player-facing descriptions. Russia's construction purchase limit and Serbia's
+`Сербський націоналізм` / `Порохова бочка` remain Phase 10 exclusions. Belgium
+12/13 are empty; Hungary 9 and future Finland outcomes remain undefined. The
+only country caps are AH steel 200, Belgium steel 100, Poland steel 85 and Hungary
+factories 2. No conditional caps, synthetic political state, production-data
+reset or live external service access is introduced.
+
+## Validation evidence
+
+All commands below were actually run against the final implementation:
+- `.venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_campaign_bootstrap.py tests/test_admin_globals.py tests/test_typed_effects.py tests/test_phase2_admin_authoring.py tests/test_phase8_acceptance.py --tb=short`
+  — **284 passed in 53.56s**. The Help text then received a length-only correction;
+  its focused checks and the subsequent unfiltered suite pass.
+- Explicit D + E + T + P + O + U + S gate command (33 suites listed in PLAN)
+  — **317 passed in 5.61s**.
+- Decision/Spirit/Trigger/Deal/cap suites (21 files)
+  — **585 passed in 8.19s**.
+- `.venv/bin/python -m pytest -q --tb=short`
+  — **1398 passed in 68.97s**, no exclusions.
+- `.venv/bin/python scripts/run_game_simulation.py --json`
+  — **PASS**, 25 countries / 50 players / 3 moves, zero remote downloads/uploads;
+  final state SHA-256
   `5bdf89ad4da6fd2cc3f1f2115f23550f90a3de1ebfe9cc91f23469f9395ed1e0`.
 - `.venv/bin/python -m compileall -q bot scripts tests` — passed.
-- `json.loads` parsed all **9 tracked JSON files** returned by `git ls-files -z`.
-- Final diff review and `git diff --check` — passed. Explicit checkpoint comparison
-  confirms production config, main, PLAN, source decisions, generic bootstrap
-  fixture and historical HOLD documents are unchanged. Locale comparison limits
-  changes to Deal Help, exchange prompt and validation message in each language.
-  No benchmark: the runtime extension processes at most two military outputs;
-  general move/cap scanning and Trigger architecture are unchanged.
+- Python `json.load` over `git ls-files '*.json'` — **9 files parsed**.
+- Checkpoint configuration comparison — all global defaults preserved.
+- i18n, callback/command, architecture, hermetic fixtures and rendering contracts
+  pass in the unfiltered suite. `git diff --check` — passed.
 
-## Latest Phase 9 source clarifications
+## Stop boundary
 
-A resumed 18-country preflight exposed two Austria-Hungary source ambiguities; the user resolved both explicitly and the canonical dossier plus implementation contract now reflect them:
-- Decision 3 `Пограбування Боснії`: **−30 Прихильності Боснійців та Хорватів**; `Сербів та Хорватів` was a typo.
-- Decision 10 `Компроміс зерна і сталі`, after Germany approval: Hungary **−75 finances / −10 happiness**; Austria-Hungary **+75 finances**; Germany **+125 finances**. The old shared +125/+10-happiness wording is removed.
-
-These are source corrections only; no new engine primitive is required. Production remains 0/18 until the next fresh-session import attempt.
-
-A later resumed preflight exposed three additional unsigned numeric effects; the user resolved them explicitly and the canonical dossier/correction contract now carry the signs:
-- Germany Decision 3 `Розвиток підводних човнів`: Germany **−100 finances** (definite operation cost), plus the already written −30 ships.
-- Ottoman Decision 5 `Переслідування неприборканих народів`: **−10 happiness, −50 finances, +25 soldiers**.
-- Ottoman Decision 6 `Мусульманські біженці`: factory branch **+1 factory, +75 finances, +10 happiness**; mobilization branch **+1 military factory, +20 soldiers, −15 happiness**.
-
-These are source corrections only; no new engine primitive is required. Production remains 0/18 until the next fresh-session import attempt.
-
-## Next bounded step
-
-Restart Phase 9 in a fresh session from the current documentation checkpoint and perform the full corrected 18/18 preflight/import. The Deal prerequisite is accepted and the Austria-Hungary source questions are resolved. If another genuine source ambiguity or unsupported automatic primitive appears, HOLD rather than guess.
+Two coherent commits separate shared runtime fixes from the production import.
+The next bounded task is independent Phase 9 review after remote/local HEAD and
+clean-worktree verification. Phase 9 is **not independently accepted** by this
+implementation report. No Phase 10, separate final-validation phase, cleanup, PR,
+merge or deployment has begun. Stop here pending that review.

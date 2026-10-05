@@ -249,7 +249,7 @@ Prefer a clear structured representation for complex conditions rather than a cl
 Use the existing wars state.
 
 ## World War
-`world_war` is a separate Admin-maintained global 0/1 value.
+`world_war` is a separate Admin-maintained global 0/1 value. Expose it in Global Variables for viewing/editing and in global conditions. Keep its existing persisted top-level value canonical.
 Never derive it automatically from World Tension.
 
 ## Manual prerequisites
@@ -538,7 +538,8 @@ The corrected dossier holds full text. These bullets are implementation override
 - `Технології`: fixed resources automatic; rest manual.
 
 ## Ottoman Empire
-- `Шовкові кайдани`: Trigger v2; manual until v2.
+- `Шовкові кайдани`: Trigger v2; manual until v2. At move 8 the mandatory −2 factories / −2 military factories clamp at zero and still deactivate the Spirit.
+- Removal of `Шовкові кайдани` by an unnamed Control Decision is deferred to manual Admin deactivation. Do not add a removal effect to Decision 1. Keep accepted move-8 expiry and France/Britain approval removal.
 - `Меч і півмісяць` manual.
 - `Освітіть тіні європейських купців`: branch.
 - `Закрити ворота в світ`: Admin Approval; access/geography manual.
@@ -627,7 +628,7 @@ The corrected dossier holds full text. These bullets are implementation override
 Political Power is extra currency.
 - `В чужій тіні` manual.
 - `Праця народу` manual.
-- `Українські січові стрільці`: history + Austria-Hungary Approval.
+- `Українські січові стрільці`: history + Austria-Hungary Approval; acceptance grants +40 regular soldiers.
 - `I Універсал`: Admin Approval; then fixed effects + deactivate `В чужій тіні`; autonomy manual.
 - `II Універсал`: decision 6 used OR happiness <25%, plus Spirit removal.
 - `Брест-Литовській договір`: Admin Approval; open-ended PP/resources/diplomacy manual.

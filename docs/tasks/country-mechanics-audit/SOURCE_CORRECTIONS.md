@@ -6,7 +6,7 @@ These are explicit corrections/clarifications supplied by the user after the ini
 - Game setting is **1910**, not 1936.
 - Each move represents **3 months**.
 - Global Tension threshold effects are one-time-only.
-- `world_war` remains a separate Admin-maintained global 0/1 flag; 100% tension does not set it automatically.
+- `world_war` remains a separate Admin-maintained global 0/1 flag; 100% tension does not set it automatically. It must also be visible/editable through Global Variables, like tension, and readable by global conditions. Its existing top-level persisted value remains canonical; do not duplicate it in `global_variables`.
 - The supplied amendment's 100% Global Tension heading is misnamed. Correct name: **`Тотальна війна` / `Total War`**. This is still only the 100% tension threshold, not the separate `world_war` flag.
 - **Conditional resource caps are removed from the rules.** Do not import resource caps whose bound depends on political status, controller, autonomy/independence, Spirit state, or another condition. This explicitly removes the old UNR steel `45 max under Austria-Hungary / 80 when independent` and Hungary steel `45 max under Austria-Hungary / 85 when independent` rules. Simple unconditional fixed bounds such as `max: 200` remain valid.
 - On every future **New rulebook** import/review, actively scan for resource caps more complex than one unconditional fixed `min`/`max`. If any appear, stop and ask the user whether that cap should be added before implementing or importing it; double-check this correction and the current implementation contract rather than assuming the new wording supersedes it.
@@ -27,6 +27,8 @@ These are explicit corrections/clarifications supplied by the user after the ini
 - Decision 7 `Галицько-Буковинське генерал-губернаторство`: source text `УНР: - % 15 щастя` means **UNR −15 happiness** (and −50 finances). Do not interpret it as +15.
 
 ## Османська імперія
+- `Шовкові кайдани` move-8 expiry: mandatory −2 factories / −2 military factories **clamp each balance at zero** and deactivate the Spirit even if either starting balance cannot cover the loss (confirmed during Phase 9 production validation).
+- `Шовкові кайдани`: removal by an unnamed Control Decision is **deferred**. An Admin deactivates the Spirit manually; do not infer that Decision 1 removes it. Automatic move-8 expiry and the accepted France/Britain approval removal remain unchanged (confirmed during Phase 9 preflight).
 - Decision 5 `Переслідування неприборканих народів`: Ottoman deterministic effects are **−10 happiness, −50 finances, +25 soldiers**. The old unsigned `10 щастя` is negative.
 - Decision 6 `Мусульманські біженці`:
   - `Відправити на фабрики`: **+1 factory, +75 finances, +10 happiness**.
@@ -76,6 +78,9 @@ No Austria-Hungary approval/permission branch remains.
 
 ## Італія
 - `Італійський футуризм`: “1910” means the decision may be used on **moves 1–4** (before move 5). The missed-deadline penalty stays manual.
+
+## УНР
+- UNR Decision 5 `Українські січові стрільці`: after Austria-Hungary approval, grant **+40 regular soldiers**. The old unsigned `40 солдат` is a gain, not a cost (confirmed during Phase 9 preflight).
 
 ## Метери / extra resources explicitly confirmed
 - UNR Political Power remains an extra resource/currency.

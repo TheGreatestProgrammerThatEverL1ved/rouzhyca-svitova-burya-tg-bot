@@ -1,7 +1,11 @@
 # One-time campaign bootstrap
 
-`config.json` may opt into `campaign_bootstrap`. No production 1910 bundle is
-installed by this prerequisite. Phase 9 remains HOLD, 0/18 imported.
+`config.json` opts into `campaign_bootstrap` with the production dataset
+`svitova-burya-1910:v1`: 18 countries/factions, 202 Decisions, 38 named Spirits
+(36 dossier Spirits and two recurring unique mechanics), 14 Triggers and 9 Deals.
+It installs only into fresh campaign storage; the checked-in configuration does
+not replace an existing campaign. See the current Phase 9 acceptance status in
+[STATUS](../tasks/1910-features/STATUS.md).
 
 ```json
 {
@@ -56,6 +60,12 @@ by the Admin authoring normalizer plus explicit stable `id` and positive
 `revision`. Numbers must be positive and unique within a country; Decision IDs
 must be unique across the bundle. Structured conditions, effects, branches,
 approvals, target slots and resolution effects use the existing engine formats.
+For a mandatory loss, a negative `add_resource` effect may opt into
+`"clamp_at_zero": true`. It deducts the available amount and allows sibling
+effects to continue, while recording both requested and applied losses. Without
+this option, insufficient balances still reject the atomic action. Admins can
+author it through the existing `effects: JSON` input; it is restricted to
+negative resource additions, not assignments, globals or cap-exempt-only effects.
 Spirits and Triggers are dictionaries keyed by their persisted `id`, carrying
 complete persisted definitions including `revision`. See the small executable
 [generic fixture](../../tests/fixtures/campaign_bootstrap.json) for all three
@@ -99,6 +109,15 @@ bootstrap never guesses missing history from timestamps.
 Bootstrap emits no gameplay facts and does not open move 1. Use the existing
 explicit Admin campaign initialization (`TriggerService.initialize_campaign`)
 for the opening action after installation.
+
+Counter Triggers receive the same empty progress/cutover records as Admin
+authoring, atomically with definitions and receipt. Reload/startup does not reset
+their progress or count bootstrap resources as gains/construction/trades.
+
+World War is available in Admin Global Variables and conditions as
+`global.world_war == 0` / `== 1`. It remains a separate Admin-controlled 0/1 flag,
+independent of tension. Its existing top-level persisted field remains canonical;
+the Global Variables view does not duplicate it or require campaign migration.
 
 ## Intentionally starting a fresh campaign
 

@@ -346,6 +346,9 @@ Automatic:
 ## Османська імперія
 
 ### National Spirit — `Шовкові кайдани`
+
+Phase 9 clarification: the source does not identify the Control Decision that removes this Spirit. That route is deferred; an Admin deactivates it manually. Decision 1 does not implicitly remove it. Move-8 expiry and France/Britain approval removal stay automated through accepted generic definitions.
+
 TEMP MANUAL → Trigger v2:
 - timed/recurring National Spirit behavior;
 - recurring branch choice until Trigger v2 supports National Spirits.
