@@ -8,7 +8,7 @@ The initially lagging workspace was fast-forwarded after preserving pre-existing
 preflight drafts in the stash named `Preserve pre-existing Phase 9 preflight drafts
 before ae25463 Deal prerequisite`.
 
-**Generic cap-exempt Deal prerequisite: PASS-ready for independent review.**
+**Generic cap-exempt Deal prerequisite: independently accepted at `f90d2edcc25cf47c73778e2b25e5868cbf92962b`.**
 **Phase 9: HOLD — 0/18 production countries imported.**
 
 Phases 1–8, Greece lifecycle, fixed country caps and the bootstrap prerequisite
@@ -75,9 +75,14 @@ Telegram, R2, Heroku, active database or developer credentials were accessed.
   No benchmark: the runtime extension processes at most two military outputs;
   general move/cap scanning and Trigger architecture are unchanged.
 
+## Latest Phase 9 source clarifications
+
+A resumed 18-country preflight exposed two Austria-Hungary source ambiguities; the user resolved both explicitly and the canonical dossier plus implementation contract now reflect them:
+- Decision 3 `Пограбування Боснії`: **−30 Прихильності Боснійців та Хорватів**; `Сербів та Хорватів` was a typo.
+- Decision 10 `Компроміс зерна і сталі`, after Germany approval: Hungary **−75 finances / −10 happiness**; Austria-Hungary **+75 finances**; Germany **+125 finances**. The old shared +125/+10-happiness wording is removed.
+
+These are source corrections only; no new engine primitive is required. Production remains 0/18 until the next fresh-session import attempt.
+
 ## Next bounded step
 
-Independent review of this generic Deal prerequisite at the pushed checkpoint.
-It is PASS-ready, not independently accepted. Only after acceptance may Phase 9
-restart in a new session for the original 18-country preflight/import and all its
-acceptance gates. Do not resume import in this session.
+Restart Phase 9 in a fresh session from the current documentation checkpoint and perform the full corrected 18/18 preflight/import. The Deal prerequisite is accepted and the Austria-Hungary source questions are resolved. If another genuine source ambiguity or unsupported automatic primitive appears, HOLD rather than guess.

@@ -518,12 +518,13 @@ The corrected dossier holds full text. These bullets are implementation override
 - `Брати по короні` uses general multi-country ownership. Austria-Hungary and Hungary retain independent Control Decision slots; the human game operator manually reverts Hungary's selection if a conflict invokes Austria's priority. No country-specific bot priority rule is required.
 - `Галицьке питання` automatic branch.
 - `Голос народів`: fixed effects automatic, loyalty +10 manual.
+- Decision 3 `Пограбування Боснії`: deterministic loss is **−30 Bosnian-and-Croatian loyalty**; old `Serbs and Croats` wording is corrected by `SOURCE_CORRECTIONS.md`.
 - `Віденський вальс`: four countries' +10 happiness and Romania/Serbia loyalty effects manual; fixed self effects automatic.
 - `Розширення автономії краю`: Hungary −10 happiness automatic; loyalty effects manual.
 - `Австрійці та Угорці, на захист вітчизни!`: automatic cap-exempt soldiers.
 - `Розподіл регіональних фінансів`: finance automatic; loyalties manual.
 - `Високі мита`: AH +50 automatic; chosen target and −125 manual.
-- `Компроміс зерна і сталі`: Germany Country Approval.
+- Decision 10 `Компроміс зерна і сталі`: Germany Country Approval; on acceptance apply exactly Hungary −75 finances/−10 happiness, Austria-Hungary +75 finances, Germany +125 finances. No additional AH loyalty or Germany happiness effect.
 
 ## Russian Empire
 - `Колос на глиняних ногах`: construction-limit feature deferred/low priority.

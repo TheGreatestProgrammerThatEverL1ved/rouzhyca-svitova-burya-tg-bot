@@ -14,6 +14,14 @@ These are explicit corrections/clarifications supplied by the user after the ini
 ## Німецька імперія
 - Decision 16 `Гетьманат Скоропадського`: `УНР: 15% щастя` means **−15 happiness**.
 
+## Австро-Угорщина
+- Decision 3 `Пограбування Боснії`: the loyalty loss is **−30 Прихильності Боснійців та Хорватів**. The old wording `Сербів та Хорватів` was a source typo; there is no separate Serbian-loyalty meter here.
+- Decision 10 `Компроміс зерна і сталі` is replaced by these deterministic effects after Germany approval:
+  - **Угорщина:** −75 finances, −10 happiness.
+  - **Австро-Угорщина:** +75 finances.
+  - **Німеччина:** +125 finances.
+  - The previous shared `+125 finances / +10 happiness` wording is deleted. Do not add any Austria-Hungary loyalty or Germany happiness effect.
+
 ## Російська імперія
 - Decision 7 `Галицько-Буковинське генерал-губернаторство`: source text `УНР: - % 15 щастя` means **UNR −15 happiness** (and −50 finances). Do not interpret it as +15.
 
