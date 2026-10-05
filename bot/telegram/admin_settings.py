@@ -9,6 +9,7 @@ from telegram.constants import ParseMode
 
 from ..config import BotConfig
 from ..database import Database
+from ..domain.wt_rules import global_values
 from ..i18n import Translator
 from ..models import DEFAULT_TRADABLE_RESOURCES
 from ..utils import format_resource_label
@@ -321,7 +322,7 @@ async def _render_global_variable_menu(
     highlight: Optional[Tuple[str, Any]] = None,
 ) -> None:
     snapshot = db.snapshot()
-    values = snapshot.get("global_variables", {})
+    values = global_values(snapshot)
     translate = state.get("translator")
     if translate is None:
         user_id = state.get("user_id")
@@ -486,7 +487,7 @@ async def _admin_global_variables(
             )
             return
         snapshot = db.snapshot()
-        values = snapshot.get("global_variables", {})
+        values = global_values(snapshot)
         current_value = values.get(variable)
         if current_value is not None:
             display_value = _format_global_variable_value(current_value, translate)
@@ -676,8 +677,9 @@ async def _admin_global_variables(
             try:
                 db.delete_global(variable)
             except ValueError:
-                await query.answer(translate("admin_globals", "protected_tension",
-                                             default="World Tension cannot be deleted."),
+                await query.answer(translate("admin_globals",
+                                             "protected_world_war" if variable == "world_war" else "protected_tension",
+                                             default="This variable cannot be deleted."),
                                    show_alert=True)
                 return
             highlight = (variable, translate("general", "none", default="None"))
@@ -730,11 +732,6 @@ async def _handle_global_variable_name_input(
             await user_message.reply_text(translate("admin_globals", "protected_move_number",
                                                     default="Use Admin Next Move to advance the move number."))
         return
-    if name == "world_war":
-        if user_message is not None:
-            await user_message.reply_text(translate("admin_globals", "reserved_world_war",
-                                                    default="Use WT rules to control World War."))
-        return
     if not name:
         if user_message is not None:
             await user_message.reply_text(
@@ -759,7 +756,7 @@ async def _handle_global_variable_name_input(
         return
 
     snapshot = db.snapshot()
-    current_value = snapshot.get("global_variables", {}).get(name)
+    current_value = global_values(snapshot).get(name)
     if current_value is not None:
         display_value = _format_global_variable_value(current_value, translate)
         value_html = f"<code>{escape(display_value)}</code>"
@@ -840,7 +837,7 @@ async def _apply_global_variable_value(
         return
 
     snapshot = db.snapshot()
-    was_existing = variable in snapshot.get("global_variables", {})
+    was_existing = variable in global_values(snapshot)
     if not value_text.strip():
         if user_message is not None:
             await user_message.reply_text(
@@ -871,8 +868,19 @@ async def _apply_global_variable_value(
                                                     default="World Tension must be an integer."))
         return
     from ..application.admin_globals import AdminGlobalService
-    AdminGlobalService(db).set_value(variable, parsed_value,
-                                    actor_id=getattr(getattr(user_message, "from_user", None), "id", None))
+    if variable == "world_war" and (type(parsed_value) is not int or parsed_value not in (0, 1)):
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_globals", "binary_world_war",
+                                                    default="World War must be 0 or 1."))
+        return
+    try:
+        AdminGlobalService(db, config=context.application.bot_data.get("config")).set_value(
+            variable, parsed_value,
+            actor_id=getattr(getattr(user_message, "from_user", None), "id", None))
+    except (PermissionError, ValueError):
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_globals", "selection_expired"))
+        return
     highlight = (variable, parsed_value)
     display_value = _format_global_variable_value(parsed_value, translate)
     value_html = f"<code>{escape(display_value)}</code>"

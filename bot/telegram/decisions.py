@@ -51,7 +51,7 @@ async def show_country_decisions(
 
     decisions = db.list_control_decisions(country_name)
     visible_decisions, total_pages, current_page = _paginate(
-        decisions, page, per_page=5
+        decisions, page, per_page=1 if any(len(d.get("description", "")) > 500 for d in decisions) else 5
     )
     emoji_map = _resource_emojis(context)
     current_move = _current_move_number(snapshot)

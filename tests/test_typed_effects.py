@@ -244,3 +244,79 @@ def test_concurrent_effect_commits_validate_against_latest_resources(tmp_path):
         outcomes = list(pool.map(lambda _: debit(), range(2)))
     assert sorted(outcomes) == ["applied", "rejected"]
     assert db.snapshot()["countries"]["A"]["resources"]["money"] == 2
+
+
+@pytest.mark.parametrize(("resource", "before", "loss", "after"), [
+    ("factories", 0, -2, 0), ("factories", 1, -2, 0),
+    ("factories", 2, -2, 0), ("factories", 5, -2, 3),
+    ("ore", 3, -5, 0), ("divisions", 5, -8, 0),
+    ("divisions", 5, -3, 2),
+])
+def test_mandatory_loss_clamps_balance_and_records_requested_and_applied_loss(resource, before, loss, after):
+    from bot.domain.resources import resource_value, total_military_strength
+    state = _state()
+    record = state["countries"]["A"]
+    if resource == "divisions":
+        record["resources"][resource] = 2
+        record["cap_exempt"] = {"divisions": 3, "ships": 0}
+    else:
+        record["extra_resources" if resource == "ore" else "resources"][resource] = before
+    outcomes = apply_effects(state, {"effects": [
+        dict(_op("add_resource", resource=resource, value=loss), clamp_at_zero=True),
+        _op("add_resource", {"fixed": "B"}, value=2),
+    ]}, EvaluationContext("A", 1), source_kind="trigger_occurrence", source_id="loss", cause_id="move:1")
+    assert outcomes[0]["before"] == before and outcomes[0]["after"] == after
+    assert (total_military_strength(record, resource) if resource == "divisions"
+            else resource_value(record, resource)) == after
+    assert state["countries"]["B"]["resources"]["money"] == 7
+    fact = state["event_facts"]["event:1"]["payload"]
+    assert fact["requested_delta"] == loss and fact["applied_delta"] == after - before
+    assert fact["pool"] == ("aggregate" if resource == "divisions" else "regular")
+    if resource == "divisions":
+        assert record["resources"][resource] == 0 and record["cap_exempt"][resource] == after
+
+
+@pytest.mark.parametrize("operation", [
+    dict(_op("add_resource", value=-1), clamp_at_zero=1),
+    dict(_op("add_resource", value=-1), clamp_at_zero="true"),
+    dict(_op("add_resource", value=0), clamp_at_zero=True),
+    dict(_op("add_resource", value=1), clamp_at_zero=True),
+    dict(_op("set_resource", value=0), clamp_at_zero=True),
+    dict(_op("add_cap_exempt", resource="divisions", value=-1), clamp_at_zero=True),
+    {"type": "add_global", "name": "tension", "value": -1, "clamp_at_zero": True},
+])
+def test_mandatory_loss_option_rejects_invalid_types_and_operations(operation):
+    with pytest.raises(EffectError):
+        normalize_effects([operation])
+
+
+def test_mandatory_loss_does_not_bypass_sibling_validation_or_change_ordinary_costs():
+    state = _state()
+    original = deepcopy(state)
+    for sibling in (_op("add_resource", {"fixed": "missing"}, value=1),
+                    _op("add_resource", {"fixed": "B"}, value=-6),
+                    dict(_op("add_resource", value=-11), clamp_at_zero=False)):
+        with pytest.raises(EffectError):
+            apply_effects(state, {"effects": [
+                dict(_op("add_resource", value=-50), clamp_at_zero=True), sibling,
+            ]}, EvaluationContext("A", 1))
+        assert state == original
+
+
+def test_mandatory_loss_definition_survives_reload_and_failed_save_is_atomic(tmp_path, monkeypatch):
+    db = Database(path=tmp_path / "game.json", remote_mirror=None)
+    db.commit(lambda state: state.update(_state()))
+    db.upsert_control_decision("A", {"number": 1, "name": "Mandatory loss", "effects": [
+        dict(_op("add_resource", value=-50), clamp_at_zero=True)]})
+    db = Database(path=db.path, remote_mirror=None)
+    definition = db.list_control_decisions("A")[0]
+    assert definition["effects"][0]["clamp_at_zero"] is True
+    original, disk = db.snapshot(), db.path.read_bytes()
+    save = db._store.save
+    monkeypatch.setattr(db._store, "save", Mock(side_effect=OSError("save failed")))
+    with pytest.raises(OSError, match="save failed"):
+        db.commit(lambda state: apply_effects(state, definition, EvaluationContext("A", 1)))
+    assert db.snapshot() == original and db.path.read_bytes() == disk
+    monkeypatch.setattr(db._store, "save", save)
+    db.commit(lambda state: apply_effects(state, definition, EvaluationContext("A", 1)))
+    assert Database(path=db.path, remote_mirror=None).snapshot()["countries"]["A"]["resources"]["money"] == 0

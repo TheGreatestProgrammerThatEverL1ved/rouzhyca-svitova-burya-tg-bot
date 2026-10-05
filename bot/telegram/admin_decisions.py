@@ -14,6 +14,7 @@ from ..database import Database
 from ..domain.wars import NON_PLAYER_COUNTRY
 from ..i18n import Translator
 from ..keyboards import (
+    _build_player_pagination_row,
     control_decision_admin_keyboard,
     control_decision_change_options_keyboard,
     control_decision_changes_editor_keyboard,
@@ -693,13 +694,26 @@ async def _render_control_decision_list(
     text = header
     if highlight:
         text += f"\n\n{highlight}"
-    text += "\n\n" + "\n\n".join(lines)
+    pages = [[]]
+    for index, line in enumerate(lines):
+        if pages[-1] and len(text) + sum(len(item[1]) + 2 for item in pages[-1]) + len(line) > 3600:
+            pages.append([])
+        pages[-1].append((index, line))
+    page = max(0, min(state.get("decision_page", 0), len(pages) - 1))
+    state["decision_page"] = page
+    text += "\n\n" + "\n\n".join(line for _, line in pages[page])
+    visible = [decisions[index] for index, _ in pages[page]] if decisions else []
     keyboard = control_decision_admin_keyboard(
-        decisions,
+        visible,
         back_callback="admin:panel:back",
         country_callback="admin:control_decisions:country:back",
         translate=translate,
     )
+    if len(pages) > 1:
+        keyboard = InlineKeyboardMarkup([
+            _build_player_pagination_row("admin:control_decisions:list", page, len(pages), translate=translate),
+            *keyboard.inline_keyboard,
+        ])
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(
@@ -831,7 +845,7 @@ async def _admin_control_decisions(
                     show_alert=True,
                 )
                 return
-            state.update({"flow": "control_decisions", "stage": "list", "country": country_name})
+            state.update({"flow": "control_decisions", "stage": "list", "country": country_name, "decision_page": 0})
             await _render_control_decision_list(context, state, db, country_name, query=query)
             return
         return
@@ -846,6 +860,11 @@ async def _admin_control_decisions(
         return
 
     if stage == "list":
+        if len(params) == 3 and params[1] == "page":
+            try:
+                state["decision_page"] = int(params[2])
+            except ValueError:
+                state["decision_page"] = 0
         await _render_control_decision_list(context, state, db, country, query=query)
         return
 

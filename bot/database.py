@@ -1118,6 +1118,8 @@ class Database:
             raise ValueError("move_number requires MoveService.progress")
         if name == "tension":
             raise ValueError("World Tension cannot be deleted")
+        if name == "world_war":
+            raise ValueError("World War cannot be deleted; set it to 0")
         def mutator(data: Dict[str, Any]) -> None:
             variables = data.setdefault("global_variables", {})
             variables.pop(name, None)

@@ -605,3 +605,44 @@ def test_resource_and_narrative_names_do_not_become_structural_references(db):
     config = BotConfig(**payload)
     assert initialise_from_config(config, db) == "applied"
     assert restart(config, db).snapshot() == db.snapshot()
+
+
+def test_bootstrap_counter_progress_is_atomic_and_reload_preserves_it(tmp_path, monkeypatch):
+    from bot.application.admin_resources import AdminResourceService
+    from bot.domain.trigger_counters import valid_progress
+    data = config_payload()
+    data['campaign_bootstrap']['trigger_definitions']['counter'] = {
+        'id':'counter', 'revision':1, 'name':'Counter', 'enabled':True,
+        'source': {'kind':'resource_gain', 'country':'Alpha', 'resource':'happiness',
+                   'pool':'regular', 'source_kinds':['admin_resource'], 'threshold':10,
+                   'accumulation':'positive_requested_per_move', 'repeat':'each_threshold'},
+        'action': {'kind':'effects', 'effects':[{'type':'add_resource', 'target':'acting',
+                                               'resource':'money', 'value':1}]}}
+    config = BotConfig(**data)
+    db = Database(path=tmp_path/'campaign.json', remote_mirror=None)
+    before = db.snapshot()
+    assert not db.path.exists()
+    original_save = db._store.save
+    attempted = []
+
+    def fail_save(state):
+        attempted.append(deepcopy(state))
+        raise OSError('counter installation failed')
+
+    monkeypatch.setattr(db._store, 'save', fail_save)
+    with pytest.raises(OSError, match='counter installation failed'):
+        initialise_from_config(config,db)
+    assert len(attempted)==1
+    assert valid_progress(attempted[0]['trigger_counter_progress']['counter'])
+    assert attempted[0]['campaign_bootstrap_receipt']['dataset_id']==config.campaign_bootstrap.dataset_id
+    assert db.snapshot()==before and not db.path.exists()
+    monkeypatch.setattr(db._store, 'save', original_save)
+    assert initialise_from_config(config,db) == 'applied'
+    progress = db.snapshot()['trigger_counter_progress']['counter']
+    assert valid_progress(progress) and progress['total'] == 0
+    assert not db.snapshot()['event_facts']
+    AdminResourceService(db).adjust_single(country='Alpha',resource='happiness',delta=10)
+    assert db.snapshot()['trigger_counter_progress']['counter']['total'] == 1
+    assert db.snapshot()['countries']['Alpha']['resources']['money'] == 101
+    state = db.snapshot()
+    assert restart(config,db).snapshot() == state

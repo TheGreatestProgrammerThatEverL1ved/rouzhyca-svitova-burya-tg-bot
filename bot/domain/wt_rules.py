@@ -20,6 +20,13 @@ DEFAULT_THRESHOLDS: dict[str, dict[str, Any]] = {
 BUILDINGS = frozenset({"factories", "military_factories", "shipyards"})
 
 
+def global_values(state: Mapping[str, Any]) -> dict[str, Any]:
+    """Expose World War with globals without duplicating its persisted state."""
+    values = dict(state.get("global_variables", {}))
+    values["world_war"] = state.get("world_war", 0)
+    return values
+
+
 def validate_thresholds(raw: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(raw, Mapping):
         raise ValueError("WT threshold definitions must be an object")

@@ -19,6 +19,7 @@ from ..application import OwnershipService
 from ..application.admin_resources import AdminResourceService
 from ..config import BotConfig
 from ..database import Database, country_record_from_template
+from ..domain.wt_rules import global_values
 from ..domain.expressions import (
     evaluate_condition as domain_evaluate_condition,
     evaluate_numeric as domain_evaluate_numeric,
@@ -2139,7 +2140,7 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
             return
         if substage == "global":
             snapshot = db.snapshot()
-            globals_list = sorted(snapshot.get("global_variables", {}).keys())
+            globals_list = sorted(global_values(snapshot).keys())
             if len(params) > 2 and params[2] == "page" and len(params) > 3:
                 try:
                     page = int(params[3])
@@ -2782,7 +2783,7 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
             admin_translate = _admin_translator(context, query.from_user.id)
             description = describe_country(
                 country,
-                snapshot.get("global_variables", {}),
+                global_values(snapshot),
                 resource_emojis=_resource_emojis(context),
                 translator=admin_translate,
             )
@@ -3640,7 +3641,7 @@ def _resource_expression_identifiers(
     resource_names = set(BASE_RESOURCES)
     resource_names.update(_all_resource_names(snapshot))
     numeric_globals: Dict[str, float] = {}
-    for name, value in snapshot.get("global_variables", {}).items():
+    for name, value in global_values(snapshot).items():
         if name in resource_names:
             continue
         numeric_value = _coerce_expression_number(value)

@@ -310,3 +310,68 @@ def test_tension_stays_editable_through_globals_workflow(tmp_path):
     assert list(state["wt_threshold_receipts"]) == ["25", "50"]
     assert state["global_variables"]["move_number"] == 1
     assert not any(fact["kind"] == "move_opened" for fact in state["event_facts"].values())
+
+
+@pytest.mark.parametrize('language', ['en', 'uk'])
+def test_world_war_editable_via_global_variables_without_duplicate_state(tmp_path, language):
+    config = _config()
+    db = Database(path=tmp_path/'db.json', remote_mirror=None)
+    initialise_from_config(config,db)
+    db.register_player(ADMIN_ID,name='Admin')
+    db.set_player_language(ADMIN_ID,language)
+    context = _context(config,db)
+    query = _query()
+    asyncio.run(main.handle_admin_actions(query,'globals',context,config,db))
+    token = _extract_variable_token(query.edit_message_text.await_args.kwargs['reply_markup'],'world_war')
+    asyncio.run(main.handle_admin_actions(_query(),f'globals:select:{token}',context,config,db))
+    message = DummyMessage('1')
+    asyncio.run(main.handle_text_message(_update(message),context))
+    state = db.snapshot()
+    assert state['world_war'] == 1 and 'world_war' not in state['global_variables']
+    assert state['global_variables']['tension'] == 0
+    facts = [f for f in state['event_facts'].values() if f['kind']=='world_war_changed']
+    assert len(facts)==1 and facts[0]['payload']=={'before':0,'after':1}
+    assert Database(path=db.path,remote_mirror=None).snapshot()==state
+    assert message.replies
+    query = _query()
+    asyncio.run(main.handle_admin_actions(query,'globals',context,config,db))
+    token = _extract_variable_token(query.edit_message_text.await_args.kwargs['reply_markup'],'world_war')
+    asyncio.run(main.handle_admin_actions(_query(),f'globals:select:{token}',context,config,db))
+    invalid = DummyMessage('2')
+    asyncio.run(main.handle_text_message(_update(invalid),context))
+    assert db.snapshot()==state
+    assert invalid.replies
+    deletion = _query()
+    asyncio.run(main.handle_admin_actions(deletion,'globals:delete',context,config,db))
+    assert db.snapshot()==state
+    assert deletion.answer.await_args.kwargs['show_alert']
+
+
+@pytest.mark.parametrize('value', [True, False, 2, -1, '1', None, 1.0])
+def test_world_war_globals_reject_invalid_values_without_writes(tmp_path, value):
+    db = Database(path=tmp_path/'db.json',remote_mirror=None)
+    db.add_admin(ADMIN_ID)
+    before = db.snapshot()
+    with pytest.raises(ValueError,match='world_war must be'):
+        AdminGlobalService(db).set_value('world_war',value,actor_id=ADMIN_ID)
+    assert db.snapshot()==before
+
+
+def test_world_war_globals_authorization_noop_and_independence(tmp_path):
+    db = Database(path=tmp_path/'db.json',remote_mirror=None)
+    db.add_admin(ADMIN_ID)
+    service = AdminGlobalService(db)
+    before = db.snapshot()
+    for actor in (None,999):
+        with pytest.raises(PermissionError):
+            service.set_value('world_war',1,actor_id=actor)
+        assert db.snapshot()==before
+    service.set_value('world_war',0,actor_id=ADMIN_ID)
+    assert db.snapshot()==before
+    service.set_value('tension',100,actor_id=ADMIN_ID)
+    assert db.snapshot()['world_war']==0
+    service.set_value('world_war',1,actor_id=ADMIN_ID)
+    assert db.snapshot()['global_variables']['tension']==100
+    assert 'world_war' not in db.snapshot()['global_variables']
+    with pytest.raises(ValueError,match='cannot be deleted'):
+        db.delete_global('world_war')

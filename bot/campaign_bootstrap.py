@@ -259,6 +259,13 @@ def initialise_campaign(config: BotConfig, database: Database) -> str:
 
         def install(state: dict[str, Any]) -> None:
             state.update(definitions)
+            from .domain.trigger_counters import new_progress
+            from .domain.triggers import COUNTER_KINDS
+
+            for trigger_id, definition in definitions["trigger_definitions"].items():
+                if definition["source"]["kind"] in COUNTER_KINDS:
+                    state.setdefault("trigger_counter_progress", {})[trigger_id] = new_progress(
+                        state, definition["revision"])
             state["resource_caps"] = caps
             password = (config.registration_password or "").strip()
             if password:

@@ -10,6 +10,7 @@ from .resources import (
 )
 from .structured_conditions import ConditionError, EvaluationContext, evaluate_tree
 from .wars import NON_PLAYER_COUNTRY
+from .wt_rules import global_values
 
 _OPERATORS = {
     ">": operator.gt,
@@ -92,7 +93,7 @@ def operand(token: str, state: Mapping[str, Any], country: str) -> Optional[floa
         pass
     global_match = re.match(r"^global[\s.-]+(.+)$", raw, re.IGNORECASE)
     if global_match:
-        return _named_value(state.get("global_variables", {}), global_match.group(1))
+        return _named_value(global_values(state), global_match.group(1))
     target = country
     resource = raw
     if "." in raw:
@@ -139,7 +140,7 @@ def _global_operand(token: str, state: Mapping[str, Any]) -> Optional[float]:
     global_match = re.match(r"^global[\s.-]+(.+)$", raw, re.IGNORECASE)
     if not global_match:
         return None
-    return _named_value(state.get("global_variables", {}), global_match.group(1))
+    return _named_value(global_values(state), global_match.group(1))
 
 
 def condition_is_supported(condition: str, *, global_only: bool = False) -> bool:

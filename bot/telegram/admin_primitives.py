@@ -190,6 +190,18 @@ def render_condition(
     if tag == "spirit":
         return (f"{_spirit_name(value['id'], names, translate)} "
                 f"{_label(translate, 'spirit_' + value['state'], 'is ' + value['state'])}")
+    if tag == "war_duration":
+        result = f"{_country(value['country'], translate)} {_label(translate, 'war_duration', 'war duration')}"
+        if "with" in value:
+            result += f" {_label(translate, 'with', 'with')} {_country(value['with'], translate)}"
+        return f"{result} {value['op']} {value['moves']} {_label(translate, 'moves', 'moves')}"
+    if tag == "completed_trade_count":
+        result = f"{_country(value['country'], translate)} {_label(translate, 'completed_trades', 'completed trades')}"
+        if "counterparty" in value:
+            result += f" {_label(translate, 'with', 'with')} {_country(value['counterparty'], translate)}"
+        if "type" in value:
+            result += f" ({value['type']})"
+        return f"{result} {value['op']} {value['value']}"
     country = _country(value["country"], translate)
     number = value.get("number")
     reference = f" #{number}" if number is not None else ""
@@ -237,7 +249,10 @@ def _effect_labels(effects: Any, translate: Translator | None,
             label += " (" + _label(translate, "cap_exempt", "cap-exempt") + ")"
         verb = "set" if item["type"] in {"set_resource", "set_cap_exempt"} else "add"
         action = _label(translate, verb, verb)
-        lines.append(f"{action} {label} = {item['value']}")
+        line = f"{action} {label} = {item['value']}"
+        if item.get("clamp_at_zero"):
+            line += " (" + _label(translate, "clamp_at_zero", "stops at zero") + ")"
+        lines.append(line)
     return lines
 
 

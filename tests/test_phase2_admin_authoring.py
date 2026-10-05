@@ -88,6 +88,20 @@ def test_structured_rendering_escapes_names_and_callbacks_fit_telegram(tmp_path)
     assert all(len(button.callback_data.encode()) <= 64 for row in keyboard.inline_keyboard for button in row)
 
 
+@pytest.mark.parametrize(("language", "label"), [("en", "stops at zero"), ("uk", "не нижче нуля")])
+def test_mandatory_losses_are_authorable_and_explicit_in_rendering(tmp_path, language, label):
+    from bot.telegram.admin_primitives import parse_branch_effects
+    db, context, _, _ = _setup(tmp_path)
+    translate = context.application.bot_data["i18n"].get_translator(language)
+    text = 'effects: [{"type":"add_resource","target":"acting","resource":"factories","value":-2,"clamp_at_zero":true}]'
+    effects = parse_assignments(text)
+    assert parse_branch_effects(text) == effects
+    assert effects[0]["clamp_at_zero"] is True
+    assert label in render_effects_html(effects, translate)
+    db.upsert_control_decision("A", {"number": 2, "name": "Loss", "effects": effects})
+    assert Database(path=db.path, remote_mirror=None).list_control_decisions("A")[0]["effects"] == effects
+
+
 @pytest.mark.anyio("asyncio")
 @pytest.mark.parametrize("value", ["money:not-a-number", "global.tension:nope"])
 async def test_invalid_control_decision_change_text_keeps_editor(tmp_path, value):

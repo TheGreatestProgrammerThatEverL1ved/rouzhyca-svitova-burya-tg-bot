@@ -38,6 +38,8 @@ def normalize_effects(raw: Any) -> list[dict[str, Any]]:
                     else {"type", "spirit_id"} if kind in {"activate_spirit", "deactivate_spirit"}
                     else {"type", "target", "flag", "value"} if kind == "set_country_flag"
                     else set())
+        if kind == "add_resource" and "clamp_at_zero" in entry:
+            expected |= {"clamp_at_zero"}
         if not expected or set(entry) != expected:
             raise EffectError("invalid effect operation fields")
         if kind == "set_country_flag":
@@ -45,6 +47,9 @@ def normalize_effects(raw: Any) -> list[dict[str, Any]]:
                 raise EffectError("invalid country flag")
         elif "value" in expected and type(entry["value"]) is not int:
             raise EffectError("effect value must be an integer")
+        if "clamp_at_zero" in entry and (
+                type(entry["clamp_at_zero"]) is not bool or entry["value"] >= 0):
+            raise EffectError("clamp_at_zero requires a negative resource addition and a boolean")
         if kind == "set_cap_exempt" and entry["value"] < 0:
             raise EffectError("cap-exempt value cannot be negative")
         try:
@@ -224,6 +229,10 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
             before = (resource_value(record, resource) if resource not in storage_values
                       else int(storage_values[resource]))
         after = value if kind in {"set_resource", "set_cap_exempt"} else before + value
+        applied_value = value
+        if operation.get("clamp_at_zero"):
+            after = max(0, after)
+            applied_value = after - before
         if kind in {"set_resource", "set_cap_exempt"} and after < 0:
             raise EffectError(f"negative resource: {country}.{resource}")
         if kind in {"set_resource", "set_cap_exempt"}:
@@ -240,7 +249,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                 if exempt_effect:
                     change_cap_exempt(record, resource, value)
                 else:
-                    apply_resource_change(record, resource, value)
+                    apply_resource_change(record, resource, applied_value)
             except ValueError as exc:
                 raise EffectError(f"negative resource: {country}.{resource}") from exc
         changed_countries.add(country)

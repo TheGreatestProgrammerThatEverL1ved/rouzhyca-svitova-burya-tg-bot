@@ -11,6 +11,7 @@ from telegram.constants import ParseMode
 from ..application import CountryService
 from ..config import BotConfig
 from ..database import Database
+from ..domain.wt_rules import global_values
 from ..domain.campaign_modifiers import resolve_effective_modifiers
 from ..domain.spirits import SpiritError, spirit_from_state
 from ..domain.economy import purchase_cost
@@ -228,7 +229,7 @@ async def show_country_view(
         and user_id in view["eligible_actor_ids"]]
     text = describe_country(
         country,
-        snapshot.get("global_variables", {}),
+        global_values(snapshot),
         resource_emojis=emoji_map,
         translator=translate,
     )

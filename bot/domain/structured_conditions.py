@@ -17,6 +17,7 @@ from .decision_history import count, reference_exists, total_count, used, used_i
 from .completed_trades import TRADE_TYPES, count_completed
 from .resources import MILITARY_RESOURCES, total_military_strength
 from .wars import NON_PLAYER_COUNTRY
+from .wt_rules import global_values
 
 
 MAX_DEPTH = 12
@@ -268,7 +269,7 @@ def _value(spec: Mapping[str, Any], state: Mapping[str, Any], context: Evaluatio
         else:
             value = context.source_move if data == "source" else context.evaluation_move - context.source_move
     elif tag == "global":
-        values = state.get("global_variables", {})
+        values = global_values(state)
         if data not in values:
             raise ConditionError(f"unknown global value: {data}")
         value = values[data]
