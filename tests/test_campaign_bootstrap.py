@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from bot.application.triggers import TriggerService
 from bot.campaign_bootstrap import campaign_evidence
-from bot.config import BotConfig, load_config
+from bot.config import BotConfig, SUPPORTED_MODIFIER_KEYS, load_config
 from bot.database import DEFAULT_DB, Database, initialise_from_config
 from bot.i18n import I18nManager
 from bot.runtime_config import RuntimeConfig
@@ -450,6 +450,148 @@ def test_unknown_decision_field_is_not_dropped(db):
     with pytest.raises(ValueError, match="unknown bootstrap Decision fields"):
         initialise_from_config(BotConfig(**payload), db)
     assert db.snapshot() == before and db.path.read_bytes() == disk
+
+
+@pytest.mark.parametrize("country_change,field", [
+    ({"unsupported": True}, "country"),
+    ({"national_goall": "typo"}, "country"),
+    ({"modifiers": {"unsupported": 1.25}}, "modifier"),
+    ({"modifiers": {"factory_productionn": 1.25}}, "modifier"),
+    ({"modifiers": {"income_multiplier": 1.25}}, "modifier"),
+    ({"deals": [{"id": "bad", "inputs": {"money": 5}, "outputs": {"steel": 1},
+                 "unsupported": True}]}, "Deal"),
+    ({"deals": [{"id": "bad", "inputs": {"money": 5}, "outputs": {"steel": 1},
+                 "max_per_movee": 2}]}, "Deal"),
+    ({"deals": [{"id": "bad", "resource": "steel", "price_per_unit": 5,
+                 "unsupported": True}]}, "Deal"),
+    ({"deals": [{"id": "bad", "resource": "steel", "price_per_unitt": 5}]}, "Deal"),
+])
+@pytest.mark.parametrize("loader", ["direct", "file"])
+def test_unknown_bootstrap_country_fields_fail_before_write(
+    db, tmp_path, monkeypatch, country_change, field, loader,
+):
+    payload = config_payload()
+    country = payload["campaign_bootstrap"]["countries"][-1]
+    country.update(deepcopy(country_change))
+    if "deals" in country_change:
+        country["deals"].insert(0, {"id": "valid", "resource": "oil", "price_per_unit": 2})
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    config_disk, config_inode = path.read_bytes(), path.stat().st_ino
+    before, disk = db.snapshot(), db.path.read_bytes()
+    writes = []
+    monkeypatch.setenv("BOT_TOKEN", "offline-test")
+    monkeypatch.setattr(db._store, "save", lambda state: writes.append(state))
+    with pytest.raises(ValidationError, match=f"unknown bootstrap {field} fields"):
+        config = BotConfig(**payload) if loader == "direct" else load_config(path)
+        initialise_from_config(config, db)
+    assert writes == []
+    assert db.snapshot() == before and db.path.read_bytes() == disk
+    assert path.read_bytes() == config_disk and path.stat().st_ino == config_inode
+
+
+@pytest.mark.parametrize("deal", [
+    {"id": "exchange", "label": " Exchange ", "inputs": {"money": 5},
+     "outputs": {"steel": 1}, "max_per_move": 3, "revision": 2},
+    {"id": "exchange", "label": " Exchange ", "resource": "steel",
+     "price_per_unit": "5", "max_per_move": "3", "revision": "2"},
+])
+def test_bootstrap_deal_formats_preserve_normalization_and_reload(db, deal):
+    payload = config_payload()
+    payload["campaign_bootstrap"]["countries"][0]["deals"] = [deal]
+    config = BotConfig(**payload)
+    assert initialise_from_config(config, db) == "applied"
+    assert db.snapshot()["countries"]["Alpha"]["deals"] == [{
+        "id": "exchange", "label": "Exchange", "inputs": {"money": 5},
+        "outputs": {"steel": 1}, "max_per_move": 3, "revision": 2,
+    }]
+    assert restart(config, db).snapshot() == db.snapshot()
+
+
+def test_bootstrap_all_canonical_modifiers_preserve_values(db):
+    payload = config_payload()
+    modifiers = {key: 1.25 for key in SUPPORTED_MODIFIER_KEYS}
+    payload["campaign_bootstrap"]["countries"][0]["modifiers"] = modifiers
+    config = BotConfig(**payload)
+    assert initialise_from_config(config, db) == "applied"
+    assert db.snapshot()["countries"]["Alpha"]["modifiers"] == modifiers
+    assert restart(config, db).snapshot() == db.snapshot()
+
+
+@pytest.mark.parametrize("change,error", [
+    (lambda country: list(country.items()) + [("national_goall", "typo")], "country must be a mapping"),
+    (lambda country: dict(country, modifiers=[("factory_productionn", 1.25)]), "modifiers must be a mapping"),
+    (lambda country: dict(country, deals=iter([
+        {"id": "bad", "inputs": {"money": 5}, "outputs": {"steel": 1}, "unsupported": True},
+    ])), "deals must be a list"),
+])
+def test_bootstrap_raw_shapes_cannot_bypass_field_validation(change, error):
+    payload = config_payload()
+    countries = payload["campaign_bootstrap"]["countries"]
+    countries[0] = change(countries[0])
+    with pytest.raises(ValidationError, match=error):
+        BotConfig(**payload)
+
+
+@pytest.mark.parametrize("loader", ["direct", "file"])
+@pytest.mark.parametrize("seeded", [False, True])
+def test_legacy_country_unknown_fields_and_alias_remain_compatible(
+    db, tmp_path, monkeypatch, loader, seeded,
+):
+    payload = {
+        "bot_token": "offline-test",
+        "countries": [{
+            "name": "Legacy", "flag": "🏳️", "resources": {"money": 20},
+            "national_goall": "ignored", "unsupported": True,
+            "modifiers": {"income_multiplier": 1.25, "factory_productionn": 2},
+            "deals": [
+                {"id": "canonical", "inputs": {"money": 5}, "outputs": {"steel": 1},
+                 "unsupported": True},
+                {"id": "compatibility", "resource": "oil", "price_per_unit": 3,
+                 "unsupported": True},
+            ],
+        }],
+        "seed_countries": ["Legacy"] if seeded else [],
+    }
+    path = tmp_path / "legacy.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    disk = path.read_bytes()
+    monkeypatch.setenv("BOT_TOKEN", "offline-test")
+    config = BotConfig(**payload) if loader == "direct" else load_config(path)
+    template = config.countries[0]
+    assert template.national_goal == ""
+    assert template.modifiers.factory_production == 1.25
+    assert template.deals[0].outputs == {"steel": 1}
+    assert template.deals[1].inputs == {"money": 3}
+    assert "unsupported" not in template.dict()
+    assert path.read_bytes() == disk
+    initialise_from_config(config, db)
+    if seeded:
+        country = db.snapshot()["countries"]["Legacy"]
+        assert country["modifiers"]["factory_production"] == 1.25
+        db.delete_country("Legacy")
+        initialise_from_config(config, db)
+        assert db.snapshot()["countries"]["Legacy"] == country
+    else:
+        assert db.snapshot()["countries"] == {}
+
+
+def test_bootstrap_schema_words_remain_opaque_data_names(db):
+    payload = config_payload()
+    country = payload["campaign_bootstrap"]["countries"][0]
+    names = {"country": 2, "decision": 3, "spirit_id": 4}
+    narrative = 'national_goall and factory_productionn are narrative; {"unsupported": true}'
+    country.update(description=narrative, national_goal=narrative)
+    country["extra_resources"].update(names)
+    country["deals"] = [{"id": "names", "label": narrative,
+                         "inputs": {"country": 1}, "outputs": {"decision": 1, "spirit_id": 1}}]
+    config = BotConfig(**payload)
+    assert initialise_from_config(config, db) == "applied"
+    stored = db.snapshot()["countries"]["Alpha"]
+    assert stored["description"] == stored["national_goal"] == narrative
+    assert all(stored["extra_resources"][name] == amount for name, amount in names.items())
+    assert stored["deals"][0]["outputs"] == {"decision": 1, "spirit_id": 1}
+    assert restart(config, db).snapshot() == db.snapshot()
 
 
 def test_resource_and_narrative_names_do_not_become_structural_references(db):

@@ -29,8 +29,21 @@ installed by this prerequisite. Phase 9 remains HOLD, 0/18 imported.
 }
 ```
 
-Countries use `CountryConfig`, including optional supported base `modifiers`.
-Omitted modifiers use `default_modifiers`. Country caps accept fixed min/max only.
+Countries use `CountryConfig`, with raw field validation at the bootstrap boundary.
+Only `name`, `flag`, `resources`, `description`, `national_goal`, `cap_exempt`,
+`extra_resources`, `disabled_resources`, `can_trade`, `resource_caps`, `modifiers`
+and `deals` are accepted. Unknown country, modifier and Deal fields fail before
+legacy normalization can discard them, through both `BotConfig` and `load_config`;
+the latter preserves an invalid bootstrap config file. Legacy country templates
+and seeds retain their existing compatibility behavior.
+
+Optional base `modifiers` must use the canonical supported modifier names;
+`income_multiplier` is a legacy alias and is not accepted in bootstrap countries.
+Omitted modifiers use `default_modifiers`. Deals retain both canonical
+`inputs`/`outputs` and compatibility `resource`/`price_per_unit` formats, with
+shared `id`, `label`, `max_per_move` and `revision` fields; formats cannot be mixed.
+Resource/currency names and description/national-goal text remain opaque data.
+Country caps accept fixed min/max only.
 Decisions are grouped by exact country name, with the persisted fields accepted
 by the Admin authoring normalizer plus explicit stable `id` and positive
 `revision`. Numbers must be positive and unique within a country; Decision IDs
@@ -71,7 +84,8 @@ occurrences, counters, effects, modifiers, wars, gameplay receipts, nondefault
 sequences and incomplete ledger coverage block bootstrap. Unknown nonempty schema
 extensions also block it. `campaign_state_seen: true` retains campaign evidence
 when a legacy campaign is observed on load or commit, even if its last country
-is subsequently deleted. It is an initialization guard, not a gameplay fact.
+is subsequently deleted. It is a safety/evidence guard, not a gameplay mechanic.
+Neither it nor the dataset receipt should be manually used as political or game state.
 Historical snapshots that already lost all evidence cannot be reconstructed;
 bootstrap never guesses missing history from timestamps.
 

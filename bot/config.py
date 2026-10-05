@@ -335,6 +335,43 @@ class CampaignBootstrap(BaseModel):
     class Config:
         extra = "forbid"
 
+    @validator("countries", pre=True, each_item=True)
+    def _country_fields(cls, value: Any) -> Any:
+        # Inspect raw keys before legacy models/normalizers can discard them.
+        if isinstance(value, CountryConfig):
+            return value
+        if not isinstance(value, Mapping):
+            raise ValueError("bootstrap country must be a mapping")
+        unknown = set(value) - {
+            "name", "flag", "resources", "description", "national_goal",
+            "cap_exempt", "extra_resources", "disabled_resources", "can_trade",
+            "resource_caps", "modifiers", "deals",
+        }
+        if unknown:
+            raise ValueError(f"unknown bootstrap country fields: {sorted(unknown)}")
+        modifiers = value.get("modifiers")
+        if isinstance(modifiers, Mapping):
+            unknown = set(modifiers) - set(SUPPORTED_MODIFIER_KEYS)
+            if unknown:
+                raise ValueError(f"unknown bootstrap modifier fields: {sorted(unknown)}")
+        elif modifiers is not None and not isinstance(modifiers, CountryModifiers):
+            raise ValueError("bootstrap modifiers must be a mapping")
+        deals = value.get("deals", [])
+        if not isinstance(deals, (list, tuple)):
+            raise ValueError("bootstrap deals must be a list")
+        for deal in deals:
+            if not isinstance(deal, Mapping):
+                continue  # DealConfig's normalizer validates the shape.
+            allowed = {"id", "label", "max_per_move", "revision"}
+            if "inputs" in deal or "outputs" in deal:
+                allowed.update({"inputs", "outputs"})
+            else:
+                allowed.update({"resource", "price_per_unit"})
+            unknown = set(deal) - allowed
+            if unknown:
+                raise ValueError(f"unknown bootstrap Deal fields: {sorted(unknown)}")
+        return value
+
     @validator("dataset_id")
     def _identity(cls, value: str) -> str:
         if not value.strip() or value != value.strip():

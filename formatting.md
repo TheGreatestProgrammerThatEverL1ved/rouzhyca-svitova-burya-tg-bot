@@ -1,6 +1,6 @@
 # Database formatting reference
 
-This repository uses a JSON database stored at `data/database.json`. The format below covers **all keys and nested structures** used by the bot.
+This repository uses a JSON database stored at `data/database.json`. The format below documents persisted game structures and initialization safety metadata used by the bot.
 
 The local file remains the primary human-readable persistence and export representation. When R2 is configured, the same JSON document is restored from and mirrored to `data/database.json`, optionally beneath `R2_PREFIX`; remote failures fall back to the local file without changing this format. Authorized Telegram admin workflows are the normal control plane for Scheduled Campaign Effects and Conditional Campaign Modifiers; manual JSON editing is not required for campaign setup.
 
@@ -42,9 +42,30 @@ The local file remains the primary human-readable persistence and export represe
   "wars": {},
   "text_overrides": {},
   "locale_overrides": {},
-  "seed_metadata": {}
+  "seed_metadata": {},
+  "campaign_bootstrap_receipt": {"dataset_id": "my-campaign:v1"},
+  "campaign_state_seen": true
 }
 ```
+
+***
+
+## Campaign initialization metadata (optional top-level keys)
+
+`campaign_bootstrap_receipt` identifies the one-time installed dataset. Its only
+field is `dataset_id`, the installed bootstrap bundle's stable nonempty identifier.
+Definitions and receipt are saved atomically. A matching receipt makes
+later initialization a no-op, preserving edits and deletions; a different dataset
+ID does not replace or append campaign data. The receipt is absent before a bundle
+is installed, including in ordinary legacy campaigns.
+
+`campaign_state_seen: true` is a safety/evidence guard retained when campaign state
+is observed on load or commit without a bootstrap receipt. It prevents deleting
+the last country from making an observed legacy campaign eligible for bootstrap.
+It is not a gameplay mechanic. Neither key should be manually used as political
+or game state, or cleared to reset a campaign. See
+[CAMPAIGN_BOOTSTRAP.md](docs/configuration/CAMPAIGN_BOOTSTRAP.md) for intentional
+fresh-storage setup.
 
 ***
 
