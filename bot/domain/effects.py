@@ -122,7 +122,21 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
     existing_facts = state.get("event_facts")
     if existing_facts is not None and not isinstance(existing_facts, dict):
         raise EffectError("event_facts collection is malformed")
-    staged = deepcopy({key: value for key, value in state.items() if key != "event_facts"})
+    # Only effect-owned mutable records need isolation. Definitions and historical
+    # ledgers are read-only here; copying them for every country effect is costly.
+    staged = dict(state)
+    staged["countries"] = dict(state.get("countries", {}))
+    for key in ("global_variables", "sequence", "spirits", "wt_threshold_receipts"):
+        if key in state:
+            staged[key] = deepcopy(state[key])
+    owned_countries: set[str] = set()
+
+    def stage_country(country: str) -> dict[str, Any]:
+        if country not in owned_countries:
+            staged["countries"][country] = deepcopy(staged["countries"][country])
+            owned_countries.add(country)
+        return staged["countries"][country]
+
     if existing_facts is not None:
         next_id = f"event:{staged.get('sequence', {}).get('event_fact_id', 0) + 1}"
         if next_id in existing_facts:
@@ -174,6 +188,9 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
             after = before + value
             globals_map[name] = after
             if name == "tension" and after > before:
+                # A WT crossing can mutate every country, even foreign ones.
+                for country in staged["countries"]:
+                    stage_country(country)
                 threshold_fired |= bool(apply_wt_transition(staged, before, after,
                                                              cause_id=cause_id))
             changed_globals = True
@@ -182,7 +199,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
         if kind == "set_country_flag":
             try:
                 country, _ = resolve_country(operation["target"], staged, context)
-                record = staged["countries"][country]
+                record = stage_country(country)
                 before = trade_access(record)
                 set_country_flag(record, operation["flag"], value)
             except (ConditionError, ValueError) as exc:
@@ -203,7 +220,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                 resource = resolve_resource(resource, context)
             except ConditionError as exc:
                 raise EffectError(str(exc)) from exc
-        record = staged["countries"][country]
+        record = stage_country(country)
         resources = record.get("resources", {})
         extras = record.get("extra_resources", {})
         exempt_effect = kind in {"set_cap_exempt", "add_cap_exempt"}
@@ -276,7 +293,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
         from .economy import enforce_caps
         from .campaign_modifiers import resolve_all_effective_modifiers
         from .event_facts import reconcile_caps
-        effective = resolve_all_effective_modifiers(deepcopy(staged))
+        effective = resolve_all_effective_modifiers(staged)
         haircuts = {}
         for name in staged["countries"] if threshold_fired else changed_countries:
             record = staged["countries"][name]

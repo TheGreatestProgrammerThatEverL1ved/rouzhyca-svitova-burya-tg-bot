@@ -292,3 +292,19 @@ def test_domain_modules_do_not_depend_on_adapters_or_infrastructure():
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module)
     assert not {name for name in imported if any(name == item or name.startswith(f"{item}.") for item in forbidden)}
+
+
+def test_cached_condition_spelling_keeps_live_values_and_alias_order():
+    from bot.domain.state_changes import condition_passes
+    state = {"countries": {"A": {"resources": {"money": 5},
+                                  "extra_resources": {"Heavy Industry": 2}}},
+             "global_variables": {"tension": 4}}
+    condition = "heavy-industry == 2"
+    assert condition_passes(condition, state, "A")
+    state["countries"]["A"]["extra_resources"]["Heavy Industry"] = 3
+    assert not condition_passes(condition, state, "A")
+    state["countries"]["A"]["extra_resources"] = {"heavy_industry": 2, "Heavy Industry": 3}
+    assert condition_passes(condition, state, "A")
+    assert condition_passes("global.tension == 4", state, "A")
+    state["global_variables"]["tension"] = 5
+    assert not condition_passes("global.tension == 4", state, "A")

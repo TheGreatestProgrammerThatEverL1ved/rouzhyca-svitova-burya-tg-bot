@@ -251,10 +251,12 @@ def apply_scheduled_effects(
             continue
         if not effect.is_due(move):
             continue
-        evaluation_state = deepcopy({key: value for key, value in state.items()
-                                     if key != "event_facts"})
-        if "event_facts" in state:
-            evaluation_state["event_facts"] = state["event_facts"]
+        # All targets see pre-effect balances/globals/Spirit state. Effect
+        # application never mutates the other collections read by conditions.
+        evaluation_state = dict(state)
+        for key in ("countries", "global_variables", "spirits"):
+            if key in state:
+                evaluation_state[key] = deepcopy(state[key])
         if effect.scope == GLOBAL_SCOPE:
             if not global_conditions_pass(effect.to_dict(), evaluation_state,
                                           context=EvaluationContext(None, move)):

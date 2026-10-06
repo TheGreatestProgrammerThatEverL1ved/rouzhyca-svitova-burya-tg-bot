@@ -77,8 +77,7 @@ def resolve_move(
     globals_map = state.setdefault("global_variables", {})
     decisions = state.setdefault("control_decisions", {})
     choices = state.setdefault("control_decision_choices", {})
-    production_snapshot = deepcopy(state)
-    production_modifiers = resolve_all_effective_modifiers(production_snapshot)
+    production_modifiers = resolve_all_effective_modifiers(state)
 
     for name, info in countries.items():
         money, divisions, ships = calculate_production(
@@ -157,8 +156,7 @@ def resolve_move(
     )
     result.applied_scheduled_effects = scheduled_result.applied
     result.skipped_scheduled_effects = scheduled_result.skipped
-    cap_snapshot = deepcopy(state)
-    cap_modifiers = resolve_all_effective_modifiers(cap_snapshot)
+    cap_modifiers = resolve_all_effective_modifiers(state)
     cap_haircuts: dict[tuple[str, str], int] = {}
     for name, info in countries.items():
         before_cap = {resource: resource_value(info, resource)

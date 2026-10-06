@@ -320,3 +320,39 @@ def test_mandatory_loss_definition_survives_reload_and_failed_save_is_atomic(tmp
     monkeypatch.setattr(db._store, "save", save)
     db.commit(lambda state: apply_effects(state, definition, EvaluationContext("A", 1)))
     assert Database(path=db.path, remote_mirror=None).snapshot()["countries"]["A"]["resources"]["money"] == 0
+
+
+def test_mixed_wt_spirit_flag_bundle_is_atomic_and_preserves_historical_ledgers():
+    state = _state()
+    state["spirits"] = {"s": {"id": "s", "revision": 1, "country": "B", "name": "Spirit",
+                               "description": "", "active": False, "modifiers": {}}}
+    state["sequence"] = {"event_fact_id": 0}
+    state["event_facts"] = {}
+    state["resolutions"] = {"historic": {"nested": [1, {"value": 2}]}}
+    state["wt_threshold_receipts"] = {}
+    bundle = {"effects": [
+        _op("add_resource", value=3),
+        {"type": "set_country_flag", "target": "acting", "flag": "can_trade", "value": False},
+        {"type": "activate_spirit", "spirit_id": "s"},
+        {"type": "add_global", "name": "tension", "value": 23},
+        _op("set_resource", {"fixed": "B"}, value=5),
+    ]}
+    before = deepcopy(state)
+    country_refs = dict(state["countries"])
+    with pytest.raises(EffectError, match="negative resource"):
+        apply_effects(state, {"effects": bundle["effects"] + [_op("add_resource", value=-1000)]},
+                      EvaluationContext("A", 1), source_kind="decision_used",
+                      source_id="use1", cause_id="use1")
+    assert state == before
+    assert all(country_refs[name] == before["countries"][name] for name in country_refs)
+    apply_effects(state, bundle, EvaluationContext("A", 1), source_kind="decision_used",
+                  source_id="use1", cause_id="use1")
+    assert state["countries"]["A"]["resources"]["money"] == 0
+    assert state["countries"]["B"]["resources"]["money"] == 5
+    assert state["countries"]["A"]["can_trade"] is False
+    assert state["spirits"]["s"]["active"] is True
+    assert state["spirits"]["s"]["revision"] == 2
+    assert state["wt_threshold_receipts"]["25"]["wt"] == 25
+    assert len(state["event_facts"]) == state["sequence"]["event_fact_id"] == 5
+    assert state["resolutions"] == before["resolutions"]
+    assert all(state["countries"][name] is country_refs[name] for name in country_refs)

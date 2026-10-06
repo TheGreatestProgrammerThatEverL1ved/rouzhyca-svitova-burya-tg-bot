@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import operator
 import re
+from functools import lru_cache
 from typing import Any, Mapping, Optional
 
 from .resources import (
@@ -24,7 +25,9 @@ _EXPRESSION = re.compile(r"^(.+?)\s*(>=|<=|==|!=|>|<)\s*(.+)$")
 _WAR = re.compile(r"^at\s+war(?:\s+with\s+(.+))?$", re.IGNORECASE)
 
 
+@lru_cache(maxsize=512)
 def condition_key(token: str) -> str:
+    # Cache only the pure spelling transformation, never a state lookup/value.
     cleaned = re.sub(r"[^a-z0-9_\s-]", "", token.lower()).replace("-", " ")
     return re.sub(r"\s+", "_", cleaned).strip("_")
 

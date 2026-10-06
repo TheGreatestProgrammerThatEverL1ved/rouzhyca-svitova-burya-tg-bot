@@ -126,7 +126,7 @@ class MoveService:
                                         next_state["sequence"].get("event_fact_id", since_sequence) + 1)
                 ):
                     return
-                cap_modifiers = resolve_all_effective_modifiers(deepcopy(next_state))
+                cap_modifiers = resolve_all_effective_modifiers(next_state)
                 haircuts: dict[tuple[str, str], int] = {}
                 for name, info in next_state.get("countries", {}).items():
                     before_cap = {resource: resource_value(info, resource)
@@ -143,7 +143,7 @@ class MoveService:
                 result=result, mark_progress=True, after_effect=cap_trigger_effect)
             legacy_applied = dispatch_due_occurrences(state, expected_move + 1, result)
             if source_applied or legacy_applied:
-                cap_modifiers = resolve_all_effective_modifiers(deepcopy(state))
+                cap_modifiers = resolve_all_effective_modifiers(state)
                 cap_haircuts: dict[tuple[str, str], int] = {}
                 for name, info in state.get("countries", {}).items():
                     before_cap = {resource: resource_value(info, resource)
