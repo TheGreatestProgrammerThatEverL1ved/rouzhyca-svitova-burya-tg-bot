@@ -248,8 +248,11 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                       else int(storage_values[resource]))
         after = value if kind in {"set_resource", "set_cap_exempt"} else before + value
         applied_value = value
+        if kind == "add_resource" and operation.get("clamp_at_zero") is False and after < 0:
+            raise EffectError(f"negative resource: {country}.{resource}")
         if operation.get("clamp_at_zero") or (
-                kind == "add_resource" and resource in INFRASTRUCTURE_RESOURCES):
+                kind == "add_resource" and resource in INFRASTRUCTURE_RESOURCES
+                and operation.get("clamp_at_zero") is not False):
             after = max(0, after)
             applied_value = after - before
         if kind in {"set_resource", "set_cap_exempt"} and after < 0:

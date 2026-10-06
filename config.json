@@ -2245,7 +2245,8 @@
                     "type": "add_resource",
                     "target": "acting",
                     "resource": "factories",
-                    "value": -1
+                    "value": -1,
+                    "clamp_at_zero": false
                   }
                 ]
               },
@@ -2260,7 +2261,8 @@
                     "type": "add_resource",
                     "target": "acting",
                     "resource": "military_factories",
-                    "value": -1
+                    "value": -1,
+                    "clamp_at_zero": false
                   }
                 ]
               }
@@ -4231,7 +4233,8 @@
               "type": "add_resource",
               "target": "acting",
               "resource": "factories",
-              "value": -2
+              "value": -2,
+              "clamp_at_zero": false
             },
             {
               "type": "add_resource",
@@ -8054,7 +8057,8 @@
               "type": "add_resource",
               "target": "acting",
               "resource": "factories",
-              "value": -2
+              "value": -2,
+              "clamp_at_zero": false
             },
             {
               "type": "add_resource",

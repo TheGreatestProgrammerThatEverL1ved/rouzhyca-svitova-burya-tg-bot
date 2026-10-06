@@ -43,8 +43,7 @@ def test_modern_scenario_detects_broken_mechanic(tmp_path, mechanic, expected):
             "accept_effects"
         ][0]["value"] = 2
     elif mechanic == "mandatory":
-        # Infrastructure reductions always clamp now; an invalid negative exact
-        # assignment must still be rejected rather than becoming a free cost.
+        # An invalid negative exact assignment must still be rejected.
         effect = initial["control_decisions"]["Faron"][0]["effects"][0]
         effect["type"] = "set_resource"
         effect.pop("clamp_at_zero")
@@ -55,15 +54,19 @@ def test_modern_scenario_detects_broken_mechanic(tmp_path, mechanic, expected):
     assert json.loads(FIXTURE.read_text()) != initial
 
 
-@pytest.mark.parametrize("flag", [False, None])
-def test_modern_mandatory_infrastructure_loss_cannot_disable_zero_clamp(tmp_path, flag):
+@pytest.mark.parametrize("flag", [True, None, False])
+def test_modern_infrastructure_loss_and_explicit_strict_cost(tmp_path, flag):
     initial = json.loads(FIXTURE.read_text())
     effect = initial["control_decisions"]["Faron"][0]["effects"][0]
     if flag is None:
         effect.pop("clamp_at_zero")
     else:
         effect["clamp_at_zero"] = flag
-    run_current_campaign(initial, tmp_path / "modern.json")
+    if flag is False:
+        with pytest.raises(SimulationInvariantError, match="Decision 1: conditions_not_met"):
+            run_current_campaign(initial, tmp_path / "modern.json")
+    else:
+        run_current_campaign(initial, tmp_path / "modern.json")
 
 
 @pytest.mark.parametrize(

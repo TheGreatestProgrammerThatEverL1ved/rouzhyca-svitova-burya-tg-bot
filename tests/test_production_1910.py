@@ -1,8 +1,11 @@
 """Source fidelity and hermetic startup/behavior of the actual production bundle."""
 from copy import deepcopy
+import importlib
 import json
 from pathlib import Path
 import re
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -16,6 +19,10 @@ from bot.application.wt_rules import WtRuleService
 from bot.config import BotConfig, load_config
 from bot.database import Database, initialise_from_config
 from bot.domain.structured_conditions import EvaluationContext, evaluate_tree
+from bot.domain.effects import EffectError, apply_effects
+from bot.domain.resources import INFRASTRUCTURE_RESOURCES
+from bot.domain.state_changes import projection_has_negative
+from bot.domain.decision_history import uses
 from bot.domain.triggers import RESOURCE_SOURCES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -719,3 +726,135 @@ def test_britain_branch_then_admin_approval_charges_only_on_success(db, accept):
     r = db.snapshot()['resolutions'][r['id']]
     assert respond(db,r,'accept' if accept else 'decline',91).status=='resolved'
     assert balance(db,'britain','money')==before-(300 if accept else 0)
+
+
+def test_all_imported_negative_infrastructure_effects_have_audited_semantics(db):
+    def negative_effects(value, path=()):
+        if isinstance(value, dict):
+            if (value.get('type') == 'add_resource' and value.get('resource') in INFRASTRUCTURE_RESOURCES
+                    and value['value'] < 0):
+                yield path, value
+            for key, item in value.items():
+                yield from negative_effects(item, (*path, key))
+        elif isinstance(value, list):
+            for index, item in enumerate(value):
+                yield from negative_effects(item, (*path, index))
+    state = db.snapshot()
+    definitions = {key: state[key] for key in ('control_decisions', 'trigger_definitions', 'spirits')}
+    found = list(negative_effects(definitions))
+    assert len(found) == 22
+    strict = {path for path, effect in found if effect.get('clamp_at_zero') is False}
+    assert strict == {
+        ('control_decisions', COUNTRY['bulgaria'], 7, 'effects', 0),
+        ('control_decisions', COUNTRY['insurgents'], 7, 'effects', 0),
+        ('control_decisions', COUNTRY['ottomans'], 0, 'player_branch', 'options', 0, 'effects', 0),
+        ('control_decisions', COUNTRY['ottomans'], 0, 'player_branch', 'options', 1, 'effects', 0),
+    }
+    for path, effect in found:
+        acting = path[1] if path[0] == 'control_decisions' else COUNTRY['ottomans']
+        trial = deepcopy(state)
+        for country in trial['countries'].values():
+            country['resources'].update({resource: 0 for resource in INFRASTRUCTURE_RESOURCES})
+        original = deepcopy(trial)
+        context = EvaluationContext(acting, 1, target_bindings={'target': COUNTRY['france']})
+        if path in strict:
+            with pytest.raises(EffectError, match='negative resource'):
+                apply_effects(trial, {'effects': [effect]}, context)
+            assert trial == original
+        else:
+            outcomes = apply_effects(trial, {'effects': [effect]}, context)
+            assert outcomes[0]['after'] == 0
+
+
+@pytest.mark.parametrize('slug,reward,amount', [('bulgaria','military_factories',2), ('insurgents','divisions',40)])
+@pytest.mark.parametrize('factories', [0,1,2])
+def test_production_infrastructure_exchange_requires_full_payment(db, slug, reward, amount, factories):
+    funded(db)
+    country = COUNTRY[slug]
+    db.commit(lambda state: state['countries'][country]['resources'].update(factories=factories, military_factories=0))
+    definition = db.list_control_decisions(country)[7]
+    assert definition['effects'][0]['clamp_at_zero'] is False
+    assert projection_has_negative(db.snapshot(), country, definition) is (factories < 2)
+    before = db.snapshot()
+    result = DecisionWarService(db).select_decision(country=country, number=8)
+    if factories < 2:
+        assert result.status == 'conditions_not_met'
+        assert db.snapshot() == before
+        # Recheck persisted selections at Next Move, including a revoked cost.
+        db.commit(lambda state: state['control_decision_choices'].update({country: {'number':8, 'move':1}}))
+    else:
+        assert result.status == 'saved'
+    MoveService(db).progress(caps={}, expected_move=1)
+    assert balance(db, slug, 'factories') == (0 if factories == 2 else factories)
+    assert balance(db, slug, reward) == before['countries'][country]['resources'][reward] + (amount if factories == 2 else 0)
+    assert len(uses(db.snapshot(), country=country)) == (1 if factories == 2 else 0)
+    decision_facts = [fact for fact in db.snapshot()['event_facts'].values()
+                      if fact['source']['kind'] == 'decision_used' and fact['country'] == country]
+    assert bool(decision_facts) is (factories == 2)
+    assert reload(db).snapshot() == db.snapshot()
+
+
+@pytest.mark.parametrize('slug,reward', [('bulgaria','military_factories'), ('insurgents','divisions')])
+def test_production_exchange_cost_revoked_after_selection_does_not_consume_or_reward(db, slug, reward):
+    funded(db)
+    country = COUNTRY[slug]
+    db.commit(lambda state: state['countries'][country]['resources'].update(factories=2, military_factories=0))
+    assert DecisionWarService(db).select_decision(country=country, number=8).status == 'saved'
+    db.commit(lambda state: state['countries'][country]['resources'].update(factories=1))
+    previous = balance(db, slug, reward)
+    MoveService(db).progress(caps={}, expected_move=1)
+    assert balance(db, slug, 'factories') == 1 and balance(db, slug, reward) == previous
+    assert uses(db.snapshot(), country=country) == []
+
+
+@pytest.mark.parametrize('option,resource', [('factory','factories'), ('military','military_factories')])
+def test_production_ottoman_branch_pays_selected_building_in_full(db, option, resource):
+    funded(db)
+    db.commit(lambda state: state['countries'][COUNTRY['ottomans']]['resources'].update(
+        factories=1 if option=='factory' else 0, military_factories=1 if option=='military' else 0))
+    use(db, 'ottomans', 1)
+    pending = request(db, 'ottomans', 1)
+    db = reload(db)
+    assert respond(db, pending, option, 4).status == 'resolved'
+    assert balance(db, 'ottomans', resource) == 0
+    assert len(uses(db.snapshot(), country=COUNTRY['ottomans'])) == 1
+    effect = db.snapshot()['resolutions'][pending['id']]['outcome']['effects'][0]
+    assert effect['before'] == 1 and effect['after'] == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('language', ['en','uk'])
+@pytest.mark.parametrize('blocked,alternative', [('factory','military'), ('military','factory')])
+async def test_production_ottoman_unaffordable_branch_keeps_affordable_alternative_routed(db, config, language, blocked, alternative):
+    from bot.i18n import I18nManager
+    from bot.telegram.common import get_translator
+    main = importlib.import_module('bot.main')
+    funded(db)
+    db.set_player_language(4, language)
+    db.commit(lambda state: state['countries'][COUNTRY['ottomans']]['resources'].update(
+        factories=1 if alternative=='factory' else 0, military_factories=1 if alternative=='military' else 0))
+    use(db, 'ottomans', 1)
+    pending = request(db, 'ottomans', 1)
+    db = reload(db)
+    context = SimpleNamespace(application=SimpleNamespace(bot_data={'db':db, 'config':config, 'i18n':I18nManager(config)}),
+        user_data={}, bot=SimpleNamespace(send_message=AsyncMock(), edit_message_text=AsyncMock()))
+    query = SimpleNamespace(data='r:v:'+pending['id'], from_user=SimpleNamespace(id=4),
+        message=SimpleNamespace(chat_id=4, message_id=1), answer=AsyncMock(), edit_message_text=AsyncMock())
+    await main.handle_callback(SimpleNamespace(callback_query=query), context)
+    buttons = [button for row in query.edit_message_text.await_args.kwargs['reply_markup'].inline_keyboard for button in row]
+    callbacks = {option: next(button.callback_data for button in buttons if f':{option}:' in button.callback_data)
+                 for option in (blocked, alternative)}
+    assert all(len(callback.encode()) <= 64 for callback in callbacks.values())
+    before, disk = db.snapshot(), db.path.read_bytes()
+    query.data = callbacks[blocked]
+    await main.handle_callback(SimpleNamespace(callback_query=query), context)
+    assert query.answer.await_args.kwargs['show_alert'] is True
+    assert query.answer.await_args.args[0] == get_translator(context,4)('resolution','effect_failure')
+    assert db.snapshot() == before and db.path.read_bytes() == disk
+    assert db.snapshot()['resolutions'][pending['id']]['status'] == 'pending'
+    assert db.snapshot()['resolutions'][pending['id']]['responses'] == []
+    query.data = callbacks[alternative]
+    await main.handle_callback(SimpleNamespace(callback_query=query), context)
+    assert db.snapshot()['resolutions'][pending['id']]['status'] == 'resolved'
+    assert balance(db,'ottomans','factories') == balance(db,'ottomans','military_factories') == 0
+    assert len(uses(db.snapshot(), country=COUNTRY['ottomans'])) == 1

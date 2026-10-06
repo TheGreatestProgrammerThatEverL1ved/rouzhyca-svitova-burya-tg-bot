@@ -16,6 +16,7 @@ from bot.domain.effects import EffectError, apply_effects
 from bot.domain.moves import resolve_move
 from bot.domain.resources import INFRASTRUCTURE_RESOURCES, ResourceBalanceError, apply_resource_change
 from bot.domain.structured_conditions import EvaluationContext
+from bot.domain.state_changes import projection_has_negative
 from bot.i18n import I18nManager
 
 
@@ -44,11 +45,16 @@ def _loss(resource, target="acting"):
 
 
 @pytest.mark.parametrize("resource", BUILDINGS)
-def test_shared_loss_clamps_and_reports_requested_and_applied_facts(tmp_path, resource):
+@pytest.mark.parametrize("flag", [None, True])
+def test_shared_loss_clamps_and_reports_requested_and_applied_facts(tmp_path, resource, flag):
     db, _ = _world(tmp_path)
     state = db.snapshot()
     assert apply_resource_change(deepcopy(state["countries"]["A"]), resource, -2) == 0
-    outcomes = apply_effects(state, {"effects": [_loss(resource)]}, EvaluationContext("A", 1),
+    loss = _loss(resource)
+    if flag is not None:
+        loss["clamp_at_zero"] = flag
+    assert not projection_has_negative(state, "A", {"effects": [loss]})
+    outcomes = apply_effects(state, {"effects": [loss]}, EvaluationContext("A", 1),
                             source_kind="scheduled_effect", source_id="loss", cause_id="loss")
     assert outcomes == [{"type": "add_resource", "country": "A", "resource": resource,
                          "before": 1, "after": 0}]
@@ -56,6 +62,97 @@ def test_shared_loss_clamps_and_reports_requested_and_applied_facts(tmp_path, re
     assert fact["payload"]["requested_delta"] == -2
     assert fact["payload"]["applied_delta"] == -1
     assert state["countries"]["A"]["resources"][resource] == 0
+
+
+@pytest.mark.parametrize("resource", BUILDINGS)
+def test_legacy_local_and_foreign_infrastructure_reductions_keep_loss_default(tmp_path, resource):
+    db, _ = _world(tmp_path)
+    state = db.snapshot()
+    state["countries"]["B"] = deepcopy(state["countries"]["A"])
+    definition = {"resource_changes": {resource: -2},
+                  "country_resource_changes": {"B": {resource: -2}}}
+    assert not projection_has_negative(state, "A", definition)
+    outcomes = apply_effects(state, definition, EvaluationContext("A", 1))
+    assert [(outcome["country"], outcome["before"], outcome["after"]) for outcome in outcomes] == [
+        ("A", 1, 0), ("B", 1, 0)]
+
+
+@pytest.mark.parametrize("resource", BUILDINGS)
+@pytest.mark.parametrize("balance", [2, 3])
+def test_explicit_infrastructure_cost_is_paid_in_full(tmp_path, resource, balance):
+    db, _ = _world(tmp_path)
+    state = db.snapshot()
+    state["countries"]["A"]["resources"][resource] = balance
+    cost = dict(_loss(resource), clamp_at_zero=False)
+    bundle = {"effects": [cost, {"type": "add_resource", "target": "acting", "resource": "money", "value": 7}]}
+    assert not projection_has_negative(state, "A", bundle)
+    apply_effects(state, bundle, EvaluationContext("A", 1),
+                  source_kind="resolution", source_id="cost", cause_id="cost")
+    assert state["countries"]["A"]["resources"][resource] == balance - 2
+    assert state["countries"]["A"]["resources"]["money"] == 507
+    fact = next(fact for fact in state["event_facts"].values() if fact["payload"]["resource"] == resource)
+    assert fact["payload"]["requested_delta"] == fact["payload"]["applied_delta"] == -2
+
+
+@pytest.mark.parametrize("resource", BUILDINGS)
+@pytest.mark.parametrize("target", ["acting", {"fixed": "A"}, {"binding": "payer"}])
+def test_explicit_infrastructure_cost_rejects_before_mutation_and_rolls_back_bundle(tmp_path, resource, target, monkeypatch):
+    db, _ = _world(tmp_path)
+    state = db.snapshot()
+    cost = dict(_loss(resource, target), clamp_at_zero=False)
+    bundle = {"effects": [
+        {"type": "add_resource", "target": "acting", "resource": "money", "value": 7}, cost,
+        {"type": "add_resource", "target": "acting", "resource": "steel", "value": 1}]}
+    context = EvaluationContext("A", 1, target_bindings={"payer": "A"})
+    if not isinstance(target, dict) or "binding" not in target:
+        assert projection_has_negative(state, "A", bundle)
+    original, disk = deepcopy(state), db.path.read_bytes()
+    serialized = json.dumps(state, sort_keys=True)
+    store_change = Mock(wraps=apply_resource_change)
+    monkeypatch.setattr("bot.domain.effects.apply_resource_change", store_change)
+    def apply(candidate):
+        apply_effects(candidate, bundle, context,
+                      source_kind="resolution", source_id="cost", cause_id="cost")
+    with pytest.raises(EffectError, match=f"negative resource: A.{resource}"):
+        apply(state)
+    assert state == original and json.dumps(state, sort_keys=True) == serialized
+    assert not any(call.args[1] == resource for call in store_change.call_args_list)
+    with pytest.raises(EffectError, match="negative resource"):
+        db.commit(apply)
+    assert db.snapshot() == original and db.path.read_bytes() == disk
+    assert db.snapshot()["event_facts"] == original["event_facts"]
+
+
+@pytest.mark.parametrize("resource", BUILDINGS)
+def test_staged_resolution_strict_cost_keeps_prior_and_sibling_rewards_atomic(tmp_path, resource):
+    db, config = _world(tmp_path)
+    service = ResolutionService(db, config=config)
+    pending = service.create(source_kind="decision", source_id="strict", source_country="A",
+        source_use_id="strict-use", source_move=1, available_move=1,
+        source_definition={"id":"strict", "description":"Pay for a reward"},
+        title="Strict cost", description="Pay the full infrastructure cost",
+        stages=[{"id":"proposal", "kind":"choice", "scope":{"kind":"country", "country":"A"},
+            "options":[{"id":"next", "label":"Next", "result":"continue", "effects":[
+                {"type":"add_resource", "target":"acting", "resource":"money", "value":7}]}]},
+            {"id":"payment", "kind":"choice", "scope":{"kind":"country", "country":"A"},
+             "options":[{"id":"pay", "label":"Pay", "result":"success", "effects":[
+                 dict(_loss(resource), clamp_at_zero=False),
+                 {"type":"add_resource", "target":"acting", "resource":"steel", "value":1}]}]}]).resolution
+    def respond(record, option):
+        return service.respond(resolution_id=record["id"], expected_revision=record["revision"],
+            stage_id=record["stages"][record["current_stage"]]["id"],
+            expected_stage_revision=record["stage_revision"], option_id=option, actor_user_id=11)
+    advanced = respond(pending, "next")
+    assert advanced.status == "advanced"
+    before, disk = db.snapshot(), db.path.read_bytes()
+    with pytest.raises(EffectError, match="negative resource"):
+        respond(advanced.resolution, "pay")
+    assert db.snapshot() == before and db.path.read_bytes() == disk
+    assert service.get(pending["id"])["status"] == "pending"
+    db.commit(lambda state: state["countries"]["A"]["resources"].update({resource:2}))
+    assert respond(advanced.resolution, "pay").status == "resolved"
+    resources = db.snapshot()["countries"]["A"]["resources"]
+    assert resources[resource] == 0 and resources["money"] == 507 and resources["steel"] == 101
 
 
 @pytest.mark.parametrize("resource", BUILDINGS)

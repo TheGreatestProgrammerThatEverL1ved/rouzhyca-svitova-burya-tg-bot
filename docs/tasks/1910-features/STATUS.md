@@ -7,10 +7,15 @@ The active bounded mission is [Goal A — Alpha stabilization](ALPHA_STABILIZATI
 Campaign rule sync, documentation cleanup and final production database remain
 Goals B, C and D; do not begin them during Goal A.
 
-Goal A fixes are implemented and validated in `fc5003f` and `a791185`, pending
-independent review. Persistent local Testing/reset, infrastructure/Next Move,
+Goal A at `620ebd3` received independent review: HOLD for one infrastructure
+cost-vs-loss blocker. The bounded refinement is now **PASS-ready for independent
+review**. Default infrastructure reductions clamp; explicit typed
+`clamp_at_zero: false` costs require full payment and reject atomically when
+unaffordable. All 22 production negative infrastructure operations were audited;
+only four cost flags were added (Bulgaria 8, Insurgents 8, both Ottoman 1 options).
+The other Goal A work remains accepted. Persistent local Testing/reset, infrastructure/Next Move,
 trade feedback, Scheduled guidance, Trigger discovery, grouped Admin navigation
-and EN/UK routes are covered. Full hermetic validation: **1527 tests passed**;
+and EN/UK routes are covered. Full hermetic validation: **1567 tests passed**;
 the handoff records isolation, restart policy and deterministic diagnostics.
 This remains alpha stabilization, not a production-readiness declaration.
 
@@ -70,9 +75,10 @@ Additional user confirmations are recorded in the corresponding documents:
   deactivation. Decision 1 does not remove it; move-8 expiry and France/Britain
   approval removal remain automatic.
 - Ottoman move-8 mandatory −2 factories / −2 military factories clamp at zero
-  and still deactivate. Goal A makes all infrastructure losses clamp at zero;
-  other negative `add_resource` effects may opt into `clamp_at_zero: true`.
-  Ordinary costs keep rejecting insufficient balances.
+  and still deactivate. Goal A default infrastructure losses clamp at zero;
+  explicit `clamp_at_zero: false` declares strict costs. Other negative
+  `add_resource` effects may opt into `clamp_at_zero: true`. Ordinary costs
+  keep rejecting insufficient balances.
   Tests cover zero/insufficient/sufficient balances, requested/applied facts,
   invalid authoring, sibling rollback, save failure and reload.
 - World War is exposed through Global Variables read/edit/conditions/localization
