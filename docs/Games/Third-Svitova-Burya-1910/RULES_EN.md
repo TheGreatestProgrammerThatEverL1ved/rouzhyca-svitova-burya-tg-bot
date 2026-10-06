@@ -1,54 +1,4 @@
-# World Storm: 1910 - Game Rules for AI Agents
-
-> Rules sources: the repository's base rules plus the supplied **“Зміни на бурю.md”** amendment for the 1910 setting. The newer amendment takes precedence where it changes the older rules. The text below is structured for AI-agent use; bot-scope annotations are repository instructions.
-
-## How AI agents must read this document
-
-This document describes the **whole game**, but the Telegram bot intentionally automates only part of it.
-
-### The bot's intended scope
-
-The bot is primarily a system for tracking and managing **resource flow and related game state**. It may support:
-
-- country resources, production, spending, caps, and value changes;
-- construction and other operations whose outcomes are expressed as resources;
-- trade agreements and resource transfers;
-- global numeric state when it needs to be stored or changed;
-- Control Decisions, effects, and similar mechanics where the bot tracks usage and applies defined state changes;
-- admin tooling for defining and applying such mechanics;
-- recording outcomes that have already been decided by a Commander/moderator.
-
-### What the bot must NOT decide by itself
-
-A rule appearing in this document **does not automatically make it a bot feature**.
-
-Unless a goal explicitly requires it, do not implement:
-
-- selection or evaluation of battle tactics;
-- automatic battle winner resolution;
-- troop movement on a map, fronts, directions, or cities;
-- evaluation of operational plans or strategy;
-- judgment of whether a casus belli is valid;
-- moderation of diplomacy, negotiations, alliances, or Major Crises;
-- crisis speaker lists, timekeeping, or votes;
-- final victory adjudication or decisions assigned by the rules to human Commanders;
-- an attempt to encode every possible rule exception, because the Chief Commander's ruling may override the written rules.
-
-If a human Commander has already decided a battle, event, or exception, the bot **may** record the resulting resource/state changes when that is part of the requested task.
-
-### Policy for country- and session-specific mechanics
-
-Do not hard-code logic for a specific country, a specific game session, or a one-off scenario.
-
-Mechanics such as unique country effects, passive effects, global rules, special conditions, and similar exceptions should, where practical, be created and edited **dynamically through the bot's admin interface**.
-
-JSON remains a persistence format, but **manual JSON editing must not be the required configuration workflow for these mechanics**. New designs should prefer bot-managed definitions persisted as structured state over country-specific source code.
-
-### How to handle discrepancies
-
-If this document, current code, tests, or persisted data disagree, do not silently change behavior. First establish whether the difference is legacy code, legacy configuration, intentional compatibility, or a real defect. Changing a game rule requires explicit evidence or instruction.
-
----
+# World Storm: 1910 — Game Rules
 
 ## I. Core premise
 
@@ -58,7 +8,7 @@ If this document, current code, tests, or persisted data disagree, do not silent
 
 ## II. Turn structure
 
-The game is turn-based. All participants have up to **15 minutes** for a turn. During that time they may plan strategy, negotiate alliances and trade agreements, plan military actions, and so on. Players then submit the results of their turn to the Commander. At the end of the turn, the Commander announces what happened in the world.
+The game is turn-based. Each turn represents **3 months**; turns 1–4 cover 1910. All participants have up to **15 minutes** for a turn. During that time they may plan strategy, negotiate alliances and trade agreements, plan military actions, and so on. Players then submit the results of their turn to the Commander. At the end of the turn, the Commander announces what happened in the world.
 
 A turn has three phases:
 
@@ -194,8 +144,6 @@ While Global Tension is at least 75, *casus belli* no longer increases Global Te
 
 #### 100% — Total War
 
-> The supplied amendment mistakenly labels this threshold “world war”. The correct threshold name is **“Total War”**. It does **not** automatically define a world war; the Admin-managed `world_war` state is separate.
-
 Once when the threshold is reached:
 
 - all countries lose **3 factories**;
@@ -238,7 +186,7 @@ Base casualties:
 
 ### Artificial war declarations
 
-For a war that is neither triggered by a Control Decision nor an historical war, the declaring country must present a justification (**casus belli**) to the Chief Commander.
+For a war that is neither triggered by a Control Decision nor a historical war, the declaring country must present a justification (**casus belli**) to the Chief Commander.
 
 If the Chief Commander accepts the casus belli as sufficient:
 

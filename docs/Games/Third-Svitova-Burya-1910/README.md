@@ -1,0 +1,31 @@
+# Third Svitova Burya — 1910
+
+**Третя Світова Буря** is the current military-political campaign, beginning in
+1910. Each move represents three months; moves 1–4 cover the starting year.
+
+| Canonical document | Use |
+| --- | --- |
+| [RULES_UK](RULES_UK.md) | Authoritative Ukrainian general rules |
+| [RULES_EN](RULES_EN.md) | Equivalent English general rules |
+| [COUNTRIES](COUNTRIES.md) | Full country/faction dossier: goals, starting resources, Spirits, Decisions, diplomacy and narrative |
+| [MANUAL](MANUAL.md) | Scannable human/operator responsibilities |
+| [OPEN_QUESTIONS](OPEN_QUESTIONS.md) | Unresolved source meanings; no recommended interpretation is an adopted rule |
+
+Current configured inventory: **18 countries/factions, 202 Control Decisions,
+38 Spirits, 15 Triggers and 9 Deals**. The Spirit count includes 36 dossier Spirits
+and two recurring unique mechanics. The dossier preserves all campaign flavor
+and manual consequences; an entry's presence does not imply that every clause is
+automatic. The bot manages resources/formalized state and reusable responses;
+humans decide combat, map, diplomacy, independence and other contextual outcomes.
+
+Goal B is the independently accepted campaign synchronization checkpoint
+(**PASS**, `ce0e81203d4f24678bc1dac2e2453c1a15e9e96b`). Goal C consolidates these
+sources and corrects presentation while preserving that implementation baseline.
+Accepted sign/cap corrections have been applied directly to the dossier; it no
+longer requires a separate correction ledger. Mirrored config changes are text
+only. The runtime bundle is an initializer, not a second editable rulebook.
+
+**Goal D** will build and validate the actual final production `database.json`
+from these documents. That generation, the external combined Markdown export and
+Step: Last automation are separate tasks. No final production DB is generated
+by this documentation migration.

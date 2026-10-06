@@ -32,7 +32,7 @@ COUNTRIES = ("Russia", "Ottoman Empire", "Britain", "Greece", "Poland", "USA", "
 PLAYERS = {"Ottoman Empire": (11, 12), "France": (21, 22), "Britain": (31, 32),
            "USA": (41, 42), "Romania": (51, 52), "Germany": (61, 62)}
 COUNTRY_SOURCE = (Path(__file__).resolve().parents[1] /
-                  "docs/game-rules/Svitova_Burya_Countries.md").read_text(encoding="utf-8")
+                  "docs/Games/Third-Svitova-Burya-1910/COUNTRIES.md").read_text(encoding="utf-8")
 DESCRIPTION_SECTIONS = {
     "prison_of_nations": ("Тюрма народів", "### Тюрма народів\n", "\n### Вєлікая Пабєда!"),
     "silk_shackles": ("Шовкові кайдани", "### Шовкові кайдани\n", "\n### Меч і півмісяць"),

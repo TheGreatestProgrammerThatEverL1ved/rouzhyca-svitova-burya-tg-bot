@@ -108,7 +108,7 @@ def respond(db, r, option, actor):
 
 
 def source_sections():
-    source = (ROOT / 'docs/game-rules/Svitova_Burya_Countries.md').read_text(encoding='utf-8')
+    source = (ROOT / 'docs/Games/Third-Svitova-Burya-1910/COUNTRIES.md').read_text(encoding='utf-8')
     parts = re.split(r'^# (.+)\n', source, flags=re.M)[3:]
     return dict(zip(parts[::2], parts[1::2]))
 
@@ -128,8 +128,6 @@ def test_production_inventory_and_full_text():
     for slug, name, count, country in zip(SLUGS, NAMES, COUNTS, bundle['countries']):
         body = source[name]
         intro, ds = body.split('## Контрольні рішення', 1)
-        intro = intro.replace('25(45 max при Австро-Угорщині)(80 при незалежності)', '25')
-        intro = intro.replace('20(45 max при Австро-Угорщині)(85 при незалежності)', '20')
         for heading in ('Національна мета','Стартові ресурси'):
             intro = re.sub('## '+heading+r'\n.*?(?=\n## |\Z)','',intro,flags=re.S)
         assert country['description'] == intro.strip()
@@ -924,11 +922,13 @@ def test_goal_b_exact_source_and_manual_boundaries():
     assert belgium[-1]['effects'] == [add_resource('money', -75), add_resource('happiness', -5),
                                     {'type': 'add_global', 'name': 'tension', 'value': -5}]
     assert belgium[-1]['max_uses'] == 0
-    manual = (ROOT / 'docs/tasks/country-mechanics-audit/MANUAL_MECHANICS.md').read_text()
-    for text in ('winner 20%, loser 40%', 'percentage-point versus multiplicative',
-                 'Greece-at-war', 'at most twice per move', '+1 military factory',
+    manual = (ROOT / 'docs/Games/Third-Svitova-Burya-1910/MANUAL.md').read_text()
+    for text in ('winner 20%, loser 40%', 'at most twice per move', '+1 military factory',
                  'participants (no limit)', 'description-only', 'political independence'):
         assert text in manual
+    questions = (ROOT / 'docs/Games/Third-Svitova-Burya-1910/OPEN_QUESTIONS.md').read_text()
+    for text in ('percentage-point versus multiplicative', 'Greece-at-war'):
+        assert text in questions
 
 
 @pytest.mark.parametrize('slug,concepts', [
@@ -949,8 +949,8 @@ def test_goal_b_diplomacy_description_only(slug, concepts):
 
 
 def test_goal_b_base_casualties_in_both_rulebooks():
-    uk = (ROOT / 'docs/game-rules/GAME_RULES_UK.md').read_text()
-    en = (ROOT / 'docs/game-rules/GAME_RULES_EN.md').read_text()
+    uk = (ROOT / 'docs/Games/Third-Svitova-Burya-1910/RULES_UK.md').read_text()
+    en = (ROOT / 'docs/Games/Third-Svitova-Burya-1910/RULES_EN.md').read_text()
     assert 'переможець втрачає **20%** своєї сили' in uk
     assert 'переможений втрачає **40%** своєї сили' in uk
     assert 'winner loses **20%** of its force' in en

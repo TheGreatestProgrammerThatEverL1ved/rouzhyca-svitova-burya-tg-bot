@@ -1,157 +1,109 @@
-# AGENTS.md
+# Repository engineering rules
 
-## Purpose
+Optimize for **correctness > maintainability > simplicity > testability >
+extensibility > reduced accidental complexity**. Use repository evidence before
+assumptions: inspect relevant code, tests, config, persisted formats, runtime and
+documentation; consult history when it resolves intent. For broad reviews inspect
+all major production areas and integration boundaries. Distinguish observed
+behavior, inference, pre-existing failures and regressions.
 
-This file defines the default working rules for AI coding agents in this repository. Follow it unless the current user goal explicitly overrides a non-safety rule.
+## Scope and workflow
 
-Act as a senior engineer responsible for changing the repository safely, efficiently, and autonomously.
+Work through the authorized goal autonomously. Make routine reversible decisions;
+ask only for genuine product ambiguity, a hard-constraint violation, removal of a
+core feature or a destructive production action. Absence of a reply is not approval.
+Change narrowly; do not add unrelated cleanup, upgrades or future planned work.
 
-Optimize for, in order:
+1910 work stays on `features-for-1910` unless the user requests another branch.
+Use a small number of coherent, validated commits. Independent review gates do
+not authorize the next goal, a merge or deployment. Goal B is independently
+accepted at `ce0e81203d4f24678bc1dac2e2453c1a15e9e96b`. Goal D production database
+generation and the three **Step: Last** mechanics require separate tasks.
 
-1. Correctness
-2. Maintainability
-3. Simplicity
-4. Testability
-5. Extensibility
-6. Reduced accidental complexity
+For long work, keep a compact temporary plan/handoff with the goal, constraints,
+acceptance checks, current evidence and remaining work. Reconstruct state from the
+worktree, relevant diff and that handoff at each run. Retire task documents after
+moving durable facts into the current documentation; Git is the history archive.
+Do not retain obsolete phase reports as instructions.
 
-Do not optimize for fewer lines, more abstractions, or a particular programming style at the expense of those goals.
+## Architecture
 
-## Understand before changing
+- `bot/domain`: Telegram-independent rules, pure calculations and in-memory state
+  semantics. No storage or transport I/O.
+- `bot/application`: transactional use cases, live permission/state checks,
+  orchestrated effects, facts, triggers and resolutions.
+- `bot/telegram`: input, presentation, notifications and interaction workflows;
+  call services for game mutations.
+- `bot/main.py`: composition, routing and lifecycle.
+- `Database`, its normalizer and `JsonStore`: aggregate, compatibility and atomic
+  persistence boundaries. `RuntimeDatabaseManager` owns active DB switching.
 
-Use repository evidence before assumptions.
+Preserve these boundaries and their tests. Use focused classes for meaningful
+state/responsibility; pure functions for calculations. Avoid speculative
+frameworks, god modules, inheritance and unnecessary indirection. Share genuinely
+identical concepts without merging distinct parsers merely because they look
+similar. Do not remove compatibility helpers without searches, runtime
+composition, tests and history establishing that they are unused. Comments should
+explain a non-obvious constraint or reason, not restate code.
 
-Before an important change, inspect the relevant code, tests, configuration, documentation, runtime/deployment files, and history when history can resolve intent.
+## Gameplay contract
 
-For important decisions, silently ask:
+Read [the documentation hierarchy](docs/README.md) and the appropriate
+[Ukrainian](docs/Games/Third-Svitova-Burya-1910/RULES_UK.md) or
+[English](docs/Games/Third-Svitova-Burya-1910/RULES_EN.md) rules before gameplay work.
+The full offline rules do not imply a new bot feature. Human Commanders retain
+combat/tactics/casualties, fronts/map/territory/colonies, diplomacy/treaties,
+political independence, casus belli, crises and victory adjudication. Recording a
+human-decided outcome is distinct from adjudicating it. Chief Commander authority
+does not require a generic exception engine or a new bot role.
 
-1. Why is this good for this repository and problem?
-2. What are the main risks or compromises?
-3. Is there a simpler or objectively better approach?
+Campaign mechanics must be generic, data-driven definitions, normally created or
+edited through authorized bot admin workflows. Do not hard-code a country,
+session or one-off scenario in Python. JSON is persistence, not a required manual
+control plane. Preserve manual narrative consequences in player-facing text.
+Never infer missing effects. Unsigned effects normally mean gains unless context
+or an explicit correction establishes a cost/loss. Record unresolved source
+meaning in the campaign [open questions](docs/Games/Third-Svitova-Burya-1910/OPEN_QUESTIONS.md).
 
-Record reasoning only when it materially affects architecture, behavior, risk, migration, or future work.
+Do not silently change rules, commands/callbacks, permissions, recipients, usage
+limits, effects, persistence or Test Mode. Current code, tests, configuration,
+formats and documented interfaces together form the behavioral contract.
 
-## Autonomy
+Country caps in the 1910 dossier are unconditional fixed min/max bounds. The
+removed UNR/Hungary political steel caps must not return. On a future rulebook
+import, inspect every cap; ask before adding any conditional/political/Spirit or
+other bound more complex than a single unconditional fixed bound. Existing
+repository-level ratio caps remain a separate supported accounting capability.
 
-Work through the current goal without unnecessary user involvement.
+## Persistence and runtime safety
 
-- Investigate before asking questions.
-- Make routine, reversible engineering decisions independently.
-- When several valid approaches exist, choose the strongest one based on repository evidence.
-- If one area is blocked, continue independent work where safe.
-- Do not stop for ordinary implementation choices.
-- Do not expand the current goal because unrelated improvements were discovered.
-- Stop when the goal and its meaningful acceptance criteria are satisfied.
+Human-editable JSON remains the primary state format. Preserve legacy data where
+practical; deliberate schema changes need compatibility/reload and safe migration
+proof. Preserve stable definition IDs, revisions, immutable accepted requests,
+occurrences, receipts and fact/history coverage. Display numbers/names are not IDs.
+Loading or bootstrap must not create gameplay rewards or replay events.
 
-Ask for approval only when a decision would materially change intended product behavior, violate a hard constraint, remove a core feature, require a destructive production action, or resolve a genuine ambiguity that repository evidence cannot settle.
+Local atomic commit is authoritative; remote mirroring is asynchronous and
+best-effort. Never write Testing/simulation data into Normal files or R2 keys.
+Use the active DB through the runtime manager; preserve switch serialization,
+session/generation invalidation and independent Normal/Testing preferences.
+Never touch live production data or services destructively without explicit
+current authorization. Tests use temporary paths, `remote_mirror=None` and fake
+transports, never developer credentials, live Telegram, R2 or Heroku.
 
-Absence of a reply is never approval.
+## UI and validation
 
-## Scope discipline
+Keep normal player/Admin/SysAdmin text under EN/UK i18n, with matching key and
+placeholder contracts. Preserve per-player language, stored defaults/overrides,
+callback routes/tokens and Telegram limits (4096 message characters, 200 callback
+answer characters, 64 callback-data bytes). Help examples must parse in their
+actual input grammar; Back must preserve a named draft or clearly discard it.
+Authorization and stale identity/revision checks belong at mutation time.
 
-Treat the current goal as a bounded mission.
-
-- Discover broadly enough to understand the problem; change narrowly enough to keep the diff explainable.
-- Do not perform later planned phases early unless required for the current goal to be safe or correct.
-- Separate unrelated cleanup from required work.
-- Prefer one coherent change over a mixture of refactor, upgrades, formatting, and feature work.
-- Do not create work merely to make architecture look more symmetrical.
-
-For large or multi-step work, follow `docs/agents/PLANNING.md`.
-
-## Repository invariants
-
-These are ongoing product constraints, not refactor-specific rules:
-
-- The primary game-state persistence format is human-editable JSON.
-- Preserve existing persisted data compatibility whenever practical. Necessary schema changes must be deliberate, justified, and safely migrated.
-- Do not silently change gameplay rules, Telegram commands/callbacks, permissions, notification recipients, persistence semantics, or other externally observable behavior.
-- Treat current tests, code paths, configuration, documentation, persisted formats, and observable interfaces together as the behavioral contract.
-- Keep automated tests independent of live Telegram, R2, Heroku, developer credentials, and other external services unless a goal explicitly requires an integration test and permits it.
-- Do not make destructive changes to live services or production data unless the current goal explicitly requires and authorizes them.
-- Avoid unrelated framework, Python, or dependency upgrades.
-
-## Game rules and bot scope
-
-For gameplay-related work, read the appropriate rules document before changing behavior:
-
-- Ukrainian: `docs/game-rules/GAME_RULES_UK.md`
-- English: `docs/game-rules/GAME_RULES_EN.md`
-
-The rules describe the whole offline game. The bot intentionally does **not** implement the whole game.
-
-- The bot's primary responsibility is resource flow and related state/accounting: production, spending, caps, construction, trades, formalized effects/decisions, global numeric state, and admin operations around them.
-- Human Commanders/moderators remain responsible for diplomacy, tactical choices, battle resolution, fronts/map movement, casus-belli judgment, Major Crisis moderation, and other rules that require human judgment unless a goal explicitly expands bot scope.
-- The bot may record resource/state outcomes after a human moderator has decided them; recording an outcome is not the same as adjudicating it.
-- Do not infer a new bot feature merely because a mechanic exists in the full game rules.
-- The Chief Commander's ability to override written rules is a human moderation rule, not a requirement to build a generic exception engine.
-
-### Dynamic campaign mechanics
-
-Do not hard-code mechanics for a specific country, game session, or one-off scenario.
-
-Country-specific effects, passive effects, global rules, special conditions, and similar campaign mechanics should be modeled generically and, where practical, created/edited through authorized bot admin workflows.
-
-JSON may remain the underlying persistence representation, but **manual JSON editing should not be the required control plane for these mechanics**. Prefer bot-managed dynamic definitions over country-specific source code or session-specific branches.
-
-Existing campaign-specific implementations may be legacy compatibility rather than desired architecture. Do not copy or extend them automatically; evaluate them against the current goal and these rules.
-
-## Code quality
-
-Prefer the simplest structure that cleanly solves the actual problem.
-
-- Use classes when they represent meaningful state, responsibility, or a boundary.
-- Keep naturally pure calculations and transformations as functions when clearer.
-- Avoid god modules/classes, excessive inheritance, speculative abstractions, generic frameworks for one-off problems, and unnecessary indirection.
-- Keep modules and responsibilities focused.
-- Prefer explicit, readable code over clever code.
-- Reduce duplication when the shared concept is genuinely the same; do not centralize merely similar code if it harms traceability.
-- Remove dead or compatibility code only after searches, tests, history, and runtime composition provide enough evidence that it is unused.
-- Preserve compatibility shims that still have a concrete operational purpose.
-
-### No unnecessary code or text
-
-Every new abstraction, helper, class, dependency, comment, document section, compatibility layer, or implementation layer must have a concrete purpose.
-
-Do not add boilerplate because a pattern is fashionable or because a tool expects a particular architecture.
-
-### Comments
-
-Write few comments.
-
-Use comments for non-obvious constraints, reasons, edge cases, compatibility requirements, or algorithms. Do not restate obvious code.
-
-## Validation
-
-Do not assume a change works because it looks correct.
-
-- Establish the relevant pre-change baseline when needed.
-- Distinguish pre-existing failures from regressions caused by the current work.
-- Run focused tests while implementing.
-- Run the appropriate broader suite before declaring a substantial goal complete.
-- Add characterization/regression tests when important behavior is insufficiently protected.
-- Do not weaken valid tests merely to make a change pass.
-- Validate failure paths and compatibility paths when they are material to the change.
-- Inspect the final diff for accidental scope or behavior changes.
-- If something cannot be validated, say so rather than presenting it as verified.
-
-A goal is complete only when its intended result has evidence behind it.
-
-For repository-wide reviews, follow `docs/agents/AUDITING.md`.
-
-## Multi-agent continuity
-
-Repository state must be understandable without relying on the previous chat session.
-
-When a long-running task needs persistent state, use a concise task plan and handoff/status document as described in:
-
-- `docs/agents/PLANNING.md`
-- `docs/agents/HANDOFF.md`
-
-At the start of a new run, reconstruct the current state from the repository and those task documents rather than relying on memory.
-
-The normal loop is:
-
-**understand → decide → implement → validate → review → update handoff if needed → continue**
-
-Do not keep a permanent phase-by-phase diary in a status file; Git history already provides the changelog.
+Run focused tests during important changes and the appropriate broader hermetic
+suite before completion. Protect material success, rejection, reload,
+compatibility, atomic failure, permission and idempotency/concurrency paths.
+Do not weaken valid tests to pass a change. Inspect the final diff for drift and
+report only validation actually run; name anything unverified. See
+[TESTING](docs/TESTING.md) for entrypoints. Stop when the authorized goal and its
+acceptance evidence are satisfied.

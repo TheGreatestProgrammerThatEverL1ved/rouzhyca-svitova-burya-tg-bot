@@ -1,10 +1,81 @@
-# Whole-system diagnostic
+# Testing and diagnostics
+
+All automated checks are hermetic: temporary local files, fake Telegram transports
+and fake mirrors. `tests/conftest.py` removes R2 environment variables and disables
+dotenv loading. Direct diagnostic/test helpers must explicitly use
+`Database(..., remote_mirror=None)` on isolated paths. Never point checks at the
+active Normal/Testing database or use developer credentials.
+
+## Focused and full checks
+
+Run from the repository root with the installed Python 3.12 environment:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
+.venv/bin/python -m pytest -q tests/test_phase6_architecture.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_admin_help.py tests/test_alpha_navigation.py
+.venv/bin/python -m pytest -q tests/test_game_simulation.py tests/test_modern_game_simulation.py tests/test_sysadmin_self_test.py
+.venv/bin/python -m pytest -q
+.venv/bin/python -m compileall -q bot scripts tests
+```
+
+Select relevant tests while editing, then run the full suite for substantial
+changes. Production source-fidelity tests compare all canonical country/Decision/
+Spirit display text with the bootstrap, exact inventory/IDs and accepted behavior;
+path migrations must retain those assertions. Bootstrap/Test Mode suites check
+fresh/existing state, receipts, reload, reset and isolation. Architecture tests
+protect imports/composition, routes and callback-expression inventory; i18n/Help
+and routed tests protect both languages, placeholders, input examples and byte/
+message limits. A fixture diagnostic PASS alone cannot prove these whole-repo
+contracts or every production campaign rule.
+
+For offline configuration and tracked JSON validation, disable dotenv and set
+only process-local dummy bootstrap credentials:
+
+```bash
+.venv/bin/python - <<'PYCODE'
+from pathlib import Path
+from unittest.mock import patch
+import json, subprocess
+import bot.config as config
+for name in subprocess.check_output(['git', 'ls-files', '*.json'], text=True).splitlines():
+    json.loads(Path(name).read_text())
+path = Path('config.json')
+before = path.read_bytes()
+with patch.object(config, 'load_dotenv', return_value=False), patch.dict(
+    'os.environ', {'BOT_TOKEN': 'offline-test', 'ADMIN_IDS': '',
+                   'SYSADMIN_IDS': '', 'REGISTRATION_PASSWORD': ''}):
+    loaded = config.load_config(path)
+assert path.read_bytes() == before
+assert len(loaded.campaign_bootstrap.countries) == 18
+print('Tracked JSON parses; config loads without rewriting')
+PYCODE
+```
+
+For documentation migrations also resolve all relative Markdown links from each
+file's directory, verify named headings/anchors, search the entire tracked tree
+for old paths, classify ambiguity markers and inspect stale rule values in context.
+Compare config structurally against the accepted checkpoint: only named campaign
+presentation fields may differ for text-only cleanup. Never replace a broad
+behavior gate with a grep-only check. Finish with `git diff --check`.
+
+## Manual alpha in Test Mode
+
+SysAdmin confirms Test Mode ON; the whole bot now uses the isolated Testing DB.
+Verify visible mode and run EN/UK player registration, multi-country menus,
+construction/Deal/trade paths, Decisions, pending choices/approvals, Spirits,
+Triggers/schedules/modifiers and Admin/SysAdmin navigation. Test blocked/stale/
+rejected paths as well as success. Reset only after confirming its backup/pristine
+replacement prompt: Testing assignments/progress/preferences are discarded,
+SysAdmin access retained. Normal remains independent. Switch OFF when done;
+restart selects Normal. Test Mode is distinct from the automatic simulator.
+This document does not claim a hands-on Telegram alpha session was performed.
+
+## Whole-system diagnostic
 
 `bot.diagnostics.run_game_simulation` is the single core used by the CLI,
-regression tests and SysAdmin **Test Performance**. The modern campaign helper
-is a trajectory within that core, not another runner or diagnostic framework.
-The inventory below was established from services and routes at accepted
-checkpoint `d12e509` and checked against the implemented trajectory.
+regression tests and SysAdmin **Test Performance**. The modern campaign is a
+trajectory in that core, not another framework. Fresh-country defaults and the
+existing example database are described in [DATABASE](DATABASE.md).
 
 ## Running and interpreting results
 
@@ -95,28 +166,4 @@ below are existing high-level suites, run by the full hermetic test gate.
 | Peace/silent trade, cancellation/expiry, invalid offers | Mutually exclusive trade endings and timer/failure injection require separate timelines | `test_trade_creation.py`, `test_trade_access.py`, `test_application_services.py`, `test_completed_trades.py`, `test_trade_notifications.py` |
 | Formula rendering, localized text overrides, keyboard/command surface | Broad rendering and route contracts complement representative actual views; no separate game-state primitive | `test_player_adapters.py`, `test_admin_resource_adjust.py`, `test_admin_help.py`, `test_resource_formatting.py`, `test_runtime_config.py`, `test_keyboards.py`, `test_i18n_contract.py`, `test_phase6_architecture.py` |
 | Every 1910 dossier and accepted production rule | Compact generic simulation deliberately does not copy all production data | `test_production_1910.py`, `test_phase8_acceptance.py`, `test_campaign_bootstrap.py` |
-| Human diplomacy/combat/fronts and deferred Russia/Serbia mechanics | No automated primitive exists or is requested; manual until Step: Last | `docs/tasks/country-mechanics-audit/MANUAL_MECHANICS.md` |
-
-## Fresh country defaults and the example
-
-`fresh_country_record` completes **new** records. Admin default/custom creation
-and configured templates use `country_record_from_template`, then that shared
-constructor. Missing base resources are zero; exempt divisions/ships are zero;
-`can_trade` is true; caps/extras/deals/disabled resources/players are empty;
-description/goal are empty; all eight supported static modifiers are neutral
-**1.0**, not zero. Supplied values, template overrides and configured default
-modifiers are retained. The legacy income alias retains its effective value.
-Ownership is assigned separately; new countries create no events or resolutions.
-Existing persisted campaigns retain their compatibility loader; this is not a
-migration. Empty country caps are explicit and mean use the global cap policy.
-Template Deals use canonical inputs/outputs; the general constructor preserves
-legacy Deal data for compatibility with existing direct callers/edit workflows.
-
-`example_database.json` is an executable, human-readable example of current
-persistence: two countries, ordinary Deal, fixed cap, exempt pools, blocked trade,
-an inactive Spirit and disabled Trigger. Loading it activates neither sample
-mechanic. Copy it only to an isolated database to experiment. It represents an
-existing campaign and is **not** the fresh production 1910 bootstrap: start a
-fresh production campaign with the configured bootstrap instead. The tracked
-example and diagnostic fixture load/reload byte-stably without normalization
-changes (`test_country_creation.py`).
+| Human diplomacy/combat/fronts and deferred Russia/Serbia mechanics | No automated primitive exists or is requested; manual until Step: Last | [campaign MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md) |

@@ -1,0 +1,166 @@
+# Current architecture
+
+The bot is a JSON-backed game-state aggregate with pure domain logic,
+transactional application services and Telegram adapters. There is one game
+mutation/persistence path and one Trigger/Resolution engine.
+
+## Layers and composition
+
+| Boundary | Responsibility / entrypoints |
+| --- | --- |
+| `bot/domain` | Economy, resources, caps, effects, predicates, ownership, Deals/trades, histories, Spirits, wars, WT and Trigger/Resolution state semantics; no Telegram or file/network I/O |
+| `bot/application` | Use-case services: authorization/current-state checks, atomic bundles, move progression, source dispatch and deferred responses |
+| `bot/telegram` | Registration, player/Admin/SysAdmin menus, text/callback parsing, drafts, Help, rendering and delivery |
+| `bot/main.py` | Load configuration, compose Database/RuntimeConfig/i18n/runtime manager, register commands and routers, startup/shutdown, polling/webhook selection |
+| `bot/database.py` | RLock-protected aggregate snapshots, commits/batches, compatibility APIs and initialization |
+| `bot/database_schema.py` | Load/import normalization, ownership migration, validation/defaulting and coverage cutovers |
+| `bot/persistence.py`, `bot/storage/r2.py` | Atomic local JSON and optional latest-snapshot background remote mirror |
+
+A handler resolves the current active DB, then calls a service. A service
+validates live state and commits domain changes, authoritative facts and receipts
+together. Notifications follow the committed result; a delivery failure must not
+reexecute gameplay. Snapshots isolate callers; save failure rolls back memory and
+preserves the previous local file. Local serialization is synchronous; remote
+network work is outside gameplay handlers. Do not remove rollback/history copies
+or move commits to workers without an ordering/concurrency design.
+
+## Runtime databases and initialization
+
+`RuntimeDatabaseManager` owns Normal, lazily loaded Testing and the active DB.
+Registered updates and trade timers serialize with switches, including awaited
+notifications. Services are built per request. Publishing a DB also updates
+`RuntimeConfig.database`, refreshes i18n, clears derived caches/sessions and
+increments a generation. Old callbacks and generation-bound timers fail safely;
+active pending trades are rescheduled. Every restart selects Normal.
+
+Normal uses `data/database.json`, optionally restored/mirrored by R2. Testing is
+persistent local-only storage beside it, with an independent baseline and reset
+backups. A confirmed SysAdmin reset builds pristine state from the captured
+bootstrap configuration, retains SysAdmin access and replaces only Testing.
+Testing has no R2 discovery/worker and cannot overwrite the Normal remote object.
+Details and compatibility policy are in [DATABASE](DATABASE.md).
+
+`campaign_bootstrap.py` validates and atomically installs a complete definition
+bundle plus dataset receipt only into genuinely fresh state. Matching receipts
+prevent reimport after Admin edits/deletions; mismatches and existing campaigns
+are left intact. Legacy optional seeds retain their separate behavior. Bootstrap
+and reload emit no gameplay sources; opening move 1 is an explicit authorized
+Trigger initialization operation.
+
+## Ownership and resource accounting
+
+A player's canonical `countries` list may contain multiple countries. The country
+`players` reverse index is maintained consistently. Country-sensitive player
+flows resolve an explicit country and recheck current ownership at mutation time.
+One controller can respond to a branch/Country Approval; trades require their
+separate controller signatures. A shared controller's sign action covers both
+controlled sides atomically.
+
+Base/extra resources are distinct from `cap_exempt.divisions/ships`. Total
+military strength is derived as regular + exempt, never a third persisted balance.
+Only regular units charge iron/oil caps and can be traded. Global min/max/ratio
+caps and unconditional country fixed overrides use shared calculations. Disabled
+resources are excluded from relevant UI/production. Infrastructure never becomes
+negative. Mandatory infrastructure losses clamp at zero; explicit strict costs,
+Deals and trades must be fully affordable or fail atomically.
+
+Static country modifiers, active Spirit modifiers and enabled conditional
+modifiers compose into effective multipliers for production, caps and construction
+costs. Effective values are not written over base modifiers. WT's live base-price
+increment is applied before configured multipliers with the shared rounding.
+
+## Conditions, effects and Decisions
+
+Simple numeric/global/foreign-resource/war predicates coexist with structured
+all/any/not trees, Decision history, completed trades, Spirit state and war age.
+Resource-adjustment arithmetic has a separate parser; it is not arbitrary
+arithmetic in Decision conditions.
+
+The shared effect engine handles ordinary add/set, foreign or runtime-bound
+country/resource references, exempt add/set, global deltas, Spirit activation and
+`can_trade`. Legacy deltas precede typed effects; typed operations run in list
+order. Exact military totals preserve exemptions where possible; exact zero
+clears both pools. Costs, sibling rewards and facts publish only when the entire
+bundle succeeds. Negative infrastructure additions with absent/true
+`clamp_at_zero` are losses; false declares a strict cost. Configured negative
+non-infrastructure additions can opt into a mandatory zero clamp.
+
+A country normally selects one Control Decision per move. Lifetime uses and
+immutable use records are separate from display numbers and pending selections.
+`MoveService.progress` checks the expected move and atomically resolves selections,
+production, schedules, long-war penalties, Trigger dispatch and final caps.
+Skipped/failed paths retain their defined history/consumption behavior.
+
+## Resolutions and human responses
+
+`resolutions` persists accepted source snapshots, source use/occurrence, available
+move, ordered stages, current/stage revisions, target proposals/bindings,
+responses and terminal outcomes. Decision branches/approvals become available in
+N+1 after consumption in N. Trigger requests specify their own availability;
+opening Spirit choices do not acquire an extra Decision delay.
+
+Current ownership authorizes country choices/approvals. One SysAdmin is fallback
+only when that country has zero controllers. **Admin Approval** is answered by
+one SysAdmin; there is no separate Commander bot role. Expected identity,
+revision, stage and proposal checks serialize competing answers. Success effects
+are held until terminal success; decline applies only the explicit failure bundle
+or nothing. It never restores the source Decision. Failed effects preserve the
+pending request. Runtime target slots validate cardinality/self-target rules and
+bind stable countries/resources before final confirmation.
+
+## Spirits, Triggers and recurring definitions
+
+National Spirits have stable IDs, revisions, full text, active state and supported
+modifiers. Inactive is different from deleted; reference checks/retired IDs protect
+history. State transitions and timer anchors are durable.
+
+One dispatcher handles delayed Decision-use sources and modern opening-move,
+Spirit tick/transition, World War/war/WT sources and resource/construction/trade
+counters. Definitions create immutable occurrences with source revisions,
+conditions and actions: direct effects or reusable Resolutions. Once-only sources
+remain consumed even when skipped/failed. Accepted pending requests survive source
+edits/deactivation; inactive sources stop future ticks, not older responses.
+Cycle/dependency limits bound in-transaction source cascades.
+
+Counters persist progress/cursors and cutovers. Positive resource gain can watch
+requested or applied deltas, selected cause kinds and regular/aggregate/exempt
+pools; resource remainders reset per move. Construction counts only actual building
+purchases; Deals/grants/assignments/bootstrap do not count. Committed resource
+trades count once; drafts/signatures/broadcasts/political treaties do not.
+
+Scheduled Effects use inclusive start/end and intervals anchored at start;
+country one/selected/all targets or global numeric effects. Conditional Modifiers
+multiply one of eight supported capabilities while current conditions pass;
+they have no independent schedule. Both have authorized Telegram authoring,
+revision/draft checks and their own persisted collections. Do not attach both a
+schedule and Trigger to execute one campaign mechanic twice.
+
+## Wars, tension and World War
+
+War records have stable occurrence IDs, start/end moves and preserved timestamps.
+Repeated active starts do not reset age; restart after peace creates a new
+occurrence. Start counts as active move 1. From active move 4, qualifying countries
+lose 7 happiness once per move; overlapping wars do not stack that country penalty.
+The literal `Non-player country` can be an opponent without a playable record.
+
+WT is numeric `global_variables.tension`. Increasing it applies all newly met
+unfired thresholds in ascending order in the same transaction. Persisted receipts
+prevent replay after drops/re-crossings; mandatory losses clamp. Construction
+inflation and political permissions follow current WT, not historical receipts.
+Top-level `world_war` is an independent Admin-managed 0/1 flag. Effects cannot set
+it, and WT 100 does not imply World War. Combat/political adjudication stays human.
+
+## Localization and evidence
+
+`I18nManager` combines EN/UK locale files, per-player language, active runtime
+settings and overrides; `international.json` supplies shared values. Fresh 1910
+configuration enables Ukrainian, while existing database preferences survive.
+Presentation/keyboard and routed tests enforce placeholders and Telegram limits.
+
+Structured rotating audit logs describe gameplay/operator actions and delivery;
+Testing events are tagged with database mode. Persisted `event_facts` record
+stable cause/source identities, move, resource pool and requested/applied deltas.
+Decision-use history, committed trades, WT receipts and war metadata are typed
+sources, not inferred snapshot diffs. Load/recovery uses explicit coverage/cutover
+policy and never fabricates historical gameplay. Diagnostics suppress only their
+synthetic audit events and use isolated local storage. See [TESTING](TESTING.md).
