@@ -13,6 +13,7 @@ from ..domain.resources import BASE_RESOURCES
 from ..domain.target_slots import normalize_target_slots, validate_slot_effects
 from .admin_common import _clear_awaiting_input, _display_input_prompt
 from .common import _set_awaiting_input
+from .admin_decision_editor import editor_cancel
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 
 
@@ -118,7 +119,7 @@ async def handle(query, params, context, db, state):
         draft["operation"] = params[1]
         header = translate("resolution", "bound_value_prompt", default="Enter the integer amount:")
         state.update(input_header=header, input_back_callback=_back(state),
-                     input_cancel_callback="admin:panel:back")
+                     input_cancel_callback=editor_cancel(state))
         _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_bound_value",
                                       "input_type": "int"})
         await _display_input_prompt(context, state, header, query=query)

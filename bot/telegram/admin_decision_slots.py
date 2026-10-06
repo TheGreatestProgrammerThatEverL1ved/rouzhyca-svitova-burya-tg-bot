@@ -10,6 +10,7 @@ from ..domain.target_slots import normalize_target_slots
 from .admin_common import _clear_awaiting_input, _display_input_prompt, _store_message_context
 from .admin_primitives import parse_branch_effects, render_effects_html, spirit_names
 from .common import _set_awaiting_input
+from .admin_decision_editor import editor_back, editor_cancel
 from .admin_decision_bound_effects import start as start_bound_effect
 
 
@@ -105,7 +106,7 @@ async def render_editor(context, state, db, *, query=None, user_message=None):
     rows.append([InlineKeyboardButton(translate("admin_help", "button", default="❓ Help"),
                                       callback_data="admin:control_decisions:help:slots")])
     rows.append([InlineKeyboardButton(translate("general", "back", default="⬅️ Back"),
-                                      callback_data="admin:control_decisions:changes:editor")])
+                                      callback_data=editor_back(state))])
     markup = InlineKeyboardMarkup(rows)
     if query is not None:
         _store_message_context(state, query)
@@ -175,7 +176,7 @@ async def handle_editor(query, params, context, db, state):
             "Enter delayed success effects, one per line, or effects: JSON. "
             "Use declared country bindings such as t1 in Phase 2 operations; send none to clear."))
         state.update(input_header=header, input_back_callback="admin:control_decisions:slots:list",
-                     input_cancel_callback="admin:panel:back")
+                     input_cancel_callback=editor_cancel(state))
         _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_slot_effects",
                                       "input_type": "string"})
         await _display_input_prompt(context, state, header, query=query)

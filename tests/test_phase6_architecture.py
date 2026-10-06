@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes the country fixed-cap controls inside the resource-cap menu.
-    assert len(expressions) == 385
-    assert fingerprint == "3f359c3f0cc49f49b9ca716ababda26f359e3663b1acc8fc96eb55c577a6beb2"
+    # Includes the optional-field Decision overview and contextual sub-editor Back routes.
+    assert len(expressions) == 386
+    assert fingerprint == "8b9a993f3e974248af65ad1c70f03d5539d547da1f074768225eb8ec8a05ca24"
 
 
 def test_domain_and_application_remain_telegram_independent():

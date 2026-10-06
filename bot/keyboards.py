@@ -1002,6 +1002,7 @@ def control_decision_changes_editor_keyboard(
     has_selection: bool,
     translate: Optional[Translator] = None,
     allow_text_input: bool = True,
+    show_configuration: bool = True,
     resource_callback: str = "admin:control_decisions:changes:resource",
     global_callback: str = "admin:control_decisions:changes:global",
     country_callback: str = "admin:control_decisions:changes:country",
@@ -1082,18 +1083,19 @@ def control_decision_changes_editor_keyboard(
             callback_data="admin:control_decisions:changes:exact",
         )]
     )
-    rows.append([InlineKeyboardButton(
-        text=_resolve_text(translate, "control_decisions", "branch_button", "🔀 Next-move player choice"),
-        callback_data="admin:control_decisions:branch:list",
-    )])
-    rows.append([InlineKeyboardButton(
-        text=_resolve_text(translate, "resolution", "approval_editor_button", "✅ Approval stages"),
-        callback_data="admin:control_decisions:approval:list",
-    )])
-    rows.append([InlineKeyboardButton(
-        text=_resolve_text(translate, "resolution", "slots_editor_button", "🏳️ Next-move targets"),
-        callback_data="admin:control_decisions:slots:list",
-    )])
+    if show_configuration:
+        rows.append([InlineKeyboardButton(
+            text=_resolve_text(translate, "control_decisions", "branch_button", "🔀 Next-move player choice"),
+            callback_data="admin:control_decisions:branch:list",
+        )])
+        rows.append([InlineKeyboardButton(
+            text=_resolve_text(translate, "resolution", "approval_editor_button", "✅ Approval stages"),
+            callback_data="admin:control_decisions:approval:list",
+        )])
+        rows.append([InlineKeyboardButton(
+            text=_resolve_text(translate, "resolution", "slots_editor_button", "🏳️ Next-move targets"),
+            callback_data="admin:control_decisions:slots:list",
+        )])
     if allow_text_input:
         rows.append(
             [

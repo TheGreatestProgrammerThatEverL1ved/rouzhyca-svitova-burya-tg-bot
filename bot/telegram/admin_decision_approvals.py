@@ -15,6 +15,7 @@ from .admin_primitives import parse_branch_effects, spirit_names
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 from .approval_presentation import approval_summary
 from .common import _set_awaiting_input
+from .admin_decision_editor import editor_back, editor_cancel
 from .admin_decision_bound_effects import start as start_bound_effect
 from .spirit_authoring import begin as begin_spirit_authoring
 
@@ -87,7 +88,7 @@ async def render_editor(context, state, db, *, query=None, user_message=None):
     rows.append([InlineKeyboardButton(text=translate("admin_help", "button", default="❓ Help"),
                                       callback_data="admin:control_decisions:help:approval"),
                  InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
-                                      callback_data="admin:control_decisions:changes:editor")])
+                                      callback_data=editor_back(state))])
     markup = InlineKeyboardMarkup(rows)
     if query is not None:
         _store_message_context(state, query)
@@ -170,7 +171,7 @@ async def handle_editor(query, params, context, db, state):
             header = translate("resolution", "approval_effect_prompt_bindings" if pending.get("target_slots") else "approval_effect_prompt",
                                default="Enter {path} typed effects, one per line, or none. Declared country target bindings are available when slots exist.", path=params[2])
             state.update(input_header=header, input_back_callback="admin:control_decisions:approval:list",
-                         input_cancel_callback="admin:panel:back")
+                         input_cancel_callback=editor_cancel(state))
             _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_approval_effects",
                                           "input_type": "string"})
             await _display_input_prompt(context, state, header, query=query)

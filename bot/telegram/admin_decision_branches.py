@@ -13,6 +13,7 @@ from .admin_common import (_admin_state, _clear_awaiting_input,
 from .admin_primitives import parse_branch_effects, spirit_names
 from .branch_presentation import branch_summary
 from .common import _set_awaiting_input
+from .admin_decision_editor import editor_back, editor_cancel
 from .admin_decision_bound_effects import start as start_bound_effect
 from .spirit_authoring import begin as begin_spirit_authoring
 
@@ -82,7 +83,7 @@ async def _render_control_decision_branch(context, state, db, *, query=None, use
         text=translate("admin_help", "button", default="❓ Help"),
         callback_data="admin:control_decisions:help:branch"),
         InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
-                             callback_data="admin:control_decisions:changes:editor")])
+                             callback_data=editor_back(state))])
     markup = InlineKeyboardMarkup(rows)
     if query is not None:
         _store_message_context(state, query)
@@ -145,7 +146,7 @@ async def _handle_control_decision_branch(query, params, context, db, state) -> 
                            default="Enter option name as EN | UK (each up to 120 characters).")
         state.update(input_header=header,
                      input_back_callback="admin:control_decisions:branch:list",
-                     input_cancel_callback="admin:panel:back")
+                     input_cancel_callback=editor_cancel(state))
         _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_branch_name",
                                       "input_type": "string"})
         await _display_input_prompt(context, state, header, query=query)
@@ -170,7 +171,7 @@ async def _handle_control_decision_branch(query, params, context, db, state) -> 
                                en=escape(label["en"]), uk=escape(label["uk"]))
             state.update(input_header=header,
                          input_back_callback="admin:control_decisions:branch:list",
-                         input_cancel_callback="admin:panel:back")
+                         input_cancel_callback=editor_cancel(state))
             _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_branch_name",
                                           "input_type": "string"})
             await _display_input_prompt(context, state, header, query=query)
