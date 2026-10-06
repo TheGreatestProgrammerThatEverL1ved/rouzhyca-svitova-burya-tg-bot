@@ -7,7 +7,7 @@ imported. Phases 1–8 and the accepted gameplay prerequisites remain accepted.
 
 ## Release Preparation — Step 1
 
-**Implementation and validation: PASS; pending independent review.**
+**Independently accepted at `dc463dea176e370ad5b49f5cec7454bf6f89a314`.**
 [RELEASE_PREP_STEP1.md](RELEASE_PREP_STEP1.md) defines the bounded scope.
 Fetched origin was exactly the accepted checkpoint; the clean local branch was
 fast-forwarded to it before changes. No later starting commits existed.
@@ -82,65 +82,152 @@ only country caps are AH steel 200, Belgium steel 100, Poland steel 85 and Hunga
 factories 2. No conditional caps, synthetic political state, production-data
 reset or live external service access is introduced.
 
-## Release-prep validation evidence
+## Release Preparation — Step 2
 
-Commands actually run against this candidate:
+**Implementation and validation: PASS-ready for independent review.**
+Starting checkpoint: `dc463dea176e370ad5b49f5cec7454bf6f89a314`, independently
+accepted as Step 1 PASS. Live origin matched it; clean local HEAD was
+fast-forwarded to it. No unreviewed later starting commits existed.
 
-- `.venv/bin/python -m pytest -q tests/test_country_creation.py tests/test_game_simulation.py tests/test_modern_game_simulation.py tests/test_sysadmin_self_test.py tests/test_sysadmin_operations.py tests/test_logging_utils.py --tb=short`
-  — **57 passed in 33.96s**. Includes six deliberately broken mechanics,
-  repeated full state/digest, source/live path and linked-file guards, credentials,
-  worker failure/timeout/guard/responsiveness and concurrent live audit isolation.
-- `.venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_campaign_bootstrap.py tests/test_database.py tests/test_country_resource_caps.py tests/test_admin_modifiers.py tests/test_spirits.py tests/test_phase1_persistence.py tests/test_persistence_boundary.py tests/test_typed_effects.py tests/test_wt_rules.py --tb=short`
-  — **365 passed in 124.65s**.
-- `.venv/bin/python -m pytest -q tests/test_i18n_contract.py tests/test_phase6_architecture.py tests/test_keyboards.py tests/test_admin_help.py tests/test_player_adapters.py --tb=short`
-  — **39 passed in 6.56s**; i18n, callback/command inventory and architecture.
-- `.venv/bin/python -m pytest -q --tb=short`
-  — **1425 passed in 226.91s**, unfiltered, no exclusions.
-- `.venv/bin/python scripts/run_game_simulation.py --json` — **PASS** twice;
-  both canonical final states/digests equal. The source SHA matches the unchanged
-  fixture. **25 countries / 50 players / 3 load moves**, **4 / 5 / 7 modern moves**,
-  **3 countries / 5 WT/war moves**; total **15 moves**. **124 local saves,
-  6 reloads, 60 routed updates, 5 purchases, 4 Deals, 2 trades, 7 signatures,
-  425 facts, 27 Trigger occurrences, 7 Resolutions (6 resolved)**.
-  Remote uploads/downloads **0/0**. Digest:
+[RELEASE_PREP_STEP2.md](RELEASE_PREP_STEP2.md) records the bounded mission,
+production-area review and material deferred costs.
+[UX_OPTIMIZATION_PLAN.md](UX_OPTIMIZATION_PLAN.md) maps all important player,
+Admin and SysAdmin flows and prioritizes future batches, with callback/state/
+persistence implications. **The broad UX plan is not implemented.**
+
+### Implemented refinements
+
+- Effect bundles copy only effect-owned mutable collections and touched country
+  records; WT increases still isolate every country. Historical ledgers and
+  definitions remain read-only. Atomic failure/rollback and country-reference
+  publication are preserved.
+- Scheduled Effects copy only pre-effect countries/globals/Spirits for conditions,
+  preserving same-snapshot eligibility across targets and ordered definitions.
+- Move production/cap modifier projections and effect cap projections use the
+  read-only resolver directly, avoiding redundant full campaign copies.
+- Pure condition spelling normalization has a bounded 512-entry cache. No live
+  value, eligibility, target lookup or modifier result is cached; there is no
+  campaign invalidation problem. Mutation/alias-order regression test passes.
+- Existing Decision Edit opens an optional-field overview. Name, Description,
+  lifetime uses (0 unlimited), enabled state, Changes/conditions, branch options,
+  approvals and targets/delayed bindings reuse one atomic draft and existing
+  sub-editors. Save is explicit; nested Back returns naturally; overview Back
+  and edit Cancel discard to the same list. Creation keeps its wizard. Stable
+  identity/history, stale revision/deletion checks and save-failure rollback are
+  retained. EN/UK prompts and Help describe the interaction.
+- A focused overview/navigation module and one shared save helper remove the
+  creation/edit responsibility overlap without splitting unrelated war or
+  country workflows. No persistence/schema/dependency/framework changes.
+
+### Measurements
+
+Full `scripts/phase3_benchmark.py` before/after, same unchanged scenarios,
+warmups and iterations: 5 countries/10 players and 25/50; representative 100
+modifiers, 15 schedules, 12 trades, 8 wars, 99,661 JSON bytes. CPython 3.12.3,
+Linux x86_64. Milliseconds below are representative median/p95, not limits.
+Small load/save/render differences include normal machine noise; the material
+wins are effect/move work and repeated spelling normalization.
+
+| Operation (25 countries / 50 players) | Before median | After median | Before p95 | After p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Load / normalize | 11.008 | 9.467 | 13.782 | 9.913 |
+| Local JSON save | 5.603 | 5.071 | 7.111 | 5.148 |
+| Pure move | 896.169 | 105.763 | 937.666 | 107.301 |
+| Committed move | 945.488 | 133.039 | 976.248 | 146.860 |
+| All effective modifiers | 56.900 | 30.219 | 59.204 | 30.522 |
+| Scheduled Effects | 667.024 | 32.612 | 684.807 | 34.141 |
+| All-country caps | 0.549 | 0.514 | 0.709 | 0.523 |
+| All-country resource adjustment | 70.531 | 42.127 | 93.659 | 56.680 |
+| Trade | 12.723 | 10.636 | 14.158 | 10.699 |
+| Building purchase | 16.684 | 14.265 | 35.843 | 29.198 |
+| Deal | 16.685 | 14.065 | 18.541 | 15.593 |
+| Country render | 0.398 | 0.385 | 0.541 | 0.538 |
+
+Pure-move peak allocations: 2,111,520 → 1,023,535 bytes; Scheduled Effects:
+1,393,771 → 844,299 bytes. Each measured mutation still has **one local save**
+and one fake-mirror upload; the real simulator remains remote **0/0**.
+
+Same five-call cProfile targets: Scheduled Effects **16.086 → 0.769 s**;
+pure moves **20.494 → 1.998 s**; modifiers **0.978 → 0.518 s**. Baseline effect
+application spent 14.730 s in Scheduled Effects, dominated by whole-state copies.
+Full-core profile **8.170 → 6.787 s**, with overlapping snapshot/commit/save
+costs; details and deliberately retained work are in RELEASE_PREP_STEP2.
+
+Additional unchanged benchmark tools, default sizes/repeats, baseline executed
+from an isolated archive of the accepted checkpoint:
+
+| Probe | Before median ms | After median ms |
+| --- | ---: | ---: |
+| Trigger source move, 100 / 500 occurrences | 52.06 / 281.76 | 30.90 / 164.96 |
+| Counter commit, 100 / 500 facts and trades | 7.77 / 31.96 | 6.88 / 29.36 |
+| Fact scan, 1,000 / 5,000 facts | 13.09 / 65.14 | 11.75 / 60.79 |
+| Fact commit, 1,000 / 5,000 facts | 34.06 / 168.68 | 32.10 / 161.88 |
+
+Fact scan/serialization were not rewritten; modest differences are not claimed
+as algorithmic improvements. History/counters retain identical payload sizes
+and assertions. Simulation total **2059.46 → 1488.08 / 1487.44 ms**, Trigger
+transactions **229.28 → 176.46 / 178.18**, Resolution responses
+**294.08 → 209.47 / 208.19**; timer groups overlap.
+
+### Validation actually run
+
+All commands use `.venv/bin/python`, isolated local fixtures and no live services.
+
+- Pre-change focused hot paths: campaign effects/modifiers, application services,
+  Trigger dispatch/counters and Resolutions — **166 passed in 2.01s**.
+- Editor/authoring/branch/approval/target, authorization, Help, i18n, keyboards,
+  architecture, war and assignment contracts — **191 passed in 5.44s**;
+  final added target-preservation coverage also passes in the full suite.
+- Shared runtime/Trigger/Spirit/Resolution/cap/database/persistence/remote-worker
+  focused suites — **352 passed in 3.35s**.
+- Condition/modifier/structured/authoring suites — **98 passed in 0.77s**.
+- `-m pytest -q --tb=short` — **1449 passed in 72.80s**, unfiltered, no exclusions.
+  Initial full-suite regressions (unintended war-route replacement and removed
+  Help contract text) were corrected; valid tests were retained.
+- `scripts/run_game_simulation.py --json` — PASS before and twice after;
+  **all complete canonical projections**, fixture hash, final digest and counts
+  are exactly equal. Digest:
   `0bfc34479abf4b0f8235835e017132c6c6894973ccb36833ce8101a8d2b71451`.
-- Standalone Python call to `sysadmin_self_test._run_self_test_worker()` — **PASS**,
-  same counts/digest; EN/UK summary lengths **675/759**, below 4096.
-- `.venv/bin/python scripts/phase3_benchmark.py` — **PASS**, full baseline with
-  warmups/iterations, 5-country/10-player and 25-country/50-player scenarios;
-  fake mirror only, no network. Representative median/p95 milliseconds below.
-- `.venv/bin/python -m compileall -q bot scripts tests` — passed.
-- Python `json.load` over `git ls-files '*.json'` — **9 files parsed**.
-- `load_config(Path('config.json'))`, with dotenv disabled and dummy process-local
-  credentials — passed, **18 bootstrap countries**. `config.json` is unchanged.
-- EN/UK self-test placeholder sets — equal (**19 fields**); every coverage test
-  reference exists. Final source/schema/branch/report checks and
+  **15 moves, 124 saves, 6 reloads, 60 routed updates, 425 facts, 27 Trigger
+  occurrences, 7 Resolutions / 6 resolved**, remote operations **0/0**.
+- Standalone `_run_self_test_worker()` — PASS, same counts/digest; EN/UK summary
+  **672/756 characters**. Worker timeout/isolation/authorization contracts pass
+  in the full suite. Whole-system code/fixture/coverage/assertions unchanged.
+- Full `scripts/phase3_benchmark.py`, all three `--profile` targets, full-core
+  cProfile, and source/counter/event-fact benchmark tools run before/after.
+  Scenarios, warmups/iterations, save counts and payload sizes match.
+- Checkpoint-vs-final direct comparison of complete move states/results and
+  Scheduled states/results in both benchmark scenarios — **equal**, with
+  deterministic use IDs in that isolated comparison process. No runtime UUID
+  patching or diagnostic assertion reduction. Comparison SHA-256:
+  `9ab56b1ec7a544783b42f4e3223242af22191a04f6d4f13bbf09f693e6b70e55`.
+- `-m compileall -q bot scripts tests` — passed. All **9 tracked JSON** parse;
+  config loads with dotenv disabled and dummy process-local credentials,
+  **18 bootstrap countries**, bytes unchanged.
+- Imports/cycles, domain/application Telegram independence, main composition,
+  callbacks/commands, EN/UK placeholders and keyboard/Help limits — pass in the
+  architecture/i18n/Help suites and full suite. Inventory is **386 callback
+  expressions**; only the intended overview factory and contextual Back
+  expressions alter its fingerprint. Top-level commands unchanged.
+- Final diff reviewed for scope, mutable ownership and draft lifecycle;
   `git diff --check` — passed.
 
-| Full benchmark operation (25 countries / 50 players) | Median ms | p95 ms |
-| --- | ---: | ---: |
-| Load / normalize | 25.670 | 27.793 |
-| Local JSON save | 12.272 | 14.813 |
-| Pure move resolution | 1428.505 | 1690.952 |
-| Move service / commit | 1555.983 | 1736.107 |
-| All effective modifiers | 82.566 | 119.002 |
-| Scheduled Effects | 1032.725 | 1260.804 |
-| Building purchase / commit | 34.731 | 65.490 |
-| Deal / commit | 60.417 | 72.839 |
-| Trade execution / commit | 26.639 | 29.396 |
-| Large country render | 1.840 | 2.869 |
+### Deferred findings and stop boundary
 
-These are measurements from this environment, not performance limits. Simulator
-reference timings: total **4266.41 ms**, load **25.89**, routing **1219.67**, Admin
-**73.39**, purchase **127.93**, Deal **86.19**, trade **220.68**, reload **145.31**,
-saves **934.74**, Trigger transactions **447.64**, Resolution responses **753.76**.
-Timing groups overlap as described in the coverage document. No optimization pass
-was undertaken. Fake benchmark mirror requests are distinct from the simulator's
-zero remote operations.
+Snapshots and durable pretty JSON still scale with history; do not remove them
+without a narrower read/batching design. Local commits still run synchronously
+in Telegram handlers; worker migration needs separate ordering tests. Large
+country/economy handlers contain mixed input/formula/presentation concerns;
+characterize distinct grammars before extracting. Existing compatibility/cache
+fallbacks remain operational and are not removed merely for aesthetics.
 
-## Stop boundary
+UX priorities include accidental Decision deletion/move advance, long custom
+screens, root/country navigation and syntax authoring. They are recommendations
+for the user's hands-on test, not implemented features. Russia/Serbia's three
+manual mechanics remain deferred until **Step: Last**. No game-rule change,
+final reconciliation/checklist, history squash, PR, merge or deployment.
 
-The next bounded step is **independent review of this Step 1 candidate**.
-The delivery gate is a committed/pushed `features-for-1910`, remote/local HEAD
-equality and a clean worktree. The later maintainability/performance and UX work needs separate
-acceptance and a new session.
+Delivery gate: three coherent commits (runtime, Decision UX, audit/report), push
+`features-for-1910`, live remote/local equality and clean worktree. Then **STOP
+for independent Step 2 review**; implementation evidence is not independent
+acceptance. After acceptance the user tests the bot before further UX work.
