@@ -583,7 +583,8 @@ caps; HOLD on any materially different unsupported non-manual type. Run focused
 and D + E + T + P + O + U + S regression gates, full hermetic pytest, deterministic
 simulation, compile/JSON/contracts/diff checks and a relevant cap/move benchmark.
 Commit and push only this prerequisite, verify remote HEAD, then stop for
-independent review. **Phase 9 stays HOLD, production import 0/18.**
+independent review. This prerequisite and the later 18/18 import are now
+independently accepted at `d12e50944b18bcf2d732272b0dfefad7ed096385`.
 
 ---
 
@@ -604,20 +605,18 @@ and fake-R2 tests pass, plus affected D/E/T/P/O/U/S gates, full hermetic suite,
 deterministic simulation, compile/JSON/contracts/diff checks. See
 [configuration documentation](../../configuration/CAMPAIGN_BOOTSTRAP.md) and STATUS
 for current evidence. Stop after commit/push and independent-review handoff;
-**Phase 9 stays HOLD — 0/18 imported**. The historical HOLD document stays intact.
+The bootstrap and 18/18 import are now independently accepted at `d12e509...`.
+The historical HOLD document remains as source context, not the current gate.
 
 ---
 
 # Phase 9 — 1910 country data import
 
-Current import gate: accepted gameplay prerequisites are complete, including
-country fixed caps and clarification `13b9764...`. The fresh import attempt is
-HOLD after the verified first-campaign production-bootstrap boundary described in
-[PHASE9_IMPORT_HOLD.md](PHASE9_IMPORT_HOLD.md). The separately authorized bootstrap
-prerequisite is implemented and **PASS-ready for independent review**, not yet
-independently accepted. Production import is 0/18. Do not resume import until
-independent acceptance and a fresh session from the new checkpoint.
-The Phase 9 scope and acceptance criteria below remain unchanged.
+Current import gate: **independently accepted, 18/18 imported**, at
+`d12e50944b18bcf2d732272b0dfefad7ed096385`. The historical bootstrap HOLD
+in `PHASE9_IMPORT_HOLD.md` is resolved. Current work is **Release Preparation —
+Step 1**, defined in [RELEASE_PREP_STEP1.md](RELEASE_PREP_STEP1.md).
+The Phase 9 scope and acceptance criteria below document the accepted import.
 
 ## Purpose
 
@@ -690,15 +689,23 @@ Run:
 - full hermetic suite;
 - extended whole-game simulation where necessary.
 
-If an imported mechanic cannot be represented by accepted generic primitives, **HOLD** and ask/plan; do not hard-code it.
+For any future source ambiguity, inspect complete starting state, Spirits, nearby
+Decisions, SOURCE_CORRECTIONS, RECONCILIATION and manual tracking first. Unsigned
+numbers default to positive unless the context indicates a cost/loss. Ask with
+exact context, recommended interpretation, real alternatives and free-text
+Other; continue after
+clarification. HOLD only on explicit deferral, an unresolvable question, or a
+material generic-capability blocker. Do not hard-code country mechanics.
 
 ---
 
-# Phase 10 — Low-priority review
+# Step: Last — Low-priority review
 
 ## Purpose
 
-Revisit, but do not automatically implement, the explicit low-priority board only after core system/import is stable.
+These three mechanics remain manually handled until **Step: Last**. They are
+excluded from release preparation and are not the next engineering phase. Revisit
+only after release preparation and the separately accepted refinement/UX work.
 
 Current items:
 - Russia `Колос на глиняних ногах` generic construction/infrastructure purchase limit;
@@ -874,10 +881,13 @@ Phase 8  Trigger v2
 Phase 9  Country data import
           │
           ▼
-Phase 10 Low-priority review
+Final Validation / Release Preparation Step 1
           │
           ▼
-Final Validation
+Independent acceptance → later refinement / UX session
+          │
+          ▼
+Step: Last Low-priority review (manual until then)
 ```
 
 The exact internal implementation within a phase may change if repository evidence supports a safer/simple design, but product behavior and phase acceptance boundaries must remain intact unless the user approves a material change.

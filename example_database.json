@@ -26,9 +26,14 @@
         {
           "id": "utopia-steel",
           "label": "Steel shipment",
-          "resource": "steel",
-          "price_per_unit": 20,
-          "max_per_move": 5
+          "inputs": {
+            "money": 20
+          },
+          "outputs": {
+            "steel": 1
+          },
+          "max_per_move": 5,
+          "revision": 1
         }
       ],
       "modifiers": {
@@ -44,7 +49,17 @@
       "national_goal": "Unify the continent.",
       "players": [
         11111111
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {
+        "steel": {
+          "max": 100
+        }
+      }
     },
     "Arcadia": {
       "name": "Arcadia",
@@ -67,9 +82,14 @@
         {
           "id": "arcadia-oil",
           "label": "Oil delivery",
-          "resource": "oil",
-          "price_per_unit": 30,
-          "max_per_move": 4
+          "inputs": {
+            "money": 30
+          },
+          "outputs": {
+            "oil": 1
+          },
+          "max_per_move": 4,
+          "revision": 1
         }
       ],
       "modifiers": {
@@ -85,7 +105,13 @@
       "national_goal": "",
       "players": [
         22222222
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 20,
+        "ships": 0
+      },
+      "can_trade": false,
+      "resource_caps": {}
     }
   },
   "players": {
@@ -147,7 +173,10 @@
     "custom_variable": 42
   },
   "sequence": {
-    "trade_id": 2
+    "trade_id": 2,
+    "trade_completion_id": 0,
+    "event_fact_id": 0,
+    "war_id": 1
   },
   "admins": [
     11111111
@@ -249,6 +278,8 @@
   "control_decisions": {
     "Utopia": [
       {
+        "id": "legacy:Utopia:1",
+        "revision": 1,
         "number": 1,
         "name": "Mobilize factories",
         "description": "Increase production.",
@@ -265,6 +296,7 @@
             "oil": -2
           }
         },
+        "effects": [],
         "conditions": [
           "factories >= 3",
           "global.tension >= 2",
@@ -280,19 +312,25 @@
     }
   },
   "control_decision_history": {
-    "Utopia": {
-      "1": 2,
-      "3": 1
-    }
+    "legacy_counts": {
+      "Utopia": {
+        "1": 2,
+        "3": 1
+      }
+    },
+    "uses": []
   },
   "scheduled_campaign_effects": [],
   "campaign_modifiers": [],
   "wars": {
     "Arcadia|Utopia": {
+      "id": "war 0",
       "countries": [
         "Arcadia",
         "Utopia"
       ],
+      "started_move": 3,
+      "ended_move": null,
       "started_at": 1709980000.0,
       "ended_at": null,
       "started_by": 11111111,
@@ -330,5 +368,94 @@
     "settings": {
       "registration_password": "secret"
     }
-  }
+  },
+  "spirits": {
+    "utopia-reserves": {
+      "id": "utopia-reserves",
+      "revision": 1,
+      "country": "Utopia",
+      "name": "Reserve policy",
+      "description": "Inactive example: an Admin may activate it.",
+      "active": false,
+      "modifiers": {
+        "factory_production": 1.1
+      }
+    }
+  },
+  "trigger_definitions": {
+    "utopia-opening": {
+      "id": "utopia-opening",
+      "revision": 1,
+      "name": "Opening aid (disabled example)",
+      "enabled": false,
+      "source": {
+        "kind": "opening_move",
+        "country": "Utopia",
+        "move": 2
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "steel",
+            "value": 5
+          }
+        ]
+      }
+    }
+  },
+  "completed_trades": {},
+  "completed_trade_coverage": {
+    "status": "incomplete_before_cutover",
+    "cutover_at": 1700000000.0
+  },
+  "event_facts": {},
+  "event_fact_coverage": {
+    "status": "incomplete_before_cutover",
+    "cutover_move": 3,
+    "cutover_sequence": 0
+  },
+  "spirit_timer_anchors": {},
+  "world_war": 0,
+  "wt_thresholds": {
+    "25": {
+      "revision": 1,
+      "effects": {
+        "money": -100
+      }
+    },
+    "50": {
+      "revision": 1,
+      "effects": {
+        "happiness": -15
+      },
+      "building_base_increment": 50
+    },
+    "75": {
+      "revision": 1,
+      "effects": {
+        "money": -150,
+        "divisions": 20,
+        "ships": 10
+      }
+    },
+    "100": {
+      "revision": 1,
+      "effects": {
+        "factories": -3,
+        "military_factories": 1,
+        "happiness": -20
+      }
+    }
+  },
+  "wt_threshold_receipts": {},
+  "resolutions": {},
+  "trigger_occurrences": {},
+  "trigger_counter_progress": {},
+  "retired_spirit_ids": [],
+  "long_war_penalty_receipts": {},
+  "campaign_state_seen": true
 }

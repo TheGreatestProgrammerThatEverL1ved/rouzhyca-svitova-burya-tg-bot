@@ -1,13 +1,16 @@
 # Country mechanics — low-priority to-do
 
-This board tracks mechanics explicitly deferred as **least-important follow-up work**. These are not blockers for the first country-data implementation unless their priority is later raised.
+This board is **Step: Last**, after release preparation and separately accepted
+refinement/UX work. All three mechanics remain manually handled until then.
+They are excluded from pre-release engineering and are not the immediate next phase.
 
 ## Russia
 - **Колос на глиняних ногах** — add a generic per-country infrastructure/construction purchase limit (source rule: max 2 infrastructure objects per move). This is not a Deals limit.
 
 ## Serbia
-- **Сербський націоналізм** — currently fully manual. Revisit after higher-priority systems are stable; possible future automation of detectable event/resource parts, never the combat-efficiency part.
-- **Порохова бочка** — currently fully manual. Revisit after higher-priority systems are stable; possible Trigger/branch automation for detectable reward logic, while combat/world-war adjudication remains manual.
+- **Сербський націоналізм** — currently fully manual. Revisit only at **Step: Last**; possible future automation of detectable event/resource parts, never the combat-efficiency part.
+- **Порохова бочка** — currently fully manual. Revisit only at **Step: Last**; possible Trigger/branch automation for detectable reward logic, while combat/world-war adjudication remains manual.
 
 ## Principle
-Do not implement these opportunistically while building higher-priority mechanics. Reassess only after core branches/approvals, Control Decision Trigger v1, National Spirit state, multi-country ownership, country data import, and testing are stable.
+Do not implement these opportunistically while building higher-priority mechanics. Reassess only at **Step: Last**. Phase 9 is independently accepted at `d12e509...`;
+Release Preparation Step 1 modernizes diagnostics and starting templates.

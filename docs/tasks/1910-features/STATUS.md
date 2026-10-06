@@ -1,16 +1,29 @@
 # 1910 feature program — status
 
 Branch: `features-for-1910`.
-Starting checkpoint: `a8eb8336b8dd2f48af790cae6b118660c12c644d`.
-Local/fetched/live remote HEAD were verified equal and the worktree clean before
-implementation. Superseded preflight drafts were preserved in stash
-`Preserve superseded Phase 9 preflight drafts before authoritative a8eb833 checkpoint`.
-Live remote was rechecked at the same checkpoint before committing.
+Phase 9 is **independently accepted at
+`d12e50944b18bcf2d732272b0dfefad7ed096385`**, with 18/18 production countries
+imported. Phases 1–8 and the accepted gameplay prerequisites remain accepted.
 
-Phases 1–8 and the independently accepted Greece lifecycle, fixed caps, one-time
-fail-closed bootstrap and cap-exempt Deal prerequisites remain accepted.
+## Release Preparation — Step 1
 
-**Phase 9: PASS-ready for independent review — 18/18 production countries imported**
+**Implementation and validation: PASS; pending independent review.**
+[RELEASE_PREP_STEP1.md](RELEASE_PREP_STEP1.md) defines the bounded scope.
+Fetched origin was exactly the accepted checkpoint; the clean local branch was
+fast-forwarded to it before changes. No later starting commits existed.
+
+The single simulation core now combines load, rich modern gameplay and WT/war
+trajectories. CLI and confirmed SysAdmin Test Performance reuse it, with complete
+state digests, timings/counts and synthetic real Telegram routing. Fresh-country
+construction shares explicit modern defaults across default/custom/template
+paths; example and test state use the same schema. Legacy persisted campaigns
+and accepted production configuration/gameplay remain compatible. Diagnostic
+audit events are suppressed in their own context so live audit/R2 handlers and
+concurrent live events remain isolated. Full coverage and deliberate boundaries:
+[WHOLE_SYSTEM_COVERAGE.md](../../diagnostics/WHOLE_SYSTEM_COVERAGE.md).
+
+Russia `Колос на глиняних ногах`, Serbia `Сербський націоналізм` and Serbia
+`Порохова бочка` remain manually handled until **Step: Last**.
 
 ## Production coverage
 
@@ -63,38 +76,71 @@ country-specific production Python or new engine architecture is introduced.
 Political status, diplomacy, map/front/province movement, combat, route access,
 arbitrary outcomes and other reconciled human judgments remain manual and in
 player-facing descriptions. Russia's construction purchase limit and Serbia's
-`Сербський націоналізм` / `Порохова бочка` remain Phase 10 exclusions. Belgium
+`Сербський націоналізм` / `Порохова бочка` remain manual until **Step: Last**. Belgium
 12/13 are empty; Hungary 9 and future Finland outcomes remain undefined. The
 only country caps are AH steel 200, Belgium steel 100, Poland steel 85 and Hungary
 factories 2. No conditional caps, synthetic political state, production-data
 reset or live external service access is introduced.
 
-## Validation evidence
+## Release-prep validation evidence
 
-All commands below were actually run against the final implementation:
-- `.venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_campaign_bootstrap.py tests/test_admin_globals.py tests/test_typed_effects.py tests/test_phase2_admin_authoring.py tests/test_phase8_acceptance.py --tb=short`
-  — **284 passed in 53.56s**. The Help text then received a length-only correction;
-  its focused checks and the subsequent unfiltered suite pass.
-- Explicit D + E + T + P + O + U + S gate command (33 suites listed in PLAN)
-  — **317 passed in 5.61s**.
-- Decision/Spirit/Trigger/Deal/cap suites (21 files)
-  — **585 passed in 8.19s**.
+Commands actually run against this candidate:
+
+- `.venv/bin/python -m pytest -q tests/test_country_creation.py tests/test_game_simulation.py tests/test_modern_game_simulation.py tests/test_sysadmin_self_test.py tests/test_sysadmin_operations.py tests/test_logging_utils.py --tb=short`
+  — **57 passed in 33.96s**. Includes six deliberately broken mechanics,
+  repeated full state/digest, source/live path and linked-file guards, credentials,
+  worker failure/timeout/guard/responsiveness and concurrent live audit isolation.
+- `.venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_campaign_bootstrap.py tests/test_database.py tests/test_country_resource_caps.py tests/test_admin_modifiers.py tests/test_spirits.py tests/test_phase1_persistence.py tests/test_persistence_boundary.py tests/test_typed_effects.py tests/test_wt_rules.py --tb=short`
+  — **365 passed in 124.65s**.
+- `.venv/bin/python -m pytest -q tests/test_i18n_contract.py tests/test_phase6_architecture.py tests/test_keyboards.py tests/test_admin_help.py tests/test_player_adapters.py --tb=short`
+  — **39 passed in 6.56s**; i18n, callback/command inventory and architecture.
 - `.venv/bin/python -m pytest -q --tb=short`
-  — **1398 passed in 68.97s**, no exclusions.
-- `.venv/bin/python scripts/run_game_simulation.py --json`
-  — **PASS**, 25 countries / 50 players / 3 moves, zero remote downloads/uploads;
-  final state SHA-256
-  `5bdf89ad4da6fd2cc3f1f2115f23550f90a3de1ebfe9cc91f23469f9395ed1e0`.
+  — **1425 passed in 226.91s**, unfiltered, no exclusions.
+- `.venv/bin/python scripts/run_game_simulation.py --json` — **PASS** twice;
+  both canonical final states/digests equal. The source SHA matches the unchanged
+  fixture. **25 countries / 50 players / 3 load moves**, **4 / 5 / 7 modern moves**,
+  **3 countries / 5 WT/war moves**; total **15 moves**. **124 local saves,
+  6 reloads, 60 routed updates, 5 purchases, 4 Deals, 2 trades, 7 signatures,
+  425 facts, 27 Trigger occurrences, 7 Resolutions (6 resolved)**.
+  Remote uploads/downloads **0/0**. Digest:
+  `0bfc34479abf4b0f8235835e017132c6c6894973ccb36833ce8101a8d2b71451`.
+- Standalone Python call to `sysadmin_self_test._run_self_test_worker()` — **PASS**,
+  same counts/digest; EN/UK summary lengths **675/759**, below 4096.
+- `.venv/bin/python scripts/phase3_benchmark.py` — **PASS**, full baseline with
+  warmups/iterations, 5-country/10-player and 25-country/50-player scenarios;
+  fake mirror only, no network. Representative median/p95 milliseconds below.
 - `.venv/bin/python -m compileall -q bot scripts tests` — passed.
 - Python `json.load` over `git ls-files '*.json'` — **9 files parsed**.
-- Checkpoint configuration comparison — all global defaults preserved.
-- i18n, callback/command, architecture, hermetic fixtures and rendering contracts
-  pass in the unfiltered suite. `git diff --check` — passed.
+- `load_config(Path('config.json'))`, with dotenv disabled and dummy process-local
+  credentials — passed, **18 bootstrap countries**. `config.json` is unchanged.
+- EN/UK self-test placeholder sets — equal (**19 fields**); every coverage test
+  reference exists. Final source/schema/branch/report checks and
+  `git diff --check` — passed.
+
+| Full benchmark operation (25 countries / 50 players) | Median ms | p95 ms |
+| --- | ---: | ---: |
+| Load / normalize | 25.670 | 27.793 |
+| Local JSON save | 12.272 | 14.813 |
+| Pure move resolution | 1428.505 | 1690.952 |
+| Move service / commit | 1555.983 | 1736.107 |
+| All effective modifiers | 82.566 | 119.002 |
+| Scheduled Effects | 1032.725 | 1260.804 |
+| Building purchase / commit | 34.731 | 65.490 |
+| Deal / commit | 60.417 | 72.839 |
+| Trade execution / commit | 26.639 | 29.396 |
+| Large country render | 1.840 | 2.869 |
+
+These are measurements from this environment, not performance limits. Simulator
+reference timings: total **4266.41 ms**, load **25.89**, routing **1219.67**, Admin
+**73.39**, purchase **127.93**, Deal **86.19**, trade **220.68**, reload **145.31**,
+saves **934.74**, Trigger transactions **447.64**, Resolution responses **753.76**.
+Timing groups overlap as described in the coverage document. No optimization pass
+was undertaken. Fake benchmark mirror requests are distinct from the simulator's
+zero remote operations.
 
 ## Stop boundary
 
-Two coherent commits separate shared runtime fixes from the production import.
-The next bounded task is independent Phase 9 review after remote/local HEAD and
-clean-worktree verification. Phase 9 is **not independently accepted** by this
-implementation report. No Phase 10, separate final-validation phase, cleanup, PR,
-merge or deployment has begun. Stop here pending that review.
+The next bounded step is **independent review of this Step 1 candidate**.
+The delivery gate is a committed/pushed `features-for-1910`, remote/local HEAD
+equality and a clean worktree. The later maintainability/performance and UX work needs separate
+acceptance and a new session.

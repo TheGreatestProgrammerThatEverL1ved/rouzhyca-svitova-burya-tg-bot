@@ -57,7 +57,7 @@ The supported runtime is Python 3.12, declared in `.python-version` for local to
 
 3. **Prepare the database (optional)**
 
-   - The bot creates the ignored runtime file `data/database.json` when needed. To start from the tracked executable sample, copy `example_database.json` there; its campaign-mechanics collections are empty so copying it does not activate effects or conditional modifiers. Alternatively, list selected `config.json` country templates in `seed_countries`; initialization adds only missing seeded entries and preserves persisted values.
+   - The bot creates the ignored runtime file `data/database.json` when needed. For an isolated test database, copy `example_database.json` there; its sample Spirit is inactive and Trigger disabled. This existing example campaign is not a fresh 1910 bootstrap. Alternatively, list selected `config.json` country templates in `seed_countries`; initialization adds only missing seeded entries and preserves persisted values.
    - JSON remains the human-readable persistence, export, and recovery representation. Use the authorized Telegram admin workflows for normal campaign setup and ongoing changes rather than editing database JSON by hand.
 
 4. **Run the bot**
@@ -174,4 +174,4 @@ Run the deterministic whole-game simulation and benchmark independently of pytes
 
 The command copies `tests/data/e2e_game_initial.json` into a temporary working directory, explicitly disables remote mirroring even when R2 credentials are present, exercises the real application and Telegram routing boundaries with a fake transport, and prints correctness plus timing and operation-count results. Pass `--json` for the structured report or `--work-directory PATH` to retain the isolated working database for inspection.
 
-Happy strategizing!
+The core combines a 25-country / 50-player load trajectory, a rich four-country campaign and WT/war accounting (15 moves total). SysAdmin **Test Performance** runs the same core after confirmation, off the event loop. See [coverage, limitations, reports and fresh-country defaults](docs/diagnostics/WHOLE_SYSTEM_COVERAGE.md). Run `.venv/bin/python scripts/phase3_benchmark.py` for the independent benchmark baseline.

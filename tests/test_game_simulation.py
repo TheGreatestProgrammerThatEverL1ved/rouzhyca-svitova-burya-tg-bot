@@ -12,7 +12,7 @@ from bot.domain.campaign_modifiers import normalize_campaign_modifier
 
 
 FIXTURE = Path(__file__).parent / "data" / "e2e_game_initial.json"
-EXPECTED_STATE_DIGEST = "5bdf89ad4da6fd2cc3f1f2115f23550f90a3de1ebfe9cc91f23469f9395ed1e0"
+EXPECTED_STATE_DIGEST = "0bfc34479abf4b0f8235835e017132c6c6894973ccb36833ce8101a8d2b71451"
 R2_ENVIRONMENT = {
     "R2_ACCOUNT_ID": "phase4-production-account",
     "R2_ACCESS_KEY_ID": "phase4-production-access-key",
@@ -55,7 +55,8 @@ def test_e2e_fixture_represents_current_whole_game_features(tmp_path: Path) -> N
     assert data["trades"] and data["trade_history"]
     assert data["control_decisions"] and data["control_decision_history"]
     assert data["wars"] and data["global_variables"]["move_number"] == 1
-    assert "wt_thresholds" not in data and "wt_threshold_receipts" not in data
+    assert set(data["wt_thresholds"]) == {"25", "50", "75", "100"}
+    assert data["wt_threshold_receipts"] == {}
     assert any("max" in cap for cap in data["resource_caps"].values())
     assert any(cap.get("per_resource") for cap in data["resource_caps"].values())
 
@@ -118,9 +119,9 @@ def test_simulation_is_repeatable_and_preserves_fixture(tmp_path: Path) -> None:
         "aurelia-morale": 1,
         "global-tension-pulse": 3,
     }
-    assert first.operation_counts["telegram_updates"] == 15
+    assert first.operation_counts["telegram_updates"] == 60
     # Final signature and transfer now share one durable save.
-    assert first.operation_counts["local_database_saves"] == 18
+    assert first.operation_counts["local_database_saves"] == 124
     assert first.operation_counts["remote_downloads"] == 0
     assert first.operation_counts["remote_uploads"] == 0
     assert first.total_duration_ns > 0
@@ -129,7 +130,17 @@ def test_simulation_is_repeatable_and_preserves_fixture(tmp_path: Path) -> None:
     assert first.purchase_ns > 0
     assert first.trade_ns > 0
     assert first.persistence_reload_ns > 0
-    assert len(first.move_timings) == 3
+    assert len(first.move_timings) == first.moves_simulated == 15
+    assert [t.scenario for t in first.move_timings].count("load") == 3
+    assert [t.scenario for t in first.move_timings].count("modern") == 7
+    assert [t.scenario for t in first.move_timings].count("wt_war") == 5
+    modern = first.modern_projection
+    assert len(modern["checkpoints"]) == 7
+    assert modern["state"]["campaign_bootstrap_receipt"] == {"dataset_id": "diagnostic-modern:v1"}
+    assert first.operation_counts["building_purchases"] == 5
+    assert first.operation_counts["control_decision_attempts"] == 10
+    assert first.trigger_processing_ns > 0 and first.resolution_processing_ns > 0
+    assert first.modern_projection == second.modern_projection
     assert all(timing.duration_ns > 0 for timing in first.move_timings)
     phase7 = first.phase7_projection
     stages = {entry["stage"]: entry for entry in phase7["stages"]}

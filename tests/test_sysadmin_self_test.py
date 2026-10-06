@@ -545,10 +545,12 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
     else:
         assert "PASS" in result
         assert "25 countries / 50 players" in result
-        assert "3 moves" in result
-        assert "18 local saves" in result
+        assert "15 moves" in result
+        assert "124 local saves" in result
         assert "remote uploads/downloads 0/0" in result
-        assert "5bdf89ad4da6fd2" in result
+        assert "0bfc34479abf4b" in result
+        assert "Modern campaign: 4 countries / 5 players" in result
+        assert len(result) <= 4096
 
     assert live_path.read_bytes() == live_bytes
     assert live_db.snapshot() == live_state
@@ -576,3 +578,20 @@ def test_self_test_pass_summary_is_localized_in_ukrainian() -> None:
     assert "25 країн / 50 гравців" in result
     assert "локальних збережень — 19" in result
     assert "5bdf89ad4da6fd2" in result
+
+
+@pytest.mark.parametrize("language", ["en", "uk"])
+def test_modern_summary_has_all_timings_and_fits_telegram(language):
+    from dataclasses import replace
+    report = replace(_report(), modern_projection={"checkpoints": ["check"] * 7},
+                     operation_counts={"local_database_saves": 122, "remote_uploads": 0,
+                         "remote_downloads": 0, "modern_countries": 4, "modern_players": 5,
+                         "trigger_occurrences": 27, "resolutions_created": 7, "trade_executions": 2},
+                     trigger_processing_ns=6_000_000, resolution_processing_ns=7_000_000)
+    translate = I18nManager(BotConfig(bot_token="123:test", enable_i18n=True)).get_translator(language)
+    result = sysadmin_self_test._pass_message(report, translate)
+    assert "6.00" in result and "7.00" in result
+    assert "10.00" in result and "2.00" in result
+    assert "{" not in result
+    assert "27" in result
+    assert len(result) <= 4096

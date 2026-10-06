@@ -923,7 +923,7 @@
     "status_selected": "🟢",
     "status_unavailable": "🔴",
     "status_enabled": "⚪️",
-    "status_disabled": "\uD83D\uDFE1",
+    "status_disabled": "🟡",
     "text_input": "⌨️ Text input",
     "toggle_enabled": "<i>Decision #{number} enabled.</i>",
     "toggle_disabled": "<i>Decision #{number} disabled.</i>",
@@ -1122,13 +1122,15 @@
     "self_test_busy": "A self-test is already running. Wait for it to finish.",
     "self_test_cancel": "❌ Cancel",
     "self_test_confirm_action": "🧪 Confirm and run",
-    "self_test_confirmation": "⚠️ This diagnostic uses the isolated legacy 25-country / 50-player and 1910 Phase 7 scenarios. It does not use or modify the active game database and does not connect to Cloudflare R2. It may briefly use CPU while it runs.",
+    "self_test_confirmation": "⚠️ This diagnostic uses an isolated 25-country / 50-player load scenario, a rich modern campaign and WT/war accounting. It does not use or modify the active game database and does not connect to Cloudflare R2. It may briefly use CPU while it runs.",
     "self_test_fail": "❌ FAIL — self-test\n\nThe diagnostic did not complete successfully.\nType: {error_type}\nDetails: {detail}\n\nThe active game remains unchanged.",
     "self_test_failure_internal_detail": "Unexpected diagnostic error. Check the application logs.",
-    "self_test_pass": "✅ PASS — self-test\n\nScenario: {countries} countries / {players} players; {moves} moves\nTimings: total {total_ms} ms; initialization/load {load_ms} ms; Telegram routing {telegram_ms} ms; admin operation {admin_ms} ms; purchase {purchase_ms} ms; deal {deal_ms} ms; trade {trade_ms} ms\nPer move: {move_timings}\nStorage: {local_saves} local saves; remote uploads/downloads {remote_uploads}/{remote_downloads}\nStable final state: {digest}",
-    "self_test_phase7": "1910 Phase 7: {stages} checkpoints, {thresholds} WT receipts, {penalty_moves} long-war penalty moves.",
+    "self_test_pass": "✅ PASS — self-test\n\nScenario: {countries} countries / {players} players; {moves} moves\nTimings: total {total_ms} ms; initialization/load {load_ms} ms; Telegram routing {telegram_ms} ms; admin operation {admin_ms} ms; purchase {purchase_ms} ms; deal {deal_ms} ms; trade {trade_ms} ms\nMoves: {move_timings}\nPersistence: save {save_ms} ms; reload {reload_ms} ms\nMechanics: Trigger transactions {trigger_ms} ms; Resolution responses {resolution_ms} ms\nStorage: {local_saves} local saves; remote uploads/downloads {remote_uploads}/{remote_downloads}\nStable final state: {digest}",
+    "self_test_phase7": "WT/war accounting: {stages} checkpoints, {thresholds} threshold receipts, {penalty_moves} long-war penalty moves.",
     "self_test_running": "🧪 Self-test is running. The bot remains available.",
-    "self_test_timeout": "⏱️ The self-test did not finish within {timeout_seconds} seconds. Its isolated worker may still be finishing; another self-test cannot start until it stops."
+    "self_test_timeout": "⏱️ The self-test did not finish within {timeout_seconds} seconds. Its isolated worker may still be finishing; another self-test cannot start until it stops.",
+    "self_test_move_timings": "mean {mean_ms} ms; max {max_ms} ms",
+    "self_test_modern": "Modern campaign: {countries} countries / {players} players; {checkpoints} checkpoints. Operations: {triggers} Trigger occurrences, {resolutions} Resolutions, {trades} trades."
   },
   "sysadmin_roles": {
     "admin_label": "Admin role",

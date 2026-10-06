@@ -161,6 +161,9 @@ def test_country_bounds_round_trip_config_seed_model_reload_and_recovery(tmp_pat
 
 def test_legacy_missing_field_normalizes_without_new_country_policy(tmp_path):
     db = world(tmp_path, overrides=False, defaults=CAPS)
+    # New creation is complete; simulate an older persisted record explicitly.
+    db.commit(lambda state: [record.pop("resource_caps", None)
+                            for record in state["countries"].values()])
     previous = db.snapshot()
     reloaded = Database(path=db.path, remote_mirror=None)
     assert reloaded.snapshot() == previous

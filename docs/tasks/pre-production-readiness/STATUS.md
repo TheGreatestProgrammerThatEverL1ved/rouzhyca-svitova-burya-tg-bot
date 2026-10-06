@@ -2,6 +2,11 @@
 
 Program baseline: `f6f2083666d32d80200527ccd8caf4dce1552bf5` (`refactor-v2`).
 
+Current 1910 release preparation extends these diagnostics; see
+[the current status](../1910-features/STATUS.md) and
+[whole-system coverage](../../diagnostics/WHOLE_SYSTEM_COVERAGE.md). The evidence
+below is the historical pre-production-readiness checkpoint.
+
 Accepted Phase 1 baseline: `e1f226a180dc430e2711992776d1567cb230be4a`.
 
 Accepted Phase 2 baseline: `89b811f341b9864515d9b8ad389523f7359b1b89`.

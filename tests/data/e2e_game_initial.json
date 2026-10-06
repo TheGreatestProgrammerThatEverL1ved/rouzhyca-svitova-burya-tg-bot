@@ -25,9 +25,14 @@
         {
           "id": "aurelia-oil-contract",
           "label": "Strategic oil shipment",
-          "resource": "oil",
-          "price_per_unit": 25,
-          "max_per_move": 4
+          "inputs": {
+            "money": 25
+          },
+          "outputs": {
+            "oil": 1
+          },
+          "max_per_move": 4,
+          "revision": 1
         }
       ],
       "modifiers": {
@@ -44,7 +49,13 @@
       "players": [
         1001,
         1002
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Borealis": {
       "name": "Borealis",
@@ -71,9 +82,14 @@
         {
           "id": "borealis-steel-contract",
           "label": "Regional steel shipment",
-          "resource": "steel",
-          "price_per_unit": 21,
-          "max_per_move": 3
+          "inputs": {
+            "money": 21
+          },
+          "outputs": {
+            "steel": 1
+          },
+          "max_per_move": 3,
+          "revision": 1
         }
       ],
       "modifiers": {
@@ -90,36 +106,89 @@
       "players": [
         1003,
         1004
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Cyrene": {
       "name": "Cyrene",
       "flag": "🇨🇿",
       "resources": {
-        "money": 940,
-        "happiness": 62,
-        "factories": 5,
-        "military_factories": 4,
-        "shipyards": 3,
-        "divisions": 28,
-        "ships": 10,
-        "steel": 22,
-        "oil": 14
+        "money": 3000,
+        "happiness": 95,
+        "factories": 1,
+        "military_factories": 0,
+        "shipyards": 0,
+        "divisions": 4,
+        "ships": 1,
+        "steel": 10,
+        "oil": 10
       },
-      "description": "Cyrene is a deterministic Phase 4 simulation country.",
+      "description": "Cyrene: a modern deterministic campaign participant. Human diplomacy remains manual.",
       "extra_resources": {
-        "aluminum": 10,
-        "rubber": 7,
-        "influence": 12
+        "influence": 0,
+        "support": 0,
+        "signal_opening": 0,
+        "signal_blocked": 0,
+        "signal_access": 0,
+        "signal_activation": 0,
+        "signal_tick": 0,
+        "signal_worldwar": 0,
+        "signal_warstart": 0,
+        "signal_warend": 0,
+        "signal_worldwaractive": 0,
+        "signal_duration": 0,
+        "signal_threshold": 0,
+        "signal_requested": 0,
+        "signal_construction": 0,
+        "signal_trade": 0,
+        "signal_exempt": 0,
+        "signal_decision": 0,
+        "signal_delayed": 0
       },
       "disabled_resources": [],
       "deals": [
         {
-          "id": "cyrene-steel-contract",
-          "label": "Regional steel shipment",
-          "resource": "steel",
-          "price_per_unit": 22,
-          "max_per_move": 3
+          "id": "modern-oil",
+          "label": "Finite oil supply",
+          "inputs": {
+            "money": 5
+          },
+          "outputs": {
+            "oil": 1
+          },
+          "max_per_move": 2,
+          "revision": 1
+        },
+        {
+          "id": "modern-volunteers",
+          "label": "Unlimited exempt volunteers",
+          "inputs": {
+            "money": 10
+          },
+          "outputs": {},
+          "cap_exempt_outputs": {
+            "divisions": 20,
+            "ships": 1
+          },
+          "max_per_move": 0,
+          "revision": 1
+        },
+        {
+          "id": "modern-steel",
+          "label": "Bounded steel",
+          "inputs": {
+            "money": 5
+          },
+          "outputs": {
+            "steel": 1
+          },
+          "max_per_move": 0,
+          "revision": 1
         }
       ],
       "modifiers": {
@@ -132,42 +201,48 @@
         "military_factory_cost_multiplier": 1.0,
         "shipyard_cost_multiplier": 1.0
       },
-      "national_goal": "Maintain Cyrene's economic stability.",
+      "national_goal": "Keep the coalition supplied.",
       "players": [
         1005,
         1006
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {
+        "factories": {
+          "max": 2
+        },
+        "steel": {
+          "max": 15
+        }
+      }
     },
     "Dalmatia": {
       "name": "Dalmatia",
       "flag": "🇩🇰",
       "resources": {
-        "money": 960,
-        "happiness": 63,
-        "factories": 6,
-        "military_factories": 2,
-        "shipyards": 1,
-        "divisions": 30,
-        "ships": 11,
-        "steel": 24,
-        "oil": 15
+        "money": 3000,
+        "happiness": 95,
+        "factories": 0,
+        "military_factories": 0,
+        "shipyards": 0,
+        "divisions": 4,
+        "ships": 1,
+        "steel": 10,
+        "oil": 10
       },
-      "description": "Dalmatia is a deterministic Phase 4 simulation country.",
+      "description": "Dalmatia: a modern deterministic campaign participant. Human diplomacy remains manual.",
       "extra_resources": {
-        "aluminum": 11,
-        "rubber": 8,
-        "influence": 13
+        "influence": 0,
+        "support": 0
       },
-      "disabled_resources": [],
-      "deals": [
-        {
-          "id": "dalmatia-steel-contract",
-          "label": "Regional steel shipment",
-          "resource": "steel",
-          "price_per_unit": 23,
-          "max_per_move": 3
-        }
+      "disabled_resources": [
+        "shipyards"
       ],
+      "deals": [],
       "modifiers": {
         "factory_production": 1.0,
         "military_factory_production": 1.0,
@@ -178,42 +253,39 @@
         "military_factory_cost_multiplier": 1.0,
         "shipyard_cost_multiplier": 1.0
       },
-      "national_goal": "Maintain Dalmatia's economic stability.",
+      "national_goal": "Keep the coalition supplied.",
       "players": [
         1007,
         1008
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Estoria": {
       "name": "Estoria",
       "flag": "🇪🇪",
       "resources": {
-        "money": 980,
-        "happiness": 64,
-        "factories": 3,
-        "military_factories": 3,
-        "shipyards": 2,
-        "divisions": 32,
-        "ships": 12,
-        "steel": 26,
-        "oil": 16
+        "money": 3000,
+        "happiness": 95,
+        "factories": 0,
+        "military_factories": 0,
+        "shipyards": 0,
+        "divisions": 4,
+        "ships": 1,
+        "steel": 10,
+        "oil": 10
       },
-      "description": "Estoria is a deterministic Phase 4 simulation country.",
+      "description": "Estoria: a modern deterministic campaign participant. Human diplomacy remains manual.",
       "extra_resources": {
-        "aluminum": 12,
-        "rubber": 9,
-        "influence": 14
+        "influence": 0,
+        "support": 0
       },
       "disabled_resources": [],
-      "deals": [
-        {
-          "id": "estoria-steel-contract",
-          "label": "Regional steel shipment",
-          "resource": "steel",
-          "price_per_unit": 24,
-          "max_per_move": 3
-        }
-      ],
+      "deals": [],
       "modifiers": {
         "factory_production": 1.0,
         "military_factory_production": 1.0,
@@ -224,44 +296,41 @@
         "military_factory_cost_multiplier": 1.0,
         "shipyard_cost_multiplier": 1.0
       },
-      "national_goal": "Maintain Estoria's economic stability.",
+      "national_goal": "Keep the coalition supplied.",
       "players": [
         1009,
         1010
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": false,
+      "resource_caps": {}
     },
     "Faron": {
       "name": "Faron",
       "flag": "🇫🇮",
       "resources": {
-        "money": 1000,
-        "happiness": 65,
-        "factories": 4,
-        "military_factories": 4,
-        "shipyards": 3,
-        "divisions": 34,
-        "ships": 13,
-        "steel": 28,
-        "oil": 17
+        "money": 3000,
+        "happiness": 95,
+        "factories": 0,
+        "military_factories": 0,
+        "shipyards": 0,
+        "divisions": 4,
+        "ships": 1,
+        "steel": 10,
+        "oil": 10
       },
-      "description": "Faron is a deterministic Phase 4 simulation country.",
+      "description": "Faron: a modern deterministic campaign participant. Human diplomacy remains manual.",
       "extra_resources": {
-        "aluminum": 13,
-        "rubber": 10,
-        "influence": 10
+        "influence": 0,
+        "support": 0
       },
       "disabled_resources": [],
-      "deals": [
-        {
-          "id": "faron-steel-contract",
-          "label": "Regional steel shipment",
-          "resource": "steel",
-          "price_per_unit": 25,
-          "max_per_move": 3
-        }
-      ],
+      "deals": [],
       "modifiers": {
-        "factory_production": 1.05,
+        "factory_production": 1.0,
         "military_factory_production": 1.0,
         "shipyard_production": 1.0,
         "division_cap_multiplier": 1.0,
@@ -270,11 +339,17 @@
         "military_factory_cost_multiplier": 1.0,
         "shipyard_cost_multiplier": 1.0
       },
-      "national_goal": "Maintain Faron's economic stability.",
+      "national_goal": "Keep the coalition supplied.",
       "players": [
         1011,
         1012
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 3,
+        "ships": 2
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Galicia": {
       "name": "Galicia",
@@ -312,7 +387,13 @@
       "players": [
         1013,
         1014
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Helvetia": {
       "name": "Helvetia",
@@ -352,7 +433,13 @@
       "players": [
         1015,
         1016
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Illyria": {
       "name": "Illyria",
@@ -390,7 +477,13 @@
       "players": [
         1017,
         1018
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Jutland": {
       "name": "Jutland",
@@ -428,7 +521,13 @@
       "players": [
         1019,
         1020
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Karsia": {
       "name": "Karsia",
@@ -466,7 +565,13 @@
       "players": [
         1021,
         1022
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Lusitania": {
       "name": "Lusitania",
@@ -504,7 +609,13 @@
       "players": [
         1023,
         1024
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Moravia": {
       "name": "Moravia",
@@ -542,7 +653,13 @@
       "players": [
         1025,
         1026
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Nordland": {
       "name": "Nordland",
@@ -580,7 +697,13 @@
       "players": [
         1027,
         1028
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Orinth": {
       "name": "Orinth",
@@ -618,7 +741,13 @@
       "players": [
         1029,
         1030
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Pannonia": {
       "name": "Pannonia",
@@ -656,7 +785,13 @@
       "players": [
         1031,
         1032
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Quintara": {
       "name": "Quintara",
@@ -694,7 +829,13 @@
       "players": [
         1033,
         1034
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Ruthenia": {
       "name": "Ruthenia",
@@ -732,7 +873,13 @@
       "players": [
         1035,
         1036
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Sarmatia": {
       "name": "Sarmatia",
@@ -770,7 +917,13 @@
       "players": [
         1037,
         1038
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Thrace": {
       "name": "Thrace",
@@ -810,7 +963,13 @@
       "players": [
         1039,
         1040
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Umbria": {
       "name": "Umbria",
@@ -848,7 +1007,13 @@
       "players": [
         1041,
         1042
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Valoria": {
       "name": "Valoria",
@@ -886,7 +1051,13 @@
       "players": [
         1043,
         1044
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Wendia": {
       "name": "Wendia",
@@ -924,7 +1095,13 @@
       "players": [
         1045,
         1046
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Xanthia": {
       "name": "Xanthia",
@@ -962,7 +1139,13 @@
       "players": [
         1047,
         1048
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     },
     "Ypres": {
       "name": "Ypres",
@@ -1000,7 +1183,13 @@
       "players": [
         1049,
         1050
-      ]
+      ],
+      "cap_exempt": {
+        "divisions": 0,
+        "ships": 0
+      },
+      "can_trade": true,
+      "resource_caps": {}
     }
   },
   "players": {
@@ -1008,351 +1197,501 @@
       "user_id": 1001,
       "name": "Player 01-1",
       "username": "player_1001",
-      "country": "Aurelia",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Aurelia"
+      ]
     },
     "1002": {
       "user_id": 1002,
       "name": "Player 01-2",
       "username": "player_1002",
-      "country": "Aurelia",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Aurelia"
+      ]
     },
     "1003": {
       "user_id": 1003,
       "name": "Player 02-1",
       "username": "player_1003",
-      "country": "Borealis",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Borealis"
+      ]
     },
     "1004": {
       "user_id": 1004,
       "name": "Player 02-2",
       "username": "player_1004",
-      "country": "Borealis",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Borealis"
+      ]
     },
     "1005": {
       "user_id": 1005,
       "name": "Player 03-1",
       "username": "player_1005",
-      "country": "Cyrene",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Cyrene"
+      ]
     },
     "1006": {
       "user_id": 1006,
       "name": "Player 03-2",
       "username": "player_1006",
-      "country": "Cyrene",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Cyrene"
+      ]
     },
     "1007": {
       "user_id": 1007,
       "name": "Player 04-1",
       "username": "player_1007",
-      "country": "Dalmatia",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Dalmatia"
+      ]
     },
     "1008": {
       "user_id": 1008,
       "name": "Player 04-2",
       "username": "player_1008",
-      "country": "Dalmatia",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Dalmatia"
+      ]
     },
     "1009": {
       "user_id": 1009,
       "name": "Player 05-1",
       "username": "player_1009",
-      "country": "Estoria",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Estoria"
+      ]
     },
     "1010": {
       "user_id": 1010,
       "name": "Player 05-2",
       "username": "player_1010",
-      "country": "Estoria",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Estoria"
+      ]
     },
     "1011": {
       "user_id": 1011,
       "name": "Player 06-1",
       "username": "player_1011",
-      "country": "Faron",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Faron"
+      ]
     },
     "1012": {
       "user_id": 1012,
       "name": "Player 06-2",
       "username": "player_1012",
-      "country": "Faron",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Faron"
+      ]
     },
     "1013": {
       "user_id": 1013,
       "name": "Player 07-1",
       "username": "player_1013",
-      "country": "Galicia",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Galicia"
+      ]
     },
     "1014": {
       "user_id": 1014,
       "name": "Player 07-2",
       "username": "player_1014",
-      "country": "Galicia",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Galicia"
+      ]
     },
     "1015": {
       "user_id": 1015,
       "name": "Player 08-1",
       "username": "player_1015",
-      "country": "Helvetia",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Helvetia"
+      ]
     },
     "1016": {
       "user_id": 1016,
       "name": "Player 08-2",
       "username": "player_1016",
-      "country": "Helvetia",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Helvetia"
+      ]
     },
     "1017": {
       "user_id": 1017,
       "name": "Player 09-1",
       "username": "player_1017",
-      "country": "Illyria",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Illyria"
+      ]
     },
     "1018": {
       "user_id": 1018,
       "name": "Player 09-2",
       "username": "player_1018",
-      "country": "Illyria",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Illyria"
+      ]
     },
     "1019": {
       "user_id": 1019,
       "name": "Player 10-1",
       "username": "player_1019",
-      "country": "Jutland",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Jutland"
+      ]
     },
     "1020": {
       "user_id": 1020,
       "name": "Player 10-2",
       "username": "player_1020",
-      "country": "Jutland",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Jutland"
+      ]
     },
     "1021": {
       "user_id": 1021,
       "name": "Player 11-1",
       "username": "player_1021",
-      "country": "Karsia",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Karsia"
+      ]
     },
     "1022": {
       "user_id": 1022,
       "name": "Player 11-2",
       "username": "player_1022",
-      "country": "Karsia",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Karsia"
+      ]
     },
     "1023": {
       "user_id": 1023,
       "name": "Player 12-1",
       "username": "player_1023",
-      "country": "Lusitania",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Lusitania"
+      ]
     },
     "1024": {
       "user_id": 1024,
       "name": "Player 12-2",
       "username": "player_1024",
-      "country": "Lusitania",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Lusitania"
+      ]
     },
     "1025": {
       "user_id": 1025,
       "name": "Player 13-1",
       "username": "player_1025",
-      "country": "Moravia",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Moravia"
+      ]
     },
     "1026": {
       "user_id": 1026,
       "name": "Player 13-2",
       "username": "player_1026",
-      "country": "Moravia",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Moravia"
+      ]
     },
     "1027": {
       "user_id": 1027,
       "name": "Player 14-1",
       "username": "player_1027",
-      "country": "Nordland",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Nordland"
+      ]
     },
     "1028": {
       "user_id": 1028,
       "name": "Player 14-2",
       "username": "player_1028",
-      "country": "Nordland",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Nordland"
+      ]
     },
     "1029": {
       "user_id": 1029,
       "name": "Player 15-1",
       "username": "player_1029",
-      "country": "Orinth",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Orinth"
+      ]
     },
     "1030": {
       "user_id": 1030,
       "name": "Player 15-2",
       "username": "player_1030",
-      "country": "Orinth",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Orinth"
+      ]
     },
     "1031": {
       "user_id": 1031,
       "name": "Player 16-1",
       "username": "player_1031",
-      "country": "Pannonia",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Pannonia"
+      ]
     },
     "1032": {
       "user_id": 1032,
       "name": "Player 16-2",
       "username": "player_1032",
-      "country": "Pannonia",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Pannonia"
+      ]
     },
     "1033": {
       "user_id": 1033,
       "name": "Player 17-1",
       "username": "player_1033",
-      "country": "Quintara",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Quintara"
+      ]
     },
     "1034": {
       "user_id": 1034,
       "name": "Player 17-2",
       "username": "player_1034",
-      "country": "Quintara",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Quintara"
+      ]
     },
     "1035": {
       "user_id": 1035,
       "name": "Player 18-1",
       "username": "player_1035",
-      "country": "Ruthenia",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Ruthenia"
+      ]
     },
     "1036": {
       "user_id": 1036,
       "name": "Player 18-2",
       "username": "player_1036",
-      "country": "Ruthenia",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Ruthenia"
+      ]
     },
     "1037": {
       "user_id": 1037,
       "name": "Player 19-1",
       "username": "player_1037",
-      "country": "Sarmatia",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Sarmatia"
+      ]
     },
     "1038": {
       "user_id": 1038,
       "name": "Player 19-2",
       "username": "player_1038",
-      "country": "Sarmatia",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Sarmatia"
+      ]
     },
     "1039": {
       "user_id": 1039,
       "name": "Player 20-1",
       "username": "player_1039",
-      "country": "Thrace",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Thrace"
+      ]
     },
     "1040": {
       "user_id": 1040,
       "name": "Player 20-2",
       "username": "player_1040",
-      "country": "Thrace",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Thrace"
+      ]
     },
     "1041": {
       "user_id": 1041,
       "name": "Player 21-1",
       "username": "player_1041",
-      "country": "Umbria",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Umbria"
+      ]
     },
     "1042": {
       "user_id": 1042,
       "name": "Player 21-2",
       "username": "player_1042",
-      "country": "Umbria",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Umbria"
+      ]
     },
     "1043": {
       "user_id": 1043,
       "name": "Player 22-1",
       "username": "player_1043",
-      "country": "Valoria",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Valoria"
+      ]
     },
     "1044": {
       "user_id": 1044,
       "name": "Player 22-2",
       "username": "player_1044",
-      "country": "Valoria",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Valoria"
+      ]
     },
     "1045": {
       "user_id": 1045,
       "name": "Player 23-1",
       "username": "player_1045",
-      "country": "Wendia",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Wendia"
+      ]
     },
     "1046": {
       "user_id": 1046,
       "name": "Player 23-2",
       "username": "player_1046",
-      "country": "Wendia",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Wendia"
+      ]
     },
     "1047": {
       "user_id": 1047,
       "name": "Player 24-1",
       "username": "player_1047",
-      "country": "Xanthia",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Xanthia"
+      ]
     },
     "1048": {
       "user_id": 1048,
       "name": "Player 24-2",
       "username": "player_1048",
-      "country": "Xanthia",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Xanthia"
+      ]
     },
     "1049": {
       "user_id": 1049,
       "name": "Player 25-1",
       "username": "player_1049",
-      "country": "Ypres",
-      "language": "en"
+      "language": "en",
+      "registered": true,
+      "countries": [
+        "Ypres"
+      ]
     },
     "1050": {
       "user_id": 1050,
       "name": "Player 25-2",
       "username": "player_1050",
-      "country": "Ypres",
-      "language": "uk"
+      "language": "uk",
+      "registered": true,
+      "countries": [
+        "Ypres"
+      ]
     }
   },
   "trades": {
@@ -1390,7 +1729,10 @@
     "war_support": 55
   },
   "sequence": {
-    "trade_id": 41
+    "trade_id": 41,
+    "trade_completion_id": 0,
+    "event_fact_id": 0,
+    "war_id": 1
   },
   "admins": [
     1001
@@ -1486,6 +1828,8 @@
   "control_decisions": {
     "Aurelia": [
       {
+        "id": "legacy:Aurelia:1",
+        "revision": 1,
         "number": 1,
         "name": "Wartime mobilization",
         "description": "Expand industry while the Borealis war remains active.",
@@ -1503,6 +1847,7 @@
             "oil": -2
           }
         },
+        "effects": [],
         "conditions": [
           "factories >= 4",
           "global.tension >= 2",
@@ -1510,6 +1855,8 @@
         ]
       },
       {
+        "id": "legacy:Aurelia:2",
+        "revision": 1,
         "number": 2,
         "name": "Emergency détente",
         "description": "Unavailable until global tension is extreme.",
@@ -1522,6 +1869,7 @@
           "tension": -2
         },
         "country_resource_changes": {},
+        "effects": [],
         "conditions": [
           "global.tension >= 99"
         ]
@@ -1529,28 +1877,301 @@
     ],
     "Cyrene": [
       {
+        "id": "modern-reform",
+        "revision": 1,
         "number": 1,
-        "name": "Reserve programme",
-        "description": "A previously used decision retained for history coverage.",
+        "name": "modern-reform",
+        "description": "Generic diagnostic mechanic; diplomacy is manual.",
         "enabled": true,
         "max_uses": 2,
-        "resource_changes": {
-          "money": -50,
-          "steel": 2
-        },
+        "resource_changes": {},
         "global_changes": {},
         "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "set_resource",
+            "target": "acting",
+            "resource": "influence",
+            "value": 7
+          },
+          {
+            "type": "add_resource",
+            "target": {
+              "fixed": "Dalmatia"
+            },
+            "resource": "oil",
+            "value": 4
+          },
+          {
+            "type": "add_global",
+            "name": "tension",
+            "value": 3
+          }
+        ],
         "conditions": [
-          "money >= 50"
+          {
+            "all": [
+              {
+                "compare": {
+                  "left": {
+                    "resource": {
+                      "country": "acting",
+                      "name": "money"
+                    }
+                  },
+                  "op": ">=",
+                  "right": {
+                    "number": 500
+                  }
+                }
+              },
+              {
+                "any": [
+                  {
+                    "compare": {
+                      "left": {
+                        "resource": {
+                          "country": "acting",
+                          "name": "influence"
+                        }
+                      },
+                      "op": ">=",
+                      "right": {
+                        "number": 0
+                      }
+                    }
+                  },
+                  {
+                    "compare": {
+                      "left": {
+                        "resource": {
+                          "country": "acting",
+                          "name": "support"
+                        }
+                      },
+                      "op": ">=",
+                      "right": {
+                        "number": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "not": {
+                  "compare": {
+                    "left": {
+                      "global": "world_war"
+                    },
+                    "op": "==",
+                    "right": {
+                      "number": 1
+                    }
+                  }
+                }
+              }
+            ]
+          }
         ]
+      },
+      {
+        "id": "modern-coalition",
+        "revision": 1,
+        "number": 2,
+        "name": "modern-coalition",
+        "description": "Generic diagnostic mechanic; diplomacy is manual.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [],
+        "player_branch": {
+          "options": [
+            {
+              "id": "invest",
+              "label": {
+                "en": "Invest",
+                "uk": "Інвестувати"
+              },
+              "effects": [
+                {
+                  "type": "add_resource",
+                  "target": "acting",
+                  "resource": "influence",
+                  "value": -2
+                },
+                {
+                  "type": "add_resource",
+                  "target": {
+                    "binding": "t1"
+                  },
+                  "resource": "divisions",
+                  "value": 5
+                }
+              ]
+            },
+            {
+              "id": "reserve",
+              "label": {
+                "en": "Reserve",
+                "uk": "Резерв"
+              },
+              "effects": [
+                {
+                  "type": "add_resource",
+                  "target": "acting",
+                  "resource": "money",
+                  "value": 10
+                }
+              ]
+            }
+          ]
+        },
+        "approval_stages": [
+          {
+            "id": "partner",
+            "kind": "country_approval",
+            "country": "Dalmatia",
+            "accept_effects": [
+              {
+                "type": "add_resource",
+                "target": "acting",
+                "resource": "support",
+                "value": 1
+              }
+            ],
+            "decline_effects": [
+              {
+                "type": "add_resource",
+                "target": "acting",
+                "resource": "happiness",
+                "value": -1
+              }
+            ]
+          },
+          {
+            "id": "admin",
+            "kind": "admin_approval",
+            "accept_effects": [
+              {
+                "type": "add_resource",
+                "target": {
+                  "fixed": "Dalmatia"
+                },
+                "resource": "steel",
+                "value": 2
+              }
+            ],
+            "decline_effects": []
+          }
+        ],
+        "target_slots": [
+          {
+            "kind": "country",
+            "bindings": [
+              "t1"
+            ],
+            "min": 1,
+            "max": 1,
+            "allow_self": false
+          }
+        ]
+      },
+      {
+        "id": "modern-history",
+        "revision": 1,
+        "number": 3,
+        "name": "modern-history",
+        "description": "Generic diagnostic mechanic; diplomacy is manual.",
+        "enabled": true,
+        "max_uses": 0,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "support",
+            "value": 1
+          }
+        ],
+        "conditions": [
+          {
+            "all": [
+              {
+                "decision": {
+                  "country": "acting",
+                  "number": 1,
+                  "test": "count",
+                  "op": ">=",
+                  "value": 2
+                }
+              },
+              {
+                "completed_trade_count": {
+                  "country": "acting",
+                  "type": "standard",
+                  "op": ">=",
+                  "value": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "Faron": [
+      {
+        "id": "modern-mandatory-loss",
+        "revision": 1,
+        "number": 1,
+        "name": "modern-mandatory-loss",
+        "description": "Generic diagnostic mechanic; diplomacy is manual.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "factories",
+            "value": -2,
+            "clamp_at_zero": true
+          },
+          {
+            "type": "add_cap_exempt",
+            "target": "acting",
+            "resource": "divisions",
+            "value": 2
+          },
+          {
+            "type": "set_cap_exempt",
+            "target": "acting",
+            "resource": "ships",
+            "value": 4
+          },
+          {
+            "type": "deactivate_spirit",
+            "spirit_id": "modern-retire"
+          }
+        ],
+        "conditions": []
       }
     ]
   },
   "control_decision_choices": {},
   "control_decision_history": {
-    "Cyrene": {
-      "1": 1
-    }
+    "legacy_counts": {
+      "Cyrene": {
+        "1": 1
+      }
+    },
+    "uses": []
   },
   "scheduled_campaign_effects": [
     {
@@ -1681,6 +2302,25 @@
       "global_changes": {
         "world_market": 5
       }
+    },
+    {
+      "id": "modern-aid",
+      "name": "Coalition aid",
+      "enabled": true,
+      "scope": "country",
+      "target_mode": "selected",
+      "target_countries": [
+        "Cyrene",
+        "Dalmatia"
+      ],
+      "start_move": 1,
+      "end_move": 3,
+      "every_moves": 1,
+      "conditions": [],
+      "resource_changes": {
+        "money": 2
+      },
+      "global_changes": {}
     }
   ],
   "campaign_modifiers": [
@@ -1738,14 +2378,31 @@
       "conditions": [
         "global.tension >= 4"
       ]
+    },
+    {
+      "id": "modern-wartime",
+      "name": "War industry",
+      "enabled": true,
+      "target_mode": "one",
+      "target_countries": [
+        "Cyrene"
+      ],
+      "modifier_key": "factory_production",
+      "multiplier": 1.5,
+      "conditions": [
+        "at war with Dalmatia"
+      ]
     }
   ],
   "wars": {
     "Aurelia|Borealis": {
+      "id": "war 0",
       "countries": [
         "Aurelia",
         "Borealis"
       ],
+      "started_move": 1,
+      "ended_move": null,
       "started_at": 1700000000.0,
       "ended_at": null,
       "started_by": 1001,
@@ -1757,5 +2414,646 @@
     }
   },
   "text_overrides": {},
-  "locale_overrides": {}
+  "locale_overrides": {},
+  "completed_trades": {
+    "39": {
+      "trade_id": "39",
+      "from_country": "Cyrene",
+      "to_country": "Dalmatia",
+      "trade_type": "standard",
+      "offer_from": {
+        "money": 40
+      },
+      "offer_to": {
+        "steel": 1
+      },
+      "completed_move": null,
+      "completed_at": null,
+      "provenance": "legacy_standard_archive"
+    }
+  },
+  "completed_trade_coverage": {
+    "status": "incomplete_before_cutover",
+    "cutover_at": 1700000000.0
+  },
+  "event_facts": {},
+  "event_fact_coverage": {
+    "status": "incomplete_before_cutover",
+    "cutover_move": 1,
+    "cutover_sequence": 0
+  },
+  "spirit_timer_anchors": {},
+  "world_war": 0,
+  "wt_thresholds": {
+    "25": {
+      "revision": 1,
+      "effects": {
+        "money": -100
+      }
+    },
+    "50": {
+      "revision": 1,
+      "effects": {
+        "happiness": -15
+      },
+      "building_base_increment": 50
+    },
+    "75": {
+      "revision": 1,
+      "effects": {
+        "money": -150,
+        "divisions": 20,
+        "ships": 10
+      }
+    },
+    "100": {
+      "revision": 1,
+      "effects": {
+        "factories": -3,
+        "military_factories": 1,
+        "happiness": -20
+      }
+    }
+  },
+  "wt_threshold_receipts": {},
+  "resolutions": {},
+  "trigger_definitions": {
+    "modern-opening": {
+      "id": "modern-opening",
+      "revision": 1,
+      "name": "opening",
+      "enabled": true,
+      "source": {
+        "kind": "opening_move",
+        "country": "Cyrene",
+        "move": 1
+      },
+      "conditions": [
+        {
+          "spirit": {
+            "id": "modern-industry",
+            "state": "active"
+          }
+        }
+      ],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_opening",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-blocked": {
+      "id": "modern-blocked",
+      "revision": 1,
+      "name": "blocked",
+      "enabled": true,
+      "source": {
+        "kind": "opening_move",
+        "country": "Cyrene",
+        "move": 1
+      },
+      "conditions": [
+        {
+          "spirit": {
+            "id": "modern-industry",
+            "state": "inactive"
+          }
+        }
+      ],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_blocked",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-access": {
+      "id": "modern-access",
+      "revision": 1,
+      "name": "access",
+      "enabled": true,
+      "source": {
+        "kind": "opening_move",
+        "country": "Estoria",
+        "move": 8
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "set_country_flag",
+            "target": "acting",
+            "flag": "can_trade",
+            "value": true
+          },
+          {
+            "type": "activate_spirit",
+            "spirit_id": "modern-access-spirit"
+          }
+        ]
+      }
+    },
+    "modern-activation": {
+      "id": "modern-activation",
+      "revision": 1,
+      "name": "activation",
+      "enabled": true,
+      "source": {
+        "kind": "spirit_changed",
+        "country": "Cyrene",
+        "repeat": "once",
+        "spirit_id": "modern-seasonal",
+        "active": true
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_activation",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-tick": {
+      "id": "modern-tick",
+      "revision": 1,
+      "name": "tick",
+      "enabled": true,
+      "source": {
+        "kind": "spirit_tick",
+        "country": "Cyrene",
+        "spirit_id": "modern-seasonal",
+        "anchor": "campaign",
+        "first_move": 2,
+        "interval_moves": 1
+      },
+      "conditions": [],
+      "action": {
+        "kind": "resolution",
+        "title": {
+          "en": "Seasonal supply",
+          "uk": "Сезонне постачання"
+        },
+        "description": {
+          "en": "Choose a grant",
+          "uk": "Оберіть допомогу"
+        },
+        "stages": [
+          {
+            "id": "choice",
+            "kind": "choice",
+            "scope": {
+              "kind": "country",
+              "country": "Cyrene"
+            },
+            "options": [
+              {
+                "id": "yes",
+                "label": {
+                  "en": "Take",
+                  "uk": "Взяти"
+                },
+                "result": "success",
+                "effects": [
+                  {
+                    "type": "add_resource",
+                    "target": "acting",
+                    "resource": "influence",
+                    "value": 3
+                  }
+                ]
+              },
+              {
+                "id": "no",
+                "label": {
+                  "en": "Decline",
+                  "uk": "Відхилити"
+                },
+                "result": "failure",
+                "effects": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "modern-worldwar": {
+      "id": "modern-worldwar",
+      "revision": 1,
+      "name": "worldwar",
+      "enabled": true,
+      "source": {
+        "kind": "world_war_changed",
+        "country": "Cyrene",
+        "repeat": "once",
+        "to": 1
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_worldwar",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-warstart": {
+      "id": "modern-warstart",
+      "revision": 1,
+      "name": "warstart",
+      "enabled": true,
+      "source": {
+        "kind": "war_started",
+        "country": "Cyrene",
+        "with": "Dalmatia"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_warstart",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-warend": {
+      "id": "modern-warend",
+      "revision": 1,
+      "name": "warend",
+      "enabled": true,
+      "source": {
+        "kind": "war_ended",
+        "country": "Cyrene",
+        "with": "Dalmatia"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_warend",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-worldwaractive": {
+      "id": "modern-worldwaractive",
+      "revision": 1,
+      "name": "worldwaractive",
+      "enabled": true,
+      "source": {
+        "kind": "world_war_war_active",
+        "country": "Cyrene",
+        "with": "Dalmatia"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_worldwaractive",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-duration": {
+      "id": "modern-duration",
+      "revision": 1,
+      "name": "duration",
+      "enabled": true,
+      "source": {
+        "kind": "war_duration",
+        "country": "Cyrene",
+        "with": "Dalmatia",
+        "minimum_moves": 2,
+        "repeat": "each_move"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_duration",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-threshold": {
+      "id": "modern-threshold",
+      "revision": 1,
+      "name": "threshold",
+      "enabled": true,
+      "source": {
+        "kind": "wt_threshold_fired",
+        "country": "Cyrene",
+        "threshold": "25"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_threshold",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-requested": {
+      "id": "modern-requested",
+      "revision": 1,
+      "name": "requested",
+      "enabled": true,
+      "source": {
+        "kind": "resource_gain",
+        "country": "Cyrene",
+        "threshold": 10,
+        "repeat": "each_threshold",
+        "resource": "happiness",
+        "pool": "regular",
+        "accumulation": "positive_requested_per_move",
+        "source_kinds": [
+          "admin_resource"
+        ]
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_requested",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-construction": {
+      "id": "modern-construction",
+      "revision": 1,
+      "name": "construction",
+      "enabled": true,
+      "source": {
+        "kind": "construction_count",
+        "country": "Cyrene",
+        "threshold": 2,
+        "repeat": "each_threshold",
+        "types": [
+          "factories",
+          "military_factories",
+          "shipyards"
+        ]
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_construction",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-trade": {
+      "id": "modern-trade",
+      "revision": 1,
+      "name": "trade",
+      "enabled": true,
+      "source": {
+        "kind": "completed_trade_count",
+        "country": "Cyrene",
+        "threshold": 1,
+        "repeat": "each_threshold",
+        "types": [
+          "standard"
+        ],
+        "counterparty": "Dalmatia"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_trade",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-exempt": {
+      "id": "modern-exempt",
+      "revision": 1,
+      "name": "exempt",
+      "enabled": true,
+      "source": {
+        "kind": "resource_gain",
+        "country": "Cyrene",
+        "threshold": 20,
+        "repeat": "each_threshold",
+        "resource": "divisions",
+        "pool": "cap_exempt",
+        "accumulation": "positive_requested_per_move",
+        "source_kinds": [
+          "deal_purchase"
+        ]
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_exempt",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "modern-decision": {
+      "id": "modern-decision",
+      "revision": 1,
+      "name": "decision",
+      "enabled": true,
+      "source": {
+        "kind": "decision_used",
+        "country": "Cyrene",
+        "decision_id": "modern-reform"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_decision",
+            "value": 1
+          }
+        ]
+      },
+      "delay_moves": 1
+    },
+    "modern-delayed": {
+      "id": "modern-delayed",
+      "revision": 1,
+      "name": "delayed",
+      "enabled": true,
+      "source": {
+        "kind": "decision_used",
+        "country": "Cyrene",
+        "decision_id": "modern-reform"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "signal_delayed",
+            "value": 1
+          }
+        ]
+      },
+      "delay_moves": 2
+    }
+  },
+  "trigger_occurrences": {},
+  "trigger_counter_progress": {
+    "modern-requested": {
+      "revision": 1,
+      "cutover_event_fact_id": 0,
+      "cutover_trade_sequence": 0,
+      "event_coverage": "incomplete_before_cutover",
+      "trade_coverage": "incomplete_before_cutover",
+      "move": null,
+      "remainder": 0,
+      "total": 0,
+      "last_event_fact_id": 0,
+      "last_trade_sequence": 0
+    },
+    "modern-construction": {
+      "revision": 1,
+      "cutover_event_fact_id": 0,
+      "cutover_trade_sequence": 0,
+      "event_coverage": "incomplete_before_cutover",
+      "trade_coverage": "incomplete_before_cutover",
+      "move": null,
+      "remainder": 0,
+      "total": 0,
+      "last_event_fact_id": 0,
+      "last_trade_sequence": 0
+    },
+    "modern-trade": {
+      "revision": 1,
+      "cutover_event_fact_id": 0,
+      "cutover_trade_sequence": 0,
+      "event_coverage": "incomplete_before_cutover",
+      "trade_coverage": "incomplete_before_cutover",
+      "move": null,
+      "remainder": 0,
+      "total": 0,
+      "last_event_fact_id": 0,
+      "last_trade_sequence": 0
+    },
+    "modern-exempt": {
+      "revision": 1,
+      "cutover_event_fact_id": 0,
+      "cutover_trade_sequence": 0,
+      "event_coverage": "incomplete_before_cutover",
+      "trade_coverage": "incomplete_before_cutover",
+      "move": null,
+      "remainder": 0,
+      "total": 0,
+      "last_event_fact_id": 0,
+      "last_trade_sequence": 0
+    }
+  },
+  "spirits": {
+    "modern-industry": {
+      "id": "modern-industry",
+      "revision": 1,
+      "country": "Cyrene",
+      "name": "modern-industry",
+      "description": "Admin managed generic Spirit.",
+      "active": true,
+      "modifiers": {
+        "factory_production": 1.2
+      }
+    },
+    "modern-seasonal": {
+      "id": "modern-seasonal",
+      "revision": 1,
+      "country": "Cyrene",
+      "name": "modern-seasonal",
+      "description": "Admin managed generic Spirit.",
+      "active": false,
+      "modifiers": {
+        "factory_cost_multiplier": 0.5
+      }
+    },
+    "modern-retire": {
+      "id": "modern-retire",
+      "revision": 1,
+      "country": "Faron",
+      "name": "modern-retire",
+      "description": "Generic lifecycle diagnostic.",
+      "active": true,
+      "modifiers": {}
+    },
+    "modern-access-spirit": {
+      "id": "modern-access-spirit",
+      "revision": 1,
+      "country": "Estoria",
+      "name": "modern-access-spirit",
+      "description": "Generic lifecycle diagnostic.",
+      "active": false,
+      "modifiers": {}
+    }
+  },
+  "retired_spirit_ids": [],
+  "long_war_penalty_receipts": {},
+  "campaign_state_seen": true
 }

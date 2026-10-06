@@ -85,7 +85,7 @@ async def _confirm_self_test(query, translate: Translator) -> None:
             "sysadmin_panel",
             "self_test_confirmation",
             default=(
-                "⚠️ This diagnostic uses isolated legacy and 1910 Phase 7 "
+                "⚠️ This diagnostic uses isolated load, modern campaign and WT/war "
                 "scenarios. It does not use or modify the active game "
                 "database and does not connect to Cloudflare R2. It may briefly "
                 "use CPU while it runs."
@@ -100,9 +100,11 @@ def _milliseconds(nanoseconds: int) -> str:
 
 
 def _pass_message(report: SimulationReport, translate: Translator) -> str:
-    move_timings = "; ".join(
-        f"#{timing.move_number} {_milliseconds(timing.duration_ns)} ms"
-        for timing in report.move_timings
+    durations = [timing.duration_ns for timing in report.move_timings]
+    move_timings = translate(
+        "sysadmin_panel", "self_test_move_timings",
+        mean_ms=_milliseconds(int(sum(durations) / len(durations)) if durations else 0),
+        max_ms=_milliseconds(max(durations, default=0)),
     )
     counts = report.operation_counts
     message = translate(
@@ -114,6 +116,8 @@ def _pass_message(report: SimulationReport, translate: Translator) -> str:
             "Timings: total {total_ms} ms; initialization/load {load_ms} ms; "
             "Telegram routing {telegram_ms} ms; admin {admin_ms} ms; purchase "
             "{purchase_ms} ms; deal {deal_ms} ms; trade {trade_ms} ms\n"
+            "Persistence: save {save_ms} ms; reload {reload_ms} ms\n"
+            "Mechanics: Trigger transactions {trigger_ms} ms; Resolution responses {resolution_ms} ms\n"
             "Per move: {move_timings}\n"
             "Storage: {local_saves} local saves; remote uploads/downloads "
             "{remote_uploads}/{remote_downloads}\n"
@@ -129,6 +133,10 @@ def _pass_message(report: SimulationReport, translate: Translator) -> str:
         purchase_ms=_milliseconds(report.purchase_ns),
         deal_ms=_milliseconds(report.deal_purchase_ns),
         trade_ms=_milliseconds(report.trade_ns),
+        save_ms=_milliseconds(report.persistence_save_ns),
+        reload_ms=_milliseconds(report.persistence_reload_ns),
+        trigger_ms=_milliseconds(report.trigger_processing_ns),
+        resolution_ms=_milliseconds(report.resolution_processing_ns),
         move_timings=move_timings,
         local_saves=counts.get("local_database_saves", 0),
         remote_uploads=counts.get("remote_uploads", 0),
@@ -136,6 +144,16 @@ def _pass_message(report: SimulationReport, translate: Translator) -> str:
         digest=report.final_state_sha256[:16],
     )
     phase7 = report.phase7_projection
+    if report.modern_projection:
+        message += "\n" + translate(
+            "sysadmin_panel", "self_test_modern",
+            countries=counts.get("modern_countries", 0),
+            players=counts.get("modern_players", 0),
+            checkpoints=len(report.modern_projection["checkpoints"]),
+            triggers=counts.get("trigger_occurrences", 0),
+            resolutions=counts.get("resolutions_created", 0),
+            trades=counts.get("trade_executions", 0),
+        )
     return message + "\n" + translate(
         "sysadmin_panel", "self_test_phase7",
         stages=len(phase7["stages"]),

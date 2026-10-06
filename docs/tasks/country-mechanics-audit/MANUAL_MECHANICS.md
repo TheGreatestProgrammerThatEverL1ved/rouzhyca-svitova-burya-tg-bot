@@ -16,7 +16,7 @@ This file does **not** replace the full country descriptions. Manual/political/c
 
 - **PERMANENT MANUAL** — intentionally stays outside automated bot logic.
 - **TEMP MANUAL → Trigger v2** — manually handled until Trigger v2 replaces/extends Trigger v1.
-- **LOW-PRIORITY MANUAL FOR NOW** — deliberately deferred; see `TODO_LOW_PRIORITY.md`.
+- **MANUAL UNTIL STEP: LAST** — deliberately deferred; see `TODO_LOW_PRIORITY.md`.
 - **IN-BOT HUMAN APPROVAL** — a human decides through the bot. This is not an outside-bot resource edit; the bot consumes/resolves the decision and applies configured branches/effects.
 
 ## Cross-cutting manual boundaries
@@ -301,8 +301,8 @@ Automatic:
 
 ## Російська імперія
 
-### National Spirit — `Колос на глиняних ногах` — LOW-PRIORITY MANUAL FOR NOW
-- max 2 infrastructure/construction purchases per move remains manually enforced until the generic construction-limit feature is added.
+### National Spirit — `Колос на глиняних ногах` — MANUAL UNTIL STEP: LAST
+- max 2 infrastructure/construction purchases per move remains manually enforced until **Step: Last**; no automation before release.
 
 ### National Spirit — `Тюрма народів`
 TEMP MANUAL → Trigger v2:
@@ -660,13 +660,13 @@ Corrected text:
 
 ## Сербія
 
-### National Spirit — `Сербський націоналізм` — LOW-PRIORITY MANUAL FOR NOW
-Entire spirit remains manual for now.
-Possible future automation is intentionally deferred.
+### National Spirit — `Сербський націоналізм` — MANUAL UNTIL STEP: LAST
+Entire spirit remains manual until **Step: Last**.
+Possible future automation is excluded from release preparation.
 
-### National Spirit — `Порохова бочка` — LOW-PRIORITY MANUAL FOR NOW
-Entire spirit remains manual for now.
-Possible Trigger/branch automation is intentionally deferred.
+### National Spirit — `Порохова бочка` — MANUAL UNTIL STEP: LAST
+Entire spirit remains manual until **Step: Last**.
+Possible Trigger/branch automation is excluded from release preparation.
 Combat efficiency remains permanently manual.
 
 ### National Spirit — `Всі сили для домовини!` — MIXED
@@ -1063,7 +1063,8 @@ Current TEMP MANUAL → Trigger v2 items include at least:
 - Greece — automatic part of `Діти Ерени`;
 - Poland — `Підтримка еліти` event/cumulative counters.
 
-## Low-priority board
+## Low-priority board — Step: Last
+All three items below remain manual until **Step: Last**, after release preparation.
 See `TODO_LOW_PRIORITY.md`:
 - Russia — construction/infrastructure purchase limit from `Колос на глиняних ногах`;
 - Serbia — possible future automation of `Сербський націоналізм`;

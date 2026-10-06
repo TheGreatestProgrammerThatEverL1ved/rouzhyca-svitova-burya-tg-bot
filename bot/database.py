@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 
 from .config import (
@@ -936,14 +936,11 @@ class Database:
         require_playable_country_name(country.get("name"))
 
         def mutator(data: Dict[str, Any]) -> None:
-            record = deepcopy(country)
+            record = fresh_country_record(country)
+            record.setdefault("name", name)
             if record.get("players") not in (None, []):
                 raise ValueError("country players are derived from player ownership")
             record["players"] = []
-            record.setdefault("national_goal", "")
-            record.setdefault("description", "")
-            record.setdefault("cap_exempt", {"divisions": 0, "ships": 0})
-            record.setdefault("can_trade", True)
             data["countries"][name] = record
             rebuild_reverse_index(data)
 
@@ -1223,6 +1220,28 @@ class Database:
         return bool(self._had_tradable_resources_key)
 
 
+def fresh_country_record(country: Mapping[str, Any]) -> Dict[str, Any]:
+    """Complete new records without migrating existing campaigns or adding events."""
+    from .domain.resources import BASE_RESOURCES
+
+    record = deepcopy(dict(country))
+    record["resources"] = {
+        **dict.fromkeys(BASE_RESOURCES, 0), **record.get("resources", {}),
+    }
+    modifiers = record.get("modifiers", {})
+    if "factory_production" not in modifiers and "income_multiplier" in modifiers:
+        modifiers = {**modifiers, "factory_production": modifiers["income_multiplier"]}
+    record["modifiers"] = {**CountryModifiers().dict(), **modifiers}
+    record["cap_exempt"] = normalize_cap_exempt(record.get("cap_exempt", {}))
+    for key, default in (
+        ("flag", "🏳️"), ("can_trade", True), ("resource_caps", {}),
+        ("extra_resources", {}), ("disabled_resources", []), ("deals", []),
+        ("description", ""), ("national_goal", ""), ("players", []),
+    ):
+        record.setdefault(key, default)
+    return record
+
+
 def country_record_from_template(
     template: CountryConfig, default_modifiers: CountryModifiers
 ) -> Dict[str, Any]:
@@ -1234,14 +1253,13 @@ def country_record_from_template(
         if template.modifiers is not None
         else default_modifiers.dict()
     )
-    return {
+    return fresh_country_record({
         "name": template.name,
         "flag": template.flag,
         "resources": dict(template_data.get("resources", {})),
         "cap_exempt": normalize_cap_exempt(template.cap_exempt),
         "can_trade": template.can_trade,
-        **({"resource_caps": resource_caps_to_dict(template.resource_caps)}
-           if template.resource_caps else {}),
+        "resource_caps": resource_caps_to_dict(template.resource_caps),
         "description": template_data.get("description", ""),
         "extra_resources": dict(template_data.get("extra_resources", {})),
         "disabled_resources": list(template_data.get("disabled_resources", [])),
@@ -1249,7 +1267,7 @@ def country_record_from_template(
         "modifiers": modifiers,
         "national_goal": template_data.get("national_goal", ""),
         "players": [],
-    }
+    })
 
 
 def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> bool:
@@ -1485,5 +1503,6 @@ __all__ = [
     "DATA_PATH",
     "SeedPlayerOwnershipConflictError",
     "country_record_from_template",
+    "fresh_country_record",
     "initialise_from_config",
 ]

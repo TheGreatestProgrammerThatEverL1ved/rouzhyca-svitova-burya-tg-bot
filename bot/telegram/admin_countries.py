@@ -17,7 +17,7 @@ from telegram.ext import ContextTypes
 
 from ..application import OwnershipService
 from ..application.admin_resources import AdminResourceService
-from ..config import BotConfig
+from ..config import BotConfig, CountryConfig
 from ..database import Database, country_record_from_template
 from ..domain.wt_rules import global_values
 from ..domain.expressions import (
@@ -292,17 +292,10 @@ async def _handle_custom_country_input(
             )
             return
 
-        country_data = {
-            "name": name,
-            "flag": flag_value,
-            "resources": dict(config.default_country),
-            "description": "",
-            "extra_resources": {},
-            "disabled_resources": [],
-            "modifiers": config.default_modifiers.dict(),
-            "national_goal": "",
-            "players": [],
-        }
+        country_data = country_record_from_template(
+            CountryConfig(name=name, flag=flag_value, resources=config.default_country),
+            config.default_modifiers,
+        )
         actor = actor_from_user(getattr(message, "from_user", None), role="admin")
         timestamp = time.time()
         db.create_country(name, country_data)
@@ -736,17 +729,10 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
         while candidate in snapshot.get("countries", {}):
             counter += 1
             candidate = f"{base_name} {counter}"
-        country_data = {
-            "name": candidate,
-            "flag": "🏳️",
-            "resources": dict(config.default_country),
-            "description": "",
-            "extra_resources": {},
-            "disabled_resources": [],
-            "modifiers": config.default_modifiers.dict(),
-            "national_goal": "",
-            "players": [],
-        }
+        country_data = country_record_from_template(
+            CountryConfig(name=candidate, flag="🏳️", resources=config.default_country),
+            config.default_modifiers,
+        )
         actor = actor_from_user(query.from_user, role="admin")
         timestamp = time.time()
         db.create_country(candidate, country_data)

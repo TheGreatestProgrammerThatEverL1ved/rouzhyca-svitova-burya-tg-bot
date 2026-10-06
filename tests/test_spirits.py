@@ -337,6 +337,7 @@ def test_spirit_id_cannot_reuse_historical_reference(tmp_path):
 
 def test_production_cost_and_cap_consumers_use_spirit_snapshot(tmp_path):
     db, service = world(tmp_path)
+    static_modifiers = db.snapshot()["countries"]["A"]["modifiers"]
     db.commit(lambda state: state["countries"]["A"]["resources"].update(
         money=0, factories=1, divisions=30))
     service.save(actor_user_id=10, candidate=spirit(modifiers={
@@ -360,7 +361,7 @@ def test_production_cost_and_cap_consumers_use_spirit_snapshot(tmp_path):
     assert move.state["countries"]["A"]["resources"]["divisions"] == 10
     assert move.state["spirits"]["spirit-x"]["active"] is False
     assert resolve_effective_modifiers(db.snapshot(), "A")["factory_production"] == 1
-    assert db.snapshot()["countries"]["A"]["modifiers"] == {}
+    assert db.snapshot()["countries"]["A"]["modifiers"] == static_modifiers
 
     db.commit(lambda state: state["countries"]["A"]["resources"].update(money=200))
     assert CountryService(db).purchase_building(
@@ -451,6 +452,7 @@ def test_modifier_composition_and_snapshot_consumers(tmp_path):
     db, service = world(tmp_path)
     db.commit(lambda state: state["countries"]["A"]["modifiers"].update(
         factory_production=1.5, factory_cost_multiplier=2, division_cap_multiplier=2))
+    static_modifiers = db.snapshot()["countries"]["A"]["modifiers"]
     db.commit(lambda state: state["campaign_modifiers"].append({
         "id": "campaign-x", "name": "Campaign", "enabled": True,
         "target_mode": "one", "target_countries": ["A"],
@@ -468,9 +470,7 @@ def test_modifier_composition_and_snapshot_consumers(tmp_path):
     assert resolve_all_effective_modifiers(snapshot)["A"] == effective
     assert purchase_cost({"factories": 200}, {}, effective, "factories",
                          "factory_cost_multiplier") == 200
-    assert snapshot["countries"]["A"]["modifiers"] == {
-        "factory_production": 1.5, "factory_cost_multiplier": 2,
-        "division_cap_multiplier": 2}
+    assert snapshot["countries"]["A"]["modifiers"] == static_modifiers
     service.set_active(actor_user_id=10, spirit_id="spirit-x", active=False,
                        expected_revision=1)
     assert resolve_effective_modifiers(db.snapshot(), "A")["factory_production"] == 9
