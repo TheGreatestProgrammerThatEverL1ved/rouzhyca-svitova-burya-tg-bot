@@ -3,7 +3,9 @@ from __future__ import annotations
 import math
 from typing import Any, Mapping, MutableMapping, Optional, Protocol
 
-from .resources import resource_storage, resource_value, is_reserved_pool_name
+from .resources import (
+    INFRASTRUCTURE_RESOURCES, resource_storage, resource_value, is_reserved_pool_name,
+)
 from .wt_rules import building_base_increment
 
 
@@ -144,4 +146,4 @@ def enforce_caps(
             current = max(current, minimum)
         if maximum is not None:
             current = min(current, maximum)
-        storage[resource] = current
+        storage[resource] = max(0, current) if resource in INFRASTRUCTURE_RESOURCES else current

@@ -8,7 +8,7 @@ from .campaign_effects import apply_scheduled_effects
 from .campaign_modifiers import resolve_all_effective_modifiers
 from .state_changes import apply_changes, condition_failures, projection_has_negative
 from .economy import calculate_production, enforce_caps
-from .resources import BASE_RESOURCES, apply_resource_change, resource_value
+from .resources import BASE_RESOURCES, apply_resource_change, resource_value, repair_infrastructure
 from .decision_history import append_use, count as decision_use_count, legacy_definition_id
 from .target_slots import normalize_runtime_definition
 from .triggers import decision_use_scheduling_issue, schedule_decision_use
@@ -63,6 +63,8 @@ def resolve_move(
     validate_branch: Callable[[dict[str, Any], str, Mapping[str, Any], int], str | None] | None = None,
 ) -> MoveResult:
     state = deepcopy(source)
+    for country in state.get("countries", {}).values():
+        repair_infrastructure(country)
     move = current_move(state)
     first_event = state.get("sequence", {}).get("event_fact_id", 0)
     tracked = ("money", "divisions", "ships")

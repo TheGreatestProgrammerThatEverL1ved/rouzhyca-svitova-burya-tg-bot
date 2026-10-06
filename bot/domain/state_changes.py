@@ -7,7 +7,8 @@ from functools import lru_cache
 from typing import Any, Mapping, Optional
 
 from .resources import (
-    MILITARY_RESOURCES, cap_exempt_balance, resource_value, total_military_strength,
+    MILITARY_RESOURCES, INFRASTRUCTURE_RESOURCES, cap_exempt_balance,
+    resource_value, total_military_strength,
 )
 from .structured_conditions import ConditionError, EvaluationContext, evaluate_tree
 from .wars import NON_PLAYER_COUNTRY
@@ -336,8 +337,9 @@ def projection_has_negative(
         info = state.get("countries", {}).get(target, {})
         if any(
             (total_military_strength(info, resource) if resource in MILITARY_RESOURCES
-             else resource_value(info, resource)) + int(delta) < 0
+            else resource_value(info, resource)) + int(delta) < 0
             for resource, delta in values.items()
+            if resource not in INFRASTRUCTURE_RESOURCES
         ):
             return True
     return False

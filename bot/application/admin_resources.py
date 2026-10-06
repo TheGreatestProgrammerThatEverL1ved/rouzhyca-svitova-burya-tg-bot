@@ -14,7 +14,7 @@ from ..database import Database
 from ..domain.campaign_modifiers import resolve_all_effective_modifiers, resolve_effective_modifiers
 from ..domain.event_facts import mark_recovery_cutover, resource_change
 from ..domain.resources import (
-    MILITARY_RESOURCES, apply_resource_change, cap_exempt_balance,
+    MILITARY_RESOURCES, INFRASTRUCTURE_RESOURCES, apply_resource_change, cap_exempt_balance,
     change_cap_exempt, total_military_strength,
 )
 from ..resource_filters import resource_storage_for_country
@@ -51,6 +51,8 @@ class AdminResourceService:
                 except (TypeError, ValueError):
                     before = 0
                 values[resource] = before + delta
+                if resource in INFRASTRUCTURE_RESOURCES:
+                    values[resource] = max(0, values[resource])
             if caps or record.get("resource_caps"):
                 payload = dict(record)
                 payload.setdefault("name", country)
@@ -119,6 +121,8 @@ class AdminResourceService:
                     except (TypeError, ValueError):
                         before = 0
                     values[resource] = before + country_delta
+                    if resource in INFRASTRUCTURE_RESOURCES:
+                        values[resource] = max(0, values[resource])
                 before_values[country_name] = before
                 intended[country_name] = country_delta
                 adjusted.append(country_name)

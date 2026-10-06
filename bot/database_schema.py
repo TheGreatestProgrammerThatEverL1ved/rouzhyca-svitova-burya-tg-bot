@@ -21,7 +21,7 @@ from .domain.spirits import normalize_spirits
 from .domain.decision_branches import normalize_player_branch
 from .domain.decision_approvals import normalize_approval_stages
 from .domain.target_slots import normalize_runtime_definition
-from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names
+from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names, repair_infrastructure
 from .domain.country_flags import trade_access
 from .domain.completed_trades import migrate_legacy, valid_completion
 from .domain.event_facts import valid_fact
@@ -717,6 +717,8 @@ class DatabaseNormalizer:
                     entry["resource_caps"] = country_caps
                     pending_write = True
                 validate_reserved_resource_names(entry)
+                if repair_infrastructure(entry):
+                    pending_write = True
                 access = trade_access(entry)
                 if "can_trade" not in entry:
                     entry["can_trade"] = access

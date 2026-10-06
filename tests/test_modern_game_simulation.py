@@ -43,12 +43,27 @@ def test_modern_scenario_detects_broken_mechanic(tmp_path, mechanic, expected):
             "accept_effects"
         ][0]["value"] = 2
     elif mechanic == "mandatory":
-        initial["control_decisions"]["Faron"][0]["effects"][0]["clamp_at_zero"] = False
+        # Infrastructure reductions always clamp now; an invalid negative exact
+        # assignment must still be rejected rather than becoming a free cost.
+        effect = initial["control_decisions"]["Faron"][0]["effects"][0]
+        effect["type"] = "set_resource"
+        effect.pop("clamp_at_zero")
     else:
         initial["spirits"]["modern-industry"]["modifiers"]["factory_production"] = 1.3
     with pytest.raises(SimulationInvariantError, match=expected):
         run_current_campaign(initial, tmp_path / "modern.json")
     assert json.loads(FIXTURE.read_text()) != initial
+
+
+@pytest.mark.parametrize("flag", [False, None])
+def test_modern_mandatory_infrastructure_loss_cannot_disable_zero_clamp(tmp_path, flag):
+    initial = json.loads(FIXTURE.read_text())
+    effect = initial["control_decisions"]["Faron"][0]["effects"][0]
+    if flag is None:
+        effect.pop("clamp_at_zero")
+    else:
+        effect["clamp_at_zero"] = flag
+    run_current_campaign(initial, tmp_path / "modern.json")
 
 
 @pytest.mark.parametrize(

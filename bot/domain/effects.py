@@ -5,7 +5,8 @@ from copy import deepcopy
 from typing import Any, Mapping
 
 from .resources import (
-    BASE_RESOURCES, MILITARY_RESOURCES, apply_resource_change, cap_exempt_balance,
+    BASE_RESOURCES, MILITARY_RESOURCES, INFRASTRUCTURE_RESOURCES,
+    apply_resource_change, cap_exempt_balance,
     change_cap_exempt, resource_value, set_resource_total,
     total_military_strength, is_reserved_pool_name,
 )
@@ -247,7 +248,8 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                       else int(storage_values[resource]))
         after = value if kind in {"set_resource", "set_cap_exempt"} else before + value
         applied_value = value
-        if operation.get("clamp_at_zero"):
+        if operation.get("clamp_at_zero") or (
+                kind == "add_resource" and resource in INFRASTRUCTURE_RESOURCES):
             after = max(0, after)
             applied_value = after - before
         if kind in {"set_resource", "set_cap_exempt"} and after < 0:

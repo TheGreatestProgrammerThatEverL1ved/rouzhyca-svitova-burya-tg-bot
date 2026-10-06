@@ -8,10 +8,30 @@ BASE_RESOURCES = [
 ]
 MILITARY_RESOURCE_ORDER = ("divisions", "ships")
 MILITARY_RESOURCES = frozenset(MILITARY_RESOURCE_ORDER)
+INFRASTRUCTURE_RESOURCES = frozenset({"factories", "military_factories", "shipyards"})
 
 
 class ResourceBalanceError(ValueError):
     pass
+
+
+def repair_infrastructure(country: MutableMapping[str, Any]) -> bool:
+    """Repair legacy/recovered losses without changing other resource balances."""
+    changed = False
+    for field in ("resources", "extra_resources"):
+        values = country.get(field, {})
+        for resource in INFRASTRUCTURE_RESOURCES & values.keys():
+            if float(values[resource]) < 0:
+                values[resource] = 0
+                changed = True
+    return changed
+
+
+def validate_infrastructure(country: Mapping[str, Any]) -> None:
+    for field in ("resources", "extra_resources"):
+        for resource, value in country.get(field, {}).items():
+            if resource in INFRASTRUCTURE_RESOURCES and float(value) < 0:
+                raise ResourceBalanceError(f"negative infrastructure: {resource}")
 
 
 def is_reserved_pool_name(resource: Any) -> bool:
@@ -121,5 +141,7 @@ def apply_resource_change(
         return total_military_strength(country, resource)
     storage = resource_storage(country, resource)
     updated = int(storage.get(resource, 0)) + int(change)
+    if resource in INFRASTRUCTURE_RESOURCES:
+        updated = max(0, updated)
     storage[resource] = updated
     return updated

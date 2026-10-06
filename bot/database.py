@@ -39,7 +39,10 @@ from .domain.ownership import (
 from .domain.decisions import normalize_decision
 from .domain.decision_history import count as decision_use_count, history as decision_history
 from .domain.event_facts import mark_recovery_cutover
-from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names
+from .domain.resources import (
+    normalize_cap_exempt, repair_infrastructure, validate_infrastructure,
+    validate_reserved_resource_names,
+)
 from .domain.country_flags import trade_access
 from .domain.wt_rules import (DEFAULT_THRESHOLDS, apply_wt_transition,
                               validate_receipts, validate_thresholds)
@@ -211,7 +214,7 @@ class Database:
             raise ValueError("invalid event mode")
         data = deepcopy(DEFAULT_DB)
         for key, value in snapshot.items():
-            data[key] = value
+            data[key] = deepcopy(value)
         for key in ("completed_trades", "completed_trade_coverage",
                     "event_facts", "event_fact_coverage", "spirit_timer_anchors"):
             if key not in snapshot:
@@ -268,6 +271,7 @@ class Database:
                         country["resource_caps"] = normalize_country_resource_caps(
                             country, next_data.get("resource_caps", {}))
                     validate_reserved_resource_names(country)
+                    validate_infrastructure(country)
                     country["cap_exempt"] = normalize_cap_exempt(country.get("cap_exempt", {}))
                     country["can_trade"] = trade_access(country)
             self._data = next_data
@@ -1239,6 +1243,7 @@ def fresh_country_record(country: Mapping[str, Any]) -> Dict[str, Any]:
         ("description", ""), ("national_goal", ""), ("players", []),
     ):
         record.setdefault(key, default)
+    repair_infrastructure(record)
     return record
 
 
