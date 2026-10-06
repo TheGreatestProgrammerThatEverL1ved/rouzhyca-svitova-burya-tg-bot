@@ -17,6 +17,7 @@ from ..config import BotConfig
 from ..database import DEFAULT_DB, Database
 from ..i18n import Translator
 from ..keyboards import sysadmin_panel_keyboard
+from ..runtime_database import database_manager, serialized_database_update
 from .admin_common import (
     _build_text_input_markup,
     _clear_sysadmin_state,
@@ -39,11 +40,17 @@ def _sysadmin_panel_markup(
     return sysadmin_panel_keyboard(
         translate,
         registration_password_required=db.get_registration_password_required(),
+        test_mode=bool(getattr(db, "is_testing", False)),
     )
 
 
+@serialized_database_update
 async def handle_document_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_user is None or update.message is None:
+        return
+    manager = database_manager(context)
+    if manager is not None and not manager.message_is_current(update.message):
+        await update.message.reply_text(_sysadmin_translator(context, update.effective_user.id)("test_mode", "stale_message"))
         return
     message = update.message
     document = message.document

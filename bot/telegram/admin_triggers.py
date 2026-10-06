@@ -620,9 +620,11 @@ async def handle_admin_triggers(query, params, context, config, db):
     service = TriggerService(db, config=config)
     action = params[0] if params else "home"
     if action == "home":
-        await _show(query, context, state, _tr(state, "home_heading"), Markup([
-            [_button(_tr(state, "definitions"), "definitions"), _button(_tr(state, "occurrences"), "occurrences")],
-            [_button(_tr(state, "event_facts"), "facts")],
+        await _show(query, context, state, _tr(state, "home_heading") + "\n\n" + _tr(state, "home_guidance"), Markup([
+            [_button(_tr(state, "definitions_button"), "definitions")],
+            [_button(_tr(state, "new"), "new")],
+            [_button(_tr(state, "occurrences_button"), "occurrences")],
+            [_button(_tr(state, "event_facts_button"), "facts")],
             [_button(_tr(state, "initialize_campaign"), "initialize")],
             [_button(_tr(state, "help"), "help:home"), Button(_tr(state, "back"), callback_data="admin:panel")]]))
         return

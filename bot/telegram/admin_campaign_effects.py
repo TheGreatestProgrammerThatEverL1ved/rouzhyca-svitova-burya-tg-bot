@@ -609,10 +609,8 @@ async def _prompt_conditions(context, state: Dict[str, Any], *, query=None) -> N
             ),
         )
     current = state["draft"].get("conditions", [])
-    header += "\n" + translate(
-        "admin_help", "tree_prompt",
-        default="For AND/OR/NOT and typed predicates, send tree: followed by one JSON tree. See Help.",
-    )
+    header += "\n\n" + _tr(translate, "tree_example_global" if state["draft"].get("scope") == "global"
+                           else "tree_example_country", "")
     current_text = (
         render_conditions_html(current, translate,
                                spirit_names(context.application.bot_data["db"].snapshot()))
@@ -651,15 +649,8 @@ async def _prompt_changes(context, state: Dict[str, Any], *, query=None) -> None
             else "Enter resource changes as resource:delta, one per line or comma."
         ),
     )
-    if scope == "country":
-        header += "\n" + translate(
-            "admin_help", "exact_prompt",
-            default="For an exact amount, add a line such as set money=0. Colon entries remain deltas.",
-        )
-    header += "\n" + translate(
-        "admin_help", "typed_prompt",
-        default="For typed effects, send effects: followed by a JSON list. See Help.",
-    )
+    header += "\n\n" + _tr(translate, "typed_example_global" if scope == "global"
+                           else "typed_example_country", "")
     current = state["draft"].get(
         "global_changes" if scope == "global" else "resource_changes", {}
     )

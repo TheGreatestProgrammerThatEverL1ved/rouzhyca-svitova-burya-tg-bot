@@ -69,8 +69,8 @@
   "seed_countries": [],
   "seed_players": [],
   "seed_global_variables": {},
-  "enable_i18n": false,
-  "default_language": "en",
+  "enable_i18n": true,
+  "default_language": "uk",
   "languages": {
     "en": {
       "name": "English",

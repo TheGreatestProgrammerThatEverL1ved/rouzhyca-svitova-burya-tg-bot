@@ -187,46 +187,30 @@ def test_build_language_keyboard_current_language_suffix_translation():
 
 def test_admin_panel_keyboard_layout_and_callbacks():
     translator = StubTranslator()
-
     keyboard = keyboards.admin_panel_keyboard(translator, move_number=7)
-
-    expected_action_callbacks = [
-        ["admin:create_country", "admin:remove_country"],
-        ["admin:add_player", "admin:remove_player"],
-        ["admin:give_resources", "admin:take_resources"],
-        ["admin:give_all", "admin:take_all"],
-        ["admin:extra_resources", "admin:disabled_resources"],
-        ["admin:countries_table", "admin:check_country"],
-        ["admin:modifiers", "admin:resource_caps"],
-        ["admin:national_goal", "admin:country_description"],
-        ["admin:deals", "admin:tradable_resources"],
-        ["admin:trade_access"],
-        ["admin:control_decisions", "admin:campaign_effects"],
-        ["admin:campaign_modifiers", "admin:wars"],
-        ["admin:triggers"],
-        ["admin:spirits"],
-        ["admin:globals", "admin:wt_rules"],
-        ["admin:next_move:7"],
-        ["admin:announcement", "admin:edit_texts"],
+    callbacks = [button.callback_data for row in keyboard.inline_keyboard for button in row]
+    assert callbacks == [
+        "admin:group:countries", "admin:group:economy", "admin:group:mechanics",
+        "admin:group:world", "admin:group:communication", "admin:next_move:7", "menu:main",
     ]
-    actual_action_callbacks = [
-        [button.callback_data for button in row]
-        for row in keyboard.inline_keyboard[:-1]
-    ]
-
-    assert actual_action_callbacks == expected_action_callbacks
-    assert all(1 <= len(row) <= 2 for row in keyboard.inline_keyboard[:-1])
-    flattened = [callback for row in actual_action_callbacks for callback in row]
-    assert len(flattened) == len(set(flattened))
-
-    first_row = keyboard.inline_keyboard[0]
-    assert first_row[0].text == "admin_panel:create_country"
-    assert first_row[0].callback_data == "admin:create_country"
-
-    back_row = keyboard.inline_keyboard[-1]
-    assert len(back_row) == 1
-    assert back_row[0].text == "general:back"
-    assert back_row[0].callback_data == "menu:main"
+    assert keyboard.inline_keyboard[0][0].text == "admin_panel:group_countries"
+    assert keyboard.inline_keyboard[-1][0].text == "general:back"
+    reachable = set()
+    for group in keyboards.ADMIN_GROUPS:
+        grouped = keyboards.admin_group_keyboard(group, translator)
+        assert grouped.inline_keyboard[-1][0].callback_data == "admin:panel"
+        assert all(len(button.callback_data.encode()) <= 64
+                   for row in grouped.inline_keyboard for button in row)
+        reachable.update(button.callback_data for row in grouped.inline_keyboard[:-1] for button in row)
+    assert reachable == {
+        "admin:create_country", "admin:remove_country", "admin:add_player", "admin:remove_player",
+        "admin:give_resources", "admin:take_resources", "admin:give_all", "admin:take_all",
+        "admin:extra_resources", "admin:disabled_resources", "admin:countries_table", "admin:check_country",
+        "admin:modifiers", "admin:resource_caps", "admin:national_goal", "admin:country_description",
+        "admin:deals", "admin:tradable_resources", "admin:trade_access", "admin:control_decisions",
+        "admin:campaign_effects", "admin:campaign_modifiers", "admin:wars", "admin:triggers",
+        "admin:spirits", "admin:globals", "admin:wt_rules", "admin:announcement", "admin:edit_texts",
+    }
 
 
 def test_wars_admin_keyboard_structure_and_text():
@@ -251,9 +235,11 @@ def test_sysadmin_panel_keyboard_layout_and_text():
 
     keyboard = keyboards.sysadmin_panel_keyboard(translator)
 
-    assert [len(row) for row in keyboard.inline_keyboard] == [2, 2, 2, 2, 2, 2, 1, 1]
+    assert [len(row) for row in keyboard.inline_keyboard] == [1, 2, 2, 2, 2, 2, 2, 1, 1]
 
-    first_row = keyboard.inline_keyboard[0]
+    assert keyboard.inline_keyboard[0][0].text == "test_mode:status_off"
+    assert keyboard.inline_keyboard[0][0].callback_data == "sysadmin:test_mode"
+    first_row = keyboard.inline_keyboard[1]
     assert first_row[0].text == "sysadmin_panel:change_password"
     assert first_row[0].callback_data == "sysadmin:change_password"
 
@@ -262,6 +248,7 @@ def test_sysadmin_panel_keyboard_layout_and_text():
         for row in keyboard.inline_keyboard
     ]
     assert callbacks == [
+        ["sysadmin:test_mode"],
         ["sysadmin:change_password", "sysadmin:i18n"],
         ["sysadmin:password_required:toggle", "sysadmin:self_test"],
         ["sysadmin:announcement", "sysadmin:database"],
@@ -271,7 +258,7 @@ def test_sysadmin_panel_keyboard_layout_and_text():
         ["r:i"],
         ["menu:main"],
     ]
-    assert keyboard.inline_keyboard[1][1].text == "sysadmin_panel:self_test"
+    assert keyboard.inline_keyboard[2][1].text == "sysadmin_panel:self_test"
 
     back_row = keyboard.inline_keyboard[-1]
     assert back_row[0].text == "general:back"

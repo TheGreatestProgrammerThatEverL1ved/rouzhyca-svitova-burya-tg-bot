@@ -279,7 +279,14 @@
     "tradable_resources": "💱 Торгові ресурси",
     "trade_access": "🚦 Доступ країн до торгівлі",
     "wars": "⚔️ Війни",
-    "spirits": "✨ Національні духи"
+    "spirits": "✨ Національні духи",
+    "group_countries": "🏳 Керування країнами",
+    "group_economy": "💰 Ресурси та економіка",
+    "group_mechanics": "🎮 Ігрові механіки",
+    "group_world": "🌍 Світ і кампанія",
+    "group_communication": "📣 Оголошення та тексти",
+    "back_to_panel": "⬅️ До панелі адміністратора",
+    "group_expired": "Категорія недоступна. Відкрийте панель адміністратора знову."
   },
   "admin_primitives": {
     "trade_access": "доступ до торгівлі",
@@ -506,7 +513,11 @@
     "invalid_stage": "Некоректний етап",
     "admin_scope_fixed": "Схвалення адміністратора має область Сисадміна",
     "final_cannot_continue": "Останній етап не може продовжуватися",
-    "action_unavailable": "Дія тригера недоступна"
+    "action_unavailable": "Дія тригера недоступна",
+    "definitions_button": "📋 Визначення тригерів",
+    "occurrences_button": "📜 Спрацювання тригерів",
+    "event_facts_button": "🔎 Факти джерел",
+    "home_guidance": "Створіть тригер тут або відкрийте визначення, щоб змінити, увімкнути/вимкнути чи видалити його. Спрацювання показують результати, а факти джерел — події, що їх спричинили. Ініціалізація кампанії одноразово запускає початкові джерела."
   },
   "admin_help": {
     "wars": "<b>Війни та тривале падіння щастя</b>\n• Кожна війна має сталий ID, починаючи з <code>war 0</code>. Завершення і новий початок війни тієї самої пари створює новий ID.\n• Хід початку — активний хід 1. На вході до активного ходу 4 і кожного наступного ходу кожна справжня країна принаймні в одній відповідній активній війні втрачає 7 щастя один раз за хід, але не нижче нуля. Кілька війн не додають штрафи. Показане право на штраф наступного ходу діє, якщо війна залишиться активною. Для старих війн відлік іде від збереженого нормалізованого ходу початку, а не від часу на годиннику.\n• Супротивником може бути <code>Non-player country</code>; цей учасник не має ресурсів.\n• Для завершення війни оберіть її зі списку або введіть ID у запиті вибору. Завершити можна лише активну війну. Дипломатію, битви, casus belli та рішення про мир оцінюють люди-модератори.",
@@ -561,15 +572,15 @@
     "none": "Немає",
     "not_applicable": "Не застосовується",
     "preview_header": "<b>Попередній перегляд перед збереженням</b>",
-    "prompt_conditions": "Вводьте по одній умові в рядку; мають виконатися всі рядки. Підтримуються локальні й глобальні ресурси, ресурси інших країн та умови <code>at war</code>. Надішліть <code>none</code>, якщо умов немає.",
+    "prompt_conditions": "Одна умова в рядку; усі мають виконуватися. Приклади: власний ресурс <code>money &gt;= 100</code>, глобальна змінна <code>global.tension &gt;= 50</code>, інша країна <code>Germany.oil &gt;= 10</code>, війна <code>at war with Germany</code>. Замініть Germany на назву наявної країни. <code>none</code> прибирає умови.",
     "prompt_end": "Введіть останній хід або <code>none</code>, якщо кінцевого ходу немає (зараз: {current}).",
-    "prompt_every": "Раз на скільки ходів від початкового запускати? (зараз: {current}).",
-    "prompt_global_changes": "Введіть зміни глобальних змінних у форматі <code>назва:дельта</code>, по одній у рядку або через кому.",
+    "prompt_every": "Раз на скільки ходів від початкового запускати? (зараз: {current}). Початок 3, інтервал 2: ходи 3, 5, 7…",
+    "prompt_global_changes": "Введіть зміни глобальних змінних по одному в рядку або через кому, наприклад <code>tension:+5</code>.",
     "prompt_global_conditions": "Вводьте порівняння глобальних змінних по одному в рядку; мають виконатися всі рядки, наприклад <code>global.tension &gt;= 3</code>. Ресурси країн і умови війни тут недійсні. Надішліть <code>none</code>, якщо умов немає.",
     "prompt_name": "Введіть назву ефекту (зараз: {current}).",
-    "prompt_resource_changes": "Введіть зміни ресурсів у форматі <code>ресурс:дельта</code>, по одній у рядку або через кому.",
+    "prompt_resource_changes": "Зміни: <code>money:+50</code>, <code>happiness:-10</code>. Точне значення: <code>set money=0</code>. По одному в рядку.",
     "prompt_scope": "Оберіть, чи змінює ефект ресурси країн або глобальні змінні.",
-    "prompt_start": "Введіть перший хід, коли має спрацювати ефект (зараз: {current}).",
+    "prompt_start": "Введіть перший хід, коли має спрацювати ефект (зараз: {current}). Приклад: 3 — перше застосування в ході 3.",
     "prompt_target_mode": "Оберіть режим цільових країн.",
     "prompt_target_one": "Оберіть одну країну.",
     "prompt_targets_selected": "Оберіть країни, потім натисніть «Готово».",
@@ -586,7 +597,11 @@
     "target_selected_button": "☑️ Вибрані країни",
     "targets_all": "Усі країни",
     "targets_done_button": "✅ Готово",
-    "targets_required": "Оберіть принаймні одну країну."
+    "targets_required": "Оберіть принаймні одну країну.",
+    "tree_example_country": "Дерево І/АБО/НЕ (all/any/not):\n<code>tree: {{&quot;all&quot;:[{{&quot;compare&quot;:{{&quot;left&quot;:{{&quot;global&quot;:&quot;tension&quot;}},&quot;op&quot;:&quot;&gt;=&quot;,&quot;right&quot;:{{&quot;number&quot;:50}}}}}},{{&quot;any&quot;:[{{&quot;war&quot;:{{&quot;country&quot;:&quot;acting&quot;}}}},{{&quot;not&quot;:{{&quot;compare&quot;:{{&quot;left&quot;:{{&quot;resource&quot;:{{&quot;country&quot;:&quot;acting&quot;,&quot;name&quot;:&quot;money&quot;}}}},&quot;op&quot;:&quot;&lt;&quot;,&quot;right&quot;:{{&quot;number&quot;:100}}}}}}}}]}}]}}</code>",
+    "tree_example_global": "Глобальне дерево І/АБО/НЕ (all/any/not):\n<code>tree: {{&quot;all&quot;:[{{&quot;compare&quot;:{{&quot;left&quot;:{{&quot;global&quot;:&quot;tension&quot;}},&quot;op&quot;:&quot;&gt;=&quot;,&quot;right&quot;:{{&quot;number&quot;:50}}}}}},{{&quot;any&quot;:[{{&quot;compare&quot;:{{&quot;left&quot;:{{&quot;global&quot;:&quot;tension&quot;}},&quot;op&quot;:&quot;&lt;&quot;,&quot;right&quot;:{{&quot;number&quot;:100}}}}}},{{&quot;not&quot;:{{&quot;compare&quot;:{{&quot;left&quot;:{{&quot;global&quot;:&quot;tension&quot;}},&quot;op&quot;:&quot;==&quot;,&quot;right&quot;:{{&quot;number&quot;:100}}}}}}}}]}}]}}</code>",
+    "typed_example_country": "Типізований список: додати фінанси, задати щастя, додати нафту іншій країні, активувати дух. Замініть Germany і SPIRIT_ID на наявну країну та ID духу (у «Національних духах»). Для деактивації — deactivate_spirit. Список замінює типізовані ефекти; дельти зберігаються.\n<code>effects: [{{&quot;type&quot;:&quot;add_resource&quot;,&quot;target&quot;:&quot;acting&quot;,&quot;resource&quot;:&quot;money&quot;,&quot;value&quot;:50}},{{&quot;type&quot;:&quot;set_resource&quot;,&quot;target&quot;:&quot;acting&quot;,&quot;resource&quot;:&quot;happiness&quot;,&quot;value&quot;:0}},{{&quot;type&quot;:&quot;add_resource&quot;,&quot;target&quot;:{{&quot;fixed&quot;:&quot;Germany&quot;}},&quot;resource&quot;:&quot;oil&quot;,&quot;value&quot;:5}},{{&quot;type&quot;:&quot;activate_spirit&quot;,&quot;spirit_id&quot;:&quot;SPIRIT_ID&quot;}}]</code>",
+    "typed_example_global": "Глобальні ефекти підтримують лише додавання до числових глобальних змінних:\n<code>effects: [{{&quot;type&quot;:&quot;add_global&quot;,&quot;name&quot;:&quot;tension&quot;,&quot;value&quot;:5}}]</code>"
   },
   "campaign_modifiers": {
     "confirm_delete": "Видалити <b>{name}</b>? Цю дію неможливо скасувати.",
@@ -1183,7 +1198,7 @@
     "unable_to_start": "Не вдалося розпочати угоду. Спробуйте ще раз із меню угод."
   },
   "trade_draft": {
-    "blocked_notice": "⛔ {countries} не може торгувати. Адміністратор може відновити доступ.",
+    "blocked_notice": "❌ Доступ до торгівлі для {countries} заблоковано. Адміністратор має відновити його, перш ніж можна буде створити, підписати або виконати цю угоду.",
     "countries_line": "{origin_flag} <b>{origin}</b> ⇄ {target_flag} <b>{target}</b>",
     "heading": "🤝 Чернетка угоди",
     "type_peace": "🕊️ Мирна угода",
@@ -1206,7 +1221,8 @@
     "stale_selection": "Термін дії цього вибору минув. Почніть знову.",
     "status_only": "Лише статус",
     "trade_expired": "Термін дії угоди минув",
-    "trade_missing": "Угоди більше не існує"
+    "trade_missing": "Угоди більше не існує",
+    "country_blocked": "❌ Доступ до торгівлі для {country} заблоковано. Адміністратор має відновити його, перш ніж можна буде створити, підписати або виконати угоду."
   },
   "trade_flow": {
     "resource_added": "Додано {amount} {resource_label} до сторони {side}."
@@ -1469,5 +1485,26 @@
     "reference_campaign_modifier": "Модифікатор кампанії {record}",
     "view_description": "📖 Повний опис",
     "view_reference": "🔎 Деталі посилання"
+  },
+  "test_mode": {
+    "status_on": "🧪 Тестовий режим: УВІМК",
+    "status_off": "🧪 Тестовий режим: ВИМК",
+    "guidance": "Тестовий режим перемикає весь бот на окрему постійну локальну тестову БД. Скидання відновлює прийнятий початковий стан кампанії та зберігає локальну резервну копію. Звичайне сховище не змінюється. Кожен перезапуск повертає звичайний режим; тестовий стан зберігається.",
+    "switch_testing": "🧪 Перейти до тестової БД",
+    "switch_normal": "🏠 Повернутися до звичайної БД",
+    "reset": "♻️ Скинути тестову БД",
+    "export": "📤 Експортувати тестову БД",
+    "back": "⬅️ До панелі сисадміна",
+    "unavailable": "Керування режимами БД недоступне в цьому середовищі.",
+    "confirm_testing": "Перемкнути <b>весь бот</b> на тестову БД? Усі гравці й адміністратори працюватимуть із тестовим станом. Незбережені чернетки та старі кнопки втратять чинність. Звичайна БД зберігається.",
+    "confirm_normal": "Повернути <b>весь бот</b> до звичайної БД? Тестовий стан зберігається; незбережені чернетки та старі кнопки втратять чинність.",
+    "confirm_reset": "Скинути <b>лише тестову БД</b> до прийнятого початкового стану кампанії? Тестовий прогрес, призначення гравців і чернетки буде видалено. Спершу зберігається локальна резервна копія. Ваш доступ сисадміна зберігається, тестовий режим лишається увімкненим. Звичайна БД не змінюється.",
+    "confirm": "✅ Підтвердити",
+    "cancel": "⬅️ Скасувати",
+    "expired": "Це підтвердження втратило чинність. Відкрийте керування режимами знову.",
+    "failed": "Не вдалося зберегти операцію. Відкрийте керування знову та повторіть спробу.",
+    "switched": "Увесь бот тепер використовує вибрану базу даних.",
+    "reset_done": "Тестову кампанію відновлено. Локальна резервна копія: {backup}.",
+    "stale_message": "Середовище БД змінилося або бот перезапустився. Старі кнопки й чернетки втратили чинність; відкрийте меню або скористайтеся /start."
   }
 }

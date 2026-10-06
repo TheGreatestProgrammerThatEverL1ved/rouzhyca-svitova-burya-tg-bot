@@ -15,6 +15,7 @@ from telegram.ext import ContextTypes
 from ..application import TradeService
 from ..config import BotConfig
 from ..database import Database
+from ..runtime_database import database_manager, serialized_database_update
 from ..i18n import Translator
 from ..keyboards import (
     signature_buttons,
@@ -85,7 +86,7 @@ def ensure_trade_draft(context, user_id: int, origin_country: Optional[str]) -> 
     return draft
 
 
-def _selector(context, query, countries: List[str], kind: str, translate) -> InlineKeyboardMarkup:
+def _selector(context, query, countries: List[str], kind: str, translate, *, snapshot: Dict) -> InlineKeyboardMarkup:
     token = token_urlsafe(8)
     context.user_data["trade_selector"] = {
         "token": token, "kind": kind, "actor": query.from_user.id,
@@ -93,10 +94,21 @@ def _selector(context, query, countries: List[str], kind: str, translate) -> Inl
         "countries": tuple(countries),
         "draft_id": context.user_data.get("trade_draft", {}).get("id"),
     }
-    rows = [[InlineKeyboardButton(text=name, callback_data=f"trade:{kind}:{token}:{index}")]
+    rows = [[InlineKeyboardButton(
+        text=f"{'✅' if trade_access(snapshot['countries'][name]) else '❌'} {name}",
+        callback_data=f"trade:{kind}:{token}:{index}")]
             for index, name in enumerate(countries)]
     rows.append([InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"), callback_data="menu:trades")])
     return InlineKeyboardMarkup(rows)
+
+
+async def _blocked_selection(query, context, snapshot, country, kind, countries, translate):
+    explanation = translate("trade_errors", "country_blocked", country=escape(country))
+    prompt = translate("trade", "select_origin" if kind == "origin" else "select_country")
+    await query.edit_message_text(
+        f"{explanation}\n\n{prompt}", parse_mode=ParseMode.HTML,
+        reply_markup=_selector(context, query, countries, kind, translate, snapshot=snapshot),
+    )
 
 
 def _resolve_selector(context, query, parts, kind: str) -> str | None:
@@ -143,15 +155,12 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             )
             return
         if len(owned) == 1 and not trade_access(snapshot["countries"][owned[0]]):
-            await query.edit_message_text(
-                translate("trade_errors", "origin_blocked", default="Your country cannot create trades. Ask an Admin to restore trade access."),
-                reply_markup=trades_menu(translate),
-            )
+            await _blocked_selection(query, context, snapshot, owned[0], "origin", list(owned), translate)
             return
         if len(owned) > 1:
             await query.edit_message_text(
                 translate("trade", "select_origin", default="From which country are you sending the trade?"),
-                reply_markup=_selector(context, query, list(owned), "origin", translate),
+                reply_markup=_selector(context, query, list(owned), "origin", translate, snapshot=snapshot),
             )
             return
         draft = ensure_trade_draft(context, user_id, owned[0])
@@ -172,7 +181,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
                 "select_country",
                 default="🤝 Select a Country to Trade With:",
             ),
-            reply_markup=_selector(context, query, countries, "target", translate),
+            reply_markup=_selector(context, query, countries, "target", translate, snapshot=snapshot),
         )
         return
 
@@ -182,7 +191,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             await query.answer(translate("trade_errors", "stale_selection", default="This selection has expired. Start again."), show_alert=True)
             return
         if not trade_access(snapshot["countries"][country]):
-            await query.answer(translate("trade_errors", "origin_blocked", default="Your country cannot create trades. Ask an Admin to restore trade access."), show_alert=True)
+            await _blocked_selection(query, context, snapshot, country, "origin", list(owned), translate)
             return
         draft = ensure_trade_draft(context, user_id, country)
         countries = [name for name in snapshot.get("countries", {}) if name != country]
@@ -191,7 +200,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             return
         await query.edit_message_text(
             translate("trade", "select_country", default="🤝 Select a Country to Trade With:"),
-            reply_markup=_selector(context, query, countries, "target", translate),
+            reply_markup=_selector(context, query, countries, "target", translate, snapshot=snapshot),
         )
         return
 
@@ -210,7 +219,8 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             await query.answer(translate("trade_errors", "stale_selection", default="This selection has expired. Start again."), show_alert=True)
             return
         if not trade_access(snapshot["countries"][target_country]):
-            await query.answer(translate("trade_errors", "target_blocked", default="This country cannot trade. An Admin can restore its access."), show_alert=True)
+            countries = [name for name in snapshot["countries"] if name != draft["origin"]]
+            await _blocked_selection(query, context, snapshot, target_country, "target", countries, translate)
             return
         draft["target"] = target_country
         draft["offer_from"] = defaultdict(int)
@@ -556,6 +566,8 @@ async def finalize_trade(
                 default="Trade draft is no longer valid. Start again.",
             )
         await query.answer(message, show_alert=True)
+        if str(exc) == "trade_blocked":
+            await show_trade_creation(query, context, draft, translator)
         return
     trade_id = trade.trade_id
     context.user_data.pop("trade_draft", None)
@@ -719,10 +731,29 @@ async def broadcast_standard_trades(context, db: Database, snapshot: Dict) -> No
 
 
 def schedule_trade_timeout(context, trade_id: str, timeout: float) -> None:
-    context.job_queue.run_once(trade_timeout_job, when=timeout, data={"trade_id": trade_id})
+    data = {"trade_id": trade_id}
+    manager = database_manager(context)
+    if manager is not None:
+        data["database_generation"] = manager.generation
+    context.job_queue.run_once(trade_timeout_job, when=timeout, data=data)
 
 
+def reschedule_trade_timeouts(context) -> None:
+    manager = database_manager(context)
+    if manager is None or context.job_queue is None:
+        return
+    for job in context.job_queue.jobs():
+        if isinstance(job.data, dict) and "trade_id" in job.data:
+            job.schedule_removal()
+    for trade_id, record in manager.active.snapshot().get("trades", {}).items():
+        schedule_trade_timeout(context, trade_id, max(0, record["expires_at"] - time.time()))
+
+
+@serialized_database_update
 async def trade_timeout_job(context: ContextTypes.DEFAULT_TYPE) -> None:
+    manager = database_manager(context)
+    if manager is not None and context.job.data.get("database_generation") != manager.generation:
+        return
     trade_id = context.job.data["trade_id"]
     db: Database = context.application.bot_data["db"]
     trade = TradeService(db).expire(trade_id)
@@ -895,6 +926,8 @@ async def set_trade_signature(query, context, config: BotConfig, db: Database, t
             translate("trade_errors", key, default=default),
             show_alert=True,
         )
+        if result.status == "trade_blocked":
+            await show_current_trades(query, context, db.snapshot())
         return
 
     if result.execution is not None:

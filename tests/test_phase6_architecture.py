@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes the optional-field Decision overview and contextual sub-editor Back routes.
-    assert len(expressions) == 386
-    assert fingerprint == "8b9a993f3e974248af65ad1c70f03d5539d547da1f074768225eb8ec8a05ca24"
+    # Includes grouped Admin factories, preserved action routes and confirmed Test Mode controls.
+    assert len(expressions) == 367
+    assert fingerprint == "1cc51efe88d9441caf0e8e131bd317e815b564dd9b1774e3caf09402517ea9e7"
 
 
 def test_domain_and_application_remain_telegram_independent():
@@ -142,7 +142,7 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
         "campaign_effects", "campaign_modifiers", "check_country",
         "control_decisions", "countries_table",
         "country_description", "create_country", "deals", "disabled_resources",
-        "edit_texts", "extra_resources", "give_all", "give_resources", "globals",
+        "edit_texts", "extra_resources", "give_all", "give_resources", "globals", "group",
         "i18n", "modifiers", "national_goal", "next_move", "noop", "panel",
         "remove_country", "remove_player", "resource_adjust", "resource_caps",
         "take_all", "take_resources", "wt_rules",
@@ -155,5 +155,5 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
     assert sysadmin_commands == {
         "", "announcement", "app_logs", "assign_roles", "change_password",
         "database", "database_delete", "database_upload", "env", "i18n",
-        "logs", "panel", "password_required", "self_test",
+        "logs", "panel", "password_required", "self_test", "test_mode",
     }

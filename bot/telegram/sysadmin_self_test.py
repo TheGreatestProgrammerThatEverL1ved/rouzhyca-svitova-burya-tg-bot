@@ -18,6 +18,7 @@ from ..diagnostics import (
 )
 from ..i18n import Translator
 from .sysadmin_database import _sysadmin_panel_markup
+from .common import get_translator
 
 
 logger = logging.getLogger(__name__)
@@ -195,8 +196,7 @@ async def _observe_timed_out_worker(
 
 async def _run_self_test_lifecycle(
     query,
-    db: Database,
-    translate: Translator,
+    context,
 ) -> None:
     worker_task = asyncio.create_task(
         asyncio.to_thread(_run_self_test_worker),
@@ -210,6 +210,8 @@ async def _run_self_test_lifecycle(
             )
         except TimeoutError:
             try:
+                db = context.application.bot_data["db"]
+                translate = get_translator(context, query.from_user.id)
                 await query.edit_message_text(
                     translate(
                         "sysadmin_panel",
@@ -229,6 +231,8 @@ async def _run_self_test_lifecycle(
             return
         except Exception as error:
             _log_worker_failure(error)
+            db = context.application.bot_data["db"]
+            translate = get_translator(context, query.from_user.id)
             await query.edit_message_text(
                 translate(
                     "sysadmin_panel",
@@ -245,6 +249,8 @@ async def _run_self_test_lifecycle(
             )
             return
 
+        db = context.application.bot_data["db"]
+        translate = get_translator(context, query.from_user.id)
         await query.edit_message_text(
             _pass_message(report, translate),
             reply_markup=_sysadmin_panel_markup(db, translate),
@@ -290,7 +296,7 @@ async def _start_self_test(
             bot_data.pop(_SELF_TEST_TASK_KEY, None)
         raise
 
-    lifecycle = _run_self_test_lifecycle(query, db, translate)
+    lifecycle = _run_self_test_lifecycle(query, context)
     try:
         lifecycle_task = context.application.create_task(
             lifecycle,

@@ -5,7 +5,7 @@ from telegram.constants import ParseMode
 
 from ..config import BotConfig
 from ..database import Database
-from ..keyboards import admin_panel_keyboard
+from ..keyboards import ADMIN_GROUPS, admin_group_keyboard, admin_panel_keyboard
 from .admin_common import _admin_state, _admin_translator, _clear_admin_state
 from .admin_countries import (
     _admin_add_admin, _admin_add_player, _admin_check_country,
@@ -49,6 +49,19 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
     parts = action.split(":")
     command = parts[0]
     if command == "noop":
+        return
+
+    if command == "group":
+        group = parts[1] if len(parts) == 2 else ""
+        if group not in ADMIN_GROUPS:
+            await query.answer(translate("admin_panel", "group_expired"), show_alert=True)
+            return
+        _clear_admin_state(context)
+        _admin_state(context)["translator"] = translate
+        await query.edit_message_text(
+            translate("admin_panel", f"group_{group}"),
+            reply_markup=admin_group_keyboard(group, translate),
+        )
         return
 
     if command == "panel":

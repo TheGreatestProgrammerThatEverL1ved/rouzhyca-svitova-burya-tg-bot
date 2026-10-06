@@ -54,6 +54,22 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/telegram/sysadmin_test_mode.py", "handle_test_mode", "test_mode"): {
+        "confirm_testing", "confirm_normal", "confirm_reset", "switched", "reset_done",
+    },
+    ("bot/keyboards.py", "admin_panel_keyboard", "admin_panel"): {
+        "group_countries", "group_economy", "group_mechanics", "group_world", "group_communication",
+    },
+    ("bot/keyboards.py", "admin_group_keyboard", "admin_panel"): {
+        "create_country", "remove_country", "add_player", "remove_player", "countries_table",
+        "check_country", "national_goal", "country_description", "give_resources", "take_resources",
+        "give_all", "take_all", "extra_resources", "disable_resources", "country_modifiers", "resource_caps",
+        "country_deals", "tradable_resources", "trade_access", "control_decisions", "spirits", "triggers",
+        "campaign_effects", "campaign_modifiers", "wars", "global_variables", "wt_rules", "announcement", "edit_texts",
+    },
+    ("bot/telegram/admin_router.py", "handle_admin_actions", "admin_panel"): {
+        "group_countries", "group_economy", "group_mechanics", "group_world", "group_communication",
+    },
     ("bot/telegram/admin_country_caps.py", "_tr", "admin_resource_caps"): {
         "country_prompt", "country_heading", "country_defaults", "country_overrides",
         "country_global", "country_effective", "list_empty", "list_add_button",

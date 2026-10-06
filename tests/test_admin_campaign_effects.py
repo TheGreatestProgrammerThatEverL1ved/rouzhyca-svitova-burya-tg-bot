@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from html import unescape
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -18,6 +20,9 @@ from bot.telegram.admin_campaign_effects import (
     _apply_campaign_effect_start,
 )
 from bot.telegram.admin_router import handle_admin_actions
+from bot.telegram.admin_campaign_effects import _prompt_conditions, _prompt_changes, _parse_changes
+from bot.telegram.admin_primitives import parse_conditions, parse_assignments
+from bot.domain.campaign_effects import ScheduledCampaignEffect
 
 
 ADMIN_ID = 100
@@ -397,3 +402,46 @@ async def test_campaign_effect_stale_token_is_safe_and_non_admin_is_rejected(tmp
         denied_query, "campaign_effects", denied_context, config, db
     )
     assert "admin_state" not in denied_context.user_data
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("scope", ["country", "global"])
+async def test_inline_examples_parse_exactly_as_rendered(tmp_path, language, scope):
+    config = _config()
+    config.default_language = language
+    db = Database(path=tmp_path / "game.json", remote_mirror=None)
+    context = _context(config, db)
+    query = _query()
+    draft = {"id": "preview", "name": "Example", "scope": scope, "enabled": True,
+             "start_move": 3, "every_moves": 2, "end_move": None,
+             "conditions": [], "resource_changes": {}, "global_changes": {}, "effects": [],
+             "target_mode": "all" if scope == "country" else None, "target_countries": []}
+    state = {"translator": I18nManager(config).get_translator(language), "draft": draft,
+             "flow": "campaign_effects"}
+    context.user_data["admin_state"] = state
+    await _prompt_conditions(context, state, query=query)
+    condition_text = query.edit_message_text.await_args.args[0]
+    assert len(condition_text) <= 4096 and "See Help" not in condition_text
+    examples = [unescape(value) for value in re.findall(r"<code>(.*?)</code>", condition_text, re.S)]
+    assert "none" in examples and any(example.startswith("tree:") for example in examples)
+    if scope == "country":
+        assert {"money >= 100", "global.tension >= 50", "Germany.oil >= 10", "at war with Germany"} <= set(examples)
+    for example in examples:
+        assert parse_conditions(example, global_only=scope == "global") or example == "none"
+    await _prompt_changes(context, state, query=query)
+    changes_text = query.edit_message_text.await_args.args[0]
+    assert len(changes_text) <= 4096 and "See Help" not in changes_text
+    examples = [unescape(value) for value in re.findall(r"<code>(.*?)</code>", changes_text, re.S)]
+    assert any(example.startswith("effects:") for example in examples)
+    if scope == "country":
+        assert {"money:+50", "happiness:-10", "set money=0"} <= set(examples)
+    for example in examples:
+        candidate = dict(draft)
+        if example.startswith(("effects:", "set ")):
+            candidate["effects"] = parse_assignments(example)
+        else:
+            changes = _parse_changes(example)
+            assert changes
+            candidate["resource_changes" if scope == "country" else "global_changes"] = changes
+        ScheduledCampaignEffect.from_mapping(candidate)

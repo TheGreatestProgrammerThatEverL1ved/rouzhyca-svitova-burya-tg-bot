@@ -245,7 +245,8 @@ def test_long_name_selector_and_origin_fixed(tmp_path):
     context = SimpleNamespace(user_data={})
     query = SimpleNamespace(from_user=SimpleNamespace(id=1), message=SimpleNamespace(chat_id=8, message_id=9))
     translate = lambda _context, _key, default=None, **kwargs: default
-    keyboard = telegram_trades._selector(context, query, ["A", name], "origin", translate)
+    keyboard = telegram_trades._selector(context, query, ["A", name], "origin", translate,
+                                        snapshot={"countries": {"A": {}, name: {}}})
     callbacks = [row[0].callback_data for row in keyboard.inline_keyboard[:-1]]
     assert all(len(value.encode()) <= 64 for value in callbacks)
     assert telegram_trades._resolve_selector(context, query, callbacks[1].split(":")[1:], "origin") == name
@@ -286,7 +287,7 @@ async def test_origin_workflow_and_same_controller_target(tmp_path):
     draft = context.user_data["trade_draft"]
     assert draft["origin"] == "A"
     target_button = query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard[0][0]
-    assert target_button.text == "B"
+    assert target_button.text == "✅ B"
     await telegram_trades.handle_trade_actions(query, target_button.callback_data.split(":")[1:], context, config, db)
     assert draft["target"] == "B"
     draft["offer_from"]["money"] = 1

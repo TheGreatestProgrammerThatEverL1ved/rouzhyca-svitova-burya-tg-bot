@@ -21,6 +21,7 @@ from .sysadmin_database import (
 from .sysadmin_logs import _send_application_logs, _send_recent_logs
 from .sysadmin_roles import _export_environment_variables, _sysadmin_assign_roles
 from .sysadmin_self_test import handle_self_test
+from .sysadmin_test_mode import handle_test_mode
 
 
 async def handle_sysadmin_actions(
@@ -38,6 +39,9 @@ async def handle_sysadmin_actions(
     state["translator"] = translate
     parts = action.split(":") if action else []
     command = parts[0] if parts else "panel"
+    if command == "test_mode":
+        await handle_test_mode(query, parts[1:], context)
+        return
     if command in {"panel", ""}:
         _clear_sysadmin_state(context)
         _sysadmin_state(context)["translator"] = translate

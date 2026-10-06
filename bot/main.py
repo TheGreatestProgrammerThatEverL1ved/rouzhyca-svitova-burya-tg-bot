@@ -27,6 +27,9 @@ from .keyboards import admin_panel_keyboard, main_menu, trades_menu
 from .logging_utils import configure_game_logger, shutdown_game_logger
 from .persistence import DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS
 from .runtime_config import RuntimeConfig
+from .runtime_database import (
+    RuntimeDatabaseManager, database_manager, serialized_database_update,
+)
 from .telegram import country as country_workflow
 from .telegram import resolutions as resolution_workflow
 from .telegram import registration as registration_workflow
@@ -58,7 +61,8 @@ def build_application(
     _ensure_app_log_handler()
     game_logger = configure_game_logger()
     i18n_manager = I18nManager(config)
-    database = Database(default_language=config.default_language)
+    bootstrap_config = config.copy(deep=True)
+    database = Database(default_language=config.default_language, enable_i18n=config.enable_i18n)
     runtime = RuntimeConfig(config, database, i18n_manager)
     runtime.initialise()
     initialise_from_config(config, database)
@@ -75,6 +79,7 @@ def build_application(
     application.bot_data["db"] = database
     application.bot_data["i18n"] = i18n_manager
     application.bot_data["runtime_config"] = runtime
+    application.bot_data["database_manager"] = RuntimeDatabaseManager(database, bootstrap_config, runtime)
     application.bot_data["game_logger"] = game_logger
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("language", language))
@@ -98,10 +103,11 @@ async def post_shutdown(application) -> None:
     database = application.bot_data.get("db")
     game_logger = application.bot_data.get("game_logger")
     drains = []
-    if database is not None:
-        drains.append(
-            database.shutdown_remote(DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS)
-        )
+    manager = application.bot_data.get("database_manager")
+    databases = [manager.normal, manager.testing] if isinstance(manager, RuntimeDatabaseManager) else [database]
+    for item in databases:
+        if item is not None:
+            drains.append(item.shutdown_remote(DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS))
     if isinstance(game_logger, logging.Logger):
         drains.append(
             shutdown_game_logger(
@@ -115,18 +121,22 @@ async def post_shutdown(application) -> None:
         )
 
 
+@serialized_database_update
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await registration_workflow.start(update, context)
 
 
+@serialized_database_update
 async def language(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await registration_workflow.language_command(update, context)
 
 
+@serialized_database_update
 async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await registration_workflow.password(update, context)
 
 
+@serialized_database_update
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if not query:
@@ -136,6 +146,14 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     config: BotConfig = context.application.bot_data["config"]
     db: Database = context.application.bot_data["db"]
     user_id = query.from_user.id
+    manager = database_manager(context)
+    navigation = data.startswith("menu:") or data in {"admin:panel", "admin:panel:back", "sysadmin:panel"}
+    if manager is not None:
+        if not navigation and not manager.message_is_current(query.message):
+            translate = _get_translator(context, user_id)
+            await query.answer(translate("test_mode", "stale_message"), show_alert=True)
+            await handle_menu_actions(query, "main", context, config, db)
+            return
 
     if data.startswith("menu:"):
         await handle_menu_actions(query, data.split(":", 1)[1], context, config, db)

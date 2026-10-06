@@ -6,6 +6,7 @@ from telegram.ext import ContextTypes
 
 from ..config import BotConfig
 from ..database import Database
+from ..runtime_database import database_manager, serialized_database_update
 from . import player_router
 from .admin_common import (
     _admin_translator, _clear_admin_state, _clear_awaiting_input,
@@ -62,8 +63,14 @@ from .common import get_translator as _get_translator
 from .sysadmin_roles import _render_role_assignment, _update_role_membership
 
 
+@serialized_database_update
 async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_user is None or update.message is None:
+        return
+
+    manager = database_manager(context)
+    if manager is not None and not manager.message_is_current(update.message):
+        await update.message.reply_text(_get_translator(context, update.effective_user.id)("test_mode", "stale_message"))
         return
 
     config: BotConfig = context.application.bot_data["config"]

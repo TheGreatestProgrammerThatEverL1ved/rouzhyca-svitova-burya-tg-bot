@@ -279,7 +279,14 @@
     "tradable_resources": "💱 Tradable resources",
     "trade_access": "🚦 Country trade access",
     "wars": "⚔️ Wars",
-    "spirits": "✨ National Spirits"
+    "spirits": "✨ National Spirits",
+    "group_countries": "🏳 Country handling",
+    "group_economy": "💰 Resources & economy",
+    "group_mechanics": "🎮 Game mechanics",
+    "group_world": "🌍 World & campaign",
+    "group_communication": "📣 Communication & texts",
+    "back_to_panel": "⬅️ Back to Admin Panel",
+    "group_expired": "This category is unavailable. Open Admin Panel again."
   },
   "admin_primitives": {
     "trade_access": "trade access",
@@ -506,7 +513,11 @@
     "invalid_stage": "Invalid stage",
     "admin_scope_fixed": "Admin approval has SysAdmin scope",
     "final_cannot_continue": "Final stage cannot continue",
-    "action_unavailable": "Trigger action unavailable"
+    "action_unavailable": "Trigger action unavailable",
+    "definitions_button": "📋 Trigger definitions",
+    "occurrences_button": "📜 Trigger occurrences",
+    "event_facts_button": "🔎 Source facts",
+    "home_guidance": "Create a Trigger here, or open a definition to edit, enable/disable or delete it. Occurrences show outcomes; source facts show the events behind them. Initialize campaign starts opening sources once."
   },
   "admin_help": {
     "wars": "<b>Wars and long-war happiness</b>\n• Every war has a stable ID, beginning with <code>war 0</code>. Ending and later restarting the same pair creates a new ID.\n• The start move is active move 1. On entry to active move 4 and every later move, each real country in any qualifying active war loses 7 happiness once per move, stopping at zero. Multiple wars do not stack. The displayed next-move eligibility assumes the war remains active. Legacy wars count from their persisted normalized start move, not their timestamp.\n• The opposing participant may be <code>Non-player country</code>; it has no resources.\n• To end a war, choose it from the list or type its ID at the selection prompt. Only an active ID can be ended. Diplomacy, battles, casus belli and peace judgments remain with human moderators.",
@@ -561,15 +572,15 @@
     "none": "None",
     "not_applicable": "Not applicable",
     "preview_header": "<b>Preview before save</b>",
-    "prompt_conditions": "Enter one condition per line; every line must pass. Local, global, other-country resource, and <code>at war</code> conditions are supported. Send <code>none</code> for no conditions.",
+    "prompt_conditions": "One condition per line; all must pass. Examples: local <code>money &gt;= 100</code>, global <code>global.tension &gt;= 50</code>, another country <code>Germany.oil &gt;= 10</code>, war <code>at war with Germany</code>. Replace Germany with an existing country. <code>none</code> clears conditions.",
     "prompt_end": "Enter the last move, or <code>none</code> for no end (current: {current}).",
-    "prompt_every": "Run every how many moves from the start move? (current: {current}).",
-    "prompt_global_changes": "Enter global changes as <code>name:delta</code>, one per line or comma.",
+    "prompt_every": "Run every how many moves from the start move? (current: {current}). Start 3, every 2: moves 3, 5, 7…",
+    "prompt_global_changes": "Enter global deltas, one per line or comma, e.g. <code>tension:+5</code>.",
     "prompt_global_conditions": "Enter global-variable comparisons, one per line; every line must pass, for example <code>global.tension &gt;= 3</code>. Country resources and war conditions are not valid here. Send <code>none</code> for no conditions.",
     "prompt_name": "Enter the effect name (current: {current}).",
-    "prompt_resource_changes": "Enter resource changes as <code>resource:delta</code>, one per line or comma.",
+    "prompt_resource_changes": "Deltas: <code>money:+50</code>, <code>happiness:-10</code>. Exact assignment: <code>set money=0</code>. One per line.",
     "prompt_scope": "Choose whether this effect changes country resources or global variables.",
-    "prompt_start": "Enter the first move when this effect should run (current: {current}).",
+    "prompt_start": "Enter the first move when this effect should run (current: {current}). Example: 3 first runs in move 3.",
     "prompt_target_mode": "Choose the country target mode.",
     "prompt_target_one": "Choose one country.",
     "prompt_targets_selected": "Choose countries, then press Done.",
@@ -586,7 +597,11 @@
     "target_selected_button": "☑️ Selected countries",
     "targets_all": "All countries",
     "targets_done_button": "✅ Done",
-    "targets_required": "Select at least one country."
+    "targets_required": "Select at least one country.",
+    "tree_example_country": "AND/OR/NOT tree (all/any/not):\n<code>tree: {{&quot;all&quot;:[{{&quot;compare&quot;:{{&quot;left&quot;:{{&quot;global&quot;:&quot;tension&quot;}},&quot;op&quot;:&quot;&gt;=&quot;,&quot;right&quot;:{{&quot;number&quot;:50}}}}}},{{&quot;any&quot;:[{{&quot;war&quot;:{{&quot;country&quot;:&quot;acting&quot;}}}},{{&quot;not&quot;:{{&quot;compare&quot;:{{&quot;left&quot;:{{&quot;resource&quot;:{{&quot;country&quot;:&quot;acting&quot;,&quot;name&quot;:&quot;money&quot;}}}},&quot;op&quot;:&quot;&lt;&quot;,&quot;right&quot;:{{&quot;number&quot;:100}}}}}}}}]}}]}}</code>",
+    "tree_example_global": "Global AND/OR/NOT tree (all/any/not):\n<code>tree: {{&quot;all&quot;:[{{&quot;compare&quot;:{{&quot;left&quot;:{{&quot;global&quot;:&quot;tension&quot;}},&quot;op&quot;:&quot;&gt;=&quot;,&quot;right&quot;:{{&quot;number&quot;:50}}}}}},{{&quot;any&quot;:[{{&quot;compare&quot;:{{&quot;left&quot;:{{&quot;global&quot;:&quot;tension&quot;}},&quot;op&quot;:&quot;&lt;&quot;,&quot;right&quot;:{{&quot;number&quot;:100}}}}}},{{&quot;not&quot;:{{&quot;compare&quot;:{{&quot;left&quot;:{{&quot;global&quot;:&quot;tension&quot;}},&quot;op&quot;:&quot;==&quot;,&quot;right&quot;:{{&quot;number&quot;:100}}}}}}}}]}}]}}</code>",
+    "typed_example_country": "Typed list: add money, set happiness, add foreign oil, activate Spirit. Replace Germany and SPIRIT_ID with an existing country and Spirit ID (shown in National Spirits). Deactivate with deactivate_spirit. The list replaces typed effects; deltas are retained.\n<code>effects: [{{&quot;type&quot;:&quot;add_resource&quot;,&quot;target&quot;:&quot;acting&quot;,&quot;resource&quot;:&quot;money&quot;,&quot;value&quot;:50}},{{&quot;type&quot;:&quot;set_resource&quot;,&quot;target&quot;:&quot;acting&quot;,&quot;resource&quot;:&quot;happiness&quot;,&quot;value&quot;:0}},{{&quot;type&quot;:&quot;add_resource&quot;,&quot;target&quot;:{{&quot;fixed&quot;:&quot;Germany&quot;}},&quot;resource&quot;:&quot;oil&quot;,&quot;value&quot;:5}},{{&quot;type&quot;:&quot;activate_spirit&quot;,&quot;spirit_id&quot;:&quot;SPIRIT_ID&quot;}}]</code>",
+    "typed_example_global": "Global effects support numeric global additions only:\n<code>effects: [{{&quot;type&quot;:&quot;add_global&quot;,&quot;name&quot;:&quot;tension&quot;,&quot;value&quot;:5}}]</code>"
   },
   "campaign_modifiers": {
     "confirm_delete": "Delete <b>{name}</b>? This cannot be undone.",
@@ -1183,7 +1198,7 @@
     "unable_to_start": "Unable to start trade. Try again from the trades menu."
   },
   "trade_draft": {
-    "blocked_notice": "⛔ {countries} cannot trade. An Admin can restore access.",
+    "blocked_notice": "❌ Trade access for {countries} is blocked. An Admin must restore it before this trade can be created, signed or completed.",
     "countries_line": "{origin_flag} <b>{origin}</b> ⇄ {target_flag} <b>{target}</b>",
     "heading": "🤝 Trade Draft",
     "type_peace": "🕊️ Peace deal",
@@ -1206,7 +1221,8 @@
     "stale_selection": "This selection has expired. Start again.",
     "status_only": "Status only",
     "trade_expired": "Trade expired",
-    "trade_missing": "Trade no longer exists"
+    "trade_missing": "Trade no longer exists",
+    "country_blocked": "❌ Trade access for {country} is blocked. An Admin must restore it before a trade can be created, signed or completed."
   },
   "trade_flow": {
     "resource_added": "Added {amount} {resource_label} to side {side}."
@@ -1469,5 +1485,26 @@
     "reference_campaign_modifier": "Campaign Modifier {record}",
     "view_description": "📖 Read full description",
     "view_reference": "🔎 Reference details"
+  },
+  "test_mode": {
+    "status_on": "🧪 Test mode: ON",
+    "status_off": "🧪 Test mode: OFF",
+    "guidance": "Test Mode switches the whole bot to a separate persistent local Testing DB. Reset restores the accepted campaign baseline and saves a local backup. Normal storage is untouched. Every restart returns to Normal; Testing state remains available.",
+    "switch_testing": "🧪 Switch to Testing DB",
+    "switch_normal": "🏠 Switch to Normal DB",
+    "reset": "♻️ Reset Testing DB",
+    "export": "📤 Export Testing DB",
+    "back": "⬅️ Back to SysAdmin Panel",
+    "unavailable": "Database mode controls are unavailable in this runtime.",
+    "confirm_testing": "Switch the <b>whole bot</b> to Testing DB? All players and Admins will use test state. Unsaved drafts and old buttons expire. Normal DB is retained.",
+    "confirm_normal": "Return the <b>whole bot</b> to Normal DB? Testing state is retained; unsaved drafts and old buttons expire.",
+    "confirm_reset": "Reset <b>only Testing DB</b> to the pristine accepted campaign? Testing progress, ownership and editor drafts will be removed. A local backup is saved first. You keep SysAdmin access and Test Mode stays ON. Normal DB is untouched.",
+    "confirm": "✅ Confirm",
+    "cancel": "⬅️ Cancel",
+    "expired": "This confirmation expired. Open the mode controls again.",
+    "failed": "The operation could not be saved. Reopen the controls and try again.",
+    "switched": "The whole bot now uses the selected database.",
+    "reset_done": "Testing campaign restored. Local backup: {backup}.",
+    "stale_message": "Database environment changed or the bot restarted. Old buttons/drafts expired; reopen the menu or use /start."
   }
 }

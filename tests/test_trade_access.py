@@ -20,7 +20,7 @@ from bot.models import Trade
 from bot.telegram.admin_router import handle_admin_actions
 from bot.telegram import trades as telegram_trades
 from bot.telegram.admin_primitives import parse_branch_effects, render_effects_text
-from bot.utils import build_country, trade_to_record
+from bot.utils import build_country, trade_to_record, trade_from_record
 
 
 def _country(name, money=20):
@@ -326,3 +326,83 @@ async def test_admin_control_uses_live_expected_value_and_role_gate(tmp_path):
                                edit_message_text=AsyncMock(), answer=AsyncMock())
     await handle_admin_actions(outsider, "trade_access", context, config, db)
     assert db.snapshot()["countries"]["A"]["can_trade"] is True
+
+
+def _alpha_context(db, language):
+    config = BotConfig(bot_token="123:test", enable_i18n=True, default_language=language)
+    for user_id in (1, 2):
+        db.set_player_language(user_id, language)
+    context = SimpleNamespace(user_data={}, application=SimpleNamespace(bot_data={
+        "db": db, "config": config, "i18n": I18nManager(config)}),
+        bot=SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(
+            chat=SimpleNamespace(id=2), message_id=10)), edit_message_text=AsyncMock()),
+        job_queue=SimpleNamespace(run_once=Mock()))
+    query = SimpleNamespace(from_user=SimpleNamespace(id=1),
+                            message=SimpleNamespace(chat_id=1, message_id=10),
+                            edit_message_text=AsyncMock(), answer=AsyncMock())
+    return config, context, query
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("kind", ["origin", "target"])
+async def test_alpha_blocked_country_labels_and_persistent_selection_feedback(tmp_path, language, kind):
+    import importlib
+    main = importlib.import_module("bot.main")
+    db = _db(tmp_path, dual=kind == "origin")
+    config, context, query = _alpha_context(db, language)
+    _access(db, "B", False)
+    async def route(data):
+        query.data = data
+        await main.handle_callback(SimpleNamespace(callback_query=query), context)
+    await route("trade:start")
+    buttons = [button for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard for button in row]
+    blocked = next(button for button in buttons if button.text == "❌ B")
+    if kind == "origin":
+        assert any(button.text == "✅ A" for button in buttons)
+    await route(blocked.callback_data)
+    rendered = query.edit_message_text.await_args
+    assert "B" in rendered.args[0]
+    assert ("Admin must restore" if language == "en" else "Адміністратор має відновити") in rendered.args[0]
+    assert any(button.text == "❌ B" for row in rendered.kwargs["reply_markup"].inline_keyboard for button in row)
+    assert db.snapshot()["trades"] == {}
+    assert not context.user_data.get("trade_draft", {}).get("target")
+    if kind == "origin":
+        allowed = next(button for row in rendered.kwargs["reply_markup"].inline_keyboard for button in row if button.text == "✅ A")
+        await route(allowed.callback_data)
+        assert context.user_data["trade_draft"]["origin"] == "A"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("language", ["en", "uk"])
+async def test_alpha_revoked_access_explains_draft_sign_reopen_and_execution(tmp_path, language):
+    db = _db(tmp_path)
+    config, context, query = _alpha_context(db, language)
+    draft = telegram_trades.ensure_trade_draft(context, 1, "A")
+    draft["target"] = "B"
+    draft["offer_from"]["money"] = 5
+    _access(db, "B", False)
+    await telegram_trades.finalize_trade(query, context, config, db, draft)
+    assert ("blocked" if language == "en" else "заблоковано") in query.edit_message_text.await_args.args[0]
+    assert context.user_data["trade_draft"] is draft
+    assert db.snapshot()["trades"] == {}
+    _access(db, "B", True)
+    trade = TradeService(db, clock=time.time).create(actor_user_id=1, from_country="A", to_country="B",
+        offer_from={"money": 5}, offer_to={}, trade_type="silent", timeout_seconds=300)
+    TradeService(db).set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={})
+    _access(db, "B", False)
+    query.from_user.id = 2
+    await telegram_trades.set_trade_signature(query, context, config, db, trade.trade_id, signed=True)
+    text = query.edit_message_text.await_args.args[0]
+    assert "B" in text and ("Signatures remain" if language == "en" else "Підписи зберігаються") in text
+    assert db.snapshot()["trades"][trade.trade_id]["signatures"]["A"]["1"] is True
+    await telegram_trades.handle_trade_actions(query, ["open", trade.trade_id], context, config, db)
+    assert ("Pending" if language == "en" else "Очікування") in context.bot.send_message.await_args.kwargs["text"]
+    TradeService(db).add_notification(trade.trade_id, chat_id=2, message_id=10)
+    db.commit(lambda state: state["trades"][trade.trade_id]["signatures"]["B"].update({"2": True}))
+    current = trade_from_record(db.snapshot()["trades"][trade.trade_id])
+    before = db.snapshot()["countries"]
+    await telegram_trades.execute_trade(context, config, db, current)
+    assert db.snapshot()["countries"] == before
+    text = context.bot.edit_message_text.await_args.kwargs["text"]
+    assert ("cannot trade" if language == "en" else "не може торгувати") in text

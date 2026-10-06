@@ -445,15 +445,19 @@ def test_two_controllers_racing_one_outcome(tmp_path):
 
 
 @pytest.mark.anyio("asyncio")
-async def test_routed_telegram_selection_move_inbox_response_and_stale_buttons(tmp_path):
+@pytest.mark.parametrize("language", ["en", "uk"])
+async def test_routed_telegram_selection_move_inbox_response_and_stale_buttons(tmp_path, language):
     db, config = _world(tmp_path)
+    for actor in (11, 12):
+        db.set_player_language(actor, language)
     _decision(db)
     context = _context(db, config)
     country = await _route(context, 11, "menu:my_country")
     country_button = next(button.callback_data for button in _buttons(country)
                           if button.callback_data.endswith(":decisions"))
     selector = await _route(context, 11, country_button)
-    assert "Factory &lt;one&gt;" in selector.edit_message_text.await_args.args[0]
+    label = "Factory &lt;one&gt;" if language == "en" else "Фабрика &lt;одна&gt;"
+    assert label in selector.edit_message_text.await_args.args[0]
     selected = next(button.callback_data for button in _buttons(selector)
                     if ":decision_select:1:" in button.callback_data)
     await _route(context, 11, selected)
@@ -465,14 +469,16 @@ async def test_routed_telegram_selection_move_inbox_response_and_stale_buttons(t
     assert len(uses(db.snapshot(), country="A")) == len(db.snapshot()["resolutions"]) == 1
     assert any(call.kwargs.get("reply_markup") for call in context.bot.send_message.await_args_list)
     move_texts = [call.kwargs["text"] for call in context.bot.send_message.await_args_list]
-    assert any("consumed decision #1 Build" in text and "player choice available next move" in text
+    assert any(("consumed decision #1 Build" in text and "player choice available next move" in text)
+               if language == "en" else ("використала рішення #1 Build" in text and
+                                          "вибір гравця доступний наступного ходу" in text)
                for text in move_texts)
     assert not any("factories: +1" in text for text in move_texts)
     inbox = await _route(context, 11, "r:i")
     detail_button = next(button.callback_data for button in _buttons(inbox)
                          if button.callback_data.startswith("r:v:"))
     detail = await _route(context, 11, detail_button)
-    assert "Factory &lt;one&gt;" in detail.edit_message_text.await_args.args[0]
+    assert label in detail.edit_message_text.await_args.args[0]
     response = next(button.callback_data for button in _buttons(detail)
                     if ":factory:" in button.callback_data)
     assert len(response.encode()) <= 64

@@ -298,211 +298,59 @@ def signature_buttons(signatures: dict, players_lookup: dict) -> List[InlineKeyb
     return buttons
 
 
+ADMIN_GROUPS = {
+    "countries": (
+        ("create_country", "create_country"), ("remove_country", "remove_country"),
+        ("add_player", "add_player"), ("remove_player", "remove_player"),
+        ("countries_table", "countries_table"), ("check_country", "check_country"),
+        ("national_goal", "national_goal"), ("country_description", "country_description"),
+    ),
+    "economy": (
+        ("give_resources", "give_resources"), ("take_resources", "take_resources"),
+        ("give_all", "give_all"), ("take_all", "take_all"),
+        ("extra_resources", "extra_resources"), ("disable_resources", "disabled_resources"),
+        ("country_modifiers", "modifiers"), ("resource_caps", "resource_caps"),
+        ("country_deals", "deals"), ("tradable_resources", "tradable_resources"),
+        ("trade_access", "trade_access"),
+    ),
+    "mechanics": (
+        ("control_decisions", "control_decisions"), ("spirits", "spirits"),
+        ("triggers", "triggers"), ("campaign_effects", "campaign_effects"),
+        ("campaign_modifiers", "campaign_modifiers"),
+    ),
+    "world": (("wars", "wars"), ("global_variables", "globals"), ("wt_rules", "wt_rules")),
+    "communication": (("announcement", "announcement"), ("edit_texts", "edit_texts")),
+}
+ADMIN_GROUP_LABELS = {
+    "countries": "🏳 Country handling", "economy": "💰 Resources & economy",
+    "mechanics": "🎮 Game mechanics", "world": "🌍 World & campaign",
+    "communication": "📣 Communication & texts",
+}
+
+
 def admin_panel_keyboard(translate: Optional[Translator] = None, *, move_number: int) -> InlineKeyboardMarkup:
-    rows = [
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "create_country", "🆕 Create Country"),
-                callback_data="admin:create_country",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(
-                    translate, "admin_panel", "remove_country", "🗑️ Remove Country"
-                ),
-                callback_data="admin:remove_country",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "add_player", "👥 Add Player"),
-                callback_data="admin:add_player",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "remove_player", "🚫 Remove Player"),
-                callback_data="admin:remove_player",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "give_resources", "🎁 Give Resources"),
-                callback_data="admin:give_resources",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "take_resources", "📉 Take Resources"),
-                callback_data="admin:take_resources",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "give_all", "🌍 Give to all"),
-                callback_data="admin:give_all",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "take_all", "🧮 Take from all"),
-                callback_data="admin:take_all",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(
-                    translate, "admin_panel", "extra_resources", "➕ Extra resources"
-                ),
-                callback_data="admin:extra_resources",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(
-                    translate,
-                    "admin_panel",
-                    "disable_resources",
-                    "🚫 Disable resources",
-                ),
-                callback_data="admin:disabled_resources",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(
-                    translate, "admin_panel", "countries_table", "📊 Countries Table"
-                ),
-                callback_data="admin:countries_table",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "check_country", "🔍 Check country"),
-                callback_data="admin:check_country",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(
-                    translate,
-                    "admin_panel",
-                    "country_modifiers",
-                    "🛠️ Base country modifiers",
-                ),
-                callback_data="admin:modifiers",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "resource_caps", "📏 Resource caps"),
-                callback_data="admin:resource_caps",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "national_goal", "🎯 National goal"),
-                callback_data="admin:national_goal",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(
-                    translate,
-                    "admin_panel",
-                    "country_description",
-                    "📝 Country description",
-                ),
-                callback_data="admin:country_description",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "country_deals", "💰 Country deals"),
-                callback_data="admin:deals",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(
-                    translate,
-                    "admin_panel",
-                    "tradable_resources",
-                    "💱 Tradable resources",
-                ),
-                callback_data="admin:tradable_resources",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "trade_access", "🚦 Country trade access"),
-                callback_data="admin:trade_access",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(
-                    translate,
-                    "admin_panel",
-                    "control_decisions",
-                    "🎛️ Control decisions",
-                ),
-                callback_data="admin:control_decisions",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(
-                    translate,
-                    "admin_panel",
-                    "campaign_effects",
-                    "⏱️ Scheduled effects",
-                ),
-                callback_data="admin:campaign_effects",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(
-                    translate,
-                    "admin_panel",
-                    "campaign_modifiers",
-                    "✳️ Conditional modifiers",
-                ),
-                callback_data="admin:campaign_modifiers",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "wars", "⚔️ Wars"),
-                callback_data="admin:wars",
-            ),
-        ],
-        [InlineKeyboardButton(
-            text=_resolve_text(translate, "admin_panel", "triggers", "⏳ Triggers"),
-            callback_data="admin:triggers",
-        )],
-        [InlineKeyboardButton(
-            text=_resolve_text(translate, "admin_panel", "spirits", "✨ National Spirits"),
-            callback_data="admin:spirits",
-        )],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(
-                    translate,
-                    "admin_panel",
-                    "global_variables",
-                    "🌐 Global variables",
-                ),
-                callback_data="admin:globals",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "wt_rules", "🌍 WT rules"),
-                callback_data="admin:wt_rules",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "next_move", "⏭️ Next move"),
-                callback_data=f"admin:next_move:{move_number}",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "announcement", "📢 Announcement"),
-                callback_data="admin:announcement",
-            ),
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "admin_panel", "edit_texts", "📝 Edit texts"),
-                callback_data="admin:edit_texts",
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                text=_resolve_text(translate, "general", "back", "⬅️ Back"),
-                callback_data="menu:main",
-            ),
-        ],
-    ]
+    rows = [[InlineKeyboardButton(
+        text=_resolve_text(translate, "admin_panel", f"group_{group}", ADMIN_GROUP_LABELS[group]),
+        callback_data=f"admin:group:{group}",
+    )] for group in ADMIN_GROUPS]
+    rows.append([InlineKeyboardButton(
+        text=_resolve_text(translate, "admin_panel", "next_move", "⏭️ Next move"),
+        callback_data=f"admin:next_move:{move_number}",
+    )])
+    rows.append([InlineKeyboardButton(
+        text=_resolve_text(translate, "general", "back", "⬅️ Back"), callback_data="menu:main",
+    )])
+    return InlineKeyboardMarkup(rows)
+
+
+def admin_group_keyboard(group: str, translate: Translator) -> InlineKeyboardMarkup:
+    buttons = [InlineKeyboardButton(
+        text=translate("admin_panel", key), callback_data=f"admin:{route}",
+    ) for key, route in ADMIN_GROUPS[group]]
+    rows = [buttons[index:index + 2] for index in range(0, len(buttons), 2)]
+    rows.append([InlineKeyboardButton(
+        text=translate("admin_panel", "back_to_panel"), callback_data="admin:panel",
+    )])
     return InlineKeyboardMarkup(rows)
 
 
@@ -643,6 +491,7 @@ def sysadmin_panel_keyboard(
     translate: Optional[Translator] = None,
     *,
     registration_password_required: bool = True,
+    test_mode: bool = False,
 ) -> InlineKeyboardMarkup:
     status_key = (
         "password_required_status_on"
@@ -664,6 +513,11 @@ def sysadmin_panel_keyboard(
     toggle_label = toggle_label_template.format(status=status_label)
     return InlineKeyboardMarkup(
         [
+            [InlineKeyboardButton(
+                text=_resolve_text(translate, "test_mode", "status_on" if test_mode else "status_off",
+                                   "🧪 Test mode: ON" if test_mode else "🧪 Test mode: OFF"),
+                callback_data="sysadmin:test_mode",
+            )],
             [
                 InlineKeyboardButton(
                     text=_resolve_text(

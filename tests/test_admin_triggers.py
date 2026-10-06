@@ -174,8 +174,9 @@ async def test_routed_effect_due_and_occurrence_snapshot(tmp_path):
 
 
 @pytest.mark.anyio("asyncio")
-async def test_routed_resolution_action_uses_phase_three_stages(tmp_path):
-    env = _setup(tmp_path)
+@pytest.mark.parametrize("language", ["en", "uk"])
+async def test_routed_resolution_action_uses_phase_three_stages(tmp_path, language):
+    env = _setup(tmp_path, language=language)
     _, db, context, query, _, country, decision = env
     await _route(env, "triggers:new")
     await _type(env, "name", "Later approval")
@@ -214,7 +215,7 @@ async def test_routed_resolution_action_uses_phase_three_stages(tmp_path):
     persisted = Database(path=db.path, remote_mirror=None)
     intermediate = persisted.snapshot()["resolutions"][occurrence["resolution_id"]]
     assert intermediate["current_stage"] == 1
-    admin_config = BotConfig(bot_token="token", admins=[10], sysadmins=[10], default_language="en", enable_i18n=True)
+    admin_config = BotConfig(bot_token="token", admins=[10], sysadmins=[10], default_language=language, enable_i18n=True)
     context.application.bot_data["config"] = admin_config
     await handle_resolution_actions(query, ["v", occurrence["resolution_id"]], context, admin_config, db)
     approval = next(item for item in _callbacks(query) if item.startswith("r:p:") and ":accept:" in item)
@@ -791,3 +792,44 @@ async def test_text_router_applies_admin_input_and_denies_lost_role(tmp_path, mo
     update.effective_user.id = 10
     await handle_text_message(update, context)
     assert "awaiting_input" not in context.user_data
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("language", ["en", "uk"])
+async def test_alpha_discoverable_home_and_full_trigger_authoring(tmp_path, language):
+    import importlib
+    main = importlib.import_module("bot.main")
+    env = _setup(tmp_path, language=language)
+    config, db, context, query, _, country, decision = env
+    async def route(action):
+        query.data = "admin:" + action
+        await main.handle_callback(SimpleNamespace(callback_query=query), context)
+        for call in query.edit_message_text.await_args_list:
+            for row in call.kwargs.get("reply_markup").inline_keyboard:
+                for button in row:
+                    assert not re.search(r"<[^>]+>|&(?:lt|gt|amp|quot|#\d+);", button.text)
+                    assert len(button.callback_data.encode()) <= 64
+    await route("triggers")
+    assert set(_callbacks(query)) == {
+        "admin:triggers:definitions", "admin:triggers:new", "admin:triggers:occurrences",
+        "admin:triggers:facts", "admin:triggers:initialize", "admin:triggers:help:home", "admin:panel",
+    }
+    assert ("Create" if language == "en" else "Створ") in query.edit_message_text.await_args.args[0]
+    for action in ("definitions", "occurrences", "facts", "help:home"):
+        await route("triggers:" + action)
+        assert any(callback in {"admin:triggers", "admin:triggers:home"} for callback in _callbacks(query))
+        await route("triggers:home")
+    definition = await _author_effect(env, condition="money >= 0")
+    await route("triggers:definitions")
+    selected = next(callback for callback in _callbacks(query) if ":definitions:select:" in callback)
+    await route(selected.removeprefix("admin:"))
+    await route("triggers:edit")
+    await _type(env, "name", "Edited alpha")
+    await route("triggers:save")
+    assert db.snapshot()["trigger_definitions"][definition["id"]]["name"] == "Edited alpha"
+    await route("triggers:toggle")
+    assert db.snapshot()["trigger_definitions"][definition["id"]]["enabled"] is False
+    await route("triggers:toggle")
+    assert db.snapshot()["trigger_definitions"][definition["id"]]["enabled"] is True
+    await route("triggers:delete")
+    assert db.snapshot()["trigger_definitions"] == {}

@@ -131,7 +131,9 @@ class Database:
         path: Optional[Path] = None,
         *,
         default_language: str = "en",
+        enable_i18n: bool = False,
         remote_mirror: Optional[RemoteMirror] | object = _AUTO_REMOTE_MIRROR,
+        remote_key: str = R2_DB_KEY,
     ) -> None:
         self.path = path or DATA_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -142,6 +144,7 @@ class Database:
         self._pending_batch_write = False
         self._batch_original_data: Optional[Dict[str, Any]] = None
         self.default_language = (default_language or "en").strip() or "en"
+        self._bootstrap_enable_i18n = bool(enable_i18n)
         self._normalizer = DatabaseNormalizer(
             DEFAULT_DB,
             default_language=self.default_language,
@@ -156,7 +159,7 @@ class Database:
         self._store = JsonStore(
             self.path,
             remote_mirror=self.remote_mirror,
-            remote_key=R2_DB_KEY,
+            remote_key=remote_key,
         )
         self._store.restore()
         self._data = self._load()
@@ -173,7 +176,7 @@ class Database:
             payload = deepcopy(DEFAULT_DB)
             settings = payload.setdefault("settings", {})
             settings["default_language"] = self.default_language
-            settings["enable_i18n"] = DEFAULT_DB["settings"].get("enable_i18n", False)
+            settings["enable_i18n"] = self._bootstrap_enable_i18n
             return payload
         data = self._store.load()
         if data is None:
