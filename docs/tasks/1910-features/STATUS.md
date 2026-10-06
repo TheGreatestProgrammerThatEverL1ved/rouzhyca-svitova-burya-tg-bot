@@ -1,6 +1,19 @@
 # 1910 feature program — status
 
 Branch: `features-for-1910`.
+Current state: **Implementation baseline complete — Alpha testing in progress**,
+through independently accepted `eafdabad596983b927193de9608eaa758508bacb`.
+The active bounded mission is [Goal A — Alpha stabilization](ALPHA_STABILIZATION.md).
+Campaign rule sync, documentation cleanup and final production database remain
+Goals B, C and D; do not begin them during Goal A.
+
+Goal A fixes are implemented and validated in `fc5003f` and `a791185`, pending
+independent review. Persistent local Testing/reset, infrastructure/Next Move,
+trade feedback, Scheduled guidance, Trigger discovery, grouped Admin navigation
+and EN/UK routes are covered. Full hermetic validation: **1527 tests passed**;
+the handoff records isolation, restart policy and deterministic diagnostics.
+This remains alpha stabilization, not a production-readiness declaration.
+
 Phase 9 is **independently accepted at
 `d12e50944b18bcf2d732272b0dfefad7ed096385`**, with 18/18 production countries
 imported. Phases 1–8 and the accepted gameplay prerequisites remain accepted.
@@ -57,8 +70,9 @@ Additional user confirmations are recorded in the corresponding documents:
   deactivation. Decision 1 does not remove it; move-8 expiry and France/Britain
   approval removal remain automatic.
 - Ottoman move-8 mandatory −2 factories / −2 military factories clamp at zero
-  and still deactivate. Generic negative `add_resource` effects may opt into
-  `clamp_at_zero: true`; ordinary costs keep rejecting insufficient balances.
+  and still deactivate. Goal A makes all infrastructure losses clamp at zero;
+  other negative `add_resource` effects may opt into `clamp_at_zero: true`.
+  Ordinary costs keep rejecting insufficient balances.
   Tests cover zero/insufficient/sufficient balances, requested/applied facts,
   invalid authoring, sibling rollback, save failure and reload.
 - World War is exposed through Global Variables read/edit/conditions/localization
