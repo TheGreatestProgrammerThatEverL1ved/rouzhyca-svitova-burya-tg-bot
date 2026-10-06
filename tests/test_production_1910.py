@@ -33,7 +33,7 @@ SLUGS = ('germany', 'austria-hungary', 'russia', 'ottomans', 'france', 'britain'
          'bulgaria', 'romania', 'serbia', 'greece', 'belgium', 'unr', 'hungary', 'poland',
          'italy', 'portugal', 'insurgents')
 COUNTRY = dict(zip(SLUGS, NAMES))
-COUNTS = (16, 11, 11, 12, 14, 12, 10, 12, 10, 10, 11, 14, 11, 10, 11, 13, 6, 8)
+COUNTS = (16, 11, 11, 12, 14, 12, 10, 12, 10, 10, 12, 13, 11, 10, 11, 13, 6, 8)
 LOYALTIES = ('Прихильність австрійців', 'Прихильність Боснійців та Хорватів',
              'Прихильність Чехів', 'Прихильність Словаків', 'Прихильність Словенців')
 
@@ -140,9 +140,12 @@ def test_production_inventory_and_full_text():
         headings = re.split(r'^### (\d+)\. (.+)\n', ds, flags=re.M)
         entries = bundle['control_decisions'][name]
         assert len(entries) == count
+        assert len(headings[1::3]) == count
+        assert [d['number'] for d in entries] == list(range(1, count + 1))
         for d, n, title, text in zip(entries, headings[1::3], headings[2::3], headings[3::3]):
             assert (d['number'], d['name'], d['description']) == (int(n), title, text.strip())
-            assert d['id'] == f'{slug}-decision-{int(n):02}'
+            expected_id = 'belgium-decision-14' if (slug, int(n)) == ('belgium', 13) else f'{slug}-decision-{int(n):02}'
+            assert d['id'] == expected_id
             ids.append(d['id'])
         ss = body.split('## Національний дух\n', 1)[1].split('\n## ', 1)[0]
         headings = re.split(r'^### (.+)\n', ss, flags=re.M)
@@ -181,17 +184,13 @@ def test_starting_resources_match_source(slug, name):
     caps = {'austria-hungary': {'steel': {'max': 200}}, 'belgium': {'steel': {'max':100}},
             'poland': {'steel': {'max':85}}, 'hungary': {'factories': {'max':2}}}
     assert country['resource_caps'] == caps.get(slug, {})
-    extras = {'britain': {'imperial_influence':60}, 'unr': {'political_power':0},
+    extras = {'britain': {'imperial_influence':50}, 'unr': {'political_power':0},
               'poland': {'elite_support':0}, 'italy': {'church_approval':50},
               'austria-hungary':dict(zip(LOYALTIES, (80,30,50,50,50)))}
     assert country['extra_resources'] == extras.get(slug, {})
 
 
 def test_corrected_and_intentionally_manual_definitions():
-    for n in (12,13):
-        d = decision('belgium', n)
-        assert d['description'] == '' and d['effects'] == [] and d['conditions'] == []
-        assert not d.get('approval_stages') and not d.get('player_branch')
     assert decision('hungary', 9)['effects'] == []
     assert decision('insurgents', 3)['effects'] == [
         {'type':'add_resource', 'target':'acting', 'resource':'money', 'value':-100}]
@@ -605,7 +604,7 @@ def test_production_branches_approvals_deals_and_trigger_inventory():
         ('bulgaria',11):'serbia',('romania',5):'russia',('serbia',5):'france',
         ('serbia',6):'russia',('greece',5):'france',('unr',5):'austria-hungary',
         ('poland',4):'austria-hungary',('poland',8):'austria-hungary',('poland',9):'unr',
-        ('insurgents',2):'unr'}
+        ('insurgents',2):'unr', ('greece',12):'britain'}
     for (slug,n), target in country_approvals.items():
         assert decision(slug,n)['approval_stages'][0]['country'] == COUNTRY[target]
     admin_approvals = {('germany',4),('germany',9),('germany',11),('germany',16),
@@ -616,7 +615,7 @@ def test_production_branches_approvals_deals_and_trigger_inventory():
                     if any(a['kind']=='admin_approval' for a in d.get('approval_stages',[]))}
     assert actual_admin == admin_approvals
     repeats = {('germany',2):2,('austria-hungary',2):3,('russia',4):2,('britain',3):2,
-        ('britain',10):0,('usa',1):2,('romania',1):2,('belgium',4):2,('belgium',14):0,
+        ('britain',10):0,('usa',1):2,('romania',1):2,('belgium',4):2,('belgium',13):0,
         ('hungary',3):2,('italy',3):3,('italy',6):2}
     for s in SLUGS:
         for d in bundle['control_decisions'][COUNTRY[s]]:
@@ -634,7 +633,7 @@ def test_production_branches_approvals_deals_and_trigger_inventory():
         'greece-eirene-activation','greece-eirene-war-entry','britain-golden-age',
         'britain-imperial-crisis','poland-happiness-support','poland-construction-support',
         'ottomans-shackles-activation','ottomans-shackles-loss','ottomans-shackles-choice',
-        'ottomans-shackles-terminal','ottomans-shackles-removal'}
+        'ottomans-shackles-terminal','ottomans-shackles-removal','italy-industrialization'}
     assert triggers['russia-patriotism-expiry']['delay_moves']==3
     assert triggers['usa-trade-unlock']['source']=={'kind':'opening_move','country':'США','move':5}
     assert triggers['poland-happiness-support']['source']['accumulation']=='positive_requested_per_move'
@@ -656,11 +655,11 @@ def test_britain_recurring_bands_and_ottoman_move_eight(db, infrastructure):
     opening_money = balance(db,'britain','money')
     assert opening_money==5050
     advance(db,2)
-    assert balance(db,'britain','money')==opening_money+150  # 2 factories + Spirit tick
+    assert balance(db,'britain','money')==opening_money+100  # 1 factory + Spirit tick
     db = reload(db)
     AdminResourceService(db).adjust_single(country=COUNTRY['britain'],resource='imperial_influence',delta=-61)
     advance(db,3)
-    assert balance(db,'britain','money')==opening_money+175
+    assert balance(db,'britain','money')==opening_money+75
     advance(db,8)
     state = db.snapshot()
     assert not state['spirits']['ottomans-spirit-01']['active']
@@ -858,3 +857,321 @@ async def test_production_ottoman_unaffordable_branch_keeps_affordable_alternati
     assert db.snapshot()['resolutions'][pending['id']]['status'] == 'resolved'
     assert balance(db,'ottomans','factories') == balance(db,'ottomans','military_factories') == 0
     assert len(uses(db.snapshot(), country=COUNTRY['ottomans'])) == 1
+
+
+def add_resource(resource, value, target='acting'):
+    return {'type': 'add_resource', 'target': target, 'resource': resource, 'value': value}
+
+
+def test_goal_b_exact_source_and_manual_boundaries():
+    bundle = payload()['campaign_bootstrap']
+    greece = decision('greece', 8)
+    assert greece['name'] == 'Сила з небес'
+    assert greece['conditions'] == [{'compare': {'left': {'global': 'tension'}, 'op': '>', 'right': {'number': 50}}}]
+    assert greece['effects'] == [add_resource('happiness', -10)]
+    assert 'інфраструктура працює лише на 50%' in greece['description']
+    assert 'крім вас, за умовою, що ви не у війні' in greece['description']
+    zorbas = decision('greece', 12)
+    assert zorbas['name'] == 'Кумедні й лихі пригоди Алексіса Зорбаса'
+    assert zorbas['effects'] == zorbas['conditions'] == []
+    assert zorbas['approval_stages'] == [{'id': 'approve', 'kind': 'country_approval',
+        'country': COUNTRY['britain'], 'accept_effects': [
+            add_resource('money', -150, {'fixed': COUNTRY['britain']}),
+            add_resource('steel', 15, {'fixed': COUNTRY['britain']}), add_resource('steel', 25)],
+        'decline_effects': []}]
+    romania = decision('romania', 10)
+    assert (romania['name'], romania['id']) == ('Чорноморський рейд', 'romania-decision-10')
+    assert romania['effects'] == [add_resource('money', -50)]
+    assert romania['resolution_effects'] == [add_resource('ships', -25, {'binding': 'target'})]
+    spirit = bundle['spirits']['romania-spirit-01']
+    for text in ('не у війні', 'політичний договір', 'ОДНУ', '+50 фінансів', '+5 щастя', '+10 солдатів', '2 рази за хід'):
+        assert text in spirit['description']
+    assert spirit['modifiers'] == {}
+    phoenix = bundle['spirits']['bulgaria-spirit-01']
+    assert '+1 військовий завод' in phoenix['description'] and 'кожну нову отриману територію' in phoenix['description']
+    assert phoenix['modifiers'] == {}
+    assert not any(t['source'].get('country') in (COUNTRY['romania'], COUNTRY['bulgaria'])
+                   for t in bundle['trigger_definitions'].values())
+    poland = decision('poland', 7)
+    assert poland['conditions'] == [{'compare': {'left': {'resource': {'country': 'acting', 'name': 'elite_support'}},
+                                                 'op': '>', 'right': {'number': 10}}}]
+    assert poland['effects'] == [add_resource('elite_support', -8), add_resource('happiness', 30),
+        add_resource('factories', 1), add_resource('military_factories', 1),
+        {'type': 'deactivate_spirit', 'spirit_id': 'poland-spirit-01'}]
+    britain = bundle['countries'][5]
+    assert britain['resources'] == dict(money=125, happiness=70, factories=1, military_factories=1,
+        shipyards=1, divisions=30, ships=40, steel=100, oil=160)
+    assert britain['extra_resources'] == {'imperial_influence': 50}
+    assert '60/100' not in json.dumps(bundle, ensure_ascii=False)
+    for band in ('0-39', '40-89', '90-100'):
+        assert band in britain['description']
+    assert bundle['spirits']['italy-spirit-01']['name'] == 'Італійська індустріалізація'
+    assert 'Тримати ногу у двох черевиках' not in json.dumps(bundle, ensure_ascii=False)
+    trigger = bundle['trigger_definitions']['italy-industrialization']
+    assert trigger['source'] == {'kind': 'construction_count', 'country': COUNTRY['italy'],
+                                'types': ['factories'], 'threshold': 2, 'repeat': 'each_threshold'}
+    assert trigger['conditions'] == [{'spirit': {'id': 'italy-spirit-01', 'state': 'active'}}]
+    assert trigger['action'] == {'kind': 'effects', 'effects': [add_resource('money', 50)]}
+    belgium = bundle['control_decisions'][COUNTRY['belgium']]
+    assert [(d['number'], d['name']) for d in belgium[-2:]] == [
+        (12, 'Всесвітня виставка в Брюсселі'), (13, '«Сила слова»')]
+    assert [d['number'] for d in belgium] == list(range(1, 14))
+    assert not any(d['id'] == 'belgium-decision-13' for d in belgium)
+    assert belgium[-1]['id'] == 'belgium-decision-14'
+    assert belgium[-2]['effects'] == [add_resource('money', -100), {'type': 'add_global', 'name': 'tension', 'value': -5}]
+    assert 'Кожна країна-учасниця' in belgium[-2]['description'] and '+5 щастя' in belgium[-2]['description']
+    assert not belgium[-2].get('target_slots') and not belgium[-2].get('approval_stages')
+    assert belgium[-1]['effects'] == [add_resource('money', -75), add_resource('happiness', -5),
+                                    {'type': 'add_global', 'name': 'tension', 'value': -5}]
+    assert belgium[-1]['max_uses'] == 0
+    manual = (ROOT / 'docs/tasks/country-mechanics-audit/MANUAL_MECHANICS.md').read_text()
+    for text in ('winner 20%, loser 40%', 'percentage-point versus multiplicative',
+                 'Greece-at-war', 'at most twice per move', '+1 military factory',
+                 'participants (no limit)', 'description-only', 'political independence'):
+        assert text in manual
+
+
+@pytest.mark.parametrize('slug,concepts', [
+    ('italy', ('оборонну угоду', 'Австро-Угорщиною', 'Німеччиною', 'Троїстий союз', 'не зобов’язує', 'наступальну війну')),
+    ('belgium', ('Великобританія', 'гарантує незалежність', 'нейтральний статус')),
+    ('germany', ('очолює Троїстий союз', 'особливо тісні', 'взаємно гарантують', 'переміщувати війська', 'територію Австро-Угорщини')),
+    ('austria-hungary', ('членом Троїстого союзу', 'особливо тісні', 'взаємно гарантують', 'переміщувати війська', 'територію Німеччини')),
+    ('russia', ('угоду з Францією', 'вимагає вступу у війну', 'одна з цих двох держав')),
+    ('france', ('угоду з Росією', 'вимагає вступу у війну', 'одна з цих двох держав')),
+])
+def test_goal_b_diplomacy_description_only(slug, concepts):
+    country = next(c for c in payload()['campaign_bootstrap']['countries'] if c['name'] == COUNTRY[slug])
+    text = country['description'].split('## Дипломатичні домовленості\n', 1)[1].split('\n## ', 1)[0]
+    assert all(concept in text for concept in concepts)
+    assert set(country) == {'name', 'flag', 'national_goal', 'description', 'resources', 'extra_resources',
+        'resource_caps', 'disabled_resources', 'cap_exempt', 'can_trade', 'deals'} | (
+            {'modifiers'} if slug == 'france' else set())
+
+
+def test_goal_b_base_casualties_in_both_rulebooks():
+    uk = (ROOT / 'docs/game-rules/GAME_RULES_UK.md').read_text()
+    en = (ROOT / 'docs/game-rules/GAME_RULES_EN.md').read_text()
+    assert 'переможець втрачає **20%** своєї сили' in uk
+    assert 'переможений втрачає **40%** своєї сили' in uk
+    assert 'winner loses **20%** of its force' in en
+    assert 'loser loses **40%** of its force' in en
+
+
+@pytest.mark.parametrize('accept', [True, False])
+def test_production_zorbas_approval_atomic_effects_and_pending_reload(db, accept):
+    before = db.snapshot()['countries']
+    use(db, 'greece', 12)
+    # Normal move production has happened, but the approval has no effects yet.
+    assert balance(db, 'britain', 'steel') == before[COUNTRY['britain']]['resources']['steel']
+    assert balance(db, 'greece', 'steel') == before[COUNTRY['greece']]['resources']['steel']
+    pending = request(db, 'greece', 12)
+    assert len(uses(db.snapshot(), country=COUNTRY['greece'])) == 1
+    db = reload(db)
+    assert db.snapshot()['resolutions'][pending['id']] == pending
+    before = db.snapshot()['countries']
+    assert respond(db, pending, 'accept' if accept else 'decline', 6).status == 'resolved'
+    expected = deepcopy(before)
+    if accept:
+        expected[COUNTRY['britain']]['resources']['money'] -= 150
+        expected[COUNTRY['britain']]['resources']['steel'] += 15
+        expected[COUNTRY['greece']]['resources']['steel'] += 25
+    assert db.snapshot()['countries'] == expected
+    assert respond(db, pending, 'accept', 6).status == 'already_resolved'
+    assert reload(db).snapshot() == db.snapshot()
+
+
+def test_production_zorbas_insufficient_money_rolls_back_and_can_retry(db):
+    use(db, 'greece', 12)
+    pending = request(db, 'greece', 12)
+    db.commit(lambda state: state['countries'][COUNTRY['britain']]['resources'].update(money=149))
+    before, disk = db.snapshot(), db.path.read_bytes()
+    with pytest.raises(EffectError, match='negative resource: Великобританія.money'):
+        respond(db, pending, 'accept', 6)
+    assert db.snapshot() == before and db.path.read_bytes() == disk
+    db = reload(db)
+    AdminResourceService(db).adjust_single(country=COUNTRY['britain'], resource='money', delta=1)
+    assert respond(db, pending, 'accept', 6).status == 'resolved'
+    assert balance(db, 'britain', 'money') == 0
+
+
+def test_production_zorbas_approval_uses_live_controllers(db):
+    use(db, 'greece', 12)
+    pending = request(db, 'greece', 12)
+    db.remove_player_country(6, COUNTRY['britain'])
+    db.register_player(99)
+    db.add_player_country(99, COUNTRY['britain'])
+    db.add_player_country(7, COUNTRY['britain'])
+    db = reload(db)
+    before = db.snapshot()
+    for actor in (6, 11, 91):
+        assert respond(db, pending, 'accept', actor).status == 'unauthorized'
+        assert db.snapshot() == before
+    assert respond(db, pending, 'accept', 99).status == 'resolved'
+    assert respond(db, pending, 'decline', 7).status == 'already_resolved'
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('language', ['en', 'uk'])
+async def test_production_zorbas_approval_rendering_and_response(db, config, language):
+    from bot.i18n import I18nManager
+    main = importlib.import_module('bot.main')
+    use(db, 'greece', 12)
+    pending = request(db, 'greece', 12)
+    db = reload(db)
+    db.set_player_language(6, language)
+    context = SimpleNamespace(application=SimpleNamespace(bot_data={'db': db, 'config': config, 'i18n': I18nManager(config)}),
+        user_data={}, bot=SimpleNamespace(send_message=AsyncMock(), edit_message_text=AsyncMock()))
+    query = SimpleNamespace(data='r:v:' + pending['id'], from_user=SimpleNamespace(id=6),
+        message=SimpleNamespace(chat_id=6, message_id=1), answer=AsyncMock(), edit_message_text=AsyncMock())
+    await main.handle_callback(SimpleNamespace(callback_query=query), context)
+    text = query.edit_message_text.await_args.args[0]
+    assert len(text) <= 4096 and COUNTRY['britain'] in text
+    assert 'Кумедні й лихі пригоди Алексіса Зорбаса' in text
+    buttons = [button for row in query.edit_message_text.await_args.kwargs['reply_markup'].inline_keyboard for button in row]
+    assert ('Accept' if language == 'en' else 'Прийняти') in [button.text for button in buttons]
+    assert ('Decline' if language == 'en' else 'Відхилити') in [button.text for button in buttons]
+    query.data = next(button.callback_data for button in buttons if ':accept:' in button.callback_data)
+    assert len(query.data.encode()) <= 64
+    await main.handle_callback(SimpleNamespace(callback_query=query), context)
+    assert db.snapshot()['resolutions'][pending['id']]['status'] == 'resolved'
+
+
+@pytest.mark.parametrize('support', [10, 11])
+def test_production_poland_seven_strict_threshold_and_effects(db, support):
+    db.commit(lambda state: state['countries'][COUNTRY['poland']]['extra_resources'].update(elite_support=support))
+    before = db.snapshot()
+    result = DecisionWarService(db).select_decision(country=COUNTRY['poland'], number=7)
+    if support == 10:
+        assert result.status == 'conditions_not_met' and db.snapshot() == before
+        return
+    assert result.status == 'saved'
+    advance(db, 2)
+    facts = [f['payload'] for f in db.snapshot()['event_facts'].values()
+             if f['source']['kind'] == 'decision_used' and f['kind'] == 'resource_changed'
+             and f['country'] == COUNTRY['poland']]
+    assert {f['resource']: f['requested_delta'] for f in facts} == {
+        'elite_support': -8, 'happiness': 30, 'factories': 1, 'military_factories': 1}
+    assert not db.snapshot()['spirits']['poland-spirit-01']['active']
+    assert db.snapshot()['trigger_counter_progress']['poland-construction-support']['total'] == 0
+    assert reload(db).snapshot() == db.snapshot()
+
+
+def factory_purchase(db, quantity=1, resource='factories'):
+    result = CountryService(db).purchase_building(country=COUNTRY['italy'], resource=resource,
+        quantity=quantity, base_prices={resource: 200}, global_modifiers={}, modifier_key=None)
+    assert result.status == 'success'
+    return result
+
+
+def italy_progress(db):
+    progress = db.snapshot()['trigger_counter_progress']['italy-industrialization']
+    return progress['remainder'], progress['total']
+
+
+def test_production_italy_pairs_across_moves_and_reload(db):
+    funded(db)
+    assert balance(db, 'italy', 'factories') == 1 and italy_progress(db) == (0, 0)
+    for number in range(1, 5):
+        before = balance(db, 'italy', 'money')
+        purchase = factory_purchase(db)
+        assert balance(db, 'italy', 'money') == before - purchase.cost + (50 if number % 2 == 0 else 0)
+        assert italy_progress(db) == (number % 2, number // 2)
+        if number == 1:
+            db = reload(db)
+            advance(db, 2)
+            assert italy_progress(db) == (1, 0)
+    occurrences = [o for o in db.snapshot()['trigger_occurrences'].values() if o['trigger']['id'] == 'italy-industrialization']
+    assert len(occurrences) == 2 and all(o['status'] == 'applied' for o in occurrences)
+    assert reload(db).snapshot() == db.snapshot()
+
+
+def test_production_italy_batch_and_nonpurchase_grants(db):
+    funded(db)
+    assert italy_progress(db) == (0, 0)
+    # The current Italy dossier has no factory-grant Decision; author one in this isolated campaign.
+    db.upsert_control_decision(COUNTRY['italy'], {'number': 14, 'name': 'Factory grant',
+        'description': '', 'effects': [add_resource('factories', 1)], 'conditions': []})
+    use(db, 'italy', 14)
+    assert balance(db, 'italy', 'factories') == 2 and italy_progress(db) == (0, 0)
+    AdminResourceService(db).adjust_single(country=COUNTRY['italy'], resource='factories', delta=3)
+    assert italy_progress(db) == (0, 0)
+    for source, kind, value in [('trigger_occurrence', 'add_resource', 1), ('admin', 'set_resource', 10)]:
+        db.commit(lambda state: apply_effects(state, {'effects': [
+            {'type': kind, 'target': 'acting', 'resource': 'factories', 'value': value}]},
+            EvaluationContext(COUNTRY['italy'], 2), source_kind=source, source_id='grant-'+source, cause_id='grant-'+source))
+        assert italy_progress(db) == (0, 0)
+    factory_purchase(db, resource='military_factories')
+    factory_purchase(db, resource='shipyards')
+    assert italy_progress(db) == (0, 0)
+    before = balance(db, 'italy', 'money')
+    purchase = factory_purchase(db, quantity=5)
+    assert balance(db, 'italy', 'money') == before - purchase.cost + 100
+    assert italy_progress(db) == (1, 2)
+    db = reload(db)
+    before = balance(db, 'italy', 'money')
+    purchase = factory_purchase(db)
+    assert balance(db, 'italy', 'money') == before - purchase.cost + 50
+    assert italy_progress(db) == (0, 3)
+
+
+@pytest.mark.parametrize('number,cost,happiness', [(12, 100, 0), (13, 75, -5)])
+def test_production_belgium_final_decisions(db, number, cost, happiness):
+    funded(db)
+    db.commit(lambda state: state['global_variables'].update(tension=20))
+    use(db, 'belgium', number)
+    facts = [f for f in db.snapshot()['event_facts'].values() if f['source']['kind'] == 'decision_used']
+    assert {f['country'] for f in facts} == {COUNTRY['belgium']}
+    assert {f['payload']['resource']: f['payload']['requested_delta'] for f in facts} == {
+        'money': -cost, **({'happiness': happiness} if happiness else {})}
+    assert db.snapshot()['global_variables']['tension'] == 15
+    assert uses(db.snapshot(), country=COUNTRY['belgium'])[0]['definition_id'] == decision('belgium', number)['id']
+    assert reload(db).snapshot() == db.snapshot()
+
+
+@pytest.mark.parametrize('tension', [50, 51])
+def test_production_greece_eight_strict_tension_and_local_effect_only(db, tension):
+    funded(db)
+    db.commit(lambda state: state["global_variables"].update(tension=tension))
+    before = db.snapshot()
+    result = DecisionWarService(db).select_decision(country=COUNTRY['greece'], number=8)
+    if tension == 50:
+        assert result.status == 'conditions_not_met' and db.snapshot() == before
+    else:
+        assert result.status == 'saved'
+        advance(db, 2)
+        facts = [f for f in db.snapshot()['event_facts'].values() if f['source']['kind'] == 'decision_used']
+        assert [(f['country'], f['payload']['resource'], f['payload']['requested_delta']) for f in facts] == [
+            (COUNTRY['greece'], 'happiness', -10)]
+        assert db.snapshot()['campaign_modifiers'] == before['campaign_modifiers']
+        assert db.snapshot()['scheduled_campaign_effects'] == before['scheduled_campaign_effects']
+
+
+def test_production_italy_unaffordable_purchase_does_not_count_or_reward(db):
+    funded(db)
+    factory_purchase(db)
+    db.commit(lambda state: state['countries'][COUNTRY['italy']]['resources'].update(money=199))
+    before = db.snapshot()
+    result = CountryService(db).purchase_building(country=COUNTRY['italy'], resource='factories', quantity=1,
+        base_prices={'factories': 200}, global_modifiers={}, modifier_key=None)
+    assert result.status == 'insufficient'
+    assert db.snapshot()['countries'] == before['countries']
+    assert db.snapshot()['trigger_counter_progress'] == before['trigger_counter_progress']
+    assert db.snapshot()['event_facts'] == before['event_facts']
+    assert db.snapshot()['trigger_occurrences'] == before['trigger_occurrences']
+
+
+def test_goal_b_bootstrap_never_rewrites_an_already_installed_pre_sync_campaign(tmp_path, config):
+    old_payload = payload()
+    bundle = old_payload['campaign_bootstrap']
+    # Representative accepted pre-sync data with the same one-time dataset receipt.
+    bundle['countries'][5]['resources'].update(money=150, factories=2)
+    bundle['countries'][5]['extra_resources']['imperial_influence'] = 60
+    bundle['control_decisions'][COUNTRY['greece']].pop()
+    bundle['trigger_definitions'].pop('italy-industrialization')
+    bundle['spirits']['italy-spirit-01'].update(name='Тримати ногу у двох черевиках')
+    old = BotConfig(bot_token='offline-test', **old_payload)
+    database = Database(path=tmp_path / 'installed.json', remote_mirror=None)
+    assert initialise_from_config(old, database) == 'applied'
+    before, disk = database.snapshot(), database.path.read_bytes()
+    assert initialise_from_config(config, reload(database)) == 'already_applied'
+    assert reload(database).snapshot() == before and database.path.read_bytes() == disk

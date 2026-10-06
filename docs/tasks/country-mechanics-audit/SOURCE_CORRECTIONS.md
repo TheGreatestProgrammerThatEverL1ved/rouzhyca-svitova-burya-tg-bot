@@ -53,7 +53,7 @@ These are explicit corrections/clarifications supplied by the user after the ini
 - `Французька військова місія` is Control Decision **5**, separate from decision 4 despite the source formatting.
 
 ## Бельгія
-- Control Decisions 12 `1910 — Всесвітня виставка в Брюсселі` and 13 `Політичне мовчання` intentionally remain empty/in-progress for now.
+- Goal B supersedes the empty placeholders: Decision 12 `Всесвітня виставка в Брюсселі` now applies Belgium −100 finances and WT −5; humans define participants and apply +5 happiness to each. Old Decision 13 `Політичне мовчання` is removed; former 14 `«Сила слова»` becomes 13 with −5 happiness (other effects/repeatability unchanged).
 - `Ротація в уряді` description should explicitly tell players that the bot still lets them select only one Control Decision; the second is reported to the **Technical Commandant (Технічний комендант)** for manual handling.
 
 ## Угорщина
@@ -87,3 +87,16 @@ No Austria-Hungary approval/permission branch remains.
 - Poland Elite Support remains an extra resource/currency.
 - Italy Church Approval remains an extra resource.
 - Britain Imperial Influence remains an extra resource.
+
+## Goal B — current user-confirmed campaign sync
+
+- Unsigned numeric effects normally mean gains unless wording/context establishes a cost or loss; previous explicit sign corrections above remain authoritative.
+- Battle base losses: winner 20%, loser 40%, human-resolved. Tactic percentage modifiers retain source wording; percentage points versus multiplicative interpretation remains a manual-only question for Goal C.
+- Greece 8 `Сила з небес`: WT >50, Greece −10 happiness automatic; infrastructure works at 50% worldwide this move manually, preserving “крім вас, за умовою, що ви не у війні”. Greece-at-war exception remains unresolved for Goal C.
+- Greece 12 `Кумедні й лихі пригоди Алексіса Зорбаса`: Britain Approval; acceptance atomically gives Britain −150 finances/+15 steel and Greece +25 steel; decline changes no resources.
+- Romania 10 is renamed `Чорноморський рейд`; identity and accepted mechanics remain. `Сидіти на двох стільцях`: while not at war, each signed political agreement permits ONE of +50 finances/+5 happiness/+10 soldiers, maximum twice per move, entirely manual.
+- Bulgaria `Імперський фенікс`: +1 military factory per newly acquired territory, entirely manual.
+- Britain starts at money 125, happiness 70, factories/military factories/shipyards 1 each, divisions 30, ships 40, steel 100, oil 160, Imperial Influence 50/100. Accepted bands stay 0–39/40–89/90–100.
+- Poland 7: Elite Support strictly >10; −8 Elite Support, +30 happiness, +1 factory, +1 military factory; accepted `Голос знизу` deactivation preserved. Independence remains narrative/manual.
+- Italy first Spirit is replaced by `Італійська індустріалізація`: every second purchased factory gives +50 finances through generic construction_count, across moves; Decision/Trigger/Admin/bootstrap/set grants do not count.
+- Italy Triple Alliance defence only; Belgium British guarantee; Germany/Austria-Hungary Triple Alliance, close relations, mutual guarantees and reciprocal troop passage; Russia/France obligatory war-entry agreement: all description-only, enforced by humans without treaty/war/access state or Triggers.

@@ -232,8 +232,8 @@ A country allocates troops among directions/cities and selects tactics for each 
 
 Base casualties:
 
-- winner loses **10%** of strength;
-- loser loses **20%** of strength;
+- winner loses **20%** of its force;
+- loser loses **40%** of its force;
 - some tactics modify these values.
 
 ### Artificial war declarations

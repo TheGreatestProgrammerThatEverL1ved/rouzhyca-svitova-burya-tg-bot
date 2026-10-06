@@ -1,6 +1,8 @@
 # Country mechanics audit — status
 
-Current state: **STEP 10 COMPLETE — IMPLEMENTATION ROADMAP CREATED.**
+Current state: **Goal B — PASS-ready for independent review**; [current handoff](../1910-features/CAMPAIGN_SYNC.md).
+Goal A independently accepted at `50dd31bec29fdf785d1bad9ba988a33c147e9a74`.
+The audit history below predates implementation; current sources/corrections and Goal B override historical empty Belgium placeholders.
 
 ## Completed
 - Full source audit: 18 countries/factions, 247 level-3 mechanics/decision/spirit headings.
@@ -19,10 +21,11 @@ Current state: **STEP 10 COMPLETE — IMPLEMENTATION ROADMAP CREATED.**
 - Final manual-only second pass completed.
 - `MANUAL_MECHANICS.md` created with permanent manual, temporary manual, low-priority manual, Admin Approval, country approval, and player-choice human-handled mechanics.
 - Updated end-to-end workflow created in `WORKFLOW.md`.
-- No known classification questions remain.
+- Manual-only questions retained for Goal C: tactic loss percentages and Greece 8 Greece-at-war exception.
 
 ## Important engine finding
-Current `state_changes.py` supports additive resource/global deltas, not exact assignment. Lenin's Ultimatum therefore requires a new generic exact-set effect for values such as:
+At the original audit checkpoint, `state_changes.py` lacked exact assignment.
+The accepted implementation now provides generic exact-set effects for values such as:
 - `soldiers = 0`
 - `military_factories = 0`
 
@@ -38,7 +41,7 @@ Canonical corrected source:
 - Greece decision 5 restored as its own heading;
 - frozen source corrections applied;
 - manual/non-automated effects preserved;
-- Belgium decisions 12/13 intentionally empty.
+- Goal B supersedes the original empty Belgium 12/13 placeholders (see current corrections).
 
 ## Step 9 result
 Agent implementation contract:

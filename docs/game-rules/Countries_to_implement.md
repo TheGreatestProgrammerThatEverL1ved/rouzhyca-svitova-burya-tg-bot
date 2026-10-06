@@ -11,7 +11,7 @@ Use together:
 4. `docs/tasks/country-mechanics-audit/MANUAL_MECHANICS.md` — complete manual/human-handled tracker.
 5. `RECONCILIATION.md` and `TODO_LOW_PRIORITY.md` — durable audit decisions/deferred work.
 
-If any source/game/UX/implementation behavior is ambiguous or apparently contradictory, **stop and ask the user before writing or implementing it**. Do not silently infer missing effects.
+For genuinely ambiguous automated behavior, inspect the country context/corrections and ask the user before implementation. Unsigned effects normally mean gains unless context establishes a cost/loss. Correct grammar/formatting directly. Preserve manual-only questions for Goal C without blocking campaign sync. Do not infer missing effects.
 
 The original uncorrected uploaded country dossier is no longer authoritative.
 
@@ -580,6 +580,7 @@ The corrected dossier holds full text. These bullets are implementation override
 - `Спадщина світової культури`: seven targets manual; fixed USA-side effects may be automatic.
 
 ## Bulgaria
+- `Імперський фенікс`: +1 military factory per newly acquired territory, manual.
 - `Татковина — це все, що у нас є!`: Bulgaria −75/+5 automatic; target-country part manual.
 - `Переозброєння`: NOT-at-war.
 - `Гуманітарка`: runtime target.
@@ -587,7 +588,7 @@ The corrected dossier holds full text. These bullets are implementation override
 - `Вибач, Стефане...`: history/timing automatic; politics/movement manual.
 
 ## Romania
-- `Сидіти на двох стільцях` manual.
+- `Сидіти на двох стільцях`: while not at war, ONE of +50 finances/+5 happiness/+10 soldiers per signed political agreement, at most twice per move; manual (no authoritative treaty events).
 - `Покажимо свою міць!` manual.
 - `Врожай`: consumes normally but no automatic changes.
 - `Карпатські володарі`: corrected +5 happiness only.
@@ -595,7 +596,7 @@ The corrected dossier holds full text. These bullets are implementation override
 - `Молдовське питання`: Russia Approval; casus belli manual.
 - `Торгівля — наше все`: automatic completed-trade counter; recipients manual.
 - `Війна війною, а гроші за розкладом` manual; preserve corrected post-sixth wording.
-- `Цигани`: runtime target −25 ships.
+- `Чорноморський рейд` (Decision 10): rename only, same stable ID and runtime target −25 ships.
 
 ## Serbia
 - `Сербський націоналізм` manual/low priority.
@@ -612,6 +613,8 @@ The corrected dossier holds full text. These bullets are implementation override
 - `Національний роскол` manual.
 - `Колиска європейської цивілізації`: two-country selection.
 - `Французька військова місія`: France Approval; separate decision 5.
+- Decision 8 `Сила з небес`: WT >50 and −10 happiness automatic; worldwide infrastructure at 50% for this move manual, Greece-at-war exception unresolved.
+- Decision 12 `Кумедні й лихі пригоди Алексіса Зорбаса`: Britain Approval; acceptance atomically applies Britain −150 finances/+15 steel and Greece +25 steel; decline no resources.
 - `Смарагдове небо` manual; do not add global decision-disable solely for it.
 
 ## Belgium
@@ -622,7 +625,8 @@ The corrected dossier holds full text. These bullets are implementation override
 - `Вдалий політичний курс, Альберте!`: Admin Approval.
 - `Мовне питання`: branch.
 - `Пахне смаженим`: NOT-at-war.
-- decisions 12/13 intentionally empty; invent nothing.
+- Decision 12 `Всесвітня виставка в Брюсселі`: −100 finances and WT −5 automatic; each human-defined participant gets +5 happiness manually, no participant limit/target slots.
+- Old Decision 13 is removed. Former 14 `«Сила слова»` becomes number 13, retaining semantic ID `belgium-decision-14`, −75 finances/−5 happiness/WT −5 and unlimited use; no number 14 remains.
 
 ## UNR
 Political Power is extra currency.
@@ -652,13 +656,14 @@ Elite Support is extra currency.
 - `Ліпше свій гість, як чужих шість`: Admin Approval.
 - `Рука Пілсудського`: foreign AH-at-war condition + AH Approval.
 - `Велике Польське королівство`: Admin Approval + remove `Голос знизу`; politics manual.
-- `Niech żyje Polska!`: fixed effects + remove `Голос знизу`; independence manual.
+- `Niech żyje Polska!`: Elite Support >10, −8 Elite Support/+30 happiness/+1 factory/+1 military factory + remove `Голос знизу`; independence manual.
 - `Галицька культура`: AH Approval.
 - `Варшавська угода`: UNR Approval; territory/casus belli manual.
 - `Освоєння територій`: Admin Approval.
 
 ## Italy
 Church Approval is extra resource.
+- First Spirit `Італійська індустріалізація`: every second actual factory building_purchase → +50 finances, generic construction_count with threshold 2/each_threshold; cumulative across moves/reload. Other grants/assignments never count.
 - `Спалити відьму`: selected target.
 - `Італійський футуризм`: moves 1–4; missed-deadline penalty manual.
 - `Тиша перед бурею`: Admin Approval; politics manual.

@@ -22,6 +22,7 @@ This file does **not** replace the full country descriptions. Manual/political/c
 ## Cross-cutting manual boundaries
 
 ### Combat / War Managers — PERMANENT MANUAL
+Humans resolve battle winners and base losses: winner 20%, loser 40%. Tactics modify these rates as written; percentage-point versus multiplicative interpretation is unresolved for Goal C.
 Humans handle:
 - battle tactics;
 - battle winner/loser;
@@ -48,6 +49,7 @@ Humans handle:
 - placement of granted troops into a specific province/colony/front.
 
 ### Politics / diplomacy — PERMANENT MANUAL
+Starting agreements in Italy, Belgium, Germany, Austria-Hungary, Russia and France are description-only. Humans enforce alliances, guarantees, war-entry obligations and troop passage; no treaty/access state or Trigger is created.
 Humans handle:
 - casus belli validity and political consequences;
 - alliances/blocs/protectorates/guarantees;
@@ -125,6 +127,7 @@ These mechanics require a human decision **inside the bot**, even where all resu
 - Serbia — `Французьке фінансування`: France.
 - Serbia — `Брати по зброї`: Russia.
 - Greece — `Французька військова місія`: France.
+- Greece — `Кумедні й лихі пригоди Алексіса Зорбаса`: Britain; accepted fixed resource bundle is automatic.
 - UNR — `Українські січові стрільці`: Austria-Hungary.
 - Poland — `Рука Пілсудського`: Austria-Hungary.
 - Poland — `Галицька культура`: Austria-Hungary.
@@ -153,7 +156,7 @@ The numeric one-time WT threshold effects should be automated, but humans enforc
 - the post-75% political/casus-belli behavior;
 - the post-100% right to declare wars without casus belli.
 
-### Temporary global production shutdowns — PERMANENT MANUAL
+### Temporary global production changes — PERMANENT MANUAL
 Country mechanics that suppress factory/military-factory/shipyard production for everyone for a move remain manual. Do not build a global production-disable feature solely for these cases.
 
 ### Trade access / routes — PERMANENT MANUAL
@@ -594,7 +597,7 @@ Automatic:
 
 ### National Spirit — `Імперський фенікс` — PERMANENT MANUAL
 - detect/confirm newly gained territory;
-- associated territory-triggered reward handling.
+- apply +1 military factory for each newly acquired territory.
 
 ### 2. `Татковина — це все, що у нас є!` — MIXED
 Automatic:
@@ -621,7 +624,7 @@ Manual:
 ## Румунія
 
 ### National Spirit — `Сидіти на двох стільцях` — PERMANENT MANUAL
-Entire spirit is manual.
+While Romania is not at war, confirm each signed political agreement and apply ONE of +50 finances/+5 happiness/+10 soldiers, at most twice per move. Trades do not stand in for political treaty events.
 
 ### National Spirit — `Покажимо свою міць!` — PERMANENT MANUAL
 Entire spirit is manual.
@@ -737,8 +740,9 @@ TEMP MANUAL → Trigger v2:
 ### 7. `Аресе, дай же нам свою силу!` — PERMANENT MANUAL
 - all combat-efficiency effects.
 
-### 8. `Сила з небес` — PERMANENT MANUAL
-- global one-turn production shutdown.
+### 8. `Сила з небес` — MIXED
+Automatic: WT >50 condition and Greece −10 happiness.
+Manual: this move infrastructure works at 50% in all countries, preserving “крім вас, за умовою, що ви не у війні”. Greece-at-war exception is unresolved; carry it to Goal C OPEN_QUESTIONS.md.
 
 ### 11. `Смарагдове небо` — PERMANENT MANUAL
 Entire “nobody may use a Control Decision this turn” consequence stays manual.
@@ -782,8 +786,10 @@ Manual:
 - compensation valuation/threshold;
 - resulting reward adjudication.
 
-### Decisions 12 and 13
-Not “manual mechanics”; they are intentionally **empty/in progress** and should remain empty for now.
+### 12. `Всесвітня виставка в Брюсселі` — MIXED
+Automatic: Belgium −100 finances, WT −5.
+Manual: humans define all participants (no limit) and grant each +5 happiness.
+Old empty 13 is removed; former `«Сила слова»` is now 13 with −5 happiness, retaining its other automatic effects.
 
 ---
 
@@ -933,9 +939,8 @@ Human approval stands in for the territory/recognition condition; configured num
 
 ## Італія
 
-### National Spirit — `Тримати ногу у двох черевиках` — PERMANENT MANUAL
-- political treaty counting;
-- reward choice/result.
+### National Spirit — `Італійська індустріалізація` — AUTOMATIC
+Generic factory-purchase counter pays +50 finances per pair, across moves; grants do not count. Replaces the former political-treaty Spirit.
 
 ### National Spirit — `Політичний кульбіт` — PERMANENT MANUAL
 - treaty/pact violation penalties being ignored.
@@ -1077,5 +1082,5 @@ See `TODO_LOW_PRIORITY.md`:
 If this manual tracker, the corrected country source, the future `Countries_to_implement.md`, or production behavior disagree:
 
 1. **Do not guess.**
-2. Stop and ask the user before writing/implementing the ambiguous rule.
+2. Ask only for genuinely ambiguous automated behavior after inspecting country context; preserve manual-only questions for Goal C.
 3. Preserve the full original/manual description until the ambiguity is resolved.

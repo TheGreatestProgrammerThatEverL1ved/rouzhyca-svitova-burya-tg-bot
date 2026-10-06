@@ -157,11 +157,23 @@ async def test_accepted_pristine_reset_confirmation_backup_access_and_only_testi
     await _confirm(context, query, "testing")
     baseline = manager.testing.snapshot()
     assert len(baseline["countries"]) == 18
-    assert len(baseline["spirits"]) == 38 and len(baseline["trigger_definitions"]) == 14
+    assert len(baseline["spirits"]) == 38 and len(baseline["trigger_definitions"]) == 15
     assert sum(len(entries) for entries in baseline["control_decisions"].values()) == 202
     for country in baseline["countries"].values():
         assert {"factories", "military_factories", "shipyards", "money", "oil", "steel", "divisions", "ships", "happiness"} <= country["resources"].keys()
         assert {"cap_exempt", "resource_caps", "deals", "can_trade", "disabled_resources", "players", "description", "national_goal"} <= country.keys()
+    britain = baseline["countries"]["Великобританія"]
+    assert britain["resources"]["money"] == 125 and britain["resources"]["factories"] == 1
+    assert britain["extra_resources"]["imperial_influence"] == 50
+    assert baseline["control_decisions"]["Греція"][-1]["name"] == "Кумедні й лихі пригоди Алексіса Зорбаса"
+    belgium = baseline["control_decisions"]["Бельгія"]
+    assert [(d["number"], d["name"]) for d in belgium[-2:]] == [
+        (12, "Всесвітня виставка в Брюсселі"), (13, "«Сила слова»")]
+    assert baseline["spirits"]["italy-spirit-01"]["name"] == "Італійська індустріалізація"
+    assert baseline["trigger_counter_progress"]["italy-industrialization"]["remainder"] == 0
+    assert baseline["trigger_definitions"]["italy-industrialization"]["source"] == {
+        "kind": "construction_count", "country": "Італія", "types": ["factories"],
+        "threshold": 2, "repeat": "each_threshold"}
     assert baseline["event_facts"] == baseline["trigger_occurrences"] == {}
     assert baseline["settings"]["enable_i18n"] is True and baseline["settings"]["default_language"] == "uk"
     manager.testing.register_player(91)
@@ -182,6 +194,7 @@ async def test_accepted_pristine_reset_confirmation_backup_access_and_only_testi
     assert restored["control_decisions"] == baseline["control_decisions"]
     assert restored["spirits"] == baseline["spirits"]
     assert restored["trigger_definitions"] == baseline["trigger_definitions"]
+    assert restored["trigger_counter_progress"] == baseline["trigger_counter_progress"]
     assert restored["global_variables"]["move_number"] == 1
     backups = list((tmp_path / "testing_backups").glob("*.json"))
     assert len(backups) == 1 and json.loads(backups[0].read_text()) == changed

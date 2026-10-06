@@ -52,14 +52,14 @@ fake services; never read/write the user's Normal database or live R2.
 
 ## Current handoff
 
-**PASS-ready for independent review — infrastructure cost-vs-loss refinement complete.**
+**Goal A — independently accepted at `50dd31bec29fdf785d1bad9ba988a33c147e9a74`.**
 Starting checkpoint `620ebd3cd178efccaf9051e9fb1a87b54707fc73` verified against
 clean local HEAD and live origin. The rest of Goal A is independently accepted.
 This bounded refinement restores explicitly strict `clamp_at_zero: false`
 affordability, annotates the four audited production costs, and proves actual
 Decisions/branches plus generic atomicity. Required validation passes; no known
-blocker remains. Goals B/C/D remain excluded. Stop for independent review after
-commit/push, live remote/local equality and clean worktree verification.
+blocker remains. Goal B is now the active mission; see [CAMPAIGN_SYNC.md](CAMPAIGN_SYNC.md).
+Goals C/D remain excluded during Goal B.
 
 Original implementation commits: `fc5003f` (infrastructure/Next Move) and
 `a791185` (Test Mode, bilingual UX and coverage). This does not declare production
@@ -137,8 +137,9 @@ timestamped `testing_backups/`. Testing has no remote mirror or remote worker;
 its explicit distinct key cannot reach the Normal R2 object. Existing Normal
 uploads may drain their own queued snapshots; Testing never supplies them data.
 
-Reset backs up Testing, rebuilds the captured accepted campaign (18 countries,
-202 Decisions, 38 Spirits, 14 Triggers), replaces only Testing, retains SysAdmin
+Reset backs up Testing and rebuilds the captured campaign bootstrap (Goal A:
+18 countries, 202 Decisions, 38 Spirits, 14 Triggers; Goal B adds the fifteenth
+Trigger without changing the reset mechanism), replaces only Testing, retains SysAdmin
 access and stays ON. It discards Testing player assignments/progress/preferences,
 restoring campaign defaults, as its confirmation explains. Export reuses the
 existing active-DB export. Normal bytes, settings, overrides and preferences are

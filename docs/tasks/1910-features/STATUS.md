@@ -1,23 +1,21 @@
 # 1910 feature program — status
 
 Branch: `features-for-1910`.
-Current state: **Implementation baseline complete — Alpha testing in progress**,
-through independently accepted `eafdabad596983b927193de9608eaa758508bacb`.
-The active bounded mission is [Goal A — Alpha stabilization](ALPHA_STABILIZATION.md).
-Campaign rule sync, documentation cleanup and final production database remain
-Goals B, C and D; do not begin them during Goal A.
+Current state: **Goal B — PASS-ready for independent review**.
+Goal A is **independently accepted** at
+`50dd31bec29fdf785d1bad9ba988a33c147e9a74`.
+The required starting checkpoint matched clean local HEAD and live origin;
+no later/unreviewed commits existed. [Goal B plan/handoff](CAMPAIGN_SYNC.md)
+records the bounded synchronization and validation. Goals C/D, Step: Last, final manual alpha,
+PR, merge and deployment remain excluded. This is not production-ready;
+final testing follows Goal C or Goal D.
 
-Goal A at `620ebd3` received independent review: HOLD for one infrastructure
-cost-vs-loss blocker. The bounded refinement is now **PASS-ready for independent
-review**. Default infrastructure reductions clamp; explicit typed
-`clamp_at_zero: false` costs require full payment and reject atomically when
-unaffordable. All 22 production negative infrastructure operations were audited;
-only four cost flags were added (Bulgaria 8, Insurgents 8, both Ottoman 1 options).
-The other Goal A work remains accepted. Persistent local Testing/reset, infrastructure/Next Move,
-trade feedback, Scheduled guidance, Trigger discovery, grouped Admin navigation
-and EN/UK routes are covered. Full hermetic validation: **1567 tests passed**;
-the handoff records isolation, restart policy and deterministic diagnostics.
-This remains alpha stabilization, not a production-readiness declaration.
+Goal B synchronizes the supplied battle losses, country changes and diplomatic
+descriptions using existing generic primitives. Inventory: **18 countries, 202
+Decisions, 38 Spirits, 15 Triggers, 9 Deals** (Greece +1 Decision, Belgium −1,
+Italy +1 Trigger). Full hermetic suite: **1591 passed**; simulation and isolated
+Test Performance PASS with unchanged digest and remote operations 0/0. Manual
+boundaries and the two manual-only ambiguities are recorded in the handoff.
 
 Phase 9 is **independently accepted at
 `d12e50944b18bcf2d732272b0dfefad7ed096385`**, with 18/18 production countries
@@ -47,7 +45,7 @@ Russia `Колос на глиняних ногах`, Serbia `Сербський
 
 `config.json` now has one `campaign_bootstrap`, dataset `svitova-burya-1910:v1`:
 18 countries/factions, 202 Decisions, 36 dossier Spirits plus Imperial Balance
-and Elite Support (38 named definitions), 14 Triggers and 9 Deals. The source
+and Elite Support (38 named definitions), 15 Triggers and 9 Deals. The source
 completeness audit covers every country, Decision number/title/full description,
 Spirit/full description, starting balance, extra currency, initial state,
 repeatability, branch/approval, Deal and stable ID. Goals and starting resources
@@ -96,8 +94,9 @@ country-specific production Python or new engine architecture is introduced.
 Political status, diplomacy, map/front/province movement, combat, route access,
 arbitrary outcomes and other reconciled human judgments remain manual and in
 player-facing descriptions. Russia's construction purchase limit and Serbia's
-`Сербський націоналізм` / `Порохова бочка` remain manual until **Step: Last**. Belgium
-12/13 are empty; Hungary 9 and future Finland outcomes remain undefined. The
+`Сербський націоналізм` / `Порохова бочка` remain manual until **Step: Last**. Belgium 12 participant rewards remain
+manual; former 14 is now 13 with −5 happiness and the old empty 13 is removed.
+Hungary 9 and future Finland outcomes remain undefined. The
 only country caps are AH steel 200, Belgium steel 100, Poland steel 85 and Hungary
 factories 2. No conditional caps, synthetic political state, production-data
 reset or live external service access is introduced.
