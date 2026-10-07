@@ -960,7 +960,7 @@ async def _admin_control_decisions(
         if field == "uses":
             await _prompt_control_decision_uses(context, state, query=query)
             return
-        if field not in {"name", "description"}:
+        if field not in {"name", "description", "manual_action"}:
             await query.answer(tr("selection_failed", default="Selection expired."), show_alert=True)
             return
         header = tr("prompt_name_edit" if field == "name" else "prompt_description_edit",
@@ -968,6 +968,8 @@ async def _admin_control_decisions(
                     field=field, number=pending["number"],
                     name=escape(str(pending.get("name", ""))[:200]),
                     description=escape(str(pending.get("description", ""))[:300]))
+        if field == "manual_action":
+            header = translate("campaign_display", "prompt_manual")
         state.update(input_header=header, input_back_callback=editor_back(state),
                      input_cancel_callback="admin:control_decisions:discard")
         _set_awaiting_input(context, {"flow": "admin", "handler": f"control_decision_{field}",
@@ -2192,3 +2194,21 @@ async def _prompt_control_decision_uses(
         await _display_input_prompt(context, state, header, query=query)
         return
     await _display_input_prompt(context, state, header, user_message=user_message)
+
+
+async def _apply_control_decision_manual_action(context, db, text, message):
+    from ..domain.manual_actions import parse_manual_action
+    state = _admin_state(context)
+    if state.get("flow") != "control_decisions" or not isinstance(state.get("pending_decision"), dict):
+        _clear_awaiting_input(context)
+        return
+    translate = state["translator"]
+    try:
+        manual = parse_manual_action(text)
+    except ValueError:
+        await message.reply_text(translate("campaign_display", "invalid_manual"))
+        return
+    # Upsert merges omitted fields with the persisted definition; an explicit
+    # empty value is needed to remove existing instructions when saving.
+    state["pending_decision"]["manual_action"] = manual
+    await render_decision_editor(context, state)

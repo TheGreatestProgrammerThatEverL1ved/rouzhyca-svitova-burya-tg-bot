@@ -41,6 +41,7 @@ from .admin_decision_bound_effects import apply_value as _apply_control_decision
 from .admin_decisions import (
     _apply_control_decision_change_value, _apply_control_decision_changes,
     _apply_control_decision_conditions, _apply_control_decision_description,
+    _apply_control_decision_manual_action,
     _apply_control_decision_exact, _apply_control_decision_name, _apply_control_decision_uses,
     _apply_war_id_end,
 )
@@ -241,6 +242,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "war_id_end":
             await _apply_war_id_end(context, db, text_value, message)
+            return
+        if handler == "control_decision_manual_action":
+            await _apply_control_decision_manual_action(context, db, text_value, message)
             return
         if handler == "control_decision_description":
             await _apply_control_decision_description(context, db, text_value, message)

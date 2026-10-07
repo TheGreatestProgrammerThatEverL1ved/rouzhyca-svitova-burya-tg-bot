@@ -380,7 +380,7 @@ def test_cleared_selection_and_ordinary_decision_keep_legacy_path(tmp_path):
     assert state["resolutions"] == {}
     assert [use["definition_id"] for use in uses(state, country="A")] == [ordinary["id"]]
     broadcasts = [call.kwargs["text"] for call in context.bot.send_message.await_args_list]
-    assert any("selected decision #2 Ordinary" in text for text in broadcasts)
+    assert any("#2 Ordinary" in text for text in broadcasts)
     assert not any("player choice available next move" in text for text in broadcasts)
 
 
@@ -469,11 +469,10 @@ async def test_routed_telegram_selection_move_inbox_response_and_stale_buttons(t
     assert len(uses(db.snapshot(), country="A")) == len(db.snapshot()["resolutions"]) == 1
     assert any(call.kwargs.get("reply_markup") for call in context.bot.send_message.await_args_list)
     move_texts = [call.kwargs["text"] for call in context.bot.send_message.await_args_list]
-    assert any(("consumed decision #1 Build" in text and "player choice available next move" in text)
-               if language == "en" else ("використала рішення #1 Build" in text and
-                                          "вибір гравця доступний наступного ходу" in text)
+    assert any("#1 Build" in text and label in text and
+               ("Choice available next move" if language == "en" else "Вибір буде доступний наступного ходу") in text
                for text in move_texts)
-    assert not any("factories: +1" in text for text in move_texts)
+    assert any(("Factories +1" if language == "en" else "Фабрики +1") in text for text in move_texts)
     inbox = await _route(context, 11, "r:i")
     detail_button = next(button.callback_data for button in _buttons(inbox)
                          if button.callback_data.startswith("r:v:"))
@@ -483,7 +482,7 @@ async def test_routed_telegram_selection_move_inbox_response_and_stale_buttons(t
                     if ":factory:" in button.callback_data)
     assert len(response.encode()) <= 64
     outcome = await _route(context, 11, response)
-    assert "A.factories: 0 → 1" in outcome.edit_message_text.await_args.args[0]
+    assert ("Factories +1" if language == "en" else "Фабрики +1") in outcome.edit_message_text.await_args.args[0]
     assert db.snapshot()["resolutions"][record["id"]]["status"] == "resolved"
     assert db.snapshot()["countries"]["A"]["resources"]["factories"] == 1
     duplicate = await _route(context, 12, response)

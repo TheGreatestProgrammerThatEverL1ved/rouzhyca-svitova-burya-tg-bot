@@ -43,12 +43,17 @@ DESCRIPTION_SECTIONS = {
 }
 
 
-def canonical_description(spirit_id):
+def canonical_display(spirit_id):
     _, start, end = DESCRIPTION_SECTIONS[spirit_id]
     assert COUNTRY_SOURCE.count(start) == 1
     section = COUNTRY_SOURCE.split(start, 1)[1]
     assert end in section
-    return section.split(end, 1)[0].strip()
+    from test_production_1910 import source_display
+    return source_display(section.split(end, 1)[0])
+
+
+def canonical_description(spirit_id):
+    return canonical_display(spirit_id)[0]
 
 
 MANUAL_TEXT = {spirit_id: canonical_description(spirit_id)
@@ -110,6 +115,7 @@ def spirit(db, id, country, *, active):
     result = SpiritService(db).save(actor_user_id=10, candidate={
         "id": id, "country": country, "name": DESCRIPTION_SECTIONS[id][0],
         "description": MANUAL_TEXT[id],
+        **({"manual_action": canonical_display(id)[1]} if canonical_display(id)[1] else {}),
         "active": active, "modifiers": {},
     })
     assert result.status == "created"
@@ -688,8 +694,7 @@ def test_mixed_mechanic_full_descriptions_survive_player_render_without_manual_e
         "imperial_balance": ("Можете обміняти вплив на залізо чи нафту, як 1:1",
                              "Все залежить від вашої фантазії",
                              "домініони дають більше підтримки", "колонії можуть бунтувати"),
-        "children_of_eirene": ("кожні 2 ходи отримайте на вибір +125 фін.",
-                               "одразу отримайте +20 заліза та +25 солдатів"),
+        "children_of_eirene": ("одразу отримайте +20 заліза та +25 солдатів",),
         "ocean_legacy": ("До початку 5-го ходу", "потрібна серйозна причина",
                          "США не можуть оголошувати війни до 7-го ходу"),
     }
@@ -705,6 +710,7 @@ def test_mixed_mechanic_full_descriptions_survive_player_render_without_manual_e
     for spirit_id, landmarks in manual_landmarks.items():
         saved = after["spirits"][spirit_id]
         assert saved["description"] == canonical_description(spirit_id)
+        assert saved.get("manual_action", {}) == canonical_display(spirit_id)[1]
         assert saved["modifiers"] == {}
         pages = paginate_markdown_html(saved["description"])
         assert all(len(page) <= 1800 for page in pages)
@@ -715,6 +721,9 @@ def test_mixed_mechanic_full_descriptions_survive_player_render_without_manual_e
             if content:
                 assert content in readable
         assert all(landmark in readable for landmark in landmarks)
+        if spirit_id == "children_of_eirene":
+            assert "кожні 2 ходи" in saved["manual_action"]["uk"]
+            assert "+125 фінансів" in saved["manual_action"]["uk"]
     assert "1:1.5" not in after["spirits"]["imperial_balance"]["description"]
 
 

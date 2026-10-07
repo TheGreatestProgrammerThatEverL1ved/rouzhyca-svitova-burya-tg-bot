@@ -1,6 +1,7 @@
 """Admin move progression and its Telegram broadcasts."""
 from __future__ import annotations
 
+from html import escape
 import logging
 import time
 from typing import Any, Dict
@@ -17,13 +18,14 @@ from ..keyboards import main_menu
 from ..logging_utils import get_game_logger, log_game_event, system_actor
 from . import trades as trade_workflow
 from .admin_entities import _resource_emojis
-from .admin_primitives import render_effects_text, spirit_names
+from ..player_presentation import country_label, decision_effects_html, manual_action_html, decision_followups_html
+from .branch_presentation import branch_summary, target_summary
+from .approval_presentation import approval_summary
+from .common import send_html_pages
 from .auth import is_admin, is_sysadmin
 from .common import (
     _broadcast_to_all_players,
     _current_move_number,
-    _format_decision_changes,
-    _normalise_country_resource_changes,
     format_war_status_lines as _format_war_status_lines,
     get_translator as _get_translator,
     welcome_intro_text as _welcome_intro_text,
@@ -104,11 +106,11 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
                     chat_id=actor_id,
                     text=(translator("resolution", "notification",
                                      default="A player choice for {country} is available in move {move}.",
-                                     country=view["source"]["country"], move=view["available_move"])
+                                     country=country_label(view["source"]["country"], final_snapshot, translator), move=view["available_move"])
                           if view["stage"]["kind"] == "choice" else
                           translator("resolution", "stage_notification",
                                      default="An approval for {country} is ready in move {move}.",
-                                     country=view["source"]["country"], move=view["available_move"])),
+                                     country=country_label(view["source"]["country"], final_snapshot, translator), move=view["available_move"])),
                     reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
                         text=translator("resolution", "open_button", default="Open choice"),
                         callback_data=f"r:v:{resolution_id}")]]),
@@ -150,9 +152,7 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
         )
         lines = [header]
         for country_name in sorted(countries.keys()):
-            info = countries.get(country_name, {}) if isinstance(countries, dict) else {}
-            flag = info.get("flag", "🏳️") if isinstance(info, dict) else "🏳️"
-            country_label = f"{flag} {country_name}".strip()
+            country_display = country_label(country_name, final_snapshot, translator)
             failed_decision = failed_decisions.get(country_name)
             decision = applied_decisions.get(country_name)
             if failed_decision:
@@ -161,19 +161,19 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
                         line = translator(
                             "move_broadcast", "decision_approval_invalid",
                             default="Country ({country}) could not consume its Control Decision because an approval is misconfigured; contact an Admin.",
-                            country=country_label,
+                            country=escape(country_display),
                         )
                     else:
                         line = translator(
                             "move_broadcast", "decision_branch_invalid",
                             default="Country ({country}) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.",
-                            country=country_label,
+                            country=escape(country_display),
                         )
                 elif failed_decision.get("reason") == "trigger_scheduling_unavailable":
                     line = translator(
                         "move_broadcast", "decision_trigger_unavailable",
                         default="Country ({country}) could not consume its Control Decision because delayed follow-ups cannot be saved; contact an Admin.",
-                        country=country_label,
+                        country=escape(country_display),
                     )
                 else:
                     line = translator(
@@ -182,7 +182,7 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
                         default=(
                             "Country ({country}) control decision failed due to unmet foreign conditions"
                         ),
-                        country=country_label,
+                        country=escape(country_display),
                     )
                 lines.append(line)
                 continue
@@ -191,61 +191,34 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
                     "move_broadcast",
                     "no_decision",
                     default="Country ({country}) didn't perform any control decision this move",
-                    country=country_label,
+                    country=escape(country_display),
                 )
                 lines.append(line)
                 continue
             decision_number = decision.get("number")
             decision_name = decision.get("name") or ""
-            resource_changes = decision.get("resource_changes", {})
-            global_changes = decision.get("global_changes", {})
-            country_changes = _normalise_country_resource_changes(
-                decision.get("country_resource_changes")
-            )
-            changes = (
-                _format_decision_changes(
-                    resource_changes, global_changes, country_changes,
-                    resource_emojis, translator,
-                )
-                if resource_changes or global_changes or country_changes
-                else ""
-            )
-            typed_changes = render_effects_text(decision.get("effects") or [], translator,
-                                                spirit_names(db.snapshot()))
-            changes = ", ".join(part for part in (changes, typed_changes) if part) or _format_decision_changes(
-                {}, {}, {}, resource_emojis, translator,
-            )
-            decision_label = f"#{decision_number}" if decision_number is not None else "#?"
-            name_suffix = f" {decision_name}".rstrip()
-            if decision.get("approval_pending") and not decision.get("choice_pending"):
-                lines.append(translator(
-                    "move_broadcast", "decision_approval_consumed",
-                    default="Country ({country}) consumed decision {decision}: immediate changes {changes}; approval stages available next move.",
-                    country=country_label, decision=f"{decision_label}{name_suffix}",
-                    changes=changes,
-                ).strip())
-            elif decision.get("branch_pending"):
-                lines.append(translator(
-                    "move_broadcast", "decision_branch_consumed",
-                    default="Country ({country}) consumed decision {decision}: immediate changes {changes}; player choice available next move.",
-                    country=country_label, decision=f"{decision_label}{name_suffix}",
-                    changes=changes,
-                ).strip())
-            else:
-                lines.append(
-                    translator(
-                        "move_broadcast",
-                        "decision_selected",
-                        default=(
-                            "Country ({country}) selected decision "
-                            "{decision}: {changes}"
-                        ),
-                        country=country_label,
-                        decision=f"{decision_label}{name_suffix}",
-                        changes=changes,
-                    ).strip()
-                )
-        await context.bot.send_message(chat_id=player_id, text="\n".join(lines))
+            changes = decision_effects_html(decision, country_name, final_snapshot, translator, resource_emojis)
+            title = f"#{decision_number} {decision_name}"
+            lines.append(f"\n<b>{escape(country_display)} · {escape(title)}</b>")
+            if decision.get("description"):
+                lines.append(escape(decision["description"]))
+            lines.append(escape(translator("resolution", "immediate_heading", default="Immediate when consumed:")))
+            lines.append(changes or escape(translator("resolution", "no_effects", default="No numeric effects.")))
+            language = db.get_player_language(player_id)
+            for summary in (
+                manual_action_html(decision, language, translator),
+                target_summary(decision, country_name, final_snapshot, translator, resource_emojis),
+                decision_followups_html(decision, country_name, final_snapshot, translator, resource_emojis, language=language),
+                branch_summary(decision.get("player_branch"), language, translator,
+                    allow_country_bindings=bool(decision.get("target_slots")), acting=country_name,
+                    state=final_snapshot, resource_emojis=resource_emojis),
+                approval_summary(decision.get("approval_stages"), translator,
+                    allow_country_bindings=bool(decision.get("target_slots")), acting=country_name,
+                    state=final_snapshot, resource_emojis=resource_emojis),
+            ):
+                if summary:
+                    lines.append(summary)
+        await send_html_pages(context, player_id, "\n\n".join(lines))
 
     await _broadcast_to_all_players(
         context,

@@ -105,6 +105,10 @@ def normalize_decision(decision: Mapping[str, Any], *, countries: Mapping[str, A
         "effects": effects,
         "conditions": conditions,
     }
+    from .manual_actions import normalize_manual_action
+    manual = normalize_manual_action(decision.get("manual_action"))
+    if manual:
+        payload["manual_action"] = manual
     runtime = normalize_runtime_definition(
         {key: decision[key] for key in ("target_slots", "player_branch", "approval_stages",
                                         "resolution_effects") if decision.get(key) is not None},

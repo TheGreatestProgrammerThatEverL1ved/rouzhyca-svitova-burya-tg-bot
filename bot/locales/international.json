@@ -24,7 +24,15 @@
     "factories": "🏦",
     "happiness": "😊",
     "military_factories": "🏭",
-    "shipyards": "⚓️"
+    "shipyards": "⚓️",
+    "political_power": "⚙️",
+    "elite_support": "⚙️",
+    "imperial_influence": "⚙️",
+    "Прихильність австрійців": "⚙️",
+    "Прихильність Боснійців та Хорватів": "⚙️",
+    "Прихильність Чехів": "⚙️",
+    "Прихильність Словаків": "⚙️",
+    "Прихильність Словенців": "⚙️"
   },
   "control_decisions": {
     "conditions_line": "Conditions: {conditions}",

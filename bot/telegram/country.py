@@ -19,6 +19,8 @@ from ..i18n import Translator
 from ..keyboards import main_menu
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import Country
+from ..domain.campaign_modifiers import resolve_effective_modifiers
+from ..player_presentation import manual_action_html, manual_marker
 from ..presentation import describe_country, modifier_label, paginate_markdown_html
 from ..utils import build_country, format_resource_label
 from ..domain.ownership import is_registered_player, player_countries
@@ -79,7 +81,7 @@ async def _show_spirit_list(query, context, db, country_name, token, page=0):
     rows = []
     for index, spirit in spirits[page * 6:(page + 1) * 6]:
         rows.append([InlineKeyboardButton(
-            text=spirit["name"][:80], callback_data=f"country:{token}:spirit:{index}:0")])
+            text=(spirit["name"][:76] + manual_marker(spirit)), callback_data=f"country:{token}:spirit:{index}:0")])
     if pages > 1:
         nav = []
         if page:
@@ -114,9 +116,11 @@ async def _show_spirit_detail(query, context, db, country_name, token, index, pa
     if spirit["country"] != country_name or not spirit["active"]:
         await _stale_country(query, context)
         return
-    pages = paginate_markdown_html(spirit["description"])
+    from ..presentation import paginate_html, render_markdown_html
+    manual = manual_action_html(spirit, db.get_player_language(query.from_user.id), translate)
+    pages = paginate_html(render_markdown_html(escape(spirit["description"])) + ("\n\n" + manual if manual else ""), limit=1800)
     page = max(0, min(page, len(pages) - 1))
-    heading = escape(spirit["name"])
+    heading = escape(spirit["name"]) + manual_marker(spirit)
     modifiers = "\n".join(
         f"{escape(modifier_label(key, translate))}: ×{value}"
         for key, value in spirit["modifiers"].items())
@@ -230,6 +234,7 @@ async def show_country_view(
     text = describe_country(
         country,
         global_values(snapshot),
+        effective_modifiers=resolve_effective_modifiers(snapshot, country_name),
         resource_emojis=emoji_map,
         translator=translate,
     )

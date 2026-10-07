@@ -30,6 +30,7 @@ class NationalSpirit:
     name: str
     description: str
     modifiers: Dict[str, float] = field(default_factory=dict)
+    manual_action: Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

@@ -39,11 +39,15 @@ async def render_editor(context, state, *, query=None) -> None:
               approvals=len(pending.get("approval_stages") or []),
               targets=len(pending.get("target_slots") or []),
               delayed=len(pending.get("resolution_effects") or []))
+    manual = pending.get("manual_action", {})
+    if manual:
+        text += "\n\n" + escape(translate("campaign_display", "manual_heading")) + "\n" + "\n".join(f"{lang.upper()}: {escape(manual[lang][:300])}" for lang in ("uk", "en"))
     def button(label, action):
         return InlineKeyboardButton(label, callback_data=f"admin:control_decisions:{action}")
     rows = [
         [button(tr("edit_name"), "field:name"), button(tr("edit_description"), "field:description")],
         [button(tr("edit_uses"), "field:uses"), button(tr("disable_button" if pending.get("enabled", True) else "enable_button"), "field:enabled")],
+        [button(translate("campaign_display", "edit_manual"), "field:manual_action")],
         [button(tr("edit_changes"), "changes:editor")],
         [button(tr("branch_button"), "branch:list")],
         [button(translate("resolution", "approval_editor_button"), "approval:list")],

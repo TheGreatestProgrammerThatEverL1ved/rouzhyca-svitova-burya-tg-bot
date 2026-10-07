@@ -4,16 +4,16 @@ from __future__ import annotations
 from html import escape
 from typing import Any, Dict, List
 
-from telegram.constants import ParseMode
-
 from ..application import DecisionWarService
 from ..config import BotConfig
 from ..database import Database
 from ..domain.state_changes import condition_failures, projection_has_negative
 from ..domain.ownership import player_controls_country
 from ..keyboards import control_decision_player_keyboard
-from .admin_primitives import render_effects_html, spirit_names
-from .branch_presentation import branch_summary
+from ..player_presentation import (decision_effects_html, player_condition_text, country_label,
+                                   manual_action_html, manual_marker, decision_followups_html)
+from .common import edit_html_pages
+from .branch_presentation import branch_summary, target_summary
 from .approval_presentation import approval_summary
 from .common import (
     _control_decision_is_available,
@@ -22,12 +22,8 @@ from .common import (
     _control_decision_usage_counts,
     _control_decision_uses_remaining,
     _current_move_number,
-    _format_control_decision_condition,
-    _format_decision_changes,
     _normalise_condition_entries,
-    _normalise_country_resource_changes,
     _paginate,
-    _render_stored_text,
     get_translator as _get_translator,
     resource_emojis as _resource_emojis,
 )
@@ -38,7 +34,6 @@ async def show_country_decisions(
 ) -> None:
     translate = _get_translator(context, query.from_user.id)
     snapshot = db.snapshot()
-    names = spirit_names(snapshot)
     if not player_controls_country(snapshot, query.from_user.id, country_name):
         await query.answer(
             translate(
@@ -96,7 +91,7 @@ async def show_country_decisions(
             entry_with_status["_player_status"] = status
             decisions_with_status.append(entry_with_status)
             name = escape(str(entry.get("name", number)))
-            description = _render_stored_text(entry.get("description", ""))
+            description = escape(entry.get("description", ""))
             remaining = _control_decision_uses_remaining(entry, usage_counts)
             if remaining is None:
                 uses_text = translate(
@@ -151,7 +146,7 @@ async def show_country_decisions(
             conditions = _normalise_condition_entries(entry.get("conditions"))
             if conditions:
                 condition_labels = [
-                    _format_control_decision_condition(condition, translate, names)
+                    player_condition_text(condition, country_name, snapshot, translate, emoji_map)
                     for condition in conditions
                 ]
                 conditions_text = escape(", ".join(condition_labels))
@@ -167,43 +162,38 @@ async def show_country_decisions(
                     "conditions_none",
                     default="None",
                 )
-            changes_text = escape(
-                _format_decision_changes(
-                    entry.get("resource_changes", {}),
-                    entry.get("global_changes", {}),
-                    _normalise_country_resource_changes(
-                        entry.get("country_resource_changes")
-                    ),
-                    emoji_map,
-                    translate,
-                )
-            )
-            typed_text = render_effects_html(entry.get("effects", []), translate, names)
-            branch_text = branch_summary(entry.get("player_branch"),
-                                         db.get_player_language(query.from_user.id), translate,
-                                         spirit_names=names)
+            language = db.get_player_language(query.from_user.id)
+            typed_text = decision_effects_html(entry, country_name, snapshot, translate, emoji_map)
+            branch_text = branch_summary(entry.get("player_branch"), language, translate,
+                                         allow_country_bindings=bool(entry.get("target_slots")),
+                                         acting=country_name, state=snapshot, resource_emojis=emoji_map)
             approval_text = approval_summary(entry.get("approval_stages"), translate,
-                                             spirit_names=names)
-            changes_line = f"\n<code>{changes_text}</code>" if not typed_text or any((
-                entry.get("resource_changes"), entry.get("global_changes"),
-                entry.get("country_resource_changes"),
-            )) else ""
+                                             allow_country_bindings=bool(entry.get("target_slots")),
+                                             acting=country_name, state=snapshot, resource_emojis=emoji_map)
+            targets = target_summary(entry, country_name, snapshot, translate, emoji_map)
+            followups = decision_followups_html(entry, country_name, snapshot, translate, emoji_map, language=language)
+            manual_text = manual_action_html(entry, language, translate)
+            changes_line = ""
             if branch_text or approval_text:
-                immediate = translate("resolution", "immediate_heading",
-                                      default="Immediate when consumed:")
-                changes_line = f"\n<b>{escape(immediate)}</b>" + changes_line
+                immediate = translate("resolution", "immediate_heading", default="Immediate when consumed:")
+                changes_line = f"\n<b>{escape(immediate)}</b>"
+                if not typed_text:
+                    typed_text = escape(translate("resolution", "no_effects", default="No numeric effects."))
             lines.append(
-                f"{status_icon} <b>#{number}</b> {name}\n{description}{reason_line}\n{conditions_line}{changes_line}"
+                f"{status_icon}{manual_marker(entry)} <b>#{number}</b> {name}\n{description}{reason_line}\n{conditions_line}{changes_line}"
                 + (f"\n{typed_text}" if typed_text else "")
+                + (f"\n\n{manual_text}" if manual_text else "")
                 + (f"\n{branch_text}" if branch_text else "")
                 + (f"\n{approval_text}" if approval_text else "")
+                + (f"\n{followups}" if followups else "")
+                + (f"\n{targets}" if targets else "")
             )
 
     header = translate(
         "control_decisions",
         "player_header",
         default="Control decisions for <b>{country}</b> (move {move}).",
-        country=escape(country_name),
+        country=escape(country_label(country_name, snapshot, translate)),
         move=current_move,
     )
     legend = translate(
@@ -225,9 +215,8 @@ async def show_country_decisions(
         total_pages=total_pages,
         flow_token=flow_token,
     )
-    await query.edit_message_text(
+    await edit_html_pages(query, context,
         text,
-        parse_mode=ParseMode.HTML,
         reply_markup=keyboard,
     )
 

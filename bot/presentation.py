@@ -1,7 +1,7 @@
 """Localized HTML and text presentation for bot models."""
 from __future__ import annotations
 
-from html import escape
+from html import escape, unescape
 import re
 from typing import Dict, List, Optional
 
@@ -10,6 +10,7 @@ from markdown import markdown as render_markdown
 from .domain.campaign_modifiers import MODIFIER_ALIASES, SUPPORTED_MODIFIER_KEYS
 from .i18n import I18nManager, Translator
 from .models import Country, Trade
+from .player_presentation import manual_marker, country_label, global_label
 from .utils import _format_trade_block, _resolved_resource_emojis, format_resource_label
 
 
@@ -47,11 +48,15 @@ def paginate_markdown_html(description: str) -> list[str]:
     if not description:
         return [""]
     rendered = render_markdown_html(escape(description, quote=False))
+    return paginate_html(rendered, limit=1800)
+
+
+def paginate_html(rendered: str, *, limit: int = 3500) -> list[str]:
     tokens = re.findall(r"<[^>]*>|&(?:#[0-9]+|#x[0-9a-fA-F]+|[A-Za-z]+);|[^<&]{1,80}|.",
                         rendered, flags=re.DOTALL)
     if any(len(token) > 900 for token in tokens):
-        return [escape(description[index:index + 350])
-                for index in range(0, len(description), 350)]
+        plain = unescape(re.sub(r"<[^>]*>", "", rendered))
+        return [escape(plain[index:index + 350]) for index in range(0, len(plain), 350)] or [""]
     pages = []
     current = ""
     open_tags: list[tuple[str, str]] = []
@@ -66,7 +71,7 @@ def paginate_markdown_html(description: str) -> list[str]:
             elif not token.endswith("/>") and name not in {"br", "hr"}:
                 next_tags.append((name, token))
         closing = "".join(f"</{name}>" for name, _ in reversed(next_tags))
-        if current and len(current) + len(token) + len(closing) > 1800:
+        if current and len(current) + len(token) + len(closing) > limit:
             pages.append(current + "".join(f"</{name}>" for name, _ in reversed(open_tags)))
             current = "".join(opening for _, opening in open_tags)
         current += token
@@ -101,6 +106,7 @@ def describe_country(
     translator: Optional[Translator] = None,
     i18n: Optional[I18nManager] = None,
     language: Optional[str] = None,
+    effective_modifiers: Optional[Dict[str, float]] = None,
 ) -> str:
     if translator is None and i18n is not None:
         translator = i18n.get_translator(language)
@@ -108,14 +114,6 @@ def describe_country(
     def label(context: str, key: str, default: str) -> str:
         if translator:
             value = translator(context, key)
-            if value != key:
-                return value
-        return default
-
-    def global_label(key: str) -> str:
-        default = key.replace("_", " ").title()
-        if translator:
-            value = translator("global_variables", key)
             if value != key:
                 return value
         return default
@@ -140,35 +138,31 @@ def describe_country(
         for name in sorted(country.disabled_resources)
     ]
     disabled_text = ", ".join(disabled_entries) if disabled_entries else none_label
-    static_modifiers = {}
-    for key in SUPPORTED_MODIFIER_KEYS:
-        if key in country.modifiers:
-            static_modifiers[key] = country.modifiers[key]
-        elif (
-            key == "factory_production"
-            and "income_multiplier" in country.modifiers
-        ):
-            static_modifiers[key] = country.modifiers["income_multiplier"]
-    modifiers = (
-        "\n".join(
-            f"<b>{modifier_label(key, translator)}</b>: x{value}"
-            for key, value in static_modifiers.items()
-        )
-        or none_label
+    values = effective_modifiers if effective_modifiers is not None else {
+        key: country.modifiers.get(key, country.modifiers.get("income_multiplier", 1)
+                                   if key == "factory_production" else 1)
+        for key in SUPPORTED_MODIFIER_KEYS
+    }
+    modifiers = "\n".join(
+        f"<b>{escape(modifier_label(key, translator))}</b>: ×{value:g}"
+        for key, value in values.items() if value != 1
     )
+    modifier_section = (f"<b>{label('country', 'modifiers_heading', 'Modifiers')}</b>:\n{modifiers}\n\n"
+                        if modifiers else "")
     globals_text = "\n".join(
-        f"{escape(global_label(key))}: {value}" for key, value in global_vars.items()
+        f"{escape(global_label(key, translator) if translator else key.replace('_', ' ').title())}: {value}"
+        for key, value in global_vars.items()
     )
     spirits_text = ""
     if country.active_spirits:
         visible = country.active_spirits[:3]
-        names = "\n".join(f"• {escape(spirit.name[:30])}" for spirit in visible)
+        names = "\n".join(f"• {escape(spirit.name[:30])}{manual_marker({'manual_action': spirit.manual_action})}" for spirit in visible)
         if len(country.active_spirits) > len(visible):
             names += f"\n• +{len(country.active_spirits) - len(visible)}"
         spirits_text = (f"\n\n<b>{escape(label('country_view', 'spirits_heading', 'National Spirits'))}</b>:\n"
                         f"{names}")
     return (
-        f"{escape(country.flag)} <b>{escape(country.name)}</b>\n\n"
+        f"{escape(country.flag)} <b>{escape(country_label(country.name, {}, translator, flag=False) if translator else country.name)}</b>\n\n"
         f"<b>{label('country', 'national_goal_heading', 'National Goal')}</b>: {goal_text}\n\n"
         f"<b>{label('country', 'description_heading', 'Description')}</b>:\n{description_text}\n\n"
         f"<b>{label('country', 'trade_access', 'Trade access')}</b>: "
@@ -177,7 +171,7 @@ def describe_country(
         + "\n".join(resource_lines)
         + "\n\n"
         f"<b>{label('country', 'disabled_resources_heading', 'Disabled Resources')}</b>: {disabled_text}\n\n"
-        f"<b>{label('country', 'modifiers_heading', 'Modifiers')}</b>:\n{modifiers}\n\n"
+        f"{modifier_section}"
         f"<b>{label('country', 'global_variables_heading', 'Global Variables')}</b>:\n{globals_text}"
         f"{spirits_text}"
     )

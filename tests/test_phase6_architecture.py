@@ -83,9 +83,9 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes grouped Admin factories, preserved action routes and confirmed Test Mode controls.
-    assert len(expressions) == 367
-    assert fingerprint == "1cc51efe88d9441caf0e8e131bd317e815b564dd9b1774e3caf09402517ea9e7"
+    # Includes grouped Admin factories, preserved routes, confirmed Test Mode controls and manual Spirit editor input.
+    assert len(expressions) == 368
+    assert fingerprint == "d56d24b5f11b8578f7ab769986fcfd66e505618ae1d307fa1a1a02946cd3ec30"
 
 
 def test_domain_and_application_remain_telegram_independent():

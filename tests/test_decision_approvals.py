@@ -338,7 +338,7 @@ async def test_routed_london_country_inbox_and_stale_buttons(tmp_path, option, e
     assert len(response.encode()) <= 64
     outcome = await _route(context, 21, response)
     assert ("Success" if option == "accept" else "Failure") in outcome.edit_message_text.await_args.args[0]
-    assert f"Britain.money: 500 → {expected_britain}" in outcome.edit_message_text.await_args.args[0]
+    assert ("Money +100" if option == "accept" else "Money −100") in outcome.edit_message_text.await_args.args[0]
     assert db.snapshot()["countries"]["Italy"]["resources"]["money"] == expected_italy
     duplicate = await _route(context, 22, response)
     assert duplicate.answer.await_args.kwargs["show_alert"] is True

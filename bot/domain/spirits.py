@@ -13,7 +13,7 @@ class SpiritError(ValueError):
 
 def normalize_spirit(raw: Any) -> dict[str, Any]:
     required = {"id", "revision", "country", "name", "description", "active", "modifiers"}
-    if not isinstance(raw, Mapping) or set(raw) != required:
+    if not isinstance(raw, Mapping) or not required <= set(raw) or set(raw) - required - {"manual_action"}:
         raise SpiritError("invalid Spirit fields")
     for field, limit in (("id", 64), ("country", 200), ("name", 200)):
         value = raw[field]
@@ -32,7 +32,12 @@ def normalize_spirit(raw: Any) -> dict[str, Any]:
         parsed = {key: _multiplier(value) for key, value in modifiers.items()}
     except ValueError as exc:
         raise SpiritError(str(exc)) from exc
-    return {"id": raw["id"], "revision": raw["revision"],
+    from .manual_actions import normalize_manual_action
+    try:
+        manual = normalize_manual_action(raw.get("manual_action"))
+    except ValueError as exc:
+        raise SpiritError(str(exc)) from exc
+    return {**({"manual_action": manual} if manual else {}), "id": raw["id"], "revision": raw["revision"],
             "country": raw["country"], "name": raw["name"],
             "description": raw["description"], "active": raw["active"],
             "modifiers": parsed}

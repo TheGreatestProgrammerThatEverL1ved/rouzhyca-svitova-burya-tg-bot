@@ -148,7 +148,7 @@ def build_country(data: Dict, *, active_spirits: list[dict] | None = None) -> Co
         deals=deals,
         active_spirits=[NationalSpirit(
             id=entry["id"], name=entry["name"], description=entry["description"],
-            modifiers=entry["modifiers"],
+            modifiers=entry["modifiers"], manual_action=entry.get("manual_action", {}),
         ) for entry in (active_spirits or [])],
     )
 

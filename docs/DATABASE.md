@@ -94,7 +94,15 @@ is one selected Decision per country per move. Consumption history stores the
 accepted definition/use identity; later edits or deletion do not erase that use.
 
 Spirits are keyed by stable ID and carry country, text, revision, active state and
-supported modifiers. Trigger definitions carry stable ID/revision, enabled state,
+supported modifiers. Decisions and Spirits may also carry optional `manual_action`: an
+object with nonempty `uk` and `en` instructions (up to 2000 characters each).
+It is presentation metadata, never an executable effect. Existing definitions
+without it remain valid; accepted Decision snapshots preserve it across edits
+and reloads. Admin editors accept `uk: ...` and `en: ...` lines (multiline text
+is supported); `clear` or `none` removes the field. Back returns to the retained
+draft, and Save uses the normal authorization/revision checks.
+
+Trigger definitions carry stable ID/revision, enabled state,
 source/conditions and either an effect or Resolution action. Occurrences retain
 accepted source/action evidence and pending/terminal status; counter progress
 retains source cutover/cursor/remainder. Changing an unrelated display field must

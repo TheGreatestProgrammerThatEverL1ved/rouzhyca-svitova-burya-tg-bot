@@ -113,6 +113,16 @@ def source_sections():
     return dict(zip(parts[::2], parts[1::2]))
 
 
+
+def source_display(text):
+    manual = {}
+    for language, marker in (("uk", "Ручна дія (UK)"), ("en", "Manual action (EN)")):
+        match = re.search(r'^\*\*' + re.escape(marker) + r':\*\* (.+)$', text, flags=re.M)
+        if match:
+            manual[language] = match[1]
+    prose = re.sub(r'^\*\*(?:Ручна дія \(UK\)|Manual action \(EN\)):\*\* .*\n?', '', text, flags=re.M)
+    return re.sub(r'\n{3,}', '\n\n', prose).strip(), manual
+
 def test_production_inventory_and_full_text():
     data = payload()
     bundle = data['campaign_bootstrap']
@@ -130,7 +140,7 @@ def test_production_inventory_and_full_text():
         intro, ds = body.split('## Контрольні рішення', 1)
         for heading in ('Національна мета','Стартові ресурси'):
             intro = re.sub('## '+heading+r'\n.*?(?=\n## |\Z)','',intro,flags=re.S)
-        assert country['description'] == intro.strip()
+        assert country['description'] == source_display(intro)[0]
         assert country['national_goal'] == body.split('## Національна мета\n', 1)[1].split('\n## ', 1)[0].strip()
         assert country['flag'] and country['cap_exempt'] == {'divisions': 0, 'ships': 0}
         assert country['can_trade'] is (slug != 'usa')
@@ -141,7 +151,9 @@ def test_production_inventory_and_full_text():
         assert len(headings[1::3]) == count
         assert [d['number'] for d in entries] == list(range(1, count + 1))
         for d, n, title, text in zip(entries, headings[1::3], headings[2::3], headings[3::3]):
-            assert (d['number'], d['name'], d['description']) == (int(n), title, text.strip())
+            prose, manual = source_display(text)
+            assert (d['number'], d['name'], d['description']) == (int(n), title, prose)
+            assert d.get('manual_action', {}) == manual
             expected_id = 'belgium-decision-14' if (slug, int(n)) == ('belgium', 13) else f'{slug}-decision-{int(n):02}'
             assert d['id'] == expected_id
             ids.append(d['id'])
@@ -149,7 +161,9 @@ def test_production_inventory_and_full_text():
         headings = re.split(r'^### (.+)\n', ss, flags=re.M)
         for i, (title, text) in enumerate(zip(headings[1::2], headings[2::2]), 1):
             spirit = bundle['spirits'][f'{slug}-spirit-{i:02}']
-            assert (spirit['country'], spirit['name'], spirit['description']) == (name, title, text.strip())
+            prose, manual = source_display(text)
+            assert (spirit['country'], spirit['name'], spirit['description']) == (name, title, prose)
+            assert spirit.get('manual_action', {}) == manual
     assert len(ids) == 202 and len(set(ids)) == 202
     for collection in ('spirits', 'trigger_definitions'):
         for id, d in bundle[collection].items():
@@ -203,13 +217,13 @@ def test_corrected_and_intentionally_manual_definitions():
          'resource':'money','value':-75}]
     assert 'Реконструкція флоту' == decision('britain', 2)['name']
     assert decision('britain', 10)['max_uses'] == 0
-    assert '100 фін. **і** 10 імперського впливу' in decision('britain',10)['description']
-    assert 'Кожна продана інфраструктура після шостої дає 150' in decision('romania',8)['description']
+    assert '100 фінансів І 10 імперського впливу' in decision('britain',10)['manual_action']['uk']
+    assert 'кожна продана інфраструктура після шостої дає 150' in decision('romania',8)['manual_action']['uk']
     assert 'репресії' not in decision('romania',2)['description']
     assert decision('greece',5)['name'] == 'Французька військова місія'
     bundle = payload()['campaign_bootstrap']
     assert bundle['spirits']['poland-spirit-01']['name'] == 'Голос знизу'
-    assert 'Технічному коменданту' in bundle['spirits']['belgium-spirit-02']['description']
+    assert 'Технічному коменданту' in bundle['spirits']['belgium-spirit-02']['manual_action']['uk']
     assert '1:1.5' not in json.dumps(bundle, ensure_ascii=False)
     assert bundle['spirits']['russia-spirit-01']['modifiers'] == {}
     assert bundle['spirits']['serbia-spirit-01']['modifiers'] == {}
@@ -229,7 +243,7 @@ def test_corrected_and_intentionally_manual_definitions():
     for slug, number in [('germany',13), ('romania',1), ('romania',8), ('serbia',10),
                          ('usa',1), ('usa',4), ('belgium',10), ('belgium',11)]:
         d = decision(slug,number)
-        assert d['description'] and d['effects'] == []
+        assert d['manual_action']['uk'] and d['manual_action']['en'] and d['effects'] == []
 
 
 def test_real_file_parser_and_bootstrap_idempotency(tmp_path, monkeypatch):
@@ -867,8 +881,8 @@ def test_goal_b_exact_source_and_manual_boundaries():
     assert greece['name'] == 'Сила з небес'
     assert greece['conditions'] == [{'compare': {'left': {'global': 'tension'}, 'op': '>', 'right': {'number': 50}}}]
     assert greece['effects'] == [add_resource('happiness', -10)]
-    assert 'інфраструктура працює лише на 50%' in greece['description']
-    assert 'крім вас, за умовою, що ви не у війні' in greece['description']
+    assert 'інфраструктура працює на 50%' in greece['manual_action']['uk']
+    assert 'Греція є винятком за умовою, що не у війні' in greece['manual_action']['uk']
     zorbas = decision('greece', 12)
     assert zorbas['name'] == 'Кумедні й лихі пригоди Алексіса Зорбаса'
     assert zorbas['effects'] == zorbas['conditions'] == []
@@ -883,10 +897,10 @@ def test_goal_b_exact_source_and_manual_boundaries():
     assert romania['resolution_effects'] == [add_resource('ships', -25, {'binding': 'target'})]
     spirit = bundle['spirits']['romania-spirit-01']
     for text in ('не у війні', 'політичний договір', 'ОДНУ', '+50 фінансів', '+5 щастя', '+10 солдатів', '2 рази за хід'):
-        assert text in spirit['description']
+        assert text in spirit['manual_action']['uk']
     assert spirit['modifiers'] == {}
     phoenix = bundle['spirits']['bulgaria-spirit-01']
-    assert '+1 військовий завод' in phoenix['description'] and 'кожну нову отриману територію' in phoenix['description']
+    assert '+1 військовий завод' in phoenix['manual_action']['uk'] and 'кожну нову отриману територію' in phoenix['manual_action']['uk']
     assert phoenix['modifiers'] == {}
     assert not any(t['source'].get('country') in (COUNTRY['romania'], COUNTRY['bulgaria'])
                    for t in bundle['trigger_definitions'].values())
@@ -917,7 +931,7 @@ def test_goal_b_exact_source_and_manual_boundaries():
     assert not any(d['id'] == 'belgium-decision-13' for d in belgium)
     assert belgium[-1]['id'] == 'belgium-decision-14'
     assert belgium[-2]['effects'] == [add_resource('money', -100), {'type': 'add_global', 'name': 'tension', 'value': -5}]
-    assert 'Кожна країна-учасниця' in belgium[-2]['description'] and '+5 щастя' in belgium[-2]['description']
+    assert 'кожна країна-учасниця' in belgium[-2]['manual_action']['uk'] and '+5 щастя' in belgium[-2]['manual_action']['uk']
     assert not belgium[-2].get('target_slots') and not belgium[-2].get('approval_stages')
     assert belgium[-1]['effects'] == [add_resource('money', -75), add_resource('happiness', -5),
                                     {'type': 'add_global', 'name': 'tension', 'value': -5}]
@@ -1025,7 +1039,7 @@ async def test_production_zorbas_approval_rendering_and_response(db, config, lan
         message=SimpleNamespace(chat_id=6, message_id=1), answer=AsyncMock(), edit_message_text=AsyncMock())
     await main.handle_callback(SimpleNamespace(callback_query=query), context)
     text = query.edit_message_text.await_args.args[0]
-    assert len(text) <= 4096 and COUNTRY['britain'] in text
+    assert len(text) <= 4096 and ('Great Britain' if language == 'en' else COUNTRY['britain']) in text
     assert 'Кумедні й лихі пригоди Алексіса Зорбаса' in text
     buttons = [button for row in query.edit_message_text.await_args.kwargs['reply_markup'].inline_keyboard for button in row]
     assert ('Accept' if language == 'en' else 'Прийняти') in [button.text for button in buttons]

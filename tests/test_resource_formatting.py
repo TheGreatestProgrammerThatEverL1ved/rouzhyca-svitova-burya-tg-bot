@@ -197,7 +197,7 @@ def test_country_description_preserves_complete_html_output() -> None:
             "<b>Trade access</b>: Allowed\n\n"
         "<b>Resources</b>:\n💵 Money: 10\n🔩 Rare Metal: 3\n\n"
         "<b>Disabled Resources</b>: 🛢️ Oil (<code>oil</code>)\n\n"
-        "<b>Modifiers</b>:\n<b>Factory production</b>: x1.5\n\n"
+        "<b>Modifiers</b>:\n<b>Factory production</b>: ×1.5\n\n"
         "<b>Global Variables</b>:\nWorld Tension: 7"
     )
 
@@ -216,7 +216,7 @@ def test_country_description_prefers_canonical_static_modifier_over_alias() -> N
 
     description = presentation_module.describe_country(country, {})
 
-    assert "<b>Factory production</b>: x1.25" in description
+    assert "<b>Factory production</b>: ×1.25" in description
     assert "x9.0" not in description
     assert "Unknown Legacy Modifier" not in description
 

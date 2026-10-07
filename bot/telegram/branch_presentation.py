@@ -7,10 +7,11 @@ from typing import Any
 from ..domain.decision_branches import normalize_player_branch
 from ..domain.resolutions import localized
 from .admin_primitives import render_effects_html
+from ..player_presentation import player_effects_html
 
 
 def branch_summary(branch: Any, language: str, translate, *, allow_country_bindings: bool = False,
-                   spirit_names=None) -> str:
+                   spirit_names=None, acting=None, state=None, resource_emojis=None) -> str:
     if branch is None:
         return ""
     try:
@@ -24,6 +25,23 @@ def branch_summary(branch: Any, language: str, translate, *, allow_country_bindi
                        default="Choice available next move after this Decision is consumed:")]
     for option in branch["options"]:
         label = escape(localized(option["label"], language))
-        effects = render_effects_html(option["effects"], translate, spirit_names)
-        lines.append(f"• <b>{label}</b>" + (f"\n{effects}" if effects else ""))
+        effects = (player_effects_html(option["effects"], acting, state, translate, resource_emojis)
+                   if state is not None else render_effects_html(option["effects"], translate, spirit_names))
+        lines.append(f"<b>{label}</b>" + (f"\n{effects}" if effects else ""))
     return "\n".join(lines)
+
+
+def target_summary(definition, acting, state, translate, resource_emojis=None):
+    slots = definition.get("target_slots") or []
+    if not slots:
+        return ""
+    lines = [escape(translate("campaign_display", "target_heading", default="Choose countries next move:"))]
+    for slot in slots:
+        lines.append(escape(translate("campaign_display", "target_count", default="Countries: {minimum}–{maximum}",
+                                      minimum=slot["min"], maximum=slot["max"])))
+        if not slot["allow_self"]:
+            lines.append(escape(translate("campaign_display", "target_no_self", default="Choose other countries.")))
+    effects = definition.get("resolution_effects")
+    if effects:
+        lines.append(player_effects_html(effects, acting, state, translate, resource_emojis))
+    return "\n\n".join(lines)

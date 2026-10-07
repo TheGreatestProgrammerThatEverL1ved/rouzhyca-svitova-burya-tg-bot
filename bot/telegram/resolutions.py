@@ -7,7 +7,6 @@ from copy import deepcopy
 from html import escape
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.constants import ParseMode
 
 from ..application.resolutions import ResolutionService
 from ..config import BotConfig
@@ -16,7 +15,9 @@ from ..domain.effects import EffectError
 from ..domain.ownership import player_controls_country
 from ..domain.target_slots import selected_effects, validate_selected_countries
 from ..roles import role_ids_from_state
-from .admin_primitives import render_effects_html, render_effects_text, spirit_names
+from ..player_presentation import player_effects_html, country_label, manual_action_html
+from .common import resource_emojis, send_html_pages, edit_html_pages, _broadcast_to_all_players
+from ..domain.resolutions import localized
 from .common import get_translator
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 
@@ -54,7 +55,7 @@ def _may_view(db: Database, config: BotConfig, view: dict, actor_id: int) -> boo
     return False
 
 
-def _present_effects(effects: list[dict], view: dict, translate, names=None) -> str:
+def _present_effects(effects: list[dict], view: dict, translate, state, emojis=None) -> str:
     resolved = deepcopy(selected_effects(effects, view["target_slots"],
                                          view["target_bindings"]["countries"]))
     bindings = view["target_bindings"]["countries"]
@@ -66,7 +67,7 @@ def _present_effects(effects: list[dict], view: dict, translate, names=None) -> 
             effect["target"] = {"fixed": view["source"]["country"]}
         elif isinstance(target, dict) and "binding" in target and target["binding"] in bindings:
             effect["target"] = {"fixed": bindings[target["binding"]]}
-    return render_effects_html(resolved, translate, names)
+    return player_effects_html(resolved, view["source"]["country"], state, translate, emojis, bindings=bindings)
 
 
 async def show_inbox(query, context, config: BotConfig, db: Database,
@@ -80,11 +81,13 @@ async def show_inbox(query, context, config: BotConfig, db: Database,
     views.sort(key=lambda view: (view["available_move"], view["source"]["country"], view["id"]))
     pages = max(1, (len(views) + 7) // 8)
     page = max(0, min(page, pages - 1))
+    snapshot = db.snapshot()
     lines = [translate("resolution", "inbox_heading", default="<b>Pending resolutions</b>")]
     rows = []
     for view in views[page * 8:(page + 1) * 8]:
-        target = view["stage"]["scope"].get("country", "SysAdmin")
-        label = f"{view['source']['country']}: {view['title']} → {target}"
+        target_country = view["stage"]["scope"].get("country")
+        target = country_label(target_country, snapshot, translate) if target_country else translate("resolution", "sysadmin", default="SysAdmin")
+        label = f"{country_label(view['source']['country'], snapshot, translate)}: {view['title']} → {target}"
         lines.append(f"• {escape(label)} — {translate('resolution', 'available_move', default='available move {move}', move=view['available_move'])}")
         rows.append([InlineKeyboardButton(text=label[:60], callback_data=f"r:v:{view['id']}")])
     if not views:
@@ -102,15 +105,15 @@ async def show_inbox(query, context, config: BotConfig, db: Database,
         rows.append(navigation)
     rows.append([InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
                                       callback_data="menu:main")])
-    await query.edit_message_text("\n".join(lines), parse_mode=ParseMode.HTML,
-                                  reply_markup=InlineKeyboardMarkup(rows))
+    await edit_html_pages(query, context, "\n".join(lines), reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def show_detail(query, context, config: BotConfig, db: Database,
                       resolution_id: str) -> None:
     actor_id = query.from_user.id
     translate = get_translator(context, actor_id)
-    names = spirit_names(db.snapshot())
+    snapshot = db.snapshot()
+    emojis = resource_emojis(context)
     service = ResolutionService(db, config=config)
     view = service.view(resolution_id, language=_language(db, actor_id))
     if not _is_player_choice(view) or not _may_view(db, config, view, actor_id):
@@ -126,30 +129,32 @@ async def show_detail(query, context, config: BotConfig, db: Database,
     stage_number = len(view["responses"]) + (0 if view["status"] == "resolved" else 1)
     stage_line = (translate("resolution", "choice_stage_line",
                             default="{source} · Player choice · stage {current}/{total}",
-                            source=escape(view["source"]["country"]),
+                            source=escape(country_label(view["source"]["country"], snapshot, translate)),
                             current=stage_number, total=len(view["stages"]))
                   if view["stage"]["kind"] == "choice" else
                   translate("resolution", "stage_line",
                             default="{source} asks {target} · {kind} · stage {current}/{total}",
-                            source=escape(view["source"]["country"]), target=escape(target),
+                            source=escape(country_label(view["source"]["country"], snapshot, translate)), target=escape(country_label(target, snapshot, translate) if view["stage"]["scope"].get("country") else target),
                             kind=escape(kind), current=stage_number, total=len(view["stages"])))
     lines = [f"<b>{escape(view['title'])}</b>", escape(view["description"]), stage_line,
              translate("resolution", "source_consumed",
                        default="The Control Decision was consumed in move {move}. This choice is available from move {available}.",
                        move=service.get(resolution_id)["source"]["move"],
                        available=view["available_move"])]
+    manual = manual_action_html(service.get(resolution_id)["source"]["definition"], _language(db, actor_id), translate)
+    if manual:
+        lines.append(manual)
     if view["target_slots"] and any("target_bindings" in response for response in view["responses"]):
         bound = view["target_bindings"]["countries"]
         lines.append(translate("resolution", "accepted_targets", default="Accepted targets:"))
-        lines.extend(f"• {escape(name)} → {escape(country)}" for name, country in bound.items())
+        lines.extend(f"• {escape(country_label(country, snapshot, translate))}" for country in bound.values())
     rows = []
     for index, response in enumerate(view["responses"][:-1] if view["status"] == "resolved" else view["responses"]):
         previous = view["stages"][index]
         chosen = next(option for option in previous["options"] if option["id"] == response["option_id"])
         lines.append(translate("resolution", "prior_stage", default="Stage {stage}: {option}",
                                stage=index + 1, option=escape(chosen["label"])))
-        prior_effects = (_present_effects(chosen["effects"], view, translate, names)
-                         if view["target_slots"] else render_effects_html(chosen["effects"], translate, names))
+        prior_effects = _present_effects(chosen["effects"], view, translate, snapshot, emojis)
         if prior_effects and view["outcome"] and view["outcome"]["status"] == "failure":
             lines.append(translate("resolution", "discarded_effects",
                                    default="Earlier successful-path effects were not applied."))
@@ -167,14 +172,15 @@ async def show_detail(query, context, config: BotConfig, db: Database,
         if slots:
             for index, slot in enumerate(slots):
                 selected = [bindings[name] for name in slot["bindings"] if name in bindings]
-                lines.append(f"{escape('/'.join(slot['bindings']))} "
-                             f"({slot['min']}–{slot['max']}): " +
-                             (", ".join(escape(name) for name in selected) or "—"))
+                slot_label = translate("campaign_display", "target_slot", default="Country selection {number}", number=index + 1)
+                selected_labels = [country_label(name, snapshot, translate) for name in selected]
+                lines.append(f"{escape(slot_label)} ({slot['min']}–{slot['max']}): " +
+                             (", ".join(escape(name) for name in selected_labels) or "—"))
                 if view["available"] and actor_id in view["eligible_actor_ids"]:
                     callback = f"r:x:{view['id']}:{index}:{view['revision']}:p:0"
                     if len(callback.encode("utf-8")) <= 64:
                         rows.append([InlineKeyboardButton(
-                            text=f"🏳️ {', '.join(selected) or '/'.join(slot['bindings'])}"[:60],
+                            text=f"{', '.join(selected_labels) or slot_label}"[:60],
                             callback_data=callback)])
             complete = not validate_selected_countries(
                 slots, bindings, view["source"]["country"], db.snapshot().get("countries", {}),
@@ -183,9 +189,8 @@ async def show_detail(query, context, config: BotConfig, db: Database,
             complete = True
         for option in view["stage"]["options"]:
             label = escape(option["label"])
-            effects = (_present_effects(option["effects"], view, translate, names)
-                       if view["target_slots"] else render_effects_html(option["effects"], translate, names))
-            lines.append(f"\n• <b>{label}</b>" + (f"\n{effects}" if effects else ""))
+            effects = _present_effects(option["effects"], view, translate, snapshot, emojis)
+            lines.append(f"\n<b>{label}</b>" + (f"\n{effects}" if effects else ""))
             if option["result"] == "continue" and effects:
                 lines.append(translate("resolution", "deferred_effects",
                                        default="These effects apply only if the final stage succeeds."))
@@ -228,16 +233,8 @@ async def show_detail(query, context, config: BotConfig, db: Database,
         if applied:
             lines.append(translate("resolution", "effects_applied",
                                    default="Branch effects applied."))
-            for effect in applied:
-                if effect.get("type") in {"activate_spirit", "deactivate_spirit"}:
-                    label = render_effects_text([effect], translate, names)
-                    before = translate("spirits", "active" if effect["before"] else "inactive")
-                    after = translate("spirits", "active" if effect["after"] else "inactive")
-                    lines.append(f"• <code>{escape(label)}: {escape(before)} → {escape(after)}</code>")
-                    continue
-                target = (f"{effect['country']}.{effect['resource']}"
-                          if "country" in effect else f"global.{effect['name']}")
-                lines.append(f"• <code>{escape(target)}: {effect['before']} → {effect['after']}</code>")
+            lines.append(player_effects_html(applied, view["source"]["country"], snapshot,
+                                              translate, emojis, outcomes=True))
         else:
             lines.append(translate("resolution", "no_effects", default="No numeric effects."))
     rows.append([InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
@@ -246,8 +243,7 @@ async def show_detail(query, context, config: BotConfig, db: Database,
         rows.insert(-1, [InlineKeyboardButton(
             text=translate("admin_help", "button", default="❓ Help"),
             callback_data=f"r:h:{view['id']}")])
-    await query.edit_message_text("\n".join(lines), parse_mode=ParseMode.HTML,
-                                  reply_markup=InlineKeyboardMarkup(rows))
+    await edit_html_pages(query, context, "\n".join(lines), reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def handle_actions(query, parts: list[str], context, config: BotConfig,
@@ -299,7 +295,8 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
                                          default="Proposal changed or is unavailable. Reopen it."), show_alert=True)
             return
         slot = view["target_slots"][slot_index]
-        countries = db.snapshot().get("countries", {})
+        snapshot = db.snapshot()
+        countries = snapshot.get("countries", {})
         selected = [view["target_bindings"]["countries"][name] for name in slot["bindings"]
                     if name in view["target_bindings"]["countries"]]
         eligible = sorted(set(key for key in countries if slot["allow_self"]
@@ -328,7 +325,7 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
             eligible, page=int(parts[5]),
             prefix=f"r:x:{resolution_id}:{slot_index}:{revision}",
             back=f"r:v:{resolution_id}", selected=selected,
-            labels={key: (countries[key].get("name", key) if key in countries else
+            labels={key: (country_label(key, snapshot, translate) if key in countries else
                           translate("resolution", "removed_target", default="{name} (removed)", name=key))
                     for key in eligible})
         await query.edit_message_text(translate("resolution", "select_targets",
@@ -353,6 +350,7 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
                 show_alert=True)
             return
         if result.status == "resolved":
+            await broadcast_control_decision_outcome(context, db, service.get(resolution_id))
             await show_detail(query, context, config, db, resolution_id)
             return
         if result.status == "advanced":
@@ -363,7 +361,7 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
                         chat_id=actor_id,
                         text=get_translator(context, actor_id)("resolution", "stage_notification",
                             default="An approval for {country} is ready in move {move}.",
-                            country=next_view["source"]["country"], move=next_view["available_move"]),
+                            country=country_label(next_view["source"]["country"], db.snapshot(), get_translator(context, actor_id)), move=next_view["available_move"]),
                         reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
                             text=get_translator(context, actor_id)("resolution", "open_button", default="Open request"),
                             callback_data=f"r:v:{resolution_id}")]]),
@@ -379,3 +377,29 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
         return
     await query.answer(get_translator(context, query.from_user.id)(
         "resolution", "invalid_callback", default="Invalid choice button."), show_alert=True)
+
+
+async def broadcast_control_decision_outcome(context, db, record):
+    if record["source"]["kind"] != "control_decision" or record["status"] != "resolved":
+        return
+    snapshot = db.snapshot()
+    async def send(player_id):
+        translate = get_translator(context, player_id)
+        language = db.get_player_language(player_id)
+        source = record["source"]
+        definition = source["definition"]
+        title = f"#{definition.get('number', '?')} {localized(source['title'], language)}"
+        lines = [translate("campaign_display", "public_outcome", default="Control Decision resolved: {country} · {decision}",
+                           country=escape(country_label(source["country"], snapshot, translate)), decision=escape(title))]
+        for index, response in enumerate(record["responses"]):
+            stage = record["stages"][index]
+            option = next(o for o in stage["options"] if o["id"] == response["option_id"])
+            responder = (country_label(stage["scope"]["country"], snapshot, translate)
+                         if stage["scope"].get("country") else translate("resolution", "sysadmin", default="SysAdmin"))
+            lines.append(translate("campaign_display", "public_choice", default="{country}: {option}",
+                                   country=escape(responder), option=escape(localized(option["label"], language))))
+        lines.append(player_effects_html(record["outcome"]["effects"], source["country"], snapshot, translate,
+                                       resource_emojis(context), outcomes=True) or
+                     escape(translate("resolution", "no_effects", default="No numeric effects.")))
+        await send_html_pages(context, player_id, "\n\n".join(lines))
+    await _broadcast_to_all_players(context, db, send, label="Control Decision outcome")

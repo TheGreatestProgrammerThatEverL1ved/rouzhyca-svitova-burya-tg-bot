@@ -161,7 +161,7 @@ def validated_bundle(config: BotConfig, caps: Mapping[str, Any]) -> dict[str, An
             if set(raw) - {"id", "revision", "number", "name", "description", "enabled",
                            "max_uses", "one_time", "resource_changes", "global_changes",
                            "country_resource_changes", "effects", "conditions", "target_slots",
-                           "player_branch", "approval_stages", "resolution_effects"}:
+                           "player_branch", "approval_stages", "resolution_effects", "manual_action"}:
                 raise ValueError("unknown bootstrap Decision fields")
             identity = _identity(raw.get("id"))
             revision = raw.get("revision")

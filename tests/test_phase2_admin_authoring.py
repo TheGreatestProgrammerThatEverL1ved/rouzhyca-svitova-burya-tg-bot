@@ -337,3 +337,44 @@ def test_authored_history_or_condition_executes_after_consumption(tmp_path):
     result = MoveService(loaded).progress(caps={}, expected_move=2)
     assert "A" in result.applied_decisions
     assert loaded.snapshot()["countries"]["A"]["resources"]["money"] == 0
+
+
+@pytest.mark.anyio("asyncio")
+async def test_manual_action_routed_edit_invalid_back_save_clear_and_permission(tmp_path):
+    db, context, message, _ = _setup(tmp_path)
+    config = context.application.bot_data["config"]
+    saved = db.upsert_control_decision("A", {"number":1, "name":"Manual", "effects":parse_assignments("set money=5")})
+    query = SimpleNamespace(from_user=SimpleNamespace(id=100),
+        message=SimpleNamespace(chat_id=100,message_id=1), edit_message_text=AsyncMock(), answer=AsyncMock())
+    await handle_admin_actions(query, "control_decisions:edit:1", context, config, db)
+    await handle_admin_actions(query, "control_decisions:field:manual_action", context, config, db)
+    assert context.user_data["awaiting_input"]["handler"]=="control_decision_manual_action"
+    message.entities=None
+    message.caption_entities=None
+    message.text="uk: неповне"
+    update=SimpleNamespace(effective_user=SimpleNamespace(id=100),effective_message=message,message=message)
+    await handle_text_message(update, context)
+    assert context.user_data["admin_state"]["pending_decision"]==saved
+    assert "awaiting_input" in context.user_data
+    message.text="uk: Повідомте Адміну <вибір>.\nen: Tell the Admin <choice>."
+    await handle_text_message(update, context)
+    manual=context.user_data["admin_state"]["pending_decision"]["manual_action"].copy()
+    await handle_admin_actions(query,"control_decisions:edit_menu",context,config,db)
+    assert "&lt;choice&gt;" in query.edit_message_text.await_args.args[0]
+    assert db.list_control_decisions("A")[0]==saved
+    await handle_admin_actions(query,"control_decisions:save",context,config,db)
+    persisted=Database(path=db.path,remote_mirror=None).list_control_decisions("A")[0]
+    assert persisted["manual_action"]==manual and persisted["effects"]==saved["effects"]
+    await handle_admin_actions(query,"control_decisions:edit:1",context,config,db)
+    await handle_admin_actions(query,"control_decisions:field:manual_action",context,config,db)
+    message.text="clear"
+    await handle_text_message(update,context)
+    await handle_admin_actions(query,"control_decisions:save",context,config,db)
+    assert "manual_action" not in db.list_control_decisions("A")[0]
+    await handle_admin_actions(query,"control_decisions:edit:1",context,config,db)
+    await handle_admin_actions(query,"control_decisions:field:manual_action",context,config,db)
+    config.admins=[]
+    message.text="uk: Обхід\nen: Bypass"
+    before=db.snapshot()
+    await handle_text_message(update,context)
+    assert db.snapshot()==before and "awaiting_input" not in context.user_data

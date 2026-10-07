@@ -1,6 +1,13 @@
 # 1910 operator manual
 
-Use [COUNTRIES](COUNTRIES.md) for full rule text and exact rewards. This checklist
+Use [COUNTRIES](COUNTRIES.md) for narrative and manual consequences, and the
+structured campaign definitions/results for automatic conditions and effects.
+The 202 Decision descriptions omit duplicated automatic mechanics. Dossier
+`Ручна дія (UK)` / `Manual action (EN)` entries map to the optional localized
+`manual_action` field; 🟡 in player lists/details marks these interventions
+separately from Decision availability/selection. Instructions appear in details
+and public consumption broadcasts. Admins can edit both languages through the
+Decision/Spirit editors; prose is never parsed into gameplay effects. This checklist
 covers what humans must still do. Before a resource edit, check the selected
 Decision/Trigger/Resolution result so you apply only the manual remainder once.
 Use ordinary authorized Admin operations for outcomes; recovery/import is not

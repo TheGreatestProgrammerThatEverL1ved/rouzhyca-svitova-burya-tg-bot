@@ -6,6 +6,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
+from .player_presentation import manual_marker
 from .models import DEFAULT_TRADABLE_RESOURCES
 from .utils import format_resource_label
 from .i18n import Translator, edit_texts_category_label
@@ -793,7 +794,7 @@ def control_decision_player_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=option_label,
+                    text=option_label + manual_marker(entry),
                     callback_data=f"{prefix}:decision_select:{number}:page:{page}",
                 )
             ]

@@ -299,7 +299,7 @@ async def test_move_ignores_legacy_campaign_fields_and_keeps_core_order(
     assert snapshot["rules"]["broadcast_standard_trades"]["enabled"] is False
     assert snapshot["passive_effects"][0]["per_building"] == {"factories": 2.0}
     await broadcasts["move decisions"](123)
-    assert "обрала рішення #1 Stimulus" in context.bot.send_message.await_args.kwargs["text"]
+    assert "#1 Stimulus" in context.bot.send_message.await_args.kwargs["text"]
     broadcast_trades.assert_awaited_once()
 
 
@@ -327,7 +327,7 @@ async def test_typed_only_decision_broadcast_and_audit_keep_exact_zero(tmp_path,
 
     assert database.snapshot()["countries"]["A"]["resources"]["money"] == 0
     message = context.bot.send_message.await_args.kwargs["text"]
-    assert "set acting country.money = 0" in message
+    assert "Money set to 0" in message
     assert "#1 Reset: None" not in message
     assert "{'type'" not in message
     applied = audit.info.call_args.kwargs["extra"]["event"]["metadata"]["applied_decision"]
@@ -374,10 +374,10 @@ async def test_mixed_decision_broadcast_includes_legacy_foreign_and_global_effec
     assert snapshot["countries"]["B"]["resources"]["money"] == 0
     assert snapshot["global_variables"]["tension"] == 4
     message = context.bot.send_message.await_args.kwargs["text"]
-    assert "Steel: +2" in message
-    assert "add acting country.money = 5" in message
-    assert "set B.money = 0" in message
-    assert "add global.tension = 3" in message
+    assert "Steel +2" in message
+    assert "Money +5" in message
+    assert "Money set to 0" in message
+    assert "Tension +3" in message
     assert "{'type'" not in message
     applied = next(call.kwargs["extra"]["event"]["metadata"]["applied_decision"]
                    for call in audit.info.call_args_list

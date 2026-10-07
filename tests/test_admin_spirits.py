@@ -447,3 +447,38 @@ async def test_resolved_spirit_outcome_renders_without_missing_global_name(tmp_p
     text = player.edit_message_text.await_args.args[0]
     assert "Spirit &amp; Name" in text
     assert "Active → Inactive" in text
+
+
+@pytest.mark.anyio("asyncio")
+@pytest.mark.parametrize("language", ["en", "uk"])
+async def test_manual_action_editor_retains_draft_reload_and_player_markers(tmp_path, language):
+    env = _setup(tmp_path, language)
+    config, db, context, query, message = env
+    await _choose_country(env)
+    await _route(env, "spirits:new")
+    await _input(env, "name", "Manual Spirit")
+    await _input(env, "manual_action", "uk: Повідомте Адміну <вибір>.\nen: Tell the Admin <choice>.")
+    manual = context.user_data["admin_state"]["spirit_draft"]["manual_action"].copy()
+    await _route(env, "spirits:editor")
+    assert "&lt;choice&gt;" in query.edit_message_text.await_args.args[0]
+    await _input(env, "manual_action", "uk: incomplete")
+    assert context.user_data["admin_state"]["spirit_draft"]["manual_action"] == manual
+    assert context.user_data["awaiting_input"]["handler"] == "spirit_input"
+    await _route(env, "spirits:editor")
+    await _route(env, "spirits:save")
+    created = next(iter(db.snapshot()["spirits"].values()))
+    assert Database(path=db.path, remote_mirror=None).snapshot()["spirits"][created["id"]]["manual_action"]==manual
+    await _route(env, "spirits:state:1")
+    player = SimpleNamespace(from_user=SimpleNamespace(id=1),
+        message=SimpleNamespace(message_id=8, chat=SimpleNamespace(id=1)), edit_message_text=AsyncMock(), answer=AsyncMock())
+    await country.show_country_view(player, context, config, db, country_name="A & B")
+    callback = next(b.callback_data for row in player.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard for b in row if ":spirits:" in b.callback_data)
+    token = callback.split(":")[1]
+    await country._show_spirit_list(player, context, db, "A & B", token)
+    assert any("🟡" in b.text for row in player.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard for b in row)
+    await country._show_spirit_detail(player, context, db, "A & B", token, 0, 0)
+    text = player.edit_message_text.await_args.args[0]
+    assert "🟡" in text and ("Повідомте Адміну &lt;вибір&gt;." if language=="uk" else "Tell the Admin &lt;choice&gt;.") in text
+    await _input(env, "manual_action", "clear")
+    await _route(env, "spirits:save")
+    assert "manual_action" not in db.snapshot()["spirits"][created["id"]]

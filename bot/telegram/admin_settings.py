@@ -13,6 +13,7 @@ from ..domain.wt_rules import global_values
 from ..i18n import Translator
 from ..models import DEFAULT_TRADABLE_RESOURCES
 from ..utils import format_resource_label
+from ..player_presentation import global_label
 from .admin_common import (
     _admin_state,
     _admin_translator,
@@ -53,7 +54,7 @@ def _build_global_variable_keyboard(
                     "admin_globals",
                     "variable_button",
                     default=f"{name} ({display})",
-                    name=name,
+                    name=global_label(name, translate),
                     value=display,
                 )
                 if translate
@@ -113,12 +114,12 @@ def _global_variable_overview(
             translate(
                 "admin_globals",
                 "highlight",
-                default=f"<i>{escape(name)}</i> set to {value_html}.",
-                name=escape(name),
+                default=f"<i>{escape(global_label(name, translate) if translate else name)}</i> set to {value_html}.",
+                name=escape(global_label(name, translate) if translate else name),
                 value=value_html,
             )
             if translate
-            else f"<i>{escape(name)}</i> set to {value_html}."
+            else f"<i>{escape(global_label(name, translate) if translate else name)}</i> set to {value_html}."
         )
         lines.append(highlight_line)
         lines.append("")
@@ -131,12 +132,12 @@ def _global_variable_overview(
                 translate(
                     "admin_globals",
                     "variable_entry",
-                    default=f"• <code>{escape(name)}</code>: {value_html}",
-                    name=escape(name),
+                    default=f"• <code>{escape(global_label(name, translate) if translate else name)}</code>: {value_html}",
+                    name=escape(global_label(name, translate) if translate else name),
                     value=value_html,
                 )
                 if translate
-                else f"• <code>{escape(name)}</code>: {value_html}"
+                else f"• <code>{escape(global_label(name, translate) if translate else name)}</code>: {value_html}"
             )
             lines.append(entry)
     else:
@@ -496,18 +497,18 @@ async def _admin_global_variables(
                 "admin_globals",
                 "set_value_existing",
                 default=(
-                    f"Set the value for <b>{escape(variable)}</b> "
+                    f"Set the value for <b>{escape(global_label(variable, translate))}</b> "
                     f"(current: {value_html})."
                 ),
-                name=escape(variable),
+                name=escape(global_label(variable, translate)),
                 value=value_html,
             )
         else:
             header = translate(
                 "admin_globals",
                 "set_value_new",
-                default=f"Set the value for new variable <b>{escape(variable)}</b>.",
-                name=escape(variable),
+                default=f"Set the value for new variable <b>{escape(global_label(variable, translate))}</b>.",
+                name=escape(global_label(variable, translate)),
             )
         state.update(
             {
@@ -764,17 +765,17 @@ async def _handle_global_variable_name_input(
             "admin_globals",
             "set_value_existing",
             default=(
-                f"Set the value for <b>{escape(name)}</b> (current: {value_html})."
+                f"Set the value for <b>{escape(global_label(name, translate) if translate else name)}</b> (current: {value_html})."
             ),
-            name=escape(name),
+            name=escape(global_label(name, translate) if translate else name),
             value=value_html,
         )
     else:
         header = translate(
             "admin_globals",
             "set_value_new",
-            default=f"Set the value for new variable <b>{escape(name)}</b>.",
-            name=escape(name),
+            default=f"Set the value for new variable <b>{escape(global_label(name, translate) if translate else name)}</b>.",
+            name=escape(global_label(name, translate) if translate else name),
         )
     state.update(
         {
@@ -888,9 +889,9 @@ async def _apply_global_variable_value(
         "admin_globals",
         "value_updated",
         default=(
-            f"Global variable <b>{escape(variable)}</b> set to {value_html}."
+            f"Global variable <b>{escape(global_label(variable, translate))}</b> set to {value_html}."
         ),
-        name=escape(variable),
+        name=escape(global_label(variable, translate)),
         value=value_html,
     )
     if user_message is not None:
@@ -937,7 +938,7 @@ async def _apply_global_variable_value(
                 "admin_globals",
                 "set_localized_prompt",
                 default="Set a localized name for <b>{name}</b>?",
-                name=escape(variable),
+                name=escape(global_label(variable, translate)),
             ),
             parse_mode=ParseMode.HTML,
             reply_markup=localize_keyboard,

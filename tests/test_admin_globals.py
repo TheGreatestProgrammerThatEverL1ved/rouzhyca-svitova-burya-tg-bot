@@ -93,7 +93,10 @@ def _extract_variable_token(keyboard, name: str) -> str:
             callback = getattr(button, "callback_data", "")
             text = getattr(button, "text", "")
             if callback and callback.startswith("admin:globals:select:"):
-                if text.startswith(name):
+                import json
+                labels = {name, *[json.loads((PROJECT_ROOT / "bot/locales" / f"{lang}.json").read_text())["global_variables"].get(name, name)
+                                 for lang in ("uk", "en")]}
+                if any(text.startswith(label) for label in labels):
                     return callback.split(":")[-1]
     raise AssertionError(f"Token for variable '{name}' not found")
 
@@ -215,7 +218,7 @@ def test_move_number_is_read_only_in_globals_and_forged_paths(tmp_path, language
     context = _context(config, db)
     query = _query()
     asyncio.run(main.handle_admin_actions(query, "globals", context, config, db))
-    assert "move_number" in query.edit_message_text.await_args.args[0]
+    assert ("Move number" if language == "en" else "Номер ходу") in query.edit_message_text.await_args.args[0]
     keyboard = query.edit_message_text.await_args.kwargs["reply_markup"]
     assert all("move_number" not in button.text for row in keyboard.inline_keyboard
                for button in row)

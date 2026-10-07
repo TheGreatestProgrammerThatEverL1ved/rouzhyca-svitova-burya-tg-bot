@@ -17,6 +17,7 @@ PRODUCTION_PATHS = (
     PROJECT_ROOT / "bot" / "main.py",
     PROJECT_ROOT / "bot" / "keyboards.py",
     PROJECT_ROOT / "bot" / "presentation.py",
+    PROJECT_ROOT / "bot" / "player_presentation.py",
     PROJECT_ROOT / "bot" / "utils.py",
     *sorted((PROJECT_ROOT / "bot" / "telegram").glob("*.py")),
 )
@@ -39,6 +40,7 @@ FIXED_WRAPPER_CONTEXTS = {
     "admin_spirits.py": "spirits",
 }
 IGNORED_DYNAMIC_WRAPPERS = {
+    ("bot/player_presentation.py", "tr"),
     ("bot/keyboards.py", "_resolve_text"),
     ("bot/presentation.py", "label"),
     ("bot/presentation.py", "translate"),
@@ -54,6 +56,7 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/player_presentation.py", "player_condition_text", "trade_summary"): {"type_standard", "type_peace"},
     ("bot/telegram/sysadmin_test_mode.py", "handle_test_mode", "test_mode"): {
         "confirm_testing", "confirm_normal", "confirm_reset", "switched", "reset_done",
     },
@@ -259,7 +262,8 @@ DYNAMIC_KEYS_BY_SLOT = {
     },
 }
 OPEN_ENDED_DYNAMIC_SLOTS = {
-    ("bot/presentation.py", "global_label", "global_variables"),
+    ("bot/player_presentation.py", "global_label", "global_variables"),
+    ("bot/player_presentation.py", "country_label", "countries"),
     (
         "bot/telegram/common.py",
         "_localize_condition_resource_name",

@@ -160,6 +160,12 @@ class DatabaseNormalizer:
                         "effects": effects,
                         "conditions": conditions,
                     }
+                if "manual_action" in entry:
+                    from .domain.manual_actions import normalize_manual_action
+                    try:
+                        normalized_entry["manual_action"] = normalize_manual_action(entry["manual_action"])
+                    except ValueError:
+                        normalized_entry["manual_action"] = deepcopy(entry["manual_action"])
                 if has_branch:
                     normalized_entry["player_branch"] = branch
                 if "approval_stages" in entry:

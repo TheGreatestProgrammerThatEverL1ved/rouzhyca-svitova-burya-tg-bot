@@ -637,3 +637,17 @@ def _tradable_resources(context) -> List[str]:
         if isinstance(resources, (list, tuple)):
             return [resource for resource in resources if not is_reserved_pool_name(resource)]
     return list(DEFAULT_TRADABLE_RESOURCES)
+
+
+async def send_html_pages(context, chat_id, text):
+    from ..presentation import paginate_html
+    for page in paginate_html(text):
+        await context.bot.send_message(chat_id=chat_id, text=page, parse_mode="HTML")
+
+
+async def edit_html_pages(query, context, text, *, reply_markup=None):
+    from ..presentation import paginate_html
+    pages = paginate_html(text)
+    await query.edit_message_text(pages[0], parse_mode="HTML", reply_markup=reply_markup)
+    for page in pages[1:]:
+        await context.bot.send_message(chat_id=query.from_user.id, text=page, parse_mode="HTML")

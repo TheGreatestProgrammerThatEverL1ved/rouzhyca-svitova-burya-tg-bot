@@ -144,7 +144,9 @@ def resolve_move(
                                        "definition": deepcopy(entry)})
         result.applied_decisions[name] = {
             key: entry.get(key, {} if key.endswith("changes") else None)
-            for key in ("number", "name", "resource_changes", "global_changes", "country_resource_changes", "effects")
+            for key in ("id", "number", "name", "resource_changes", "global_changes", "country_resource_changes", "effects",
+                        "player_branch", "approval_stages", "target_slots", "resolution_effects",
+                        "description", "manual_action")
         }
         if any(key in entry for key in ("player_branch", "approval_stages", "target_slots")):
             result.applied_decisions[name]["branch_pending"] = True

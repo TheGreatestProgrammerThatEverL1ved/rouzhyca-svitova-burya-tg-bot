@@ -141,6 +141,9 @@ async def _editor(query, context, db, state, message=""):
              f"{_tr(state, 'name')}: {escape(draft['name'])}",
              f"{_tr(state, 'description')}: {preview}",
              f"{_tr(state, 'modifiers')}:\n{mods or _tr(state, 'none')}"]
+    if draft.get("manual_action"):
+        lines.append(escape(state["translator"]("campaign_display", "manual_heading")))
+        lines.extend(f"{lang.upper()}: {escape(draft['manual_action'][lang][:300])}" for lang in ("uk", "en"))
     if original:
         reference = SpiritService(db, config=context.application.bot_data["config"]).reference(
             actor_user_id=query.from_user.id, spirit_id=original)
@@ -153,6 +156,8 @@ async def _editor(query, context, db, state, message=""):
              _edit_button(state, "edit_description", "input:description")],
             [_edit_button(state, "append_description", "input:append"),
              _edit_button(state, "view_description", "description:0")],
+            [Button(state["translator"]("campaign_display", "edit_manual"),
+                    callback_data=f"{ROOT}:input:manual_action:{state['spirit_editor_nonce']}")],
             [_edit_button(state, "edit_modifiers", "modifiers")],
             [_edit_button(state, "save", "save")]]
     if original:
@@ -231,11 +236,12 @@ async def _reference_view(query, context, db, state, page):
 
 
 async def _prompt(query, context, state, field):
-    if field not in {"name", "description", "append", "modifier"} or "spirit_draft" not in state:
+    if field not in {"name", "description", "append", "modifier", "manual_action"} or "spirit_draft" not in state:
         await query.answer(_tr(state, "draft_expired"), show_alert=True)
         return
     state["spirit_input"] = field
-    state["input_header"] = _tr(state, "prompt_" + field)
+    state["input_header"] = (state["translator"]("campaign_display", "prompt_manual") if field == "manual_action"
+                             else _tr(state, "prompt_" + field))
     nonce = state["spirit_editor_nonce"]
     state["input_back_callback"] = f"{ROOT}:modifiers:{nonce}" if field == "modifier" else f"{ROOT}:editor:{nonce}"
     state["input_cancel_callback"] = f"{ROOT}:editor:{nonce}"
@@ -399,7 +405,7 @@ async def apply_spirit_input(context, db, value, message):
     state = _admin_state(context)
     draft = state.get("spirit_draft")
     field = state.get("spirit_input")
-    if not isinstance(draft, dict) or field not in {"name", "description", "append", "modifier"}:
+    if not isinstance(draft, dict) or field not in {"name", "description", "append", "modifier", "manual_action"}:
         await message.reply_text(_tr(state, "draft_expired"))
         _clear_awaiting_input(context)
         return
@@ -417,6 +423,17 @@ async def apply_spirit_input(context, db, value, message):
             except (ValueError, TypeError, OverflowError):
                 await message.reply_text(_tr(state, "invalid_multiplier"))
                 return
+    elif field == "manual_action":
+        from ..domain.manual_actions import parse_manual_action
+        try:
+            manual = parse_manual_action(value)
+        except ValueError:
+            await message.reply_text(state["translator"]("campaign_display", "invalid_manual"))
+            return
+        if manual:
+            draft["manual_action"] = manual
+        else:
+            draft.pop("manual_action", None)
     elif field == "append":
         draft["description"] += value
     else:
