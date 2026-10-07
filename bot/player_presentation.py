@@ -6,6 +6,7 @@ import re
 from typing import Mapping
 
 from .domain.effects import _legacy_operations
+from .domain.manual_actions import recover_manual_action
 from .domain.resolutions import localized
 from .domain.state_changes import parse_condition_comparison, condition_key, match_country
 from .utils import format_resource_label
@@ -22,7 +23,7 @@ def global_label(name, translate):
 
 
 def manual_action_html(definition, language, translate):
-    action = definition.get('manual_action')
+    action = recover_manual_action(definition.get('manual_action'))
     if not action:
         return ''
     return (f"<b>{escape(translate('campaign_display', 'manual_heading', default='🟡 Manual action required'))}</b>\n"
@@ -30,7 +31,7 @@ def manual_action_html(definition, language, translate):
 
 
 def manual_marker(definition):
-    return ' 🟡' if definition.get('manual_action') else ''
+    return ' 🟡' if recover_manual_action(definition.get('manual_action')) else ''
 
 
 def _country_target(target, acting, bindings):

@@ -18,6 +18,7 @@ from .domain.effects import normalize_effects
 from .domain.resolutions import normalize_resolutions
 from .domain.triggers import normalize_collection, normalize_definition, normalize_occurrence
 from .domain.spirits import normalize_spirits
+from .domain.manual_actions import recover_manual_action
 from .domain.decision_branches import normalize_player_branch
 from .domain.decision_approvals import normalize_approval_stages
 from .domain.target_slots import normalize_runtime_definition
@@ -160,12 +161,9 @@ class DatabaseNormalizer:
                         "effects": effects,
                         "conditions": conditions,
                     }
-                if "manual_action" in entry:
-                    from .domain.manual_actions import normalize_manual_action
-                    try:
-                        normalized_entry["manual_action"] = normalize_manual_action(entry["manual_action"])
-                    except ValueError:
-                        normalized_entry["manual_action"] = deepcopy(entry["manual_action"])
+                manual = recover_manual_action(entry.get("manual_action"))
+                if manual:
+                    normalized_entry["manual_action"] = manual
                 if has_branch:
                     normalized_entry["player_branch"] = branch
                 if "approval_stages" in entry:

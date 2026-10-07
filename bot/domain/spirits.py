@@ -5,6 +5,7 @@ from copy import deepcopy
 from typing import Any, Mapping
 
 from .campaign_modifiers import SUPPORTED_MODIFIER_KEYS, _multiplier
+from .manual_actions import recover_manual_action
 
 
 class SpiritError(ValueError):
@@ -61,8 +62,13 @@ def normalize_spirits(raw: Any) -> Any:
         return raw
     result = deepcopy(raw)
     for key, value in raw.items():
+        candidate = dict(value) if isinstance(value, Mapping) else value
+        if isinstance(candidate, Mapping):
+            manual = recover_manual_action(candidate.pop("manual_action", None))
+            if manual:
+                candidate["manual_action"] = manual
         try:
-            normalized = normalize_spirit(value)
+            normalized = normalize_spirit(candidate)
         except (ValueError, TypeError):
             continue
         if normalized["id"] == key:

@@ -102,6 +102,12 @@ and reloads. Admin editors accept `uk: ...` and `en: ...` lines (multiline text
 is supported); `clear` or `none` removes the field. Back returns to the retained
 draft, and Save uses the normal authorization/revision checks.
 
+Recovery treats malformed optional `manual_action` as absent, like invalid locale
+presentation overrides, while retaining the parent Decision/Spirit mechanics.
+Valid text survives unchanged. Historical source snapshots remain immutable;
+presentation ignores malformed manual metadata in them. Admin authoring and
+campaign bootstrap still reject invalid metadata rather than installing it.
+
 Trigger definitions carry stable ID/revision, enabled state,
 source/conditions and either an effect or Resolution action. Occurrences retain
 accepted source/action evidence and pending/terminal status; counter progress

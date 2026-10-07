@@ -3,12 +3,25 @@ from collections.abc import Mapping
 
 
 def normalize_manual_action(value):
+    """Validate without rewriting persisted narrative text."""
     if value is None or value == {}:
         return {}
     if (not isinstance(value, Mapping) or set(value) != {"en", "uk"}
             or any(not isinstance(text, str) or not text.strip() or len(text) > 2000 for text in value.values())):
         raise ValueError("manual_action requires nonempty EN and UK text (up to 2000 characters each)")
-    return {language: text.strip() for language, text in value.items()}
+    return dict(value)
+
+
+def recover_manual_action(value):
+    """Invalid optional presentation metadata is absent, not a broken mechanic.
+
+    Authoring must still use the strict validator. Recovery and presentation of
+    immutable source snapshots can ignore malformed metadata without inventing text.
+    """
+    try:
+        return normalize_manual_action(value)
+    except ValueError:
+        return {}
 
 
 def parse_manual_action(text):
@@ -26,4 +39,4 @@ def parse_manual_action(text):
             values[language] += "\n" + line
         else:
             raise ValueError("start each language with uk: or en:")
-    return normalize_manual_action(values)
+    return normalize_manual_action({language: value.strip() for language, value in values.items()})
