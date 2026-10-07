@@ -21,7 +21,7 @@ from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import Country
 from ..domain.campaign_modifiers import resolve_effective_modifiers
 from ..player_presentation import manual_action_html, manual_marker
-from ..presentation import describe_country, modifier_label, paginate_markdown_html
+from ..presentation import describe_country, modifier_label, paginate_html, paginate_markdown_html
 from ..utils import build_country, format_resource_label
 from ..domain.ownership import is_registered_player, player_countries
 from .auth import is_admin, is_sysadmin
@@ -116,9 +116,9 @@ async def _show_spirit_detail(query, context, db, country_name, token, index, pa
     if spirit["country"] != country_name or not spirit["active"]:
         await _stale_country(query, context)
         return
-    from ..presentation import paginate_html, render_markdown_html
+    from ..presentation import render_markdown_html
     manual = manual_action_html(spirit, db.get_player_language(query.from_user.id), translate)
-    pages = paginate_html(render_markdown_html(escape(spirit["description"])) + ("\n\n" + manual if manual else ""), limit=1800)
+    pages = paginate_html(render_markdown_html(spirit["description"]) + ("\n\n" + manual if manual else ""), limit=1800)
     page = max(0, min(page, len(pages) - 1))
     heading = escape(spirit["name"]) + manual_marker(spirit)
     modifiers = "\n".join(
@@ -191,6 +191,7 @@ async def _show_country_selector(
 async def show_country_view(
     query, context, config: BotConfig, db: Database, *,
     country_name: str | None = None,
+    page: int = 0,
 ) -> None:
     snapshot = db.snapshot()
     user_id = query.from_user.id
@@ -254,6 +255,8 @@ async def show_country_view(
             "country_view", "wars_heading", default="⚔️ War status"
         )
         text = f"{text}\n\n{war_heading}\n" + "\n".join(war_lines)
+    pages = paginate_html(text)
+    page = max(0, min(page, len(pages) - 1))
     flow_token = country_context.create(
         context, query, country=country_name,
         deals=tuple(deal.id for deal in country.deals),
@@ -272,6 +275,18 @@ async def show_country_view(
         flow_token=flow_token,
         snapshot=snapshot,
     )
+    if len(pages) > 1:
+        navigation = []
+        if page:
+            navigation.append(InlineKeyboardButton(
+                translate("admin_list_navigation", "prev", default="⬅️ Prev"),
+                callback_data=f"country:{flow_token}:page:{page - 1}"))
+        if page + 1 < len(pages):
+            navigation.append(InlineKeyboardButton(
+                translate("admin_list_navigation", "next", default="Next ➡️"),
+                callback_data=f"country:{flow_token}:page:{page + 1}"))
+        keyboard = InlineKeyboardMarkup([navigation, *keyboard.inline_keyboard])
+    text = pages[page]
     await query.edit_message_text(
         text,
         parse_mode=ParseMode.HTML,
@@ -460,6 +475,14 @@ async def handle_country_actions(
         return
     country_name = flow["country"]
     args = parts[2:]
+    if action == "page" and len(args) == 1:
+        try:
+            page = int(args[0])
+        except ValueError:
+            await _stale_country(query, context)
+            return
+        await show_country_view(query, context, config, db, country_name=country_name, page=page)
+        return
     if action == "back":
         history = context.user_data.get("menu_history", [])
         while history and history[-1] == "my_country":

@@ -5,11 +5,10 @@ from html import escape, unescape
 import re
 from typing import Dict, List, Optional
 
-from markdown import markdown as render_markdown
-
 from .domain.campaign_modifiers import MODIFIER_ALIASES, SUPPORTED_MODIFIER_KEYS
 from .i18n import I18nManager, Translator
 from .models import Country, Trade
+from .telegram_markdown import render_markdown_html
 from .player_presentation import manual_marker, country_label, global_label
 from .utils import _format_trade_block, _resolved_resource_emojis, format_resource_label
 
@@ -26,39 +25,45 @@ MODIFIER_LABELS = {
     },
     "shipyard_cost_multiplier": {"label": "Shipyard cost multiplier"},
 }
-def render_markdown_html(text: str) -> str:
-    if not text:
-        return ""
-    html = render_markdown(text, extensions=["extra"], output_format="xhtml")
-    html = html.replace("<strong>", "<b>").replace("</strong>", "</b>")
-    html = html.replace("<em>", "<i>").replace("</em>", "</i>")
-    html = html.replace("<pre><code>", "<pre>").replace("</code></pre>", "</pre>")
-    html = re.sub(r"<h[1-6]>(.*?)</h[1-6]>", r"<b>\1</b>", html, flags=re.DOTALL)
-    html = re.sub(r"</?(ul|ol)>", "", html)
-    html = html.replace("<li>", "• ").replace("</li>", "\n")
-    html = html.replace("</p>\n<p>", "\n\n").replace("</p><p>", "\n\n")
-    html = html.replace("<p>", "").replace("</p>", "")
-    html = html.replace("<br />", "\n").replace("<br/>", "\n").replace("<br>", "\n")
-    html = re.sub(r"\n{3,}", "\n\n", html)
-    return html.strip()
 
 
 def paginate_markdown_html(description: str) -> list[str]:
     """Render untrusted Markdown as bounded, balanced Telegram HTML pages."""
     if not description:
         return [""]
-    rendered = render_markdown_html(escape(description, quote=False))
+    rendered = render_markdown_html(description)
     return paginate_html(rendered, limit=1800)
 
 
 def paginate_html(rendered: str, *, limit: int = 3500) -> list[str]:
-    tokens = re.findall(r"<[^>]*>|&(?:#[0-9]+|#x[0-9a-fA-F]+|[A-Za-z]+);|[^<&]{1,80}|.",
-                        rendered, flags=re.DOTALL)
-    if any(len(token) > 900 for token in tokens):
+    """Split application-generated HTML, reserving space for reopened tags.
+
+    Count UTF-16 units conservatively, including markup, so astral characters
+    and the tags added at page boundaries cannot exceed Telegram's limit.
+    """
+    if not 32 <= limit <= 4096:
+        raise ValueError("HTML page limit must be between 32 and 4096")
+
+    def size(value: str) -> int:
+        return len(value.encode("utf-16-le")) // 2
+
+    def plain_pages() -> list[str]:
         plain = unescape(re.sub(r"<[^>]*>", "", rendered))
-        return [escape(plain[index:index + 350]) for index in range(0, len(plain), 350)] or [""]
+        pages, page, used = [], "", 0
+        for character in plain:
+            token = escape(character, quote=False)
+            if used + size(token) > limit:
+                pages.append(page)
+                page, used = "", 0
+            page += token
+            used += size(token)
+        return pages + ([page] if page else []) or [""]
+
+    tokens = re.findall(r"<[^>]*>|&(?:#[0-9]+|#x[0-9a-fA-F]+|[A-Za-z]+);|.",
+                        rendered, flags=re.DOTALL)
     pages = []
     current = ""
+    used = 0
     open_tags: list[tuple[str, str]] = []
     for token in tokens:
         next_tags = list(open_tags)
@@ -71,10 +76,16 @@ def paginate_html(rendered: str, *, limit: int = 3500) -> list[str]:
             elif not token.endswith("/>") and name not in {"br", "hr"}:
                 next_tags.append((name, token))
         closing = "".join(f"</{name}>" for name, _ in reversed(next_tags))
-        if current and len(current) + len(token) + len(closing) > limit:
+        if used + size(token) + size(closing) > limit:
             pages.append(current + "".join(f"</{name}>" for name, _ in reversed(open_tags)))
             current = "".join(opening for _, opening in open_tags)
+            used = size(current)
+        if used + size(token) + size(closing) > limit:
+            # An exceptionally long link or deeply nested formatting envelope
+            # cannot fit; retain all visible text in escaped, bounded pages.
+            return plain_pages()
         current += token
+        used += size(token)
         open_tags = next_tags
     if current:
         pages.append(current)

@@ -59,6 +59,16 @@ Compare config structurally against the accepted checkpoint: only named campaign
 presentation fields may differ for text-only cleanup. Never replace a broad
 behavior gate with a grep-only check. Finish with `git diff --check`.
 
+Markdown campaign text enters `render_markdown_html` as raw Markdown. Its
+Telegram renderer treats raw HTML as literal text, converts tables to labelled
+rows and emits only supported formatting. Do not pre-escape Markdown at callers.
+`paginate_html` accepts application-generated HTML and reserves space for closing
+and reopening tags within its conservative UTF-16 size bound. Country pages use
+session-bound navigation. `test_telegram_markdown.py` and
+`test_france_country_rendering.py` verify structure, escaping, content preservation,
+limits and the production France menu/selector routes with a validating fake
+transport; these checks do not contact Telegram.
+
 ## Manual alpha in Test Mode
 
 SysAdmin confirms Test Mode ON; the whole bot now uses the isolated Testing DB.

@@ -261,10 +261,10 @@ def format_war_status_lines(
 def _render_stored_text(text: str, *, allow_markdown: bool = False) -> str:
     if not text:
         return ""
-    if _HTML_TAG_RE.search(text):
-        return text
     if allow_markdown:
         return render_markdown_html(text)
+    if _HTML_TAG_RE.search(text):
+        return text
     return escape(text)
 
 
