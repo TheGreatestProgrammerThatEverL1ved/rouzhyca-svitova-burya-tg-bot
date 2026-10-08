@@ -1,18 +1,100 @@
 # Database, definitions and persistence
 
-## Four different artifacts
+## Runtime storage and source artifacts
 
-| Artifact | Purpose |
-| --- | --- |
-| Campaign definitions | `config.json` defaults and `campaign_bootstrap` bundle describe initial countries/Decisions/Spirits/Triggers/Deals; they are not progressing game state |
-| Initialized game database | Normal `data/database.json` owns balances, controllers, settings, editable definitions, progression and history after installation |
-| Testing DB | Local `data/testing_database.json` is an independent mutable campaign for alpha testing; reset uses captured bootstrap configuration, not a copy of live Normal progression |
-| Goal D production database | Future final production `database.json`, to be constructed/validated from the canonical [1910 campaign](Games/Third-Svitova-Burya-1910/README.md) in a separate task |
+Paths below are relative to the repository root. `Database.DATA_PATH` resolves
+Normal to an absolute repository path, independent of the process working
+directory. Runtime sandbox paths are siblings of that Normal path.
 
-`example_database.json` is an executable existing sample (inactive Spirit,
-disabled Trigger), not a fresh 1910 bundle. The small
-[bootstrap fixture](../tests/fixtures/campaign_bootstrap.json) demonstrates generic
-engine definitions. Neither is the Goal D deliverable.
+| Path | Purpose | Git / remote policy |
+| --- | --- | --- |
+| `data/database.json` | Normal / Production state | Ignored; existing Normal R2 restore and asynchronous mirror |
+| `data/testing_database.json` | Independent persistent 1910 testing state | Ignored; local-only |
+| `data/showcase_database.json` | Independent persistent fictional demonstration state | Ignored; local-only |
+| `data/testing_baseline.json` | Pristine captured campaign definitions for Testing reset | Ignored; local-only |
+| `data/showcase_baseline.json` | Validated pristine fictional definitions for Showcase reset | Ignored; local-only |
+| `data/testing_backups/` | Full pre-reset Testing snapshots, unique timestamp/UUID names | Ignored; local-only |
+| `data/showcase_backups/` | Full pre-reset Showcase snapshots, unique timestamp/UUID names | Ignored; local-only |
+| `data/seeds/showcase.json` | Versioned pristine fictional source, independent of 1910/config | Explicitly tracked; never progressing state |
+| `docs/Games/Third-Svitova-Burya-1910/database.json` | Reproducible clean 1910 campaign baseline | Explicitly tracked; never an automatic live backup |
+
+Startup always chooses Normal. Testing and Showcase load lazily; subsequent
+entry and local restart retain each database's own progress, ownership, roles,
+language preferences and overrides. Testing initializes from the captured
+campaign bootstrap; Showcase initializes from its validated fictional source.
+Neither copies Normal. Switching uses one serialized update lock, invalidates
+sessions/buttons, clears derived caches, refreshes i18n and replaces trade timers
+with the active generation. Each mode/reset confirmation has a single-use token,
+actor and generation check. Database deletion additionally binds its confirmation
+to the active database identity. Mode/reset mutation rechecks current SysAdmin
+authority. All storage paths are checked for aliasing, including symlinks,
+hard links and backup collisions, before switching/resetting.
+
+A sandbox reset first saves its own full backup, then replaces only that sandbox
+with pristine state, retaining current SysAdmins. Backup/baseline/replacement
+save failures leave active state and generation unchanged. Loading/bootstrap do
+not initialize opening effects. Mode controls offer EN/UK Help and export the
+active database as `database.json`, `testing_database.json` or
+`showcase_database.json`. Upload/recovery targets the active database; successful
+replacement also invalidates sessions and reschedules timers. General database
+**Delete** still clears game data; use the mode-specific **Reset** to restore a
+pristine campaign.
+
+No existing runtime file is copied, overwritten or migrated by this change.
+Normal R2 behavior is retained. Sandbox databases, baselines and backups always
+use `remote_mirror=None`, so no R2 discovery, restore or worker is created for
+them. Shared audit events explicitly identify `normal`, `testing` or `showcase`;
+audit logs may still mirror to their separate existing R2 log object.
+
+`example_database.json` remains an executable existing sample, not a fresh 1910
+bundle. The small [bootstrap fixture](../tests/fixtures/campaign_bootstrap.json)
+demonstrates generic engine definitions. The fictional source and walkthrough
+are described in [SHOWCASE](SHOWCASE.md).
+
+## 1910 baseline provenance and safety
+
+No appropriate pristine Production snapshot existed in the inspected worktree:
+`data/` contained audit logs, and the existing sample/fixtures were not complete
+1910 starting state. The tracked campaign baseline was **generated**, using the
+accepted `config.json` bootstrap at source HEAD `7e66b7a`, an isolated temporary
+`Database(..., remote_mirror=None)`, and the ordinary one-time initialization
+boundary. Generation reads no dotenv, environment credentials or live storage.
+It removes role IDs, seed players and registration credentials from the candidate.
+The `18/202/38/15/9` country/Decision/Spirit/Trigger/Deal inventory, accepted stable
+IDs/revisions, canonical definitions and current 1910 corrections are preserved.
+
+The pristine file has no controllers/accounts, trades/signatures, completed
+Decisions, wars, facts, occurrences, WT receipts or opening history. Its campaign
+receipt prevents bootstrap reimport, while move 1 opening initialization remains
+an explicit authorized Admin operation. Counter progress is pristine with complete
+coverage from campaign start. Byte-reproducible generation/check commands:
+
+```bash
+.venv/bin/python scripts/build_1910_baseline.py
+# Only after reviewing a deliberate accepted bootstrap change:
+.venv/bin/python scripts/build_1910_baseline.py --write
+```
+
+The default command checks the tracked file. `--write` changes only that fixed
+Git artifact and refuses linked runtime destinations. Baseline SHA-256:
+`f305e21111e36c290c6c11e38ed7ac6ed4b4fcad253f0a50b8469bdd26aa95cf`.
+This is a reproducible campaign template, not live Production, not an automatically
+synchronized backup and not authorization to replace Normal. Production cutover,
+player import and any later final Goal D work require their separate tasks. See
+[OPERATIONS](OPERATIONS.md) for authorization, archival and R2 precautions.
+
+## Git tracking safety
+
+`.gitignore` changes only Git's inclusion rules; it never changes runtime storage,
+loading or retention, and never deletes a file. All `data/` runtime files and
+backups are ignored except the explicitly allowed fictional seed. JSON is private
+by default, with an exact allowlist for config, locales, established test fixtures,
+the sample and the two intentional campaign sources. Named backup/export folders
+are ignored as well. This protects exports even if saved outside `data/`.
+Already tracked files remain tracked despite ignore rules; review the staged diff
+and `git ls-files` before every data-related commit. Never force-add live snapshots,
+accounts, credentials or history. Keep real Production backups in private operator
+storage with their own retention policy, separately from this Git template.
 
 ## Aggregate layout
 
@@ -240,7 +322,7 @@ stop the bot, archive the full database and use a separate empty storage locatio
 first verify remote restore cannot reintroduce the old campaign. See
 [OPERATIONS](OPERATIONS.md). Goal C does not perform that operation.
 
-## Save, reload, Normal and Testing
+## Save and reload boundaries
 
 `Database` snapshots isolate readers; its RLock covers mutation/save and batches.
 `JsonStore` dumps, flushes/fsyncs and atomically replaces the local file. Save
@@ -255,14 +337,7 @@ and caches; changes generation; invalidates stale callbacks and trade timers.
 Second-resolution Telegram timestamps can expire messages from the switch second;
 reopen the menu or `/start`.
 
-Testing lazily loads `testing_database.json` or initializes from pristine captured
-campaign configuration, using explicit `remote_mirror=None`. Its baseline
-`testing_baseline.json` and timestamped `testing_backups/` stay local. Normal and
-Testing paths cannot alias. Reset is available only while Testing is active:
-backup current Testing, rebuild pristine campaign, retain existing SysAdmins plus
-the initiating SysAdmin, replace only Testing and remain in Test Mode. It discards
-Testing players, assignments, progress and preferences. Normal settings/overrides
-and bytes are untouched. Switching retains Testing edits across local restarts;
-the mode itself resets to Normal. Active export exports the current DB. Testing
-storage is not durable across an ephemeral-host filesystem replacement without
-an exported copy. Testing gameplay audit records are tagged `database_mode: testing`.
+The three runtime modes, pristine sources, independent reset backups and active
+import/export routing are specified in the storage table above. All are independent
+on a retained local disk; sandbox state requires private exports to survive an
+ephemeral filesystem replacement. Audit metadata identifies the active mode.

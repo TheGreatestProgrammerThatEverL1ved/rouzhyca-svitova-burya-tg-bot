@@ -270,8 +270,7 @@ def log_game_event(
         payload["resources_after"] = _normalise_mapping(resources_after)
     if metadata:
         payload["metadata"] = _normalise_mapping(metadata)
-    if _DATABASE_AUDIT_MODE.get() == "testing":
-        payload.setdefault("metadata", {})["database_mode"] = "testing"
+    payload.setdefault("metadata", {})["database_mode"] = _DATABASE_AUDIT_MODE.get()
 
     (logger or get_game_logger()).info(action, extra={"event": payload})
 

@@ -1524,7 +1524,7 @@
     "back": "⬅️ Back to SysAdmin Panel",
     "unavailable": "Database mode controls are unavailable in this runtime.",
     "confirm_testing": "Switch the <b>whole bot</b> to Testing DB? All players and Admins will use test state. Unsaved drafts and old buttons expire. Normal DB is retained.",
-    "confirm_normal": "Return the <b>whole bot</b> to Normal DB? Testing state is retained; unsaved drafts and old buttons expire.",
+    "confirm_normal": "Return the <b>whole bot</b> to Normal DB? Testing and Showcase state are retained; unsaved drafts and old buttons expire.",
     "confirm_reset": "Reset <b>only Testing DB</b> to the pristine accepted campaign? Testing progress, ownership and editor drafts will be removed. A local backup is saved first. You keep SysAdmin access and Test Mode stays ON. Normal DB is untouched.",
     "confirm": "✅ Confirm",
     "cancel": "⬅️ Cancel",
@@ -1603,5 +1603,26 @@
     "Італія": "Italy",
     "Португалія": "Portugal",
     "Повстанці": "Insurgents"
+  },
+  "database_modes": {
+    "normal": "Normal",
+    "testing": "Testing",
+    "showcase": "Showcase",
+    "active": "Active database: <b>{mode}</b>",
+    "switch_normal": "🏠 Switch to Normal DB",
+    "switch_testing": "🧪 Switch to Testing DB",
+    "switch_showcase": "✨ Switch to Showcase DB",
+    "export": "📤 Export active database",
+    "help": "❓ Database mode Help",
+    "help_text": "Modes apply to the whole bot. Confirmed switches expire all drafts, old buttons and trade timers. Each mode retains its own players, roles, preferences and progress. Startup selects Normal. Testing and Showcase are local-only: export them before an ephemeral host restart. Upload/recovery and export use the visible active database. Reset saves an independent local backup, restores pristine definitions and retains SysAdmin access. Showcase allows ordinary registration; Admin assigns countries. Combat, diplomacy and victory remain human decisions."
+  },
+  "showcase_mode": {
+    "status_on": "✨ Showcase mode: ON",
+    "status_off": "✨ Showcase mode: OFF",
+    "guidance": "Showcase uses a separate persistent local fictional wizarding campaign with six factions. Later entry preserves demonstration progress. Reset restores the pristine fictional seed and saves a Showcase backup. Startup returns to Normal.",
+    "confirm_showcase": "Switch the <b>whole bot</b> to Showcase DB? All players and Admins will use the fictional demonstration campaign. Other databases retain their state; unsaved drafts and old buttons expire.",
+    "confirm_reset": "Reset <b>only Showcase DB</b> to the pristine fictional campaign? Showcase progress, ownership and editor drafts will be removed. A local Showcase backup is saved first. You keep SysAdmin access and Showcase stays active.",
+    "reset": "♻️ Reset Showcase DB",
+    "reset_done": "Showcase campaign restored. Local backup: {backup}."
   }
 }

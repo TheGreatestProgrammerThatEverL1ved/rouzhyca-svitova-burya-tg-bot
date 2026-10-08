@@ -9,7 +9,8 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 15 Triggers and 9 Deals.
 | --- | --- |
 | Registration and ownership | Register with optional password; assign/add/replace/remove multiple countries per player; select the relevant country; multiple controllers per country |
 | Admin / SysAdmin | Grouped Admin menus for countries, economy, mechanics and world/settings actions; privileged role/settings/announcements/logs and database recovery; live authorization checks |
-| Test Mode | SysAdmin-confirmed Normal/Testing switch, isolated persistent local Testing DB, pristine campaign reset with backup, session/timer invalidation, visible mode and active-DB export |
+| Runtime modes | SysAdmin-confirmed Normal/Testing/Showcase switches, separate persistent local sandboxes, independent pristine reset/backups, session/timer invalidation, EN/UK mode/Help and active-DB export/recovery |
+| Showcase | Six fictional wizarding factions; pristine versioned seed with working Decisions/branches/approvals/targets, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exemptions, trade access and war/WT examples; ordinary registration/assignment |
 | Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps; separate untradable cap-exempt military pools |
 | Trades and access | Standard/silent/peace resource offers, current ownership and controller signatures, expiry/cancel/history; Admin `can_trade` blocks both sending and signing; explanatory blocked-state UI |
 | Deals | Fixed positive input/output bundles, quantity scaling and per-move limits (0 unlimited); regular and cap-exempt military outputs; atomic affordability/cap checks |
@@ -40,4 +41,5 @@ in the campaign [MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md).
 - Serbia **Сербський націоналізм** and **Порохова бочка**: remain manual until
   **Step: Last**; reassess detectable accounting parts then, combat remains human.
 - Remaining usability work is in [UX_BACKLOG](UX_BACKLOG.md).
-- Final production `database.json` construction is Goal D, a separate task.
+- Production cutover/player import and any later final Goal D changes remain separate tasks.
+  A clean reproducible 1910 baseline is now tracked for safe preparation; see [DATABASE](DATABASE.md).

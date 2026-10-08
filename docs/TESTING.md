@@ -15,6 +15,8 @@ Run from the repository root with the installed Python 3.12 environment:
 .venv/bin/python -m pytest -q tests/test_alpha_campaign_display.py
 .venv/bin/python -m pytest -q tests/test_alpha_resource_losses.py tests/test_alpha_action_delivery.py
 .venv/bin/python -m pytest -q tests/test_decision_selection_privacy.py tests/test_application_services.py tests/test_structured_conditions.py tests/test_decision_history_moves.py
+.venv/bin/python -m pytest -q tests/test_showcase_mode.py tests/test_campaign_baselines.py
+.venv/bin/python scripts/build_1910_baseline.py
 .venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
 .venv/bin/python -m pytest -q tests/test_phase6_architecture.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_admin_help.py tests/test_alpha_navigation.py
 .venv/bin/python -m pytest -q tests/test_game_simulation.py tests/test_modern_game_simulation.py tests/test_sysadmin_self_test.py
@@ -102,6 +104,25 @@ never rerun move mechanics. A lost network acknowledgement can cause a duplicate
 page; Telegram does not offer an idempotency key for `sendMessage`. Delivery is
 best effort when Telegram is unavailable. Actionable notices follow all broad
 announcements, including when trade announcement persistence fails.
+
+## Showcase and baseline acceptance
+
+`test_showcase_mode.py` exercises all six transitions in EN/UK, actor/token/current
+mode authorization, retained progress/preferences across switches and restart,
+independent reset backups, fake-Normal-mirror isolation, active export/import,
+failed saves/reload, backup/baseline/replacement failure, path aliases, stale
+messages/callbacks/timers, serialized in-flight notifications and Showcase audit.
+`test_campaign_baselines.py` validates pristine source schemas/IDs/references,
+clean byte-reproducible 1910 generation and receipt/reload/source fidelity, plus
+real registration and fictional Decisions, choices, country/SysAdmin approvals,
+target binding, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exempt
+pools, trade signatures and war/WT/World War execution. Test actors exist only in
+temporary state. Existing production source-fidelity and Testing regressions still
+run in the broader suite. JSON ignore rules and docs paths are verified separately.
+
+Follow [SHOWCASE](SHOWCASE.md) for a real operator demonstration. Hermetic passing
+checks do not prove a live Telegram session, Heroku disk retention or R2 backup
+configuration. Human alpha/deployment checks remain explicitly unverified.
 
 ## Manual alpha in Test Mode
 

@@ -1,20 +1,25 @@
-"""One active database for the whole bot; Testing storage is always local-only."""
+"""One active database for the whole bot; sandbox storage is always local-only."""
 from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
-import tempfile
+from itertools import combinations
 import time
 from uuid import uuid4
 
 from .config import BotConfig
-from .database import Database, initialise_from_config
-from .i18n import I18nManager
+from .database import Database
+from .campaign_baseline import build_campaign_baseline
 from .logging_utils import database_audit_mode
 from .persistence import JsonStore
 from .runtime_config import RuntimeConfig
+from .roles import role_ids_from_state
+from .showcase import SHOWCASE_SEED, load_showcase_seed
+
+
+MODES = ("normal", "testing", "showcase")
 
 
 class RuntimeDatabaseManager:
@@ -24,67 +29,139 @@ class RuntimeDatabaseManager:
         self.bootstrap_config = bootstrap_config.copy(deep=True)
         self.runtime = runtime
         self.testing: Database | None = None
+        self.showcase: Database | None = None
         self.active = normal
         self.generation = 0
         self.changed_at = time.time()
         self.lock = asyncio.Lock()
         self.testing_path = normal.path.with_name("testing_database.json")
         self.baseline_path = normal.path.with_name("testing_baseline.json")
+        self.showcase_path = normal.path.with_name("showcase_database.json")
+        self.showcase_baseline_path = normal.path.with_name("showcase_baseline.json")
+        self.testing_backups = normal.path.parent / "testing_backups"
+        self.showcase_backups = normal.path.parent / "showcase_backups"
         normal.is_testing = False
-        for path in (self.testing_path, self.baseline_path):
-            if path.resolve() == normal.path.resolve() or (
-                    path.exists() and normal.path.exists() and path.samefile(normal.path)):
-                raise ValueError("Testing storage must be separate from Normal storage")
+        normal.database_mode = "normal"
+        self._validate_paths()
+
+    def _validate_paths(self, *extra: Path) -> None:
+        # Recheck before I/O: links can be created after manager construction.
+        files = (self.normal.path, self.testing_path, self.baseline_path,
+                 self.showcase_path, self.showcase_baseline_path, SHOWCASE_SEED, *extra)
+        directories = (self.testing_backups, self.showcase_backups)
+        paths = (*files, *directories)
+        if any(path.is_symlink() for path in paths):
+            raise ValueError("Database storage must not use symlinks")
+        for left, right in combinations(paths, 2):
+            if left.resolve() == right.resolve() or (
+                    left.exists() and right.exists() and left.samefile(right)):
+                raise ValueError("Database storage must be separate for every mode")
+        for directory in directories:
+            if directory.exists() and not directory.is_dir():
+                raise ValueError("Backup storage must be a directory")
+            # A previously placed backup link must never refer to active storage.
+            for backup in directory.glob("*.json"):
+                if backup.is_symlink() or any(
+                        path.exists() and backup.samefile(path) for path in files):
+                    raise ValueError("Backup storage must be separate from database storage")
+
+    @property
+    def mode(self) -> str:
+        if self.active is self.testing:
+            return "testing"
+        if self.active is self.showcase:
+            return "showcase"
+        return "normal"
 
     @property
     def is_testing(self) -> bool:
-        return self.active is self.testing
+        return self.mode == "testing"
 
-    def pristine(self) -> dict:
-        """Build the accepted campaign without startup facts, users or live storage."""
-        config = self.bootstrap_config.copy(deep=True)
-        with tempfile.TemporaryDirectory(prefix="testing-baseline-", dir=self.normal.path.parent) as directory:
-            db = Database(path=Path(directory) / "baseline.json", remote_mirror=None,
-                          default_language=config.default_language, enable_i18n=config.enable_i18n)
-            RuntimeConfig(config, db, I18nManager(config)).initialise()
-            initialise_from_config(config, db)
-            payload = db.snapshot()
-        JsonStore(self.baseline_path, remote_key="data/testing_baseline.json").save(payload)
+    @property
+    def is_showcase(self) -> bool:
+        return self.mode == "showcase"
+
+    def pristine(self, mode: str = "testing") -> dict:
+        """Build/load pristine definitions without opening events or live users."""
+        self._validate_paths()
+        if mode == "testing":
+            payload = build_campaign_baseline(self.bootstrap_config, sanitize=False)
+            path = self.baseline_path
+        elif mode == "showcase":
+            payload = load_showcase_seed()
+            path = self.showcase_baseline_path
+        else:
+            raise ValueError("Only sandbox modes have a reset baseline")
+        JsonStore(path, remote_mirror=None, remote_key=f"local/{mode}-baseline").save(payload)
         return payload
 
-    def _testing_database(self) -> Database:
-        if self.testing is None:
-            existed = self.testing_path.exists()
-            candidate = Database(path=self.testing_path, remote_mirror=None,
-                                 remote_key="data/testing_database.json",
+    def _sandbox_database(self, mode: str, actor_user_id: int) -> Database:
+        self._validate_paths()
+        candidate = getattr(self, mode)
+        if candidate is None:
+            path = self.testing_path if mode == "testing" else self.showcase_path
+            existed = path.exists()
+            candidate = Database(path=path, remote_mirror=None,
+                                 remote_key=f"data/{mode}_database.json",
                                  default_language=self.bootstrap_config.default_language,
                                  enable_i18n=self.bootstrap_config.enable_i18n)
             if not existed:
-                candidate.replace_data(self.pristine())
-            candidate.is_testing = True
-            self.testing = candidate
-        return self.testing
+                payload = self.pristine(mode)
+                payload["sysadmins"] = [actor_user_id]
+                candidate.replace_data(payload)
+            elif actor_user_id not in candidate.list_sysadmins():
+                candidate.add_sysadmin(actor_user_id)
+            candidate.is_testing = mode == "testing"
+            candidate.database_mode = mode
+            setattr(self, mode, candidate)
+        elif actor_user_id not in candidate.list_sysadmins():
+            candidate.add_sysadmin(actor_user_id)
+        return candidate
 
-    def switch(self, application, *, testing: bool, actor_user_id: int) -> None:
-        if testing == self.is_testing:
-            raise ValueError("Database mode has already changed")
-        target = self._testing_database() if testing else self.normal
-        if testing and actor_user_id not in target.list_sysadmins():
-            target.add_sysadmin(actor_user_id)
+    def _authorize(self, actor_user_id: int) -> None:
+        if type(actor_user_id) is not int or actor_user_id not in role_ids_from_state(
+                "sysadmin", self.runtime.config, self.active.snapshot()):
+            raise ValueError("SysAdmin authority required")
+
+    def switch(self, application, *, actor_user_id: int,
+               mode: str | None = None, testing: bool | None = None) -> None:
+        # Retain the existing Testing API and callbacks for callers/integrations.
+        self._authorize(actor_user_id)
+        self._validate_paths()
+        if mode is None and testing is not None:
+            mode = "testing" if testing else "normal"
+        elif testing is not None:
+            raise ValueError("Specify one mode selector")
+        if mode not in MODES or mode == self.mode:
+            raise ValueError("Database mode has already changed or is invalid")
+        target = self.normal if mode == "normal" else self._sandbox_database(mode, actor_user_id)
         self._publish(application, target)
 
     def reset_testing(self, application, *, actor_user_id: int) -> Path:
         if not self.is_testing:
             raise ValueError("Reset is available only in Test Mode")
-        db = self._testing_database()
+        return self.reset_sandbox(application, mode="testing", actor_user_id=actor_user_id)
+
+    def reset_sandbox(self, application, *, mode: str, actor_user_id: int) -> Path:
+        self._authorize(actor_user_id)
+        self._validate_paths()
+        if mode not in {"testing", "showcase"} or self.mode != mode:
+            raise ValueError("Reset is available only in the active sandbox mode")
+        db = self.active
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        backup = self.testing_path.parent / "testing_backups" / f"testing-{stamp}-{uuid4().hex[:8]}.json"
-        JsonStore(backup, remote_key="testing-backup").save(db.snapshot())
-        payload = self.pristine()
+        directory = self.testing_backups if mode == "testing" else self.showcase_backups
+        backup = directory / f"{mode}-{stamp}-{uuid4().hex}.json"
+        self._validate_paths(backup)
+        JsonStore(backup, remote_mirror=None, remote_key=f"local/{mode}-backup").save(db.snapshot())
+        payload = self.pristine(mode)
         payload["sysadmins"] = sorted(set(db.list_sysadmins()) | {actor_user_id})
         db.replace_data(payload)
         self._publish(application, db)
         return backup
+
+    def replaced(self, application) -> None:
+        """Invalidate workflows after an authorized active snapshot replacement."""
+        self._publish(application, self.active)
 
     def _publish(self, application, target: Database) -> None:
         # Called while the update lock is held: no handler/timer can retain an
@@ -129,6 +206,6 @@ def serialized_database_update(handler):
             return await handler(*args, **kwargs)
         async with manager.lock:
             manager.refresh_session(context)
-            with database_audit_mode("testing" if manager.is_testing else "normal"):
+            with database_audit_mode(manager.mode):
                 return await handler(*args, **kwargs)
     return wrapped

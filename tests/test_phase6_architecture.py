@@ -83,12 +83,10 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes grouped Admin factories, preserved routes, confirmed Test Mode controls,
-    # manual Spirit editor input, country pages, P0 confirmations and shared detail pages.
-    # Shared actionable notices remove one duplicate r:v:{resolution_id} expression;
-    # no callback route or token changed.
-    assert len(expressions) == 375
-    assert fingerprint == "46540884838cb402961bc2017c53a9e68796327fc0d6d4f43a85f08863778feb"
+    # Includes shared three-mode controls/Help and token-bound database deletion.
+    # Routed mode tests validate every emitted switch/confirmation in EN and UK.
+    assert len(expressions) == 377
+    assert fingerprint == "3bf027d4e80add31562b87a12227156f003abd00e53d1f58cbace5477aaadd6a"
 
 
 def test_domain_and_application_remain_telegram_independent():
@@ -158,5 +156,5 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
     assert sysadmin_commands == {
         "", "announcement", "app_logs", "assign_roles", "change_password",
         "database", "database_delete", "database_upload", "env", "i18n",
-        "logs", "panel", "password_required", "self_test", "test_mode",
+        "logs", "panel", "password_required", "self_test", "test_mode", "showcase_mode",
     }

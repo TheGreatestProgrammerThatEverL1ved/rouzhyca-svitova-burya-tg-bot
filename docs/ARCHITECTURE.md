@@ -26,7 +26,7 @@ or move commits to workers without an ordering/concurrency design.
 
 ## Runtime databases and initialization
 
-`RuntimeDatabaseManager` owns Normal, lazily loaded Testing and the active DB.
+`RuntimeDatabaseManager` owns Normal, lazily loaded Testing/Showcase and the active DB.
 Registered updates and trade timers serialize with switches, including awaited
 notifications. Services are built per request. Publishing a DB also updates
 `RuntimeConfig.database`, refreshes i18n, clears derived caches/sessions and
@@ -37,7 +37,10 @@ Normal uses `data/database.json`, optionally restored/mirrored by R2. Testing is
 persistent local-only storage beside it, with an independent baseline and reset
 backups. A confirmed SysAdmin reset builds pristine state from the captured
 bootstrap configuration, retains SysAdmin access and replaces only Testing.
-Testing has no R2 discovery/worker and cannot overwrite the Normal remote object.
+Showcase loads its own validated fictional seed and has its own baseline/backups.
+Both sandbox modes have no R2 discovery/worker and cannot overwrite the Normal
+remote object; storage aliases are rejected. Active exports/imports name/use the
+selected database. Successful replacement invalidates sessions and timers.
 Details and compatibility policy are in [DATABASE](DATABASE.md).
 
 `campaign_bootstrap.py` validates and atomically installs a complete definition
@@ -183,7 +186,7 @@ configuration enables Ukrainian, while existing database preferences survive.
 Presentation/keyboard and routed tests enforce placeholders and Telegram limits.
 
 Structured rotating audit logs describe gameplay/operator actions and delivery;
-Testing events are tagged with database mode. Persisted `event_facts` record
+All events explicitly identify Normal, Testing or Showcase mode. Persisted `event_facts` record
 stable cause/source identities, move, resource pool and requested/applied deltas.
 Decision-use history, committed trades, WT receipts and war metadata are typed
 sources, not inferred snapshot diffs. Load/recovery uses explicit coverage/cutover

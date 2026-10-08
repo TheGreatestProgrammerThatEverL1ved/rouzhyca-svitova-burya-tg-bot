@@ -45,9 +45,9 @@ does not roll back local commits. Graceful PTB shutdown attempts bounded drain
 or disk loss before convergence can lose local-only changes. An ephemeral host
 with unavailable R2 has no persistence guarantee across filesystem replacement.
 
-Testing DB/baselines/backups and diagnostic databases are local-only and never
+Testing/Showcase DBs, baselines, backups and diagnostic databases are local-only and never
 supply data to the Normal R2 key. Already queued Normal uploads can finish while
-Testing is active. Testing *gameplay audit events* remain in the common audit
+a sandbox is active. Sandbox *gameplay audit events* remain in the common audit
 stream with a mode tag; database isolation is not a separate audit-log policy.
 
 ## Recovery and starting a campaign
@@ -65,13 +65,62 @@ DB, arrange fresh local storage and a separate R2 prefix/object or disable remot
 restore before startup. Otherwise R2 can restore the archived campaign. Verify
 bootstrap receipt/inventory, operator access and settings, then explicitly
 initialize opening move 1 in Admin Triggers. These are operator actions requiring
-appropriate session authorization; Goal C only documents them. The final 1910
-production DB is reserved for Goal D.
+appropriate current authorization. The tracked 1910 baseline is described below.
 
-Test Mode is shared by the entire running bot, not a private player sandbox.
-Switch/reset confirmation is SysAdmin-only. Warn participants through the game's
-normal human coordination before a manual alpha session. Restart always selects
-Normal; Testing edits remain on the same local disk. See [DATABASE](DATABASE.md).
+Testing and Showcase are shared by the entire running bot, not private player
+sandboxes. Mode-switch/reset confirmation is SysAdmin-only. Coordinate with
+participants before a demonstration. Restart always selects Normal; sandbox edits
+survive only while the same local disk survives. Heroku filesystem replacement
+can discard all local-only sandboxes and their local backups. Export privately
+before replacement and explicitly import into the intended active sandbox later.
+Neither sandbox restores from R2. See [DATABASE](DATABASE.md) for every path and
+[SHOWCASE](SHOWCASE.md) for the fictional demonstration.
+
+## Preparing Normal from the tracked 1910 baseline
+
+The tracked `docs/Games/Third-Svitova-Burya-1910/database.json` was generated
+without live data; it is a pristine campaign template. It cannot recover existing
+players, histories or progress. Use a complete private live backup for that.
+This goal performs no live restoration, deployment or player import.
+
+For a separately authorized fresh initialization or destructive campaign restart:
+
+1. Obtain explicit current authorization for the exact Normal replacement and
+   decide whether this is a new campaign or recovery of an existing one. Replacing
+   an existing campaign with a pristine template discards its progression.
+2. Stop bot writes and archive the complete current Normal local snapshot and
+   current R2 object privately, with timestamp, checksum, deployment prefix and
+   recorded mode. Verify the backups can be parsed/reloaded offline. Do not commit
+   them, scrub their history, or substitute the Git template for a live backup.
+3. Check the tracked template using `scripts/build_1910_baseline.py` and the
+   documented source-fidelity tests. Review roles/registration settings: the
+   template intentionally has no IDs/passwords. Arrange operator bootstrap through
+   the deployment's authorized environment; do not add IDs to the tracked file.
+4. Prepare a separate local candidate using `Database(..., remote_mirror=None)`.
+   Arrange a fresh R2 prefix/object or disable remote restore before any startup
+   using it. Normal startup attempts R2 restore even when a local file exists:
+   an older remote object can replace a newer local candidate. A local upload does
+   not disable the next startup's R2 restoration.
+5. Only under that separate authorization, atomically install the validated
+   candidate at `data/database.json` while the bot is stopped, or use the authorized
+   active **Normal** import workflow. Preserve the campaign receipt and all state
+   fields; do not clear metadata to force bootstrap. R2 changes and key replacement
+   also require explicit authorization. Document the chosen mirror/restore policy.
+6. Start in Normal and verify inventory, receipt, mode, operator access and
+   registration settings before accepting players. Opening move 1 is not fabricated
+   in the template: initialize it once through Admin Triggers when authorized.
+   Verify mirror convergence and a fresh private backup before relying on the host.
+   Keep the archived snapshot/R2 object for an explicitly authorized rollback.
+
+R2 currently mirrors one latest Normal object; it is not a versioned backup
+catalog and the bot provides no historical restore selector. Coalescing can skip
+intermediate states. R2 may lag the last local commit, and restart restoration can
+therefore restore stale progress. The repository does not establish whether live
+bucket versioning, external retention or persistent disks exist. Maintain private
+operator exports/backups independently, verify remote convergence before planned
+restarts, and inspect both sources before recovery. A missing/unavailable R2 object
+and missing local file can lead to fresh bootstrap; that is not evidence of a
+successful live recovery.
 
 ## Logs and diagnostics
 

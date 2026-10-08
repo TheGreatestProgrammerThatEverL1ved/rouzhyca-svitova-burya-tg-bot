@@ -104,7 +104,7 @@ async def post_shutdown(application) -> None:
     game_logger = application.bot_data.get("game_logger")
     drains = []
     manager = application.bot_data.get("database_manager")
-    databases = [manager.normal, manager.testing] if isinstance(manager, RuntimeDatabaseManager) else [database]
+    databases = [manager.normal, manager.testing, manager.showcase] if isinstance(manager, RuntimeDatabaseManager) else [database]
     for item in databases:
         if item is not None:
             drains.append(item.shutdown_remote(DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS))

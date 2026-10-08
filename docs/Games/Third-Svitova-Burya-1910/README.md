@@ -25,7 +25,11 @@ Accepted sign/cap corrections have been applied directly to the dossier; it no
 longer requires a separate correction ledger. Mirrored config changes are text
 only. The runtime bundle is an initializer, not a second editable rulebook.
 
-**Goal D** will build and validate the actual final production `database.json`
-from these documents. That generation, the external combined Markdown export and
-Step: Last automation are separate tasks. No final production DB is generated
-by this documentation migration.
+A validated pristine [database baseline](database.json) is now generated from the
+accepted bootstrap for future Production preparation. It preserves the current
+inventory, stable IDs and one-time initialization semantics, with no players,
+credentials or fabricated history. Provenance and reproducible validation are in
+[DATABASE](../../DATABASE.md); separately authorized initialization/recovery and
+R2 precautions are in [OPERATIONS](../../OPERATIONS.md). It never automatically
+replaces Normal. Live Production cutover/player import, later final Goal D work,
+the combined Markdown export and Step: Last automation remain separate tasks.

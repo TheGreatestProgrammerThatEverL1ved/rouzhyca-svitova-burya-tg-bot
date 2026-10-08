@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from ..config import BotConfig
 from ..database import Database
+from ..runtime_database import database_manager
 from .admin_common import _clear_sysadmin_state, _sysadmin_state, _sysadmin_translator
 from .admin_localization import _admin_i18n, _sysadmin_change_password
 from .announcements import (
@@ -39,8 +40,9 @@ async def handle_sysadmin_actions(
     state["translator"] = translate
     parts = action.split(":") if action else []
     command = parts[0] if parts else "panel"
-    if command == "test_mode":
-        await handle_test_mode(query, parts[1:], context)
+    if command in {"test_mode", "showcase_mode"}:
+        await handle_test_mode(query, parts[1:], context,
+                               control_mode="showcase" if command == "showcase_mode" else "testing")
         return
     if command in {"panel", ""}:
         _clear_sysadmin_state(context)
@@ -113,10 +115,21 @@ async def handle_sysadmin_actions(
         return
 
     if command == "database_delete":
-        if len(parts) > 1 and parts[1] == "confirm":
-            await _sysadmin_delete_database(query, context, config, db, translate)
+        if len(parts) > 1:
+            confirmation = state.pop("database_delete_confirmation", None)
+            manager = database_manager(context)
+            generation = manager.generation if manager else None
+            if (len(parts) != 3 or parts[1] != "confirm" or not confirmation
+                    or confirmation["token"] != parts[2] or confirmation["database"] is not db
+                    or confirmation["actor"] != user_id or confirmation["generation"] != generation):
+                await query.answer(translate("test_mode", "expired"), show_alert=True)
+                return
+            try:
+                await _sysadmin_delete_database(query, context, config, db, translate)
+            except (OSError, ValueError):
+                await query.edit_message_text(translate("test_mode", "failed"))
             return
-        await _sysadmin_confirm_database_delete(query, translate)
+        await _sysadmin_confirm_database_delete(query, context, db, translate)
         return
 
     if command == "database_upload":

@@ -235,10 +235,11 @@ def test_sysadmin_panel_keyboard_layout_and_text():
 
     keyboard = keyboards.sysadmin_panel_keyboard(translator)
 
-    assert [len(row) for row in keyboard.inline_keyboard] == [1, 2, 2, 2, 2, 2, 2, 1, 1]
+    assert [len(row) for row in keyboard.inline_keyboard] == [2, 2, 2, 2, 2, 2, 2, 1, 1]
 
     assert keyboard.inline_keyboard[0][0].text == "test_mode:status_off"
     assert keyboard.inline_keyboard[0][0].callback_data == "sysadmin:test_mode"
+    assert keyboard.inline_keyboard[0][1].text == "showcase_mode:status_off"
     first_row = keyboard.inline_keyboard[1]
     assert first_row[0].text == "sysadmin_panel:change_password"
     assert first_row[0].callback_data == "sysadmin:change_password"
@@ -248,7 +249,7 @@ def test_sysadmin_panel_keyboard_layout_and_text():
         for row in keyboard.inline_keyboard
     ]
     assert callbacks == [
-        ["sysadmin:test_mode"],
+        ["sysadmin:test_mode", "sysadmin:showcase_mode"],
         ["sysadmin:change_password", "sysadmin:i18n"],
         ["sysadmin:password_required:toggle", "sysadmin:self_test"],
         ["sysadmin:announcement", "sysadmin:database"],

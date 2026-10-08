@@ -5,7 +5,7 @@
 [AGENTS.md](../AGENTS.md) defines engineering constraints. The current system is
 explained by [ARCHITECTURE](ARCHITECTURE.md), [FEATURES](FEATURES.md),
 [DATABASE](DATABASE.md) and [TESTING](TESTING.md). [OPERATIONS](OPERATIONS.md)
-covers hosting/recovery; [UX_BACKLOG](UX_BACKLOG.md) lists remaining usability
+covers hosting/recovery; [SHOWCASE](SHOWCASE.md) describes the fictional demo; [UX_BACKLOG](UX_BACKLOG.md) lists remaining usability
 work, not implemented behavior. [The root README](../README.md) is the setup and
 project overview.
 
@@ -32,8 +32,10 @@ what the bot executes. Documentation describes intended rules and the current
 architecture; it cannot migrate a running game. Configuration supplies fresh
 campaign definitions, then persisted state owns later edits and progression.
 Source-fidelity tests check the mirrored campaign display text and accepted
-mechanics. Goal D will construct the actual final production `database.json`
-from the cleaned campaign documents; it is not part of this cleanup.
+mechanics. The tracked [1910 baseline](Games/Third-Svitova-Burya-1910/database.json)
+is generated offline from the accepted bootstrap, without players/progression.
+It does not authorize or automatically perform a Normal replacement. Live data
+initialization and any further Goal D work remain separately authorized.
 
 ## Documentation migration
 
@@ -57,4 +59,6 @@ simulations and the Test Performance worker returned PASS with identical final
 state hashes and no remote I/O. All tracked JSON parsed, configuration loaded
 offline without mutation, compileall passed, and documentation links/references
 were checked. The campaign inventory remains **18/202/38/15/9**. No final production
-database was generated; Goal D remains separate.
+database was generated during that documentation migration. A later authorized
+Showcase/baseline task adds the clean tracked template described in DATABASE;
+Production cutover remains separate.

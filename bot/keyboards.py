@@ -493,6 +493,7 @@ def sysadmin_panel_keyboard(
     *,
     registration_password_required: bool = True,
     test_mode: bool = False,
+    showcase_mode: bool = False,
 ) -> InlineKeyboardMarkup:
     status_key = (
         "password_required_status_on"
@@ -518,6 +519,10 @@ def sysadmin_panel_keyboard(
                 text=_resolve_text(translate, "test_mode", "status_on" if test_mode else "status_off",
                                    "🧪 Test mode: ON" if test_mode else "🧪 Test mode: OFF"),
                 callback_data="sysadmin:test_mode",
+            ), InlineKeyboardButton(
+                text=_resolve_text(translate, "showcase_mode", "status_on" if showcase_mode else "status_off",
+                                   "✨ Showcase mode: ON" if showcase_mode else "✨ Showcase mode: OFF"),
+                callback_data="sysadmin:showcase_mode",
             )],
             [
                 InlineKeyboardButton(

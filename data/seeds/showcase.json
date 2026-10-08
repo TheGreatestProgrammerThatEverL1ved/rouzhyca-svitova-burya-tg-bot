@@ -1,0 +1,1450 @@
+{
+  "countries": {
+    "Aurorian Crown": {
+      "name": "Aurorian Crown",
+      "flag": "🌅",
+      "resources": {
+        "money": 1200,
+        "happiness": 70,
+        "factories": 4,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 8,
+        "ships": 3,
+        "steel": 30,
+        "oil": 20
+      },
+      "cap_exempt": {
+        "divisions": 2,
+        "ships": 1
+      },
+      "can_trade": true,
+      "resource_caps": {
+        "mana": {
+          "min": 0,
+          "max": 60
+        },
+        "happiness": {
+          "min": 0,
+          "max": 100
+        }
+      },
+      "description": "A council of dawn mages guards mountain observatories and an elected royal charter. / Рада магів світанку охороняє обсерваторії та виборну королівську хартію.",
+      "extra_resources": {
+        "mana": 20,
+        "influence": 10
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "aurorian-crystals",
+          "label": "Mana crystals / Кристали мани",
+          "inputs": {
+            "money": 25
+          },
+          "outputs": {
+            "mana": 5
+          },
+          "max_per_move": 2,
+          "revision": 1
+        },
+        {
+          "id": "aurorian-volunteers",
+          "label": "Volunteer wardens / Добровольці",
+          "inputs": {
+            "money": 40
+          },
+          "outputs": {},
+          "cap_exempt_outputs": {
+            "divisions": 2
+          },
+          "max_per_move": 0,
+          "revision": 1
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Connect three observatories through voluntary accords. Commanders judge accords and victory. / Поєднати три обсерваторії добровільними угодами. Угоди й перемогу визначають командири.",
+      "players": []
+    },
+    "Ember Republic": {
+      "name": "Ember Republic",
+      "flag": "🔥",
+      "resources": {
+        "money": 1200,
+        "happiness": 70,
+        "factories": 4,
+        "military_factories": 3,
+        "shipyards": 0,
+        "divisions": 8,
+        "ships": 3,
+        "steel": 30,
+        "oil": 20
+      },
+      "cap_exempt": {
+        "divisions": 2,
+        "ships": 1
+      },
+      "can_trade": true,
+      "resource_caps": {
+        "mana": {
+          "min": 0,
+          "max": 60
+        },
+        "happiness": {
+          "min": 0,
+          "max": 100
+        }
+      },
+      "description": "Guild delegates forge spell engines in a volcanic republic. / Делегати гільдій будують чарівні двигуни у вулканічній республіці.",
+      "extra_resources": {
+        "mana": 20,
+        "influence": 10
+      },
+      "disabled_resources": [
+        "shipyards"
+      ],
+      "deals": [
+        {
+          "id": "ember-crystals",
+          "label": "Mana crystals / Кристали мани",
+          "inputs": {
+            "money": 25
+          },
+          "outputs": {
+            "mana": 5
+          },
+          "max_per_move": 2,
+          "revision": 1
+        },
+        {
+          "id": "ember-volunteers",
+          "label": "Volunteer wardens / Добровольці",
+          "inputs": {
+            "money": 40
+          },
+          "outputs": {},
+          "cap_exempt_outputs": {
+            "divisions": 2
+          },
+          "max_per_move": 0,
+          "revision": 1
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Build a reliable civil forge network without sacrificing public trust. Human adjudication. / Розбудувати цивільні кузні зі збереженням довіри. Оцінювання людьми.",
+      "players": []
+    },
+    "Verdant Concord": {
+      "name": "Verdant Concord",
+      "flag": "🌿",
+      "resources": {
+        "money": 1200,
+        "happiness": 70,
+        "factories": 4,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 8,
+        "ships": 3,
+        "steel": 30,
+        "oil": 20
+      },
+      "cap_exempt": {
+        "divisions": 2,
+        "ships": 1
+      },
+      "can_trade": true,
+      "resource_caps": {
+        "mana": {
+          "min": 0,
+          "max": 60
+        },
+        "happiness": {
+          "min": 0,
+          "max": 100
+        }
+      },
+      "description": "Forest communes protect living libraries and cultivate patient diplomacy. / Лісові громади бережуть живі бібліотеки та розвивають дипломатію.",
+      "extra_resources": {
+        "mana": 20,
+        "influence": 10
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "verdant-crystals",
+          "label": "Mana crystals / Кристали мани",
+          "inputs": {
+            "money": 25
+          },
+          "outputs": {
+            "mana": 5
+          },
+          "max_per_move": 2,
+          "revision": 1
+        },
+        {
+          "id": "verdant-volunteers",
+          "label": "Volunteer wardens / Добровольці",
+          "inputs": {
+            "money": 40
+          },
+          "outputs": {},
+          "cap_exempt_outputs": {
+            "divisions": 2
+          },
+          "max_per_move": 0,
+          "revision": 1
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Negotiate access to two foreign libraries; humans record the treaties. / Узгодити доступ до двох іноземних бібліотек; угоди фіксують люди.",
+      "players": []
+    },
+    "Tidebound League": {
+      "name": "Tidebound League",
+      "flag": "🌊",
+      "resources": {
+        "money": 1200,
+        "happiness": 70,
+        "factories": 4,
+        "military_factories": 1,
+        "shipyards": 2,
+        "divisions": 8,
+        "ships": 3,
+        "steel": 30,
+        "oil": 20
+      },
+      "cap_exempt": {
+        "divisions": 2,
+        "ships": 1
+      },
+      "can_trade": true,
+      "resource_caps": {
+        "mana": {
+          "min": 0,
+          "max": 60
+        },
+        "happiness": {
+          "min": 0,
+          "max": 100
+        }
+      },
+      "description": "Harbour cities elect navigators to maintain enchanted sea lanes. / Портові міста обирають навігаторів для підтримки зачарованих морських шляхів.",
+      "extra_resources": {
+        "mana": 20,
+        "influence": 10
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "tidebound-crystals",
+          "label": "Mana crystals / Кристали мани",
+          "inputs": {
+            "money": 25
+          },
+          "outputs": {
+            "mana": 5
+          },
+          "max_per_move": 2,
+          "revision": 1
+        },
+        {
+          "id": "tidebound-volunteers",
+          "label": "Volunteer wardens / Добровольці",
+          "inputs": {
+            "money": 40
+          },
+          "outputs": {},
+          "cap_exempt_outputs": {
+            "divisions": 2
+          },
+          "max_per_move": 0,
+          "revision": 1
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Keep three sea lanes open by agreement; fronts and maps remain human-managed. / Зберегти три морські шляхи за угодами; фронти й карти ведуть люди.",
+      "players": []
+    },
+    "Umbral Principality": {
+      "name": "Umbral Principality",
+      "flag": "🌘",
+      "resources": {
+        "money": 1200,
+        "happiness": 70,
+        "factories": 4,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 8,
+        "ships": 3,
+        "steel": 30,
+        "oil": 20
+      },
+      "cap_exempt": {
+        "divisions": 2,
+        "ships": 1
+      },
+      "can_trade": false,
+      "resource_caps": {
+        "mana": {
+          "min": 0,
+          "max": 60
+        },
+        "happiness": {
+          "min": 0,
+          "max": 100
+        }
+      },
+      "description": "Twilight scholars balance secrecy with a reforming civic assembly. Trade is initially sealed. / Сутінкові вчені поєднують таємність із громадськими реформами. Торгівля спочатку закрита.",
+      "extra_resources": {
+        "mana": 20,
+        "influence": 10
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "umbral-crystals",
+          "label": "Mana crystals / Кристали мани",
+          "inputs": {
+            "money": 25
+          },
+          "outputs": {
+            "mana": 5
+          },
+          "max_per_move": 2,
+          "revision": 1
+        },
+        {
+          "id": "umbral-volunteers",
+          "label": "Volunteer wardens / Добровольці",
+          "inputs": {
+            "money": 40
+          },
+          "outputs": {},
+          "cap_exempt_outputs": {
+            "divisions": 2
+          },
+          "max_per_move": 0,
+          "revision": 1
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Open the archives through a negotiated charter. Diplomacy remains manual. / Відкрити архіви узгодженою хартією. Дипломатія лишається ручною.",
+      "players": []
+    },
+    "Lumen Free Isles": {
+      "name": "Lumen Free Isles",
+      "flag": "✨",
+      "resources": {
+        "money": 1200,
+        "happiness": 70,
+        "factories": 4,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 8,
+        "ships": 3,
+        "steel": 30,
+        "oil": 20
+      },
+      "cap_exempt": {
+        "divisions": 2,
+        "ships": 1
+      },
+      "can_trade": true,
+      "resource_caps": {
+        "mana": {
+          "min": 0,
+          "max": 60
+        },
+        "happiness": {
+          "min": 0,
+          "max": 100
+        }
+      },
+      "description": "Island assemblies maintain beacon towers and welcome visiting apprentices. / Острівні збори утримують маяки та приймають учнів.",
+      "extra_resources": {
+        "mana": 20,
+        "influence": 10
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "lumen-crystals",
+          "label": "Mana crystals / Кристали мани",
+          "inputs": {
+            "money": 25
+          },
+          "outputs": {
+            "mana": 5
+          },
+          "max_per_move": 2,
+          "revision": 1
+        },
+        {
+          "id": "lumen-volunteers",
+          "label": "Volunteer wardens / Добровольці",
+          "inputs": {
+            "money": 40
+          },
+          "outputs": {},
+          "cap_exempt_outputs": {
+            "divisions": 2
+          },
+          "max_per_move": 0,
+          "revision": 1
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Create a voluntary sanctuary for apprentices; humans determine asylum and victory. / Створити добровільний прихисток учнів; притулок і перемогу визначають люди.",
+      "players": []
+    }
+  },
+  "players": {},
+  "trades": {},
+  "global_variables": {
+    "tension": 0,
+    "move_number": 1
+  },
+  "world_war": 0,
+  "wt_thresholds": {
+    "25": {
+      "revision": 1,
+      "effects": {
+        "money": -100
+      }
+    },
+    "50": {
+      "revision": 1,
+      "effects": {
+        "happiness": -15
+      },
+      "building_base_increment": 50
+    },
+    "75": {
+      "revision": 1,
+      "effects": {
+        "money": -150,
+        "divisions": 20,
+        "ships": 10
+      }
+    },
+    "100": {
+      "revision": 1,
+      "effects": {
+        "factories": -3,
+        "military_factories": 1,
+        "happiness": -20
+      }
+    }
+  },
+  "wt_threshold_receipts": {},
+  "sequence": {
+    "trade_id": 1,
+    "war_id": 0,
+    "event_fact_id": 0,
+    "trade_completion_id": 0
+  },
+  "admins": [],
+  "sysadmins": [],
+  "tradable_resources": [
+    "money",
+    "steel",
+    "oil",
+    "divisions",
+    "ships",
+    "mana",
+    "influence"
+  ],
+  "settings": {
+    "registration_password": "",
+    "registration_password_required": false,
+    "enable_i18n": true,
+    "default_language": "en",
+    "pending_trade_broadcasts": []
+  },
+  "trade_history": [],
+  "completed_trades": {},
+  "completed_trade_coverage": {
+    "status": "complete_from_start",
+    "cutover_at": null
+  },
+  "event_facts": {},
+  "spirit_timer_anchors": {},
+  "event_fact_coverage": {
+    "status": "complete_from_start",
+    "cutover_move": null,
+    "cutover_sequence": null
+  },
+  "resource_caps": {
+    "happiness": {
+      "min": 0,
+      "max": 100
+    },
+    "divisions": {
+      "per_resource": {
+        "steel": 1.0
+      }
+    },
+    "ships": {
+      "per_resource": {
+        "oil": 1.0
+      }
+    }
+  },
+  "control_decisions": {
+    "Aurorian Crown": [
+      {
+        "id": "aurorian-decision-1",
+        "revision": 1,
+        "number": 1,
+        "name": "Civic enchantment / Громадські чари",
+        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
+        "enabled": true,
+        "max_uses": 0,
+        "resource_changes": {
+          "money": -30,
+          "mana": 5,
+          "happiness": 3
+        },
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [
+          "money >= 30"
+        ]
+      },
+      {
+        "id": "aurorian-decision-2",
+        "revision": 1,
+        "number": 2,
+        "name": "Arcane investment / Магічна інвестиція",
+        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "mana",
+            "value": -10
+          },
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "factories",
+            "value": 1
+          }
+        ],
+        "conditions": [
+          "mana >= 10"
+        ]
+      },
+      {
+        "id": "aurorian-decision-3",
+        "revision": 1,
+        "number": 3,
+        "name": "Dawn charter / Хартія світанку",
+        "description": "Choose a civil or military programme on the next move. / Оберіть цивільну чи військову програму на наступному ході.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [],
+        "player_branch": {
+          "options": [
+            {
+              "id": "civil",
+              "label": {
+                "en": "Civil observatories",
+                "uk": "Цивільні обсерваторії"
+              },
+              "effects": [
+                {
+                  "type": "add_resource",
+                  "target": "acting",
+                  "resource": "money",
+                  "value": 80
+                }
+              ]
+            },
+            {
+              "id": "guard",
+              "label": {
+                "en": "Volunteer guardians",
+                "uk": "Добровольці-охоронці"
+              },
+              "effects": [
+                {
+                  "type": "add_cap_exempt",
+                  "target": "acting",
+                  "resource": "divisions",
+                  "value": 4
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "Ember Republic": [
+      {
+        "id": "ember-decision-1",
+        "revision": 1,
+        "number": 1,
+        "name": "Civic enchantment / Громадські чари",
+        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
+        "enabled": true,
+        "max_uses": 0,
+        "resource_changes": {
+          "money": -30,
+          "mana": 5,
+          "happiness": 3
+        },
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [
+          "money >= 30"
+        ]
+      },
+      {
+        "id": "ember-decision-2",
+        "revision": 1,
+        "number": 2,
+        "name": "Arcane investment / Магічна інвестиція",
+        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "mana",
+            "value": -10
+          },
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "factories",
+            "value": 1
+          }
+        ],
+        "conditions": [
+          "mana >= 10"
+        ]
+      },
+      {
+        "id": "ember-decision-3",
+        "revision": 1,
+        "number": 3,
+        "name": "Joint forge / Спільна кузня",
+        "description": "Verdant approval then SysAdmin approval grants 6 steel to Ember and 3 mana to Verdant. No payment until success. Treaty details remain manual. / Погодження Verdant, потім SysAdmin: 6 сталі Ember та 3 мани Verdant. Угоду укладають люди.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [],
+        "approval_stages": [
+          {
+            "id": "forest",
+            "kind": "country_approval",
+            "country": "Verdant Concord",
+            "accept_effects": [],
+            "decline_effects": []
+          },
+          {
+            "id": "council",
+            "kind": "admin_approval",
+            "accept_effects": [
+              {
+                "type": "add_resource",
+                "target": "acting",
+                "resource": "steel",
+                "value": 6
+              },
+              {
+                "type": "add_resource",
+                "target": {
+                  "fixed": "Verdant Concord"
+                },
+                "resource": "mana",
+                "value": 3
+              }
+            ],
+            "decline_effects": []
+          }
+        ]
+      }
+    ],
+    "Verdant Concord": [
+      {
+        "id": "verdant-decision-1",
+        "revision": 1,
+        "number": 1,
+        "name": "Civic enchantment / Громадські чари",
+        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
+        "enabled": true,
+        "max_uses": 0,
+        "resource_changes": {
+          "money": -30,
+          "mana": 5,
+          "happiness": 3
+        },
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [
+          "money >= 30"
+        ]
+      },
+      {
+        "id": "verdant-decision-2",
+        "revision": 1,
+        "number": 2,
+        "name": "Arcane investment / Магічна інвестиція",
+        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "mana",
+            "value": -10
+          },
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "factories",
+            "value": 1
+          }
+        ],
+        "conditions": [
+          "mana >= 10"
+        ]
+      },
+      {
+        "id": "verdant-decision-3",
+        "revision": 1,
+        "number": 3,
+        "name": "Library exchange / Обмін бібліотек",
+        "description": "Select one other faction, spend 5 mana and grant it 5 influence after confirmation. Human diplomats agree access. / Оберіть іншу фракцію, витратіть 5 мани та надайте їй 5 впливу. Доступ узгоджують люди.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [
+          "mana >= 5"
+        ],
+        "target_slots": [
+          {
+            "kind": "country",
+            "bindings": [
+              "ally"
+            ],
+            "min": 1,
+            "max": 1,
+            "allow_self": false
+          }
+        ],
+        "resolution_effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "mana",
+            "value": -5
+          },
+          {
+            "type": "add_resource",
+            "target": {
+              "binding": "ally"
+            },
+            "resource": "influence",
+            "value": 5
+          }
+        ]
+      }
+    ],
+    "Tidebound League": [
+      {
+        "id": "tidebound-decision-1",
+        "revision": 1,
+        "number": 1,
+        "name": "Civic enchantment / Громадські чари",
+        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
+        "enabled": true,
+        "max_uses": 0,
+        "resource_changes": {
+          "money": -30,
+          "mana": 5,
+          "happiness": 3
+        },
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [
+          "money >= 30"
+        ]
+      },
+      {
+        "id": "tidebound-decision-2",
+        "revision": 1,
+        "number": 2,
+        "name": "Arcane investment / Магічна інвестиція",
+        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "mana",
+            "value": -10
+          },
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "factories",
+            "value": 1
+          }
+        ],
+        "conditions": [
+          "mana >= 10"
+        ]
+      },
+      {
+        "id": "tidebound-decision-3",
+        "revision": 1,
+        "number": 3,
+        "name": "Signal expedition / Сигнальна експедиція",
+        "description": "Gain 2 influence on consumption; a beacon grant of 40 money arrives two moves after use. / Отримайте 2 впливу під час використання; грант 40 грошей надійде через два ходи.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {
+          "influence": 2
+        },
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": []
+      }
+    ],
+    "Umbral Principality": [
+      {
+        "id": "umbral-decision-1",
+        "revision": 1,
+        "number": 1,
+        "name": "Civic enchantment / Громадські чари",
+        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
+        "enabled": true,
+        "max_uses": 0,
+        "resource_changes": {
+          "money": -30,
+          "mana": 5,
+          "happiness": 3
+        },
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [
+          "money >= 30"
+        ]
+      },
+      {
+        "id": "umbral-decision-2",
+        "revision": 1,
+        "number": 2,
+        "name": "Arcane investment / Магічна інвестиція",
+        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "mana",
+            "value": -10
+          },
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "factories",
+            "value": 1
+          }
+        ],
+        "conditions": [
+          "mana >= 10"
+        ]
+      },
+      {
+        "id": "umbral-decision-3",
+        "revision": 1,
+        "number": 3,
+        "name": "Unseal the ports / Відкрити порти",
+        "description": "Open ordinary trade and deactivate the sealed archive Spirit. Political treaties remain manual. / Відкрити торгівлю й деактивувати дух закритих архівів. Політичні угоди ручні.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "set_country_flag",
+            "target": "acting",
+            "flag": "can_trade",
+            "value": true
+          },
+          {
+            "type": "deactivate_spirit",
+            "spirit_id": "umbral-archives"
+          }
+        ],
+        "conditions": []
+      }
+    ],
+    "Lumen Free Isles": [
+      {
+        "id": "lumen-decision-1",
+        "revision": 1,
+        "number": 1,
+        "name": "Civic enchantment / Громадські чари",
+        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
+        "enabled": true,
+        "max_uses": 0,
+        "resource_changes": {
+          "money": -30,
+          "mana": 5,
+          "happiness": 3
+        },
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [
+          "money >= 30"
+        ]
+      },
+      {
+        "id": "lumen-decision-2",
+        "revision": 1,
+        "number": 2,
+        "name": "Arcane investment / Магічна інвестиція",
+        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "mana",
+            "value": -10
+          },
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "factories",
+            "value": 1
+          }
+        ],
+        "conditions": [
+          "mana >= 10"
+        ]
+      },
+      {
+        "id": "lumen-decision-3",
+        "revision": 1,
+        "number": 3,
+        "name": "Beacon challenge / Виклик маяка",
+        "description": "Raise WT by 25; mechanical threshold consequences apply once. This does not declare a war or World War. / Збільшити WT на 25; наслідки порогу одноразові. Це не оголошує війну чи світову війну.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {},
+        "global_changes": {
+          "tension": 25
+        },
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": []
+      }
+    ]
+  },
+  "control_decision_choices": {},
+  "control_decision_history": {
+    "legacy_counts": {},
+    "uses": []
+  },
+  "resolutions": {},
+  "trigger_definitions": {
+    "aurorian-opening": {
+      "id": "aurorian-opening",
+      "revision": 1,
+      "name": "Opening ceremony / Відкриття",
+      "enabled": true,
+      "source": {
+        "kind": "opening_move",
+        "country": "Aurorian Crown",
+        "move": 1
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "mana",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "verdant-library-tick": {
+      "id": "verdant-library-tick",
+      "revision": 1,
+      "name": "Library stipend / Бібліотечна виплата",
+      "enabled": true,
+      "source": {
+        "kind": "spirit_tick",
+        "country": "Verdant Concord",
+        "spirit_id": "verdant-tradition",
+        "anchor": "campaign",
+        "first_move": 2,
+        "interval_moves": 2
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "mana",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "tidebound-delayed-grant": {
+      "id": "tidebound-delayed-grant",
+      "revision": 1,
+      "name": "Delayed beacon grant / Відкладений грант",
+      "enabled": true,
+      "source": {
+        "kind": "decision_used",
+        "country": "Tidebound League",
+        "decision_id": "tidebound-decision-3"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "money",
+            "value": 40
+          }
+        ]
+      },
+      "delay_moves": 2
+    },
+    "ember-forge-counter": {
+      "id": "ember-forge-counter",
+      "revision": 1,
+      "name": "Forge expansion / Розбудова кузень",
+      "enabled": true,
+      "source": {
+        "kind": "construction_count",
+        "country": "Ember Republic",
+        "threshold": 2,
+        "repeat": "each_threshold",
+        "types": [
+          "factories",
+          "military_factories"
+        ]
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "influence",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "tidebound-trade-counter": {
+      "id": "tidebound-trade-counter",
+      "revision": 1,
+      "name": "Harbour exchange / Портовий обмін",
+      "enabled": true,
+      "source": {
+        "kind": "completed_trade_count",
+        "country": "Tidebound League",
+        "threshold": 1,
+        "repeat": "each_threshold",
+        "types": [
+          "standard"
+        ]
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "influence",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "aurorian-war-start": {
+      "id": "aurorian-war-start",
+      "revision": 1,
+      "name": "Mobilised wards / Мобілізовані обереги",
+      "enabled": true,
+      "source": {
+        "kind": "war_started",
+        "country": "Aurorian Crown"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "mana",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "aurorian-war-end": {
+      "id": "aurorian-war-end",
+      "revision": 1,
+      "name": "Reconciliation / Примирення",
+      "enabled": true,
+      "source": {
+        "kind": "war_ended",
+        "country": "Aurorian Crown"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "happiness",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "lumen-world-war": {
+      "id": "lumen-world-war",
+      "revision": 1,
+      "name": "Emergency mobilisation / Надзвичайна мобілізація",
+      "enabled": true,
+      "source": {
+        "kind": "world_war_changed",
+        "country": "Lumen Free Isles",
+        "to": 1
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "activate_spirit",
+            "spirit_id": "lumen-emergency"
+          }
+        ]
+      }
+    },
+    "lumen-wt-25": {
+      "id": "lumen-wt-25",
+      "revision": 1,
+      "name": "Beacon alert / Тривога маяка",
+      "enabled": true,
+      "source": {
+        "kind": "wt_threshold_fired",
+        "country": "Lumen Free Isles",
+        "threshold": "25"
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "influence",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "umbral-reopening": {
+      "id": "umbral-reopening",
+      "revision": 1,
+      "name": "Archive reopening / Відкриття архівів",
+      "enabled": true,
+      "source": {
+        "kind": "spirit_changed",
+        "country": "Umbral Principality",
+        "spirit_id": "umbral-archives",
+        "active": false
+      },
+      "conditions": [],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "influence",
+            "value": 2
+          }
+        ]
+      }
+    }
+  },
+  "trigger_occurrences": {},
+  "trigger_counter_progress": {
+    "ember-forge-counter": {
+      "revision": 1,
+      "cutover_event_fact_id": 0,
+      "cutover_trade_sequence": 0,
+      "event_coverage": "complete_from_start",
+      "trade_coverage": "complete_from_start",
+      "move": null,
+      "remainder": 0,
+      "total": 0,
+      "last_event_fact_id": 0,
+      "last_trade_sequence": 0
+    },
+    "tidebound-trade-counter": {
+      "revision": 1,
+      "cutover_event_fact_id": 0,
+      "cutover_trade_sequence": 0,
+      "event_coverage": "complete_from_start",
+      "trade_coverage": "complete_from_start",
+      "move": null,
+      "remainder": 0,
+      "total": 0,
+      "last_event_fact_id": 0,
+      "last_trade_sequence": 0
+    }
+  },
+  "scheduled_campaign_effects": [
+    {
+      "id": "lumen-apprentice-aid",
+      "name": "Apprentice aid / Допомога учням",
+      "enabled": true,
+      "scope": "country",
+      "target_mode": "one",
+      "target_countries": [
+        "Lumen Free Isles"
+      ],
+      "start_move": 2,
+      "end_move": 4,
+      "every_moves": 1,
+      "conditions": [
+        "global.world_war == 0"
+      ],
+      "resource_changes": {
+        "mana": 2
+      },
+      "global_changes": {},
+      "revision": 1
+    }
+  ],
+  "campaign_modifiers": [
+    {
+      "id": "verdant-peace-economy",
+      "name": "Peaceful library economy / Мирна економіка бібліотек",
+      "enabled": true,
+      "target_mode": "one",
+      "target_countries": [
+        "Verdant Concord"
+      ],
+      "modifier_key": "factory_production",
+      "multiplier": 1.2,
+      "conditions": [
+        "global.world_war == 0"
+      ],
+      "revision": 1
+    }
+  ],
+  "spirits": {
+    "aurorian-tradition": {
+      "id": "aurorian-tradition",
+      "revision": 1,
+      "country": "Aurorian Crown",
+      "name": "Dawn academies / Академії світанку",
+      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
+      "active": true,
+      "modifiers": {
+        "factory_production": 1.1
+      }
+    },
+    "ember-tradition": {
+      "id": "ember-tradition",
+      "revision": 1,
+      "country": "Ember Republic",
+      "name": "Spell forges / Магічні кузні",
+      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
+      "active": true,
+      "modifiers": {
+        "military_factory_production": 1.1
+      }
+    },
+    "verdant-tradition": {
+      "id": "verdant-tradition",
+      "revision": 1,
+      "country": "Verdant Concord",
+      "name": "Living libraries / Живі бібліотеки",
+      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
+      "active": true,
+      "modifiers": {
+        "factory_production": 1.1
+      }
+    },
+    "tidebound-tradition": {
+      "id": "tidebound-tradition",
+      "revision": 1,
+      "country": "Tidebound League",
+      "name": "Navigator guild / Гільдія навігаторів",
+      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
+      "active": true,
+      "modifiers": {
+        "shipyard_production": 1.1
+      }
+    },
+    "umbral-archives": {
+      "id": "umbral-archives",
+      "revision": 1,
+      "country": "Umbral Principality",
+      "name": "Sealed archives / Закриті архіви",
+      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
+      "active": true,
+      "modifiers": {
+        "factory_production": 1.1
+      }
+    },
+    "lumen-tradition": {
+      "id": "lumen-tradition",
+      "revision": 1,
+      "country": "Lumen Free Isles",
+      "name": "Beacon fellowship / Братство маяків",
+      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
+      "active": true,
+      "modifiers": {
+        "factory_production": 1.1
+      }
+    },
+    "lumen-emergency": {
+      "id": "lumen-emergency",
+      "revision": 1,
+      "country": "Lumen Free Isles",
+      "name": "Emergency lanterns / Надзвичайні ліхтарі",
+      "description": "Inactive initially; Admin can activate it. / Спочатку неактивний; Admin може активувати.",
+      "active": false,
+      "modifiers": {
+        "factory_cost_multiplier": 0.9
+      }
+    }
+  },
+  "retired_spirit_ids": [],
+  "wars": {},
+  "long_war_penalty_receipts": {},
+  "text_overrides": {},
+  "locale_overrides": {},
+  "campaign_bootstrap_receipt": {
+    "dataset_id": "wizarding-showcase:v1"
+  }
+}

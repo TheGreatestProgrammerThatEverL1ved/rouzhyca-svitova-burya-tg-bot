@@ -8,7 +8,7 @@ map. The current campaign is **Third Svitova Burya, 1910**.
 Players can control multiple countries, select Control Decisions, purchase
 buildings and Deals, sign trades and respond to branches or approvals. Admins
 manage countries, resources, Spirits, Triggers, schedules, modifiers and world
-state. SysAdmins also manage access, database recovery, isolated Test Mode and
+state. SysAdmins also manage access, database recovery, isolated Testing/Showcase modes and
 Test Performance. Player and operator interfaces support Ukrainian and English.
 See the [current capability map](docs/FEATURES.md).
 
@@ -37,7 +37,10 @@ campaign bundle installs only into fresh state; it never replaces an existing
 campaign. Use authorized bot workflows for ongoing administration. See
 [database and bootstrap safety](docs/DATABASE.md) before preparing storage.
 `example_database.json` is an existing sample campaign for isolated experiments.
-The final production game database is a separate Goal D deliverable.
+A clean [1910 campaign baseline](docs/Games/Third-Svitova-Burya-1910/database.json)
+is tracked for recovery preparation. It is never loaded into Normal automatically.
+[Showcase](docs/SHOWCASE.md) provides an independent fictional demonstration world.
+Live initialization/replacement and player import require separate authorization.
 
 ## Validation
 
@@ -56,7 +59,7 @@ Start with the [documentation index and authority hierarchy](docs/README.md).
 - [AGENTS](AGENTS.md): repository engineering and change constraints.
 - [Architecture](docs/ARCHITECTURE.md): layers, transactions and runtime boundaries.
 - [Features](docs/FEATURES.md): implemented capabilities and deferred work.
-- [Database](docs/DATABASE.md): persisted state, bootstrap, Normal and Testing DBs.
+- [Database](docs/DATABASE.md): persisted state, bootstrap, Normal, Testing and Showcase DBs.
 - [Testing](docs/TESTING.md): hermetic checks and Test Performance coverage.
 - [Operations](docs/OPERATIONS.md): hosting, R2, recovery and logs.
 - [UX backlog](docs/UX_BACKLOG.md): remaining usability work.

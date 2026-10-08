@@ -163,7 +163,7 @@ def test_log_game_event_populates_extra_fields():
         "target_country": "Alpha",
         "resources_before": {"gold": 1},
         "resources_after": {"gold": 2},
-        "metadata": {"note": "ok"},
+        "metadata": {"note": "ok", "database_mode": "normal"},
     }
 
 
