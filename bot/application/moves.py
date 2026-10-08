@@ -6,6 +6,8 @@ from time import time
 from uuid import uuid4
 
 from ..database import Database
+from ..config import BotConfig
+from ..roles import role_ids_from_state
 from ..domain.moves import MoveResult, current_move, resolve_move
 from ..domain.decision_history import legacy_definition_id
 from ..domain.state_changes import apply_changes
@@ -83,12 +85,15 @@ class MoveService:
     def __init__(self, database: Database) -> None:
         self._database = database
 
-    def progress(self, *, caps: Mapping[str, Any], expected_move: int) -> MoveResult:
+    def progress(self, *, caps: Mapping[str, Any], expected_move: int,
+                 actor_user_id: int | None = None, config: BotConfig | None = None) -> MoveResult:
         """Use persisted caps from the committed state; ``caps`` is a static fallback."""
         result: MoveResult | None = None
 
         def commit(state: dict[str, Any]) -> None:
             nonlocal result
+            if actor_user_id is not None and actor_user_id not in role_ids_from_state("admin", config, state):
+                raise PermissionError("Admin authority is required")
             if current_move(state) != expected_move:
                 raise StaleMoveError(f"Move {expected_move} has already advanced")
             source_before = {"sequence": {"event_fact_id": state["sequence"].get("event_fact_id", 0)},

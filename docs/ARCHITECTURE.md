@@ -108,6 +108,22 @@ or nothing. It never restores the source Decision. Failed effects preserve the
 pending request. Runtime target slots validate cardinality/self-target rules and
 bind stable countries/resources before final confirmation.
 
+Admin deletion requires a session-bound confirmation of the exact definition;
+identity/revision/content and current authority are checked inside the commit.
+Move confirmation displays N → N+1 and informational persisted pending-work counts;
+transaction-time authority and expected-move checks allow at most one advancement.
+Opening-source initialization has its own confirmation and retains the service's
+move-1/once-only checks. Cancel commits nothing.
+
+Deferred Decision move announcements show the description and option labels only.
+This also covers Decision-sourced Trigger Resolutions, using occurrence snapshots.
+Immediate effects still run at consumption. Private responders retain their effect
+previews. Only terminal resolution broadcasts show the chosen response path and
+applied receipts, with capped resource receipts aligned to reconciled event facts.
+Trigger/Occurrence and Resolution details reuse `paginate_html` within one
+navigable message; page callbacks recheck authorization and definition evidence
+or Resolution revision. Back keeps the existing destination.
+
 ## Spirits, Triggers and recurring definitions
 
 National Spirits have stable IDs, revisions, full text, active state and supported

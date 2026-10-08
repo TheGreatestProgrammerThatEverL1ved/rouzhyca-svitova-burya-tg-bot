@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from ..database import Database
+from ..config import BotConfig
+from ..roles import role_ids_from_state
 from ..domain.moves import current_move
 from ..domain.decision_history import count as decision_use_count, legacy_definition_id
 from ..domain.ownership import player_controls_country
@@ -23,6 +25,33 @@ class DecisionWarService:
     def __init__(self, database: Database, *, clock: Callable[[], float] = time.time) -> None:
         self._database = database
         self._clock = clock
+
+    def delete_for_admin(self, *, country: str, expected: dict[str, Any],
+                         actor_user_id: int, config: BotConfig) -> str:
+        """Delete only the exact reviewed definition, inside the state transaction."""
+        result = "stale"
+
+        def mutate(state: dict[str, Any]) -> None:
+            nonlocal result
+            if actor_user_id not in role_ids_from_state("admin", config, state):
+                result = "unauthorized"
+                return
+            entries = state.get("control_decisions", {}).get(country, [])
+            current = next((entry for entry in entries
+                            if entry.get("number") == expected.get("number")), None)
+            if (not current or not expected.get("id")
+                    or current.get("id") != expected["id"]
+                    or current.get("revision") != expected.get("revision")
+                    or current != expected):
+                return
+            entries.remove(current)
+            choices = state.get("control_decision_choices", {})
+            if choices.get(country, {}).get("number") == expected["number"]:
+                choices.pop(country, None)
+            result = "deleted"
+
+        self._database.commit(mutate)
+        return result
 
     def select_decision(self, *, country: str, number: int | None) -> DecisionResult:
         return self._select_decision(

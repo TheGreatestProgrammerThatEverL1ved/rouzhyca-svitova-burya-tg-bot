@@ -280,7 +280,14 @@ def test_next_move_callback_emits_one_fact_and_stale_retry_does_not(tmp_path):
     db.register_player(ADMIN_ID, name="Admin")
     context = _context(config, db)
 
-    asyncio.run(main.handle_admin_actions(_query(), "next_move:1", context, config, db))
+    query = _query()
+    before = db.snapshot()
+    asyncio.run(main.handle_admin_actions(query, "next_move:1", context, config, db))
+    assert db.snapshot() == before
+    confirmation = next(button.callback_data.removeprefix("admin:")
+                        for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+                        for button in row if button.callback_data.startswith("admin:next_move:confirm:"))
+    asyncio.run(main.handle_admin_actions(query, confirmation, context, config, db))
     state = db.snapshot()
     assert state["global_variables"]["move_number"] == 2
     opened = [fact for fact in state["event_facts"].values()

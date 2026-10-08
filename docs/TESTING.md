@@ -11,6 +11,7 @@ active Normal/Testing database or use developer credentials.
 Run from the repository root with the installed Python 3.12 environment:
 
 ```bash
+.venv/bin/python -m pytest -q tests/test_p0_safety_and_details.py
 .venv/bin/python -m pytest -q tests/test_alpha_campaign_display.py
 .venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
 .venv/bin/python -m pytest -q tests/test_phase6_architecture.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_admin_help.py tests/test_alpha_navigation.py
@@ -68,6 +69,10 @@ session-bound navigation. `test_telegram_markdown.py` and
 `test_france_country_rendering.py` verify structure, escaping, content preservation,
 limits and the production France menu/selector routes with a validating fake
 transport; these checks do not contact Telegram.
+
+`test_p0_safety_and_details.py` checks routed confirmations, Cancel/stale/repeated
+callbacks, current authority, database identity, complete detail navigation and
+mixed-language terminal outcomes including held effects and capped receipts.
 
 ## Manual alpha in Test Mode
 

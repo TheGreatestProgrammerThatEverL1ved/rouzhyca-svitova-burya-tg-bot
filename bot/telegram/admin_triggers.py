@@ -23,7 +23,9 @@ from .admin_primitives import (parse_branch_effects, parse_conditions,
                                render_conditions_html, render_effects_html, spirit_names)
 from .admin_decision_bound_effects import _resources as _bound_resources
 from .admin_decision_slots import _next_names
-from .common import _set_awaiting_input
+from .common import _set_awaiting_input, edit_detail_page
+from .auth import is_admin, is_sysadmin
+from ..domain.resolutions import localized
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 from .spirit_authoring import begin as begin_spirit_authoring
 
@@ -126,12 +128,47 @@ def _records(raw: Any, normalizer) -> list[tuple[str, dict | None, str]]:
     return records
 
 
-async def _show(query, context, state, text, markup):
+def _detail_evidence(db, collection, key):
+    raw = db.snapshot().get(collection, {})
+    return raw.get(key) if isinstance(raw, Mapping) else raw
+
+
+async def _show(query, context, state, text, markup, *, evidence=None):
     _clear_awaiting_input(context)
     _store_message_context(state, query)
-    if len(text) > 4096:
-        text = escape(re.sub(r"<[^>]*>", "", text)[:4000]) + "\n…"
-    await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+    token = uuid4().hex[:12]
+    heading = _tr(state, "detail_heading")
+    if evidence and isinstance(evidence[2], Mapping):
+        record = evidence[2]
+        name = record.get("name") or record.get("trigger", {}).get("name")
+        if name:
+            heading += ": " + name
+    state["trigger_detail_pages"] = {"token": token, "text": text, "markup": markup,
+        "db": context.application.bot_data["db"], "evidence": deepcopy(evidence), "heading": heading}
+    await edit_detail_page(query, text, translate=state["translator"],
+        prefix=f"{ROOT}:read:{token}", reply_markup=markup,
+        heading=heading)
+
+
+def _action_details(action, state, db):
+    if action["kind"] == "effects":
+        return [render_effects_html(action["effects"], state["translator"],
+                                   spirit_names(db.snapshot()))]
+    language = db.get_player_language(state["detail_actor"])
+    lines = [escape(localized(action["title"], language)),
+             escape(localized(action["description"], language))]
+    for stage in action["stages"]:
+        lines.append(_stage_kind(state, stage["kind"]))
+        if stage["scope"].get("country"):
+            lines.append(_safe(stage["scope"]["country"]))
+        for option in stage["options"]:
+            lines.extend(["<b>" + escape(localized(option["label"], language)) + "</b>",
+                          _result(state, option["result"]),
+                          render_effects_html(option["effects"], state["translator"],
+                                              spirit_names(db.snapshot()))])
+    if action.get("target_slots"):
+        lines.append(_tr(state, "source_detail", source=_safe(json.dumps(action["target_slots"], ensure_ascii=False))))
+    return lines
 
 
 async def _list(query, context, db, state, kind, page=0):
@@ -251,8 +288,9 @@ async def _definition(query, context, db, state, key):
         evidence = raw.get(key) if isinstance(raw, Mapping) else raw
         lines = [_tr(state, "malformed_definition"), _tr(state, "evidence_key", record_key=_safe(key)),
                  _tr(state, "evidence_issue", issue=_problem(state, problem)),
-                 _tr(state, "evidence_value", evidence=_safe(repr(evidence)[:1400]))]
-        await _show(query, context, state, "\n".join(lines), _markup([(_tr(state, "back"), "definitions")]))
+                 _tr(state, "evidence_value", evidence=_safe(repr(evidence)))]
+        await _show(query, context, state, "\n".join(lines), _markup([(_tr(state, "back"), "definitions")]),
+                    evidence=("trigger_definitions", key, evidence))
         return
     lines = [_tr(state, "definition_identity", name=_safe(value["name"]),
                  trigger_id=_safe(value["id"]), revision=value["revision"]),
@@ -268,15 +306,12 @@ async def _definition(query, context, db, state, key):
     if value["conditions"]:
         lines.append(render_conditions_html(value["conditions"], state["translator"],
                                             spirit_names(db.snapshot())))
-    if value["action"]["kind"] == "effects":
-        lines.append(render_effects_html(value["action"]["effects"], state["translator"],
-                                         spirit_names(db.snapshot())))
-    else:
-        lines.append(_tr(state, "editor_stages", count=len(value["action"]["stages"])))
+    lines.extend(_action_details(value["action"], state, db))
     state["selected_trigger_revision"] = value["revision"]
     rows = [[(_tr(state, "edit"), "edit"), (_tr(state, "disable" if value["enabled"] else "enable"), "toggle")],
             [(_tr(state, "delete"), "delete")], [(_tr(state, "back"), "definitions")]]
-    await _show(query, context, state, "\n".join(lines), _markup(*rows))
+    await _show(query, context, state, "\n".join(lines), _markup(*rows),
+                evidence=("trigger_definitions", key, db.snapshot()["trigger_definitions"][key]))
 
 
 async def _occurrence(query, context, db, state, key):
@@ -286,7 +321,7 @@ async def _occurrence(query, context, db, state, key):
         evidence = raw.get(key) if isinstance(raw, Mapping) else raw
         lines = [_tr(state, "malformed_occurrence"), _tr(state, "evidence_key", record_key=_safe(key)),
                  _tr(state, "evidence_issue", issue=_problem(state, problem)),
-                 _tr(state, "evidence_value", evidence=_safe(repr(evidence)[:1400]))]
+                 _tr(state, "evidence_value", evidence=_safe(repr(evidence)))]
     else:
         trigger, source = value["trigger"], value["source"]
         lines = [_tr(state, "definition_identity", name=_safe(trigger["name"]),
@@ -309,6 +344,7 @@ async def _occurrence(query, context, db, state, key):
         if value["conditions"]:
             lines.append(render_conditions_html(value["conditions"], state["translator"],
                                                 spirit_names(db.snapshot())))
+        lines.extend(_action_details(value["action"], state, db))
         result = value["result"] or {}
         if result:
             lines.append(_tr(state, "result_move", move=_safe(result.get("move", "?"))))
@@ -327,7 +363,8 @@ async def _occurrence(query, context, db, state, key):
                         lines.append(f"• <code>{_safe(effect)}</code>")
         if value["resolution_id"]:
             lines.append(_tr(state, "linked_resolution", resolution_id=_safe(value["resolution_id"])))
-    await _show(query, context, state, "\n".join(lines), _markup([(_tr(state, "back"), "occurrences")]))
+    await _show(query, context, state, "\n".join(lines), _markup([(_tr(state, "back"), "occurrences")]),
+                evidence=("trigger_occurrences", key, _detail_evidence(db, "trigger_occurrences", key)))
 
 
 async def _editor(query, context, db, state, *, message=None):
@@ -617,9 +654,14 @@ async def apply_trigger_input(context, db, value, message):
 
 async def handle_admin_triggers(query, params, context, config, db):
     state = _admin_state(context)
+    if not (is_admin(query.from_user.id, config, db) or is_sysadmin(query.from_user.id, config, db)):
+        await _alert(query, state["translator"]("admin_panel", "not_admin"))
+        return
+    state["detail_actor"] = query.from_user.id
     service = TriggerService(db, config=config)
     action = params[0] if params else "home"
     if action == "home":
+        state.pop("trigger_initialization_confirmation", None)
         await _show(query, context, state, _tr(state, "home_heading") + "\n\n" + _tr(state, "home_guidance"), Markup([
             [_button(_tr(state, "definitions_button"), "definitions")],
             [_button(_tr(state, "new"), "new")],
@@ -628,7 +670,33 @@ async def handle_admin_triggers(query, params, context, config, db):
             [_button(_tr(state, "initialize_campaign"), "initialize")],
             [_button(_tr(state, "help"), "help:home"), Button(_tr(state, "back"), callback_data="admin:panel")]]))
         return
+    if action == "read" and len(params) == 3 and params[2].isdigit():
+        detail = state.get("trigger_detail_pages")
+        if not detail or detail["token"] != params[1] or detail["db"] is not db:
+            await _alert(query, _tr(state, "selection_expired"))
+            return
+        evidence = detail["evidence"]
+        if evidence:
+            collection, key, expected = evidence
+            if _detail_evidence(db, collection, key) != expected:
+                await _alert(query, _tr(state, "trigger_changed"))
+                return
+        await edit_detail_page(query, detail["text"], translate=state["translator"],
+            prefix=f"{ROOT}:read:{detail['token']}", page=int(params[2]),
+            heading=detail["heading"], reply_markup=detail["markup"])
+        return
     if action == "initialize":
+        token = uuid4().hex[:12]
+        state["trigger_initialization_confirmation"] = {"token": token, "db": db}
+        await _show(query, context, state, _tr(state, "initialize_confirmation"), Markup([
+            [_button(_tr(state, "confirm_initialization"), f"initialize_confirm:{token}")],
+            [_button(_tr(state, "back"), "home")]]))
+        return
+    if action == "initialize_confirm" and len(params) == 2:
+        confirmation = state.pop("trigger_initialization_confirmation", None)
+        if not confirmation or confirmation["token"] != params[1] or confirmation["db"] is not db:
+            await _alert(query, _tr(state, "initialize_stale"))
+            return
         result = service.initialize_campaign(actor_user_id=query.from_user.id)
         await _alert(query, _tr(state, f"initialize_{result}"))
         return

@@ -16,7 +16,7 @@ from ..domain.ownership import player_controls_country
 from ..domain.target_slots import selected_effects, validate_selected_countries
 from ..roles import role_ids_from_state
 from ..player_presentation import player_effects_html, country_label, manual_action_html
-from .common import resource_emojis, send_html_pages, edit_html_pages, _broadcast_to_all_players
+from .common import edit_detail_page, resource_emojis, send_html_pages, edit_html_pages, _broadcast_to_all_players
 from ..domain.resolutions import localized
 from .common import get_translator
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
@@ -109,7 +109,8 @@ async def show_inbox(query, context, config: BotConfig, db: Database,
 
 
 async def show_detail(query, context, config: BotConfig, db: Database,
-                      resolution_id: str) -> None:
+                      resolution_id: str, *, page: int = 0,
+                      expected_revision: int | None = None) -> None:
     actor_id = query.from_user.id
     translate = get_translator(context, actor_id)
     snapshot = db.snapshot()
@@ -119,6 +120,9 @@ async def show_detail(query, context, config: BotConfig, db: Database,
     if not _is_player_choice(view) or not _may_view(db, config, view, actor_id):
         await query.answer(translate("resolution", "not_available",
                                      default="This choice is unavailable to you."), show_alert=True)
+        return
+    if expected_revision is not None and view["revision"] != expected_revision:
+        await query.answer(translate("resolution", "stale_proposal"), show_alert=True)
         return
     kind = (translate("resolution", "country_approval", default="Country Approval")
             if view["stage"]["kind"] == "country_approval" else
@@ -243,7 +247,9 @@ async def show_detail(query, context, config: BotConfig, db: Database,
         rows.insert(-1, [InlineKeyboardButton(
             text=translate("admin_help", "button", default="❓ Help"),
             callback_data=f"r:h:{view['id']}")])
-    await edit_html_pages(query, context, "\n".join(lines), reply_markup=InlineKeyboardMarkup(rows))
+    await edit_detail_page(query, "\n".join(lines), translate=translate,
+        prefix=f"r:d:{view['id']}:{view['revision']}", page=page, heading=view["title"],
+        reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def handle_actions(query, parts: list[str], context, config: BotConfig,
@@ -257,6 +263,11 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
         return
     if len(parts) == 2 and parts[0] == "v" and _ID.fullmatch(parts[1]):
         await show_detail(query, context, config, db, parts[1])
+        return
+    if (len(parts) == 4 and parts[0] == "d" and _ID.fullmatch(parts[1])
+            and parts[2].isdigit() and parts[3].isdigit()):
+        await show_detail(query, context, config, db, parts[1],
+                          expected_revision=int(parts[2]), page=int(parts[3]))
         return
     if len(parts) == 2 and parts[0] == "h" and _ID.fullmatch(parts[1]):
         view = ResolutionService(db, config=config).view(parts[1])
@@ -380,15 +391,24 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
 
 
 async def broadcast_control_decision_outcome(context, db, record):
-    if record["source"]["kind"] != "control_decision" or record["status"] != "resolved":
+    if not record or record["status"] != "resolved":
+        return
+    source = record["source"]
+    if source["kind"] == "control_decision":
+        number = source["definition"].get("number", "?")
+        name = source["title"]
+    elif (source["kind"] == "trigger"
+          and source["definition"].get("source", {}).get("kind") == "decision_used"):
+        origin = source["definition"]["source"]
+        number, name = origin["decision_number"], origin["decision_name"]
+    else:
         return
     snapshot = db.snapshot()
     async def send(player_id):
         translate = get_translator(context, player_id)
         language = db.get_player_language(player_id)
         source = record["source"]
-        definition = source["definition"]
-        title = f"#{definition.get('number', '?')} {localized(source['title'], language)}"
+        title = f"#{number} {name if isinstance(name, str) else localized(name, language)}"
         lines = [translate("campaign_display", "public_outcome", default="Control Decision resolved: {country} · {decision}",
                            country=escape(country_label(source["country"], snapshot, translate)), decision=escape(title))]
         for index, response in enumerate(record["responses"]):

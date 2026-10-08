@@ -8,6 +8,8 @@ import math
 import re
 from typing import Any, Awaitable, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
 from ..config import BotConfig, resource_caps_to_dict
 from ..database import Database
 from ..domain.deals import normalize_deal
@@ -651,3 +653,29 @@ async def edit_html_pages(query, context, text, *, reply_markup=None):
     await query.edit_message_text(pages[0], parse_mode="HTML", reply_markup=reply_markup)
     for page in pages[1:]:
         await context.bot.send_message(chat_id=query.from_user.id, text=page, parse_mode="HTML")
+
+
+async def edit_detail_page(query, text, *, translate, prefix, reply_markup,
+                           page=0, heading=""):
+    """Keep one navigable detail message, using the shared safe HTML splitter."""
+    from ..presentation import paginate_html
+    pages = paginate_html(text)
+    page = max(0, min(page, len(pages) - 1))
+    rows = list(reply_markup.inline_keyboard)
+    content = pages[page]
+    if len(pages) > 1:
+        navigation = []
+        if page:
+            navigation.append(InlineKeyboardButton(
+                translate("admin_list_navigation", "prev"),
+                callback_data=f"{prefix}:{page - 1}"))
+        if page + 1 < len(pages):
+            navigation.append(InlineKeyboardButton(
+                translate("admin_list_navigation", "next"),
+                callback_data=f"{prefix}:{page + 1}"))
+        rows.insert(0, navigation)
+        label = translate("admin_list_navigation", "page_indicator",
+                          current=page + 1, total=len(pages))
+        content = f"<b>{escape(heading[:80], quote=False)}</b> · {escape(label)}\n\n" + content
+    await query.edit_message_text(content, parse_mode="HTML",
+                                  reply_markup=InlineKeyboardMarkup(rows))

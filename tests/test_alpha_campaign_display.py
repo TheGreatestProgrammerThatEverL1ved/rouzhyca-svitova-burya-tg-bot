@@ -90,10 +90,11 @@ def test_ah10_public_options_actual_resolution_and_no_stale_rebroadcast(db, conf
         texts = '\n'.join(c.kwargs['text'] for c in ctx.bot.send_message.await_args_list if c.kwargs['chat_id'] == actor)
         assert '#10 Компроміс зерна і сталі' in texts
         assert ('German Empire' if language == 'en' else 'Німецька імперія') in texts
-        assert ('Accept' if language == 'en' else 'Прийняття') in texts
-        assert ('Decline' if language == 'en' else 'Відхилення') in texts
+        assert ('Accept' if language == 'en' else 'Прийняти') in texts
+        assert ('Decline' if language == 'en' else 'Відхилити') in texts
         for value in ('+75', '−75', '−10', '+125'):
-            assert value in texts
+            assert value not in texts
+        assert decision('austria-hungary', 10)['description'] in texts
         player_text(texts)
     request = next(r for r in db.snapshot()['resolutions'].values() if r['source']['kind'] == 'control_decision')
     # Reload and editing the current definition must not rewrite the consumed public request.
@@ -267,7 +268,10 @@ def test_public_player_branch_is_generic_and_applies_actual_country(db, config, 
     public = '\n'.join(c.kwargs['text'] for c in ctx.bot.send_message.await_args_list if c.kwargs['chat_id'] == 18)
     for label in ('Galicia belongs to Ukraine!', 'Galicia belongs to Poland!') if language == 'en' else ('Галичина — Україна!', 'Галичина — Польща!'):
         assert label in public
-    assert '+25' in public and '−20' in public
+    assert decision('austria-hungary', 1)['name'] in public
+    assert decision('austria-hungary', 1)['description'] in public
+    for value in ('−25', '+25', '−20', '+3', '−3'):
+        assert value not in public
     record = next(r for r in db.snapshot()['resolutions'].values() if r['source']['kind']=='control_decision')
     ctx.bot.send_message.reset_mock()
     asyncio.run(resolutions.handle_actions(query(2), ['p', record['id'], 'unr', str(record['revision']),

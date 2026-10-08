@@ -1,7 +1,9 @@
 {
   "admin": {
     "next_move_executed": "Next move executed for all countries.",
-    "next_move_stale": "This move has already advanced. Open Admin Panel again."
+    "next_move_stale": "This move has already advanced. Open Admin Panel again.",
+    "next_move_confirmation": "<b>Move {move} → Move {next_move}</b>\n\nConfirming runs the existing move transaction: selected Decisions, production, scheduled effects, Spirits, war penalties, caps and due Triggers/Resolutions, followed by notifications and broadcasts.\n\nCountries with a current Decision: {selected}\nCountries without one: {unselected}\nPending player choices: {choices}\nPending approvals: {approvals}\nPending Trigger occurrences: {occurrences}\n\nPending work is informational; it does not block advancement.",
+    "confirm_next_move": "Confirm Next Move"
   },
   "wt_rules": {
     "heading": "<b>World Tension rules</b>",
@@ -517,7 +519,10 @@
     "definitions_button": "📋 Trigger definitions",
     "occurrences_button": "📜 Trigger occurrences",
     "event_facts_button": "🔎 Source facts",
-    "home_guidance": "Create a Trigger here, or open a definition to edit, enable/disable or delete it. Occurrences show outcomes; source facts show the events behind them. Initialize campaign starts opening sources once."
+    "home_guidance": "Create a Trigger here, or open a definition to edit, enable/disable or delete it. Occurrences show outcomes; source facts show the events behind them. Initialize campaign starts opening sources once.",
+    "detail_heading": "Trigger details",
+    "initialize_confirmation": "Initialize move 1 opening sources?\n\nThis deliberately opens the campaign’s move-1 sources and is designed to happen once. Reloading or starting the bot does not initialize them. Current eligibility and the existing once-only receipt are checked on confirmation; stale or repeated initialization cannot duplicate effects.",
+    "confirm_initialization": "Confirm initialization"
   },
   "admin_help": {
     "wars": "<b>Wars and long-war happiness</b>\n• Every war has a stable ID, beginning with <code>war 0</code>. Ending and later restarting the same pair creates a new ID.\n• The start move is active move 1. On entry to active move 4 and every later move, each real country in any qualifying active war loses 7 happiness once per move, stopping at zero. Multiple wars do not stack. The displayed next-move eligibility assumes the war remains active. Legacy wars count from their persisted normalized start move, not their timestamp.\n• The opposing participant may be <code>Non-player country</code>; it has no resources.\n• To end a war, choose it from the list or type its ID at the selection prompt. Only an active ID can be ended. Diplomacy, battles, casus belli and peace judgments remain with human moderators.",
@@ -967,7 +972,10 @@
     "already_activated": "This decision has no remaining uses.",
     "selection_saved": "Decision saved for the current move.",
     "selection_cleared": "Decision cleared for the current move.",
-    "branch_button": "🔀 Next-move player choice"
+    "branch_button": "🔀 Next-move player choice",
+    "delete_confirmation": "Permanently delete {country} · Decision #{number} {name}?\n\nThis removes the current definition from campaign state and clears its selected Decision, if any. Accepted history and pending requests retain their snapshots.",
+    "confirm_delete": "Confirm delete",
+    "delete_stale": "This Decision changed or confirmation expired. Reopen the Decision before deleting."
   },
   "global_variables": {
     "move_number": "Move number",
@@ -1540,7 +1548,8 @@
     "target_count": "Countries: {minimum}–{maximum}",
     "target_no_self": "Choose other countries.",
     "target_slot": "Country selection {number}",
-    "selected_country_numbered": "Selected country {number}"
+    "selected_country_numbered": "Selected country {number}",
+    "public_options": "Options:"
   },
   "condition_display": {
     "and": "AND",

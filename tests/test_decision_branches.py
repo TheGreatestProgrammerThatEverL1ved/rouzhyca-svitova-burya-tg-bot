@@ -105,6 +105,15 @@ async def _route(context, actor, data):
     return query
 
 
+async def _confirm_next_move(context):
+    before = context.application.bot_data["db"].snapshot()
+    query = await _route(context, 90, "admin:next_move:1")
+    assert context.application.bot_data["db"].snapshot() == before
+    confirm = next(button.callback_data for button in _buttons(query)
+                   if button.callback_data.startswith("admin:next_move:confirm:"))
+    return await _route(context, 90, confirm)
+
+
 def _buttons(query):
     markup = query.edit_message_text.await_args.kwargs["reply_markup"]
     return [button for row in markup.inline_keyboard for button in row]
@@ -352,7 +361,7 @@ async def test_routed_next_move_reports_bad_branch_and_still_commits_other_count
     db.commit(lambda state: state["control_decisions"]["A"][0].update(
         player_branch=_binding_branch("country")))
     context = _context(db, config)
-    await _route(context, 90, "admin:next_move:1")
+    await _confirm_next_move(context)
     state = db.snapshot()
     assert state["global_variables"]["move_number"] == 2
     assert state["countries"]["A"]["resources"]["money"] == 10
@@ -462,7 +471,7 @@ async def test_routed_telegram_selection_move_inbox_response_and_stale_buttons(t
                     if ":decision_select:1:" in button.callback_data)
     await _route(context, 11, selected)
     assert db.snapshot()["resolutions"] == {}
-    await _route(context, 90, "admin:next_move:1")
+    await _confirm_next_move(context)
     record = next(iter(db.snapshot()["resolutions"].values()))
     stale_move = await _route(context, 90, "admin:next_move:1")
     assert stale_move.answer.await_args.kwargs["show_alert"] is True
@@ -470,9 +479,9 @@ async def test_routed_telegram_selection_move_inbox_response_and_stale_buttons(t
     assert any(call.kwargs.get("reply_markup") for call in context.bot.send_message.await_args_list)
     move_texts = [call.kwargs["text"] for call in context.bot.send_message.await_args_list]
     assert any("#1 Build" in text and label in text and
-               ("Choice available next move" if language == "en" else "Вибір буде доступний наступного ходу") in text
+               ("Options:" if language == "en" else "Варіанти:") in text
                for text in move_texts)
-    assert any(("Factories +1" if language == "en" else "Фабрики +1") in text for text in move_texts)
+    assert not any(("Factories +1" if language == "en" else "Фабрики +1") in text for text in move_texts)
     inbox = await _route(context, 11, "r:i")
     detail_button = next(button.callback_data for button in _buttons(inbox)
                          if button.callback_data.startswith("r:v:"))

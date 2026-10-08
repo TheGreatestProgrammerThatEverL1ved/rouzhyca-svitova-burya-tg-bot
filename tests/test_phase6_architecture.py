@@ -84,9 +84,9 @@ def test_callback_data_expression_inventory():
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
     # Includes grouped Admin factories, preserved routes, confirmed Test Mode controls,
-    # manual Spirit editor input and the two bounded country-page navigation buttons.
-    assert len(expressions) == 370
-    assert fingerprint == "cf385521c6efcdac7d2b0fedb3e716070643dec69427050810f9b881747a33cf"
+    # manual Spirit editor input, country pages, P0 confirmations and shared detail pages.
+    assert len(expressions) == 376
+    assert fingerprint == "7eb744f25d9d7b888259d234b8ccc60b9246eee81f7e178b10922e2a83ac90e8"
 
 
 def test_domain_and_application_remain_telegram_independent():

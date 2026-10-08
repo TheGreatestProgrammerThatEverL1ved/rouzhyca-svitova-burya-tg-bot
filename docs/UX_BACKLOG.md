@@ -6,9 +6,6 @@ record of completed tasks. Preserve gameplay, permissions, recipients and schema
 
 | Priority | Remaining problem / code | Intended improvement |
 | --- | --- | --- |
-| P0 | Decision list Remove commits immediately (`telegram/admin_decisions.py`) | Confirm country/Decision and deletion consequences; Cancel; recheck stable ID/revision before deletion |
-| P0 | Next Move root button immediately advances (`telegram/admin_moves.py`); Trigger initialization immediately opens sources (`telegram/admin_triggers.py`) | Confirm N → N+1 and pending-work summary; explain once-only opening initialization and expected-move safety |
-| P0 | A long single country/Trigger/Resolution item can exceed a screen despite list pagination | Bounded summary, paged full detail and HTML-aware splitting without dropping rules/effects; bounded button labels |
 | P1 | SysAdmin remains a flat operational menu; country actions repeatedly select the country | Purpose groups and a selected-country hub; show existing controllers and Add/Replace before→after; retain direct routes |
 | P1 | Pending responses lose originating country context on Back | Consistent pending count/link and return context; explain one responder versus trade signatures; no extra recipients |
 | P1 | Complex conditions require `tree:` JSON; typed effects and options need grammar recall | Guided all/any/not predicates and effect/optional option-field editing; keep advanced input and readable previews |

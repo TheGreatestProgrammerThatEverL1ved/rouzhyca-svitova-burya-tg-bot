@@ -144,6 +144,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
             raise EffectError("event fact sequence trails facts")
         staged["event_facts"] = {}
     outcomes: list[dict[str, Any]] = []
+    resource_receipts: list[tuple[dict[str, Any], dict[str, Any]]] = []
     assignments: set[tuple[str, str, str]] = set()
     changed_countries: set[str] = set()
     changed_globals = False
@@ -275,6 +276,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
             except ValueError as exc:
                 raise EffectError(f"negative resource: {country}.{resource}") from exc
         changed_countries.add(country)
+        fact_sequence = staged.get("sequence", {}).get("event_fact_id", 0)
         if source_kind is not None:
             resource_change(staged, source_kind=source_kind,
                             source_id=f"{source_id}:{operation_index}", cause_id=cause_id,
@@ -283,8 +285,12 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                                              else value), after=after,
                             pool=("cap_exempt" if exempt_effect else "aggregate"
                                   if resource in MILITARY_RESOURCES else "regular"))
-        outcomes.append({"type": kind, "country": country, "resource": resource,
-                         "before": before, "after": after})
+        receipt = {"type": kind, "country": country, "resource": resource,
+                   "before": before, "after": after}
+        outcomes.append(receipt)
+        if source_kind is not None and staged["sequence"]["event_fact_id"] > fact_sequence:
+            fact = staged["event_facts"][f"event:{staged['sequence']['event_fact_id']}"]
+            resource_receipts.append((receipt, fact["payload"]))
     for country, resource in {(item["country"], item["resource"]) for item in outcomes if "resource" in item}:
         record = staged["countries"][country]
         balance = (total_military_strength(record, resource) if resource in MILITARY_RESOURCES
@@ -311,6 +317,10 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                 haircuts[name, resource] = before - resource_value(record, resource)
         reconcile_caps(staged, since_sequence=state.get("sequence", {}).get("event_fact_id", 0),
                        haircuts=haircuts)
+        # Facts own the allocation of cap losses across operations. Terminal
+        # outcome receipts must describe those applied deltas, not the requests.
+        for receipt, payload in resource_receipts:
+            receipt.update(before=payload["before"], after=payload["after"])
     for country in staged["countries"] if threshold_fired else changed_countries:
         state["countries"][country].clear()
         state["countries"][country].update(staged["countries"][country])

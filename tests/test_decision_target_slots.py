@@ -573,7 +573,7 @@ async def _move_broadcast_names_choice_before_later_approval(tmp_path):
     context = _context(db, config)
     await admin_moves.perform_next_move(context, config, db, expected_move=1)
     announcements = [call.kwargs["text"] for call in context.bot.send_message.await_args_list]
-    assert any("Choice then approval" in text and "Choice available next move" in text
+    assert any("Choice then approval" in text and all(label in text for label in ("One", "Two", "Accept", "Decline"))
                for text in announcements)
     assert not any("Choice then approval" in text and "approval stages available next move" in text
                    for text in announcements)

@@ -4,6 +4,7 @@ from __future__ import annotations
 from html import escape
 import logging
 import time
+from uuid import uuid4
 from typing import Any, Dict
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -12,6 +13,8 @@ from telegram.constants import ParseMode
 from ..application import MoveService
 from ..application.resolutions import ResolutionService
 from ..application.moves import StaleMoveError
+from ..domain.resolutions import localized
+from .admin_common import _admin_state
 from ..config import BotConfig, resource_caps_to_dict
 from ..database import Database
 from ..keyboards import main_menu
@@ -37,19 +40,54 @@ game_logger = get_game_logger()
 
 
 async def _admin_next_move(query, params, context, config: BotConfig, db: Database) -> None:
-    try:
-        expected_move = int(params[0]) if len(params) == 1 else None
-    except ValueError:
-        expected_move = None
-    if expected_move is None:
-        translate = _get_translator(context, query.from_user.id)
+    translate = _get_translator(context, query.from_user.id)
+    confirming = len(params) == 3 and params[0] == "confirm"
+    move_text = params[1] if confirming else params[0] if len(params) == 1 else ""
+    expected_move = int(move_text) if move_text.isdigit() else None
+    snapshot = db.snapshot()
+    if expected_move is None or expected_move != _current_move_number(snapshot):
         await query.answer(translate("admin", "next_move_stale", default="This move has already advanced. Open Admin Panel again."), show_alert=True)
         return
+    if not (is_admin(query.from_user.id, config, db) or is_sysadmin(query.from_user.id, config, db)):
+        await query.answer(translate("admin_panel", "not_admin"), show_alert=True)
+        return
+    state = _admin_state(context)
+    if not confirming:
+        token = uuid4().hex[:12]
+        state["move_confirmation"] = {"token": token, "db": db, "move": expected_move}
+        countries = snapshot.get("countries", {})
+        choices = snapshot.get("control_decision_choices", {})
+        selected = sum(1 for name in countries if choices.get(name, {}).get("move") == expected_move)
+        pending = [record for record in snapshot.get("resolutions", {}).values()
+                   if record.get("status") == "pending"]
+        counts = {kind: sum(record["stages"][record["current_stage"]]["kind"] == kind
+                            for record in pending)
+                  for kind in ("choice", "country_approval", "admin_approval")}
+        occurrences = sum(record.get("status") == "pending"
+                          for record in snapshot.get("trigger_occurrences", {}).values())
+        await query.edit_message_text(translate("admin", "next_move_confirmation",
+            move=expected_move, next_move=expected_move + 1, selected=selected,
+            unselected=len(countries) - selected, choices=counts["choice"],
+            approvals=counts["country_approval"] + counts["admin_approval"],
+            occurrences=occurrences), parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton(translate("admin", "confirm_next_move"),
+                    callback_data=f"admin:next_move:confirm:{expected_move}:{token}")],
+                [InlineKeyboardButton(translate("general", "back"), callback_data="admin:panel")]]))
+        return
+    confirmation = state.pop("move_confirmation", None)
+    if (not confirmation or confirmation["token"] != params[2]
+            or confirmation["db"] is not db or confirmation["move"] != expected_move):
+        await query.answer(translate("admin", "next_move_stale"), show_alert=True)
+        return
     try:
-        await perform_next_move(context, config, db, expected_move=expected_move)
+        await perform_next_move(context, config, db, expected_move=expected_move,
+                                actor_user_id=query.from_user.id)
+    except PermissionError:
+        await query.answer(translate("admin_panel", "not_admin"), show_alert=True)
+        return
     except StaleMoveError:
-        translate = _get_translator(context, query.from_user.id)
-        await query.answer(translate("admin", "next_move_stale", default="This move has already advanced. Open Admin Panel again."), show_alert=True)
+        await query.answer(translate("admin", "next_move_stale"), show_alert=True)
         return
     message = query.message
     chat_id = message.chat_id if message else query.from_user.id
@@ -80,7 +118,8 @@ async def _admin_next_move(query, params, context, config: BotConfig, db: Databa
     )
 
 
-async def perform_next_move(context, config: BotConfig, db: Database, *, expected_move: int) -> None:
+async def perform_next_move(context, config: BotConfig, db: Database, *, expected_move: int,
+                            actor_user_id: int | None = None) -> None:
     timestamp = time.time()
     actor = system_actor("next_move")
     tracked_resources = {"money", "divisions", "ships"}
@@ -89,7 +128,8 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
     failed_decisions: Dict[str, Dict[str, Any]] = {}
 
     caps = resource_caps_to_dict(config.resource_caps)
-    move_result = MoveService(db).progress(caps=caps, expected_move=expected_move)
+    move_result = MoveService(db).progress(caps=caps, expected_move=expected_move,
+                                           actor_user_id=actor_user_id, config=config)
     applied_decisions = move_result.applied_decisions
     failed_decisions = move_result.failed_decisions
 
@@ -197,11 +237,29 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
                 continue
             decision_number = decision.get("number")
             decision_name = decision.get("name") or ""
-            changes = decision_effects_html(decision, country_name, final_snapshot, translator, resource_emojis)
             title = f"#{decision_number} {decision_name}"
             lines.append(f"\n<b>{escape(country_display)} · {escape(title)}</b>")
             if decision.get("description"):
                 lines.append(escape(decision["description"]))
+            # The immutable request is also the source for equivalent deferred choices.
+            request = next((record for record in final_snapshot.get("resolutions", {}).values()
+                            if record["source"]["kind"] == "control_decision"
+                            and record["source"]["country"] == country_name
+                            and record["source"]["move"] == move_number
+                            and record["source"]["definition"].get("id") == decision.get("id")), None)
+            deferred_stages = list(request["stages"]) if request else []
+            for occurrence_id in move_result.created_trigger_ids:
+                occurrence = final_snapshot.get("trigger_occurrences", {}).get(occurrence_id)
+                if (occurrence and occurrence["source"]["country"] == country_name
+                        and occurrence["action"]["kind"] == "resolution"):
+                    deferred_stages.extend(occurrence["action"]["stages"])
+            if deferred_stages:
+                lines.append(escape(translator("campaign_display", "public_options")))
+                for stage in deferred_stages:
+                    for option in stage["options"]:
+                        lines.append("• " + escape(localized(option["label"], db.get_player_language(player_id))))
+                continue
+            changes = decision_effects_html(decision, country_name, final_snapshot, translator, resource_emojis)
             lines.append(escape(translator("resolution", "immediate_heading", default="Immediate when consumed:")))
             lines.append(changes or escape(translator("resolution", "no_effects", default="No numeric effects.")))
             language = db.get_player_language(player_id)

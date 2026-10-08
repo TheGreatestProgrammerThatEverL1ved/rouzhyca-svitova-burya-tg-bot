@@ -391,8 +391,14 @@ async def test_malicious_war_mode_and_failed_notification_do_not_repeat_penalty(
     _advance(db)
     context.bot = SimpleNamespace(send_message=AsyncMock(side_effect=RuntimeError("delivery failed")))
     query.message = SimpleNamespace(chat_id=100, delete=AsyncMock())
+    before = db.snapshot()
+    await admin_moves._admin_next_move(query, ["3"], context, config, db)
+    assert db.snapshot() == before
+    confirm = next(button.callback_data.split(":")[2:]
+                   for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+                   for button in row if button.callback_data.startswith("admin:next_move:confirm:"))
     with pytest.raises(RuntimeError, match="delivery failed"):
-        await admin_moves._admin_next_move(query, ["3"], context, config, db)
+        await admin_moves._admin_next_move(query, confirm, context, config, db)
     committed = db.snapshot()
     assert committed["long_war_penalty_receipts"] == {"4": ["A", "B"]}
     await admin_moves._admin_next_move(query, ["3"], context, config, db)

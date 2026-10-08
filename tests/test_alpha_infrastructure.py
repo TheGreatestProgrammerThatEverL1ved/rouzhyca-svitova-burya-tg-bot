@@ -290,6 +290,11 @@ async def test_admin_next_move_alpha_crash_commits_once_and_broadcasts(tmp_path,
                             message=SimpleNamespace(chat_id=90, delete=AsyncMock()),
                             answer=AsyncMock(), edit_message_text=AsyncMock())
     await main.handle_callback(SimpleNamespace(callback_query=query), context)
+    writes.assert_not_called()
+    query.data = next(button.callback_data
+                      for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+                      for button in row if button.callback_data.startswith("admin:next_move:confirm:"))
+    await main.handle_callback(SimpleNamespace(callback_query=query), context)
     writes.assert_called_once()
     state = db.snapshot()
     assert state["global_variables"]["move_number"] == 2

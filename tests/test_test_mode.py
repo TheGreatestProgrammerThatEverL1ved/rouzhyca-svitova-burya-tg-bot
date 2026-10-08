@@ -69,6 +69,19 @@ async def _route(context, query, data):
     await main.handle_callback(SimpleNamespace(callback_query=query), context)
 
 
+async def _open_move_confirmation(context, query):
+    before = context.application.bot_data["db"].snapshot()
+    await _route(context, query, "admin:next_move:1")
+    assert context.application.bot_data["db"].snapshot() == before
+    return next(callback for callback in _callbacks(query)
+                if callback.startswith("admin:next_move:confirm:"))
+
+
+async def _advance_move(context, query):
+    confirm = await _open_move_confirmation(context, query)
+    await _route(context, query, confirm)
+
+
 def _callbacks(query):
     return [button.callback_data for row in query.edit_message_text.await_args.kwargs[
         "reply_markup"].inline_keyboard for button in row]
@@ -305,7 +318,7 @@ async def test_player_and_admin_real_routes_commit_to_active_database_only(tmp_p
     assert manager.testing.snapshot()["control_decision_choices"]
     audit = Mock()
     monkeypatch.setattr("bot.telegram.admin_moves.game_logger", audit)
-    await _route(contexts[91], admin_query, "admin:next_move:1")
+    await _advance_move(contexts[91], admin_query)
     assert audit.info.call_args.kwargs["extra"]["event"]["metadata"]["database_mode"] == "testing"
     assert manager.testing.snapshot()["global_variables"]["move_number"] == 2
     assert manager.testing.snapshot()["countries"]["Testing"]["resources"]["money"] == 107
@@ -338,8 +351,9 @@ async def test_switch_waits_for_inflight_handler_and_notifications(tmp_path):
     async def send_message(**kwargs):
         entered.set()
         await release.wait()
+    confirm = await _open_move_confirmation(context, query)
     context.bot.send_message.side_effect = send_message
-    advancing = asyncio.create_task(_route(context, query, "admin:next_move:1"))
+    advancing = asyncio.create_task(_route(context, query, confirm))
     await entered.wait()
     switch_query = _query(message_id=2)
     switching = asyncio.create_task(_confirm(context, switch_query, "testing"))
@@ -404,7 +418,7 @@ async def test_player_spirits_conditional_prices_scheduled_outcome_and_trigger_c
     await _route(context, query, decision_menu)
     select = next(callback for callback in _callbacks(query) if ":decision_select:" in callback)
     await _route(context, query, select)
-    await _route(contexts[91], _query(), "admin:next_move:1")
+    await _advance_move(contexts[91], _query())
     assert db.snapshot()["countries"]["Testing"]["resources"]["money"] == 105
     await _route(context, query, "menu:my_country")
     assert "105" in query.edit_message_text.await_args.args[0]

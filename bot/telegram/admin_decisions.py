@@ -1,6 +1,8 @@
 """Admin control-decision and war management workflows."""
 from __future__ import annotations
 
+from copy import deepcopy
+from uuid import uuid4
 from html import escape
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
@@ -867,6 +869,7 @@ async def _admin_control_decisions(
         return
 
     if stage in {"list", "discard"}:
+        state.pop("delete_confirmation", None)
         state.pop("pending_decision", None)
         state.pop("decision_edit", None)
         if len(params) == 3 and params[1] == "page":
@@ -1416,28 +1419,39 @@ async def _admin_control_decisions(
         )
         return
 
-    if stage == "delete" and len(params) > 1:
-        try:
-            number = int(params[1])
-        except ValueError:
-            number = None
-        if number is None:
-            await query.answer(
-                tr("invalid_selection", default="Invalid decision selection."),
-                show_alert=True,
-            )
+    if stage == "delete_confirm" and len(params) == 2:
+        confirmation = state.pop("delete_confirmation", None)
+        if (not confirmation or confirmation["token"] != params[1]
+                or confirmation["db"] is not db or confirmation["country"] != country):
+            await query.answer(translate("control_decisions", "delete_stale"), show_alert=True)
             return
-        removed = db.delete_control_decision(country, number)
-        highlight = (
-            tr("deleted", default="<i>Decision #{number} removed.</i>", number=number)
-            if removed
-            else tr("selection_failed", default="Unable to remove that decision.")
-        )
-        state["flow"] = "control_decisions"
-        state["stage"] = "list"
-        await _render_control_decision_list(
-            context, state, db, country, highlight=highlight, query=query
-        )
+        result = DecisionWarService(db).delete_for_admin(
+            country=country, expected=confirmation["definition"],
+            actor_user_id=query.from_user.id, config=config)
+        if result != "deleted":
+            await query.answer(translate("control_decisions", "delete_stale"), show_alert=True)
+            return
+        await _render_control_decision_list(context, state, db, country,
+            highlight=tr("deleted", default="<i>Decision #{number} removed.</i>",
+                         number=confirmation["definition"]["number"]), query=query)
+        return
+
+    if stage == "delete" and len(params) == 2:
+        decision = next((entry for entry in db.list_control_decisions(country)
+                         if str(entry["number"]) == params[1]), None)
+        if not decision:
+            await query.answer(translate("control_decisions", "delete_stale"), show_alert=True)
+            return
+        token = uuid4().hex[:12]
+        state["delete_confirmation"] = {"token": token, "db": db,
+            "country": country, "definition": deepcopy(decision)}
+        await query.edit_message_text(translate("control_decisions", "delete_confirmation",
+            country=escape(country), number=decision["number"], name=escape(decision["name"])),
+            parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton(translate("control_decisions", "confirm_delete"),
+                    callback_data=f"admin:control_decisions:delete_confirm:{token}")],
+                [InlineKeyboardButton(translate("general", "back"),
+                    callback_data="admin:control_decisions:list")]]))
         return
 
     await query.answer()

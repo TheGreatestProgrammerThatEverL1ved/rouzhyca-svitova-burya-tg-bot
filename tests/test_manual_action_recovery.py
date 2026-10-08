@@ -129,7 +129,9 @@ def test_persisted_metadata_recovery_preserves_parent_and_all_workflows(game, ba
     assert DecisionWarService(recovered).select_decision(country='A', number=1).status == 'saved'
     asyncio.run(admin_moves.perform_next_move(ctx, config, recovered, expected_move=1))
     public = '\n'.join(call.kwargs['text'] for call in ctx.bot.send_message.await_args_list)
-    assert 'Recovered Decision' in public and '+3' in public and '+4' in public
+    assert 'Recovered Decision' in public and 'Decision narrative' in public
+    assert ('Yes' if language == 'en' else 'Так') in public
+    assert '+3' not in public and '+4' not in public
     assert '🟡' not in public
     after = recovered.snapshot()
     assert after['countries']['A']['resources']['happiness'] == 54
