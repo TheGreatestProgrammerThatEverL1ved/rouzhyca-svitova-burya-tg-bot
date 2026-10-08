@@ -33,7 +33,8 @@
     "decision_branch_invalid": "Country ({country}) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.",
     "decision_trigger_unavailable": "Country ({country}) could not consume its Control Decision because delayed follow-ups cannot be saved; contact an Admin.",
     "decision_approval_consumed": "Country ({country}) consumed decision {decision}: immediate changes {changes}; approval stages available next move.",
-    "decision_approval_invalid": "Country ({country}) could not consume its Control Decision because an approval is misconfigured; contact an Admin."
+    "decision_approval_invalid": "Country ({country}) could not consume its Control Decision because an approval is misconfigured; contact an Admin.",
+    "page_heading": "Move {move} Control Decisions · Part {current}/{total}"
   },
   "admin_add_admin": {
     "already_admin_alert": "Already an admin",
@@ -1434,7 +1435,15 @@
     "deferred_effects": "These effects apply only if the final stage succeeds.",
     "discarded_effects": "Earlier successful-path effects were not applied.",
     "effects_prompt_bindings": "Enter delayed typed effects, one per line, or effects: JSON. Declared country target bindings are available; runtime resource selection is unavailable.",
-    "approval_effect_prompt_bindings": "Enter {path} typed effects, one per line, or none. Declared country target bindings are available."
+    "approval_effect_prompt_bindings": "Enter {path} typed effects, one per line, or none. Declared country target bindings are available.",
+    "action_notification": "🔔 <b>Your action is required</b>\n\n<b>{title}</b>\n{source} → {responder}\n\n<b>{action}</b>\nAvailable in move {move}.",
+    "action_decision": "Control Decision #{number} — {name}",
+    "action_trigger": "Trigger request — {title}",
+    "action_choice": "{responder} must choose an option.",
+    "action_country_approval": "Approval required from {responder}.",
+    "action_admin_approval": "{responder} approval is required.",
+    "action_fallback": "SysAdmin must respond because this country has no controllers.",
+    "action_open": "Open and respond"
   },
   "spirits": {
     "heading": "<b>National Spirits</b>",

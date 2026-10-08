@@ -85,8 +85,10 @@ def test_callback_data_expression_inventory():
     ).hexdigest()
     # Includes grouped Admin factories, preserved routes, confirmed Test Mode controls,
     # manual Spirit editor input, country pages, P0 confirmations and shared detail pages.
-    assert len(expressions) == 376
-    assert fingerprint == "7eb744f25d9d7b888259d234b8ccc60b9246eee81f7e178b10922e2a83ac90e8"
+    # Shared actionable notices remove one duplicate r:v:{resolution_id} expression;
+    # no callback route or token changed.
+    assert len(expressions) == 375
+    assert fingerprint == "46540884838cb402961bc2017c53a9e68796327fc0d6d4f43a85f08863778feb"
 
 
 def test_domain_and_application_remain_telegram_independent():

@@ -11,7 +11,6 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
 from ..application import MoveService
-from ..application.resolutions import ResolutionService
 from ..application.moves import StaleMoveError
 from ..domain.resolutions import localized
 from .admin_common import _admin_state
@@ -25,6 +24,7 @@ from ..player_presentation import country_label, decision_effects_html, manual_a
 from .branch_presentation import branch_summary, target_summary
 from .approval_presentation import approval_summary
 from .common import send_html_pages
+from .resolution_notifications import notify_resolution
 from .auth import is_admin, is_sysadmin
 from .common import (
     _broadcast_to_all_players,
@@ -134,29 +134,6 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
     failed_decisions = move_result.failed_decisions
 
     final_snapshot = move_result.state
-    resolution_service = ResolutionService(db, config=config)
-    for resolution_id in move_result.created_resolution_ids:
-        view = resolution_service.view(resolution_id)
-        if not view:
-            continue
-        for actor_id in view["eligible_actor_ids"]:
-            translator = _get_translator(context, actor_id)
-            try:
-                await context.bot.send_message(
-                    chat_id=actor_id,
-                    text=(translator("resolution", "notification",
-                                     default="A player choice for {country} is available in move {move}.",
-                                     country=country_label(view["source"]["country"], final_snapshot, translator), move=view["available_move"])
-                          if view["stage"]["kind"] == "choice" else
-                          translator("resolution", "stage_notification",
-                                     default="An approval for {country} is ready in move {move}.",
-                                     country=country_label(view["source"]["country"], final_snapshot, translator), move=view["available_move"])),
-                    reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
-                        text=translator("resolution", "open_button", default="Open choice"),
-                        callback_data=f"r:v:{resolution_id}")]]),
-                )
-            except Exception as exc:
-                logger.warning("Failed to notify player-choice responder %s: %s", actor_id, exc)
     for name, info in final_snapshot.get("countries", {}).items():
         resources = info.get("resources", {}) if isinstance(info, dict) else {}
         after_values = {key: int(resources.get(key, 0)) for key in tracked_resources}
@@ -285,7 +262,9 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
             ):
                 if summary:
                     lines.append(summary)
-        await send_html_pages(context, player_id, "\n\n".join(lines))
+        await send_html_pages(context, player_id, "\n\n".join(lines), retry_transient=True,
+            page_heading=lambda current, total: translator("move_broadcast", "page_heading",
+                move=move_number, current=current, total=total))
 
     await _broadcast_to_all_players(
         context,
@@ -323,4 +302,8 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
             label="war status",
         )
 
-    await trade_workflow.broadcast_standard_trades(context, db, final_snapshot)
+    try:
+        await trade_workflow.broadcast_standard_trades(context, db, final_snapshot)
+    finally:
+        for resolution_id in move_result.created_resolution_ids:
+            await notify_resolution(context, config, db, resolution_id)

@@ -496,6 +496,18 @@ class ResolutionService:
         else:
             eligible = set()
             fallback = False
+        source = record["source"]
+        decision = None
+        if source["kind"] == "control_decision":
+            name = source["definition"].get("name") or source["title"]
+            decision = {"number": source["definition"].get("number", "?"),
+                        "name": localized(name, language) if isinstance(name, Mapping) else str(name)}
+        elif source["kind"] == "trigger":
+            origin = source["definition"].get("source", {})
+            if (isinstance(origin, Mapping) and origin.get("kind") == "decision_used"
+                    and "decision_number" in origin and "decision_name" in origin):
+                decision = {"number": origin["decision_number"],
+                            "name": origin["decision_name"]}
         return {
             "id": record["id"], "revision": record["revision"],
             "status": record["status"], "outcome": deepcopy(record["outcome"]),
@@ -516,6 +528,7 @@ class ResolutionService:
                                     for option in item["options"]]}
                        for item in record["stages"]],
             "title": localized(record["source"]["title"], language),
+            "decision": decision,
             "description": localized(record["source"]["description"], language),
             "stage": {"id": stage["id"], "revision": record["stage_revision"],
                       "kind": stage["kind"], "scope": deepcopy(scope),

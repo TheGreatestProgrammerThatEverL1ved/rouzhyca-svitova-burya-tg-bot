@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import asyncio
 from html import escape
 import logging
 import math
@@ -9,6 +10,7 @@ import re
 from typing import Any, Awaitable, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.error import BadRequest, NetworkError, RetryAfter
 
 from ..config import BotConfig, resource_caps_to_dict
 from ..database import Database
@@ -641,10 +643,43 @@ def _tradable_resources(context) -> List[str]:
     return list(DEFAULT_TRADABLE_RESOURCES)
 
 
-async def send_html_pages(context, chat_id, text):
+async def send_html_pages(context, chat_id, text, *, page_heading=None, retry_transient=False):
     from ..presentation import paginate_html
-    for page in paginate_html(text):
-        await context.bot.send_message(chat_id=chat_id, text=page, parse_mode="HTML")
+    pages = paginate_html(text)
+    failed = []
+    for index, page in enumerate(pages, 1):
+        # The existing 3500-unit splitter leaves 596 units for an identifying
+        # heading. Never repaginate the numbered envelope or lose country text.
+        if page_heading is not None:
+            heading = f"<b>{escape(page_heading(index, len(pages)))}</b>\n\n"
+            if len(heading.encode("utf-16-le")) // 2 > 596:
+                raise ValueError("HTML page heading exceeds reserved space")
+            page = heading + page
+        attempts = 3 if retry_transient else 1
+        for attempt in range(attempts):
+            try:
+                await context.bot.send_message(chat_id=chat_id, text=page, parse_mode="HTML")
+                break
+            except Exception as exc:
+                delay = None
+                if isinstance(exc, RetryAfter):
+                    seconds = exc.retry_after
+                    seconds = seconds.total_seconds() if hasattr(seconds, "total_seconds") else seconds
+                    if 0 <= seconds <= 30:
+                        delay = float(seconds) + 0.1
+                elif isinstance(exc, NetworkError) and not isinstance(exc, BadRequest):
+                    delay = float(attempt + 1)
+                if delay is not None and attempt + 1 < attempts:
+                    logger.warning("Retrying HTML delivery to %s page %s/%s (attempt %s): %s",
+                                   chat_id, index, len(pages), attempt + 1, exc)
+                    await asyncio.sleep(delay)
+                    continue
+                failed.append(index)
+                logger.warning("Incomplete HTML delivery to %s: page %s/%s failed after %s attempt(s): %s",
+                               chat_id, index, len(pages), attempt + 1, exc)
+                break
+    if failed:
+        raise RuntimeError(f"Incomplete HTML delivery to {chat_id}: failed pages {failed} of {len(pages)}")
 
 
 async def edit_html_pages(query, context, text, *, reply_markup=None):

@@ -13,6 +13,7 @@ Run from the repository root with the installed Python 3.12 environment:
 ```bash
 .venv/bin/python -m pytest -q tests/test_p0_safety_and_details.py
 .venv/bin/python -m pytest -q tests/test_alpha_campaign_display.py
+.venv/bin/python -m pytest -q tests/test_alpha_resource_losses.py tests/test_alpha_action_delivery.py
 .venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
 .venv/bin/python -m pytest -q tests/test_phase6_architecture.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_admin_help.py tests/test_alpha_navigation.py
 .venv/bin/python -m pytest -q tests/test_game_simulation.py tests/test_modern_game_simulation.py tests/test_sysadmin_self_test.py
@@ -73,6 +74,27 @@ transport; these checks do not contact Telegram.
 `test_p0_safety_and_details.py` checks routed confirmations, Cancel/stale/repeated
 callbacks, current authority, database identity, complete detail navigation and
 mixed-language terminal outcomes including held effects and capped receipts.
+
+`test_alpha_resource_losses.py` exercises both real Galicia branches at balances
+0–3, existing immutable pending requests after reload, actual deltas, atomic
+failure, strict payments and regular/exempt military accounting. It covers
+immediate, scheduled, Trigger and all Resolution stage paths.
+`test_alpha_action_delivery.py` checks original Decision/Trigger identities,
+EN/UK private notices, live responders and later stages, ordering after Decisions,
+wars and trades, all 18 production country sections, oversized country sections,
+HTML/entities/emoji, numbered pages and isolated delivery failures.
+
+Move Decision delivery retains `send_html_pages` → `paginate_html` at 3500 UTF-16
+units, reserving up to 596 units for a localized move/part heading. Each page has
+at most three attempts for Telegram rate limits (server delay up to 30 seconds,
+plus 0.1 seconds of slack)
+and transient network errors. Permanent/exhausted pages are logged as incomplete;
+later pages and other recipients are still attempted, and the recipient is not
+counted as fully sent. These retries only send the already-compiled page; they
+never rerun move mechanics. A lost network acknowledgement can cause a duplicate
+page; Telegram does not offer an idempotency key for `sendMessage`. Delivery is
+best effort when Telegram is unavailable. Actionable notices follow all broad
+announcements, including when trade announcement persistence fails.
 
 ## Manual alpha in Test Mode
 

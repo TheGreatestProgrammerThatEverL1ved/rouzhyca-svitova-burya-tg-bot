@@ -19,6 +19,7 @@ from ..player_presentation import player_effects_html, country_label, manual_act
 from .common import edit_detail_page, resource_emojis, send_html_pages, edit_html_pages, _broadcast_to_all_players
 from ..domain.resolutions import localized
 from .common import get_translator
+from .resolution_notifications import notify_resolution
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 
 
@@ -365,20 +366,7 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
             await show_detail(query, context, config, db, resolution_id)
             return
         if result.status == "advanced":
-            next_view = service.view(resolution_id)
-            for actor_id in next_view["eligible_actor_ids"]:
-                try:
-                    await context.bot.send_message(
-                        chat_id=actor_id,
-                        text=get_translator(context, actor_id)("resolution", "stage_notification",
-                            default="An approval for {country} is ready in move {move}.",
-                            country=country_label(next_view["source"]["country"], db.snapshot(), get_translator(context, actor_id)), move=next_view["available_move"]),
-                        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
-                            text=get_translator(context, actor_id)("resolution", "open_button", default="Open request"),
-                            callback_data=f"r:v:{resolution_id}")]]),
-                    )
-                except Exception as exc:
-                    logger.warning("Failed to notify resolution responder %s: %s", actor_id, exc)
+            await notify_resolution(context, config, db, resolution_id)
             await show_detail(query, context, config, db, resolution_id)
             return
         await query.answer(get_translator(context, query.from_user.id)(
