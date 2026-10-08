@@ -255,8 +255,8 @@ def test_decision_selection_defers_foreign_failure_until_move_resolution(tmp_pat
     assert snapshot["control_decision_history"].get("A") is None
 
 
-def test_decision_selection_rejects_negative_cross_country_projection(tmp_path):
-    db = Database(path=tmp_path / "database.json")
+def test_decision_selection_defers_negative_cross_country_projection_to_consumption(tmp_path):
+    db = Database(path=tmp_path / "database.json", remote_mirror=None)
     db.create_country("A", _country("A", money=10))
     db.create_country("B", _country("B", oil=1))
     db.commit(
@@ -275,7 +275,15 @@ def test_decision_selection_rejects_negative_cross_country_projection(tmp_path):
 
     result = DecisionWarService(db).select_decision(country="A", number=1)
 
-    assert result.status == "conditions_not_met"
+    assert result.status == "saved"
+    assert db.snapshot()["control_decision_choices"]["A"] == {"number": 1, "move": 1}
+    result = MoveService(db).progress(caps={}, expected_move=1)
+    snapshot = db.snapshot()
+    assert result.failed_decisions["A"]["number"] == 1
+    assert not result.applied_decisions
+    assert snapshot["countries"]["A"]["resources"]["money"] == 10
+    assert snapshot["countries"]["B"]["resources"]["oil"] == 1
+    assert snapshot["control_decision_history"]["uses"] == []
     assert db.snapshot()["control_decision_choices"] == {}
 
 

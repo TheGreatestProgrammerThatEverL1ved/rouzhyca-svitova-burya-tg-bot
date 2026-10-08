@@ -87,6 +87,11 @@ non-infrastructure additions can opt into a mandatory zero clamp.
 
 A country normally selects one Control Decision per move. Lifetime uses and
 immutable use records are separate from display numbers and pending selections.
+Selection treats foreign predicates as unknown using three-valued AND/OR/NOT
+logic, and checks only local resource affordability. Player previews show defined
+conditions/effects without foreign balances or their current truth/affordability.
+At Next Move, the full conditions and strict immediate payments are checked
+against the transaction's current state before consumption or any bundle effects.
 `MoveService.progress` checks the expected move and atomically resolves selections,
 production, schedules, long-war penalties, Trigger dispatch and final caps.
 Skipped/failed paths retain their defined history/consumption behavior.

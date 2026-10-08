@@ -239,8 +239,6 @@ def condition_failures(
                 and evaluate_tree(entry, state, context, selection=True) is None
             )
             continue
-        if condition_passes(entry, state, country):
-            continue
         comparison = parse_condition_comparison(entry)
         foreign = False
         if comparison:
@@ -250,7 +248,14 @@ def condition_failures(
                     and token.split(".", 1)[0].strip().casefold() != "global"
                 ):
                     target = match_country(state, token.split(".", 1)[0].strip())
-                    foreign = foreign or bool(target and target != country)
+                    foreign = foreign or bool(target and target.casefold() != country.casefold())
+        # Selection treats a foreign comparison as unknown, regardless of its
+        # current truth value, just like a structured foreign leaf.
+        if selection and foreign:
+            foreign_failed = True
+            continue
+        if condition_passes(entry, state, country):
+            continue
         foreign_failed = foreign_failed or foreign
         local_failed = local_failed or not foreign
     return local_failed, foreign_failed
@@ -311,16 +316,42 @@ def country_changes(raw: Any) -> dict[str, dict[str, int]]:
 
 
 def projection_has_negative(
-    state: Mapping[str, Any], country: str, definition: Mapping[str, Any]
+    state: Mapping[str, Any], country: str, definition: Mapping[str, Any],
+    *, selection: bool = False,
 ) -> bool:
+    """Check full execution affordability, or only visible local payments at selection.
+
+    Foreign resource operations cannot affect local balances. Omit them from the
+    selection projection so a hidden payment cannot mask a later local failure
+    or disclose a foreign balance. The shared engine still owns operation order,
+    assignments, clamps and global consequences; execution uses the full bundle.
+    """
     if definition.get("effects"):
         from copy import deepcopy
-        from .effects import apply_effects, EffectError
+        from .effects import apply_effects, EffectError, normalize_effects
+        from .structured_conditions import resolve_country
         try:
             move = int(state.get("global_variables", {}).get("move_number", 1))
+            context = EvaluationContext(country, move)
+            if selection:
+                effects = []
+                for effect in normalize_effects(definition["effects"]):
+                    if effect["type"] in {"add_resource", "set_resource", "add_cap_exempt", "set_cap_exempt"}:
+                        try:
+                            _, foreign = resolve_country(effect["target"], state, context)
+                        except ConditionError as exc:
+                            raise EffectError(str(exc)) from exc
+                        if foreign:
+                            continue
+                    effects.append(effect)
+                definition = dict(definition, effects=effects, country_resource_changes={
+                    target: values for target, values in country_changes(
+                        definition.get("country_resource_changes")
+                    ).items() if match_country(state, target) == country
+                })
             apply_effects(deepcopy({key: value for key, value in state.items()
                                     if key != "event_facts"}),
-                          definition, EvaluationContext(country, move))
+                          definition, context)
         except EffectError as exc:
             if str(exc).startswith("negative resource:"):
                 return True
@@ -334,6 +365,8 @@ def projection_has_negative(
         for resource, delta in values.items():
             combined[resource] = int(combined.get(resource, 0)) + delta
     for target, values in changes.items():
+        if selection and match_country(state, target) != country:
+            continue
         info = state.get("countries", {}).get(target, {})
         if any(
             (total_military_strength(info, resource) if resource in MILITARY_RESOURCES

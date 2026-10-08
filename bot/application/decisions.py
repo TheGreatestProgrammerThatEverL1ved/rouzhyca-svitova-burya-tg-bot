@@ -101,7 +101,7 @@ class DecisionWarService:
                 result = DecisionResult("disabled", country, number)
                 return
             local_failed, _ = condition_failures(decision, state, country, selection=True)
-            if local_failed or projection_has_negative(state, country, decision):
+            if local_failed or projection_has_negative(state, country, decision, selection=True):
                 result = DecisionResult("conditions_not_met", country, number)
                 return
             count = decision_use_count(state, country, number, definition_id=decision.get("id") or legacy_definition_id(country, number))

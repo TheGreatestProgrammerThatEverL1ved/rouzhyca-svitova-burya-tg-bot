@@ -14,6 +14,7 @@ Run from the repository root with the installed Python 3.12 environment:
 .venv/bin/python -m pytest -q tests/test_p0_safety_and_details.py
 .venv/bin/python -m pytest -q tests/test_alpha_campaign_display.py
 .venv/bin/python -m pytest -q tests/test_alpha_resource_losses.py tests/test_alpha_action_delivery.py
+.venv/bin/python -m pytest -q tests/test_decision_selection_privacy.py tests/test_application_services.py tests/test_structured_conditions.py tests/test_decision_history_moves.py
 .venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
 .venv/bin/python -m pytest -q tests/test_phase6_architecture.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_admin_help.py tests/test_alpha_navigation.py
 .venv/bin/python -m pytest -q tests/test_game_simulation.py tests/test_modern_game_simulation.py tests/test_sysadmin_self_test.py
@@ -79,6 +80,12 @@ mixed-language terminal outcomes including held effects and capped receipts.
 0–3, existing immutable pending requests after reload, actual deltas, atomic
 failure, strict payments and regular/exempt military accounting. It covers
 immediate, scheduled, Trigger and all Resolution stage paths.
+
+`test_decision_selection_privacy.py` compares selection checks, EN/UK previews and
+callbacks across hidden foreign balances, including strict foreign payments and
+mixed AND/OR/NOT conditions. It checks latest committed state at Next Move,
+reload/history compatibility, local rejections and atomic payment/save failures.
+
 `test_alpha_action_delivery.py` checks original Decision/Trigger identities,
 EN/UK private notices, live responders and later stages, ordering after Decisions,
 wars and trades, all 18 production country sections, oversized country sections,
