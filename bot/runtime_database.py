@@ -11,12 +11,12 @@ from uuid import uuid4
 
 from .config import BotConfig
 from .database import Database
-from .campaign_baseline import build_campaign_baseline
 from .logging_utils import database_audit_mode
 from .persistence import JsonStore
 from .runtime_config import RuntimeConfig
 from .roles import role_ids_from_state
 from .showcase import SHOWCASE_SEED, load_showcase_seed
+from .testing_seed import TESTING_SEED, load_testing_seed
 
 
 MODES = ("normal", "testing", "showcase")
@@ -47,7 +47,8 @@ class RuntimeDatabaseManager:
     def _validate_paths(self, *extra: Path) -> None:
         # Recheck before I/O: links can be created after manager construction.
         files = (self.normal.path, self.testing_path, self.baseline_path,
-                 self.showcase_path, self.showcase_baseline_path, SHOWCASE_SEED, *extra)
+                 self.showcase_path, self.showcase_baseline_path,
+                 TESTING_SEED, SHOWCASE_SEED, *extra)
         directories = (self.testing_backups, self.showcase_backups)
         paths = (*files, *directories)
         if any(path.is_symlink() for path in paths):
@@ -85,7 +86,7 @@ class RuntimeDatabaseManager:
         """Build/load pristine definitions without opening events or live users."""
         self._validate_paths()
         if mode == "testing":
-            payload = build_campaign_baseline(self.bootstrap_config, sanitize=False)
+            payload = load_testing_seed()
             path = self.baseline_path
         elif mode == "showcase":
             payload = load_showcase_seed()

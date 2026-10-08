@@ -39,6 +39,8 @@ campaign. Use authorized bot workflows for ongoing administration. See
 `example_database.json` is an existing sample campaign for isolated experiments.
 A clean [1910 campaign baseline](docs/Games/Third-Svitova-Burya-1910/database.json)
 is tracked for recovery preparation. It is never loaded into Normal automatically.
+[Testing’s player-free seed](data/seeds/testing.json) initializes a separate local
+1910 sandbox; verify it with `scripts/build_testing_seed.py`.
 [Showcase](docs/SHOWCASE.md) provides an independent fictional demonstration world.
 Live initialization/replacement and player import require separate authorization.
 

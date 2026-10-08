@@ -424,14 +424,20 @@ async def test_database_delete_confirmation_cannot_be_forged_replayed_or_cross_m
     assert manager.showcase.snapshot() == before
 
 
-def test_testing_preserves_legacy_optional_seed_registration_behavior(tmp_path):
+@pytest.mark.parametrize("accepted", [False, True])
+def test_testing_ignores_configured_players_roles_and_registration_credentials(tmp_path, accepted):
     from bot.config import PlayerSeed
-    manager, app, _ = _environment(tmp_path)
-    manager.bootstrap_config.seed_players = [PlayerSeed(user_id=77,countries=["Testing"])]
+    from bot.testing_seed import load_testing_seed
+    manager, app, _ = _environment(tmp_path, accepted=accepted)
+    manager.bootstrap_config.seed_players = [PlayerSeed(user_id=77, countries=["Testing"])]
+    manager.bootstrap_config.admins = [78]
+    manager.bootstrap_config.sysadmins = [79]
     manager.bootstrap_config.registration_password = "fixture-password"
-    manager.switch(app,mode="testing",actor_user_id=91)
-    assert manager.testing.get_player_countries(77) == ["Testing"]
-    assert manager.testing.get_registration_password() == "fixture-password"
-    manager.switch(app,mode="showcase",actor_user_id=91)
+    manager.switch(app, mode="testing", actor_user_id=91)
+    expected = load_testing_seed()
+    expected["sysadmins"] = [91]
+    assert manager.testing.snapshot() == expected
+    assert json.loads(manager.baseline_path.read_text()) == load_testing_seed()
+    manager.switch(app, mode="showcase", actor_user_id=91)
     assert not manager.showcase.is_player_registered(77)
     assert not manager.showcase.get_registration_password()

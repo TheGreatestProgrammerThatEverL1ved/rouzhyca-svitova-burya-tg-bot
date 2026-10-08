@@ -30,5 +30,6 @@ data/seeds/**
 !tests/fixtures/campaign_bootstrap.json
 !tests/fixtures/database_current.json
 !tests/fixtures/database_legacy.json
+!data/seeds/testing.json
 !data/seeds/showcase.json
 !docs/Games/Third-Svitova-Burya-1910/database.json

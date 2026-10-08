@@ -617,6 +617,8 @@ async def test_real_performance_callback_is_isolated_in_both_modes(tmp_path, mon
     normal_bytes = db.path.read_bytes()
     if testing:
         manager.switch(context.application, testing=True, actor_user_id=200)
+        manager.active.register_player(200)
+        manager.active.set_player_language(200, language)
     active_bytes = manager.active.path.read_bytes()
     monkeypatch.setattr(database_module.R2Storage, "from_env",
                         lambda: (_ for _ in ()).throw(AssertionError("live R2 discovery")))

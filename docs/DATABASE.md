@@ -11,17 +11,19 @@ directory. Runtime sandbox paths are siblings of that Normal path.
 | `data/database.json` | Normal / Production state | Ignored; existing Normal R2 restore and asynchronous mirror |
 | `data/testing_database.json` | Independent persistent 1910 testing state | Ignored; local-only |
 | `data/showcase_database.json` | Independent persistent fictional demonstration state | Ignored; local-only |
-| `data/testing_baseline.json` | Pristine captured campaign definitions for Testing reset | Ignored; local-only |
+| `data/testing_baseline.json` | Runtime copy of validated Testing seed for reset inspection | Ignored; local-only |
 | `data/showcase_baseline.json` | Validated pristine fictional definitions for Showcase reset | Ignored; local-only |
 | `data/testing_backups/` | Full pre-reset Testing snapshots, unique timestamp/UUID names | Ignored; local-only |
 | `data/showcase_backups/` | Full pre-reset Showcase snapshots, unique timestamp/UUID names | Ignored; local-only |
+| `data/seeds/testing.json` | Versioned strictly player-free accepted 1910 source | Explicitly tracked; never progressing state |
 | `data/seeds/showcase.json` | Versioned pristine fictional source, independent of 1910/config | Explicitly tracked; never progressing state |
 | `docs/Games/Third-Svitova-Burya-1910/database.json` | Reproducible clean 1910 campaign baseline | Explicitly tracked; never an automatic live backup |
 
 Startup always chooses Normal. Testing and Showcase load lazily; subsequent
 entry and local restart retain each database's own progress, ownership, roles,
-language preferences and overrides. Testing initializes from the captured
-campaign bootstrap; Showcase initializes from its validated fictional source.
+language preferences and overrides. Testing initializes from the validated
+committed `data/seeds/testing.json`; Showcase initializes from its validated
+fictional source.
 Neither copies Normal. Switching uses one serialized update lock, invalidates
 sessions/buttons, clears derived caches, refreshes i18n and replaces trade timers
 with the active generation. Each mode/reset confirmation has a single-use token,
@@ -32,18 +34,28 @@ hard links and backup collisions, before switching/resetting.
 
 Constructing the runtime manager does not create either sandbox JSON or its
 baseline. On the first confirmed switch to Testing, if its file does not exist,
-the manager builds pristine 1910 definitions from its deep-copied bootstrap,
-saves the independent baseline and atomically writes a **real separate JSON
+the manager validates the committed Testing seed, saves the independent runtime
+baseline and atomically writes a **real separate JSON
 file** at `data/testing_database.json` on the runtime filesystem. It starts with
 no player accounts or country assignments; the switching SysAdmin is recorded in
 its SysAdmin list. Normal accounts, pending work and progression are never cloned.
+Bootstrap `seed_players`, role IDs and passwords never enter this fresh snapshot.
+The first authorized switching SysAdmin receives runtime access after validation;
+that actor ID is never embedded in the committed seed. The persisted seed settings
+start with an empty password and password requirement enabled; a SysAdmin can
+configure Testing registration through the normal controls.
 Later switches load the existing Testing file, retaining its own test accounts.
+No existing Testing file is automatically replaced or campaign-migrated, even if
+the seed changes. Missing/corrupt seeds fail initialization/reset safely; an
+existing Testing session can still load without the seed.
 Tests use temporary sibling paths and prove disk creation, reload, definition
 and nested-state isolation in `test_test_mode.py`.
 
 A sandbox reset first saves its own full backup, then replaces only that sandbox
-with pristine state, retaining current SysAdmins. Backup/baseline/replacement
-save failures leave active state and generation unchanged. Loading/bootstrap do
+with freshly validated committed seed state, retaining current SysAdmins.
+The runtime baseline is a separate ignored copy, not a trusted reset input;
+manual edits to it cannot introduce players or secrets into a reset.
+Backup/baseline/replacement save failures leave active state and generation unchanged. Loading/bootstrap do
 not initialize opening effects. Mode controls offer EN/UK Help and export the
 active database as `database.json`, `testing_database.json` or
 `showcase_database.json`. Upload/recovery targets the active database; successful
@@ -88,19 +100,57 @@ coverage from campaign start. Byte-reproducible generation/check commands:
 
 The default command checks the tracked file. `--write` changes only that fixed
 Git artifact and refuses linked runtime destinations. Baseline SHA-256:
-`f305e21111e36c290c6c11e38ed7ac6ed4b4fcad253f0a50b8469bdd26aa95cf`.
+`7fadc075d6fd929e5042cb4f11dab9f50a21d22fe36e78982bb88791b3e52e33`.
+This reflects the accepted Insurgents `division_cap_multiplier = 999.0` correction
+at `224c79f`; generation provenance above describes the original template.
+`test_testing_seed.py` checks this documented checksum against the tracked file.
 This is a reproducible campaign template, not live Production, not an automatically
 synchronized backup and not authorization to replace Normal. Production cutover,
 player import and any later final Goal D work require their separate tasks. See
 [OPERATIONS](OPERATIONS.md) for authorization, archival and R2 precautions.
 
+## Testing seed generation and operation
+
+The six primary artifacts are the three mutable runtime databases and their three
+version-controlled source datasets: Normal's tracked 1910 template, Testing's
+1910 seed and Showcase's fictional seed. Testing and Normal currently have equal
+pristine source bytes, but independent source paths and mutable runtime state.
+The ignored reset baselines/backups are additional runtime artifacts.
+
+Generate Testing's source only from accepted `config.json` campaign definitions,
+using the shared offline `build_campaign_baseline` initialization boundary:
+
+```bash
+# Verify schema, player-free pristine state and byte reproduction:
+.venv/bin/python scripts/build_testing_seed.py
+# Deliberately update only the committed seed after accepting definition changes:
+.venv/bin/python scripts/build_testing_seed.py --write
+```
+
+Neither command reads dotenv, live databases or environment credentials. Validation
+rejects accounts/controllers, roles, passwords, unknown settings/schema extensions,
+non-pristine histories/progression, noncanonical definitions and invalid references;
+the verifier also checks every starting value against the accepted bootstrap.
+The seed includes the campaign receipt, pristine counters and starting move 1,
+without fabricated opening facts or consumed Decisions.
+
+Initialize through a confirmed SysAdmin switch to Testing when its runtime file
+is absent. For an existing Testing session, switch normally to resume it. Use
+Testing **Reset** only after its confirmation: the full test session is backed up
+under `data/testing_backups/`, seed definitions/settings are restored, test players,
+controllers, Admins and progress are removed, and established SysAdmins retained.
+SysAdmin database download exports the visible active mode; verify it says Testing
+and privately keep `testing_database.json`. Upload/recovery similarly targets the
+active database. Runtime state, baselines and backups are Git-ignored; on an
+ephemeral host they require private exports/backups outside that filesystem.
+
 ## Git tracking safety
 
 `.gitignore` changes only Git's inclusion rules; it never changes runtime storage,
 loading or retention, and never deletes a file. All `data/` runtime files and
-backups are ignored except the explicitly allowed fictional seed. JSON is private
-by default, with an exact allowlist for config, locales, established test fixtures,
-the sample and the two intentional campaign sources. Named backup/export folders
+backups are ignored except the two explicitly allowed Testing/Showcase seeds.
+JSON is private by default, with an exact allowlist for config, locales, established test fixtures,
+the sample and the three intentional campaign sources. Named backup/export folders
 are ignored as well. This protects exports even if saved outside `data/`.
 Already tracked files remain tracked despite ignore rules; review the staged diff
 and `git ls-files` before every data-related commit. Never force-add live snapshots,
@@ -108,8 +158,8 @@ accounts, credentials or history. Keep real Production backups in private operat
 storage with their own retention policy, separately from this Git template.
 
 Creating an ignored runtime file locally or on a host does not publish it to
-GitHub. Only the committed 1910 starting artifact and fictional Showcase seed
-listed above are visible there; neither is an active runtime database.
+GitHub. Only the three committed source datasets
+listed above are visible there; none is an active runtime database.
 
 ## Aggregate layout
 

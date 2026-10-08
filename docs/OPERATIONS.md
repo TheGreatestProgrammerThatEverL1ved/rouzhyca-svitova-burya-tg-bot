@@ -73,7 +73,20 @@ participants before a demonstration. Restart always selects Normal; sandbox edit
 survive only while the same local disk survives. Heroku filesystem replacement
 can discard all local-only sandboxes and their local backups. Export privately
 before replacement and explicitly import into the intended active sandbox later.
-Neither sandbox restores from R2. See [DATABASE](DATABASE.md) for every path and
+Neither sandbox restores from R2. First Testing activation loads the validated
+committed `data/seeds/testing.json`, grants the authorized switching SysAdmin
+runtime access and writes `data/testing_database.json` plus the separate ignored
+`data/testing_baseline.json`. Bootstrap player/role/password values are not copied.
+Existing Testing files retain their own state without replacement or migration;
+a missing/invalid seed fails fresh initialization/reset instead of falling back to
+Normal. Testing Reset backs up the active test session, validates the committed
+seed again, removes test players/progress and retains SysAdmins. Export Testing
+through SysAdmin database download while the visible active mode is Testing.
+Verify the source independently with `scripts/build_testing_seed.py`; use `--write`
+only to regenerate the committed seed from deliberately accepted definitions.
+The three version-controlled sources and three distinct ignored runtime databases
+are listed in DATABASE; source datasets cannot recover private runtime progress.
+See [DATABASE](DATABASE.md) for every path and
 [SHOWCASE](SHOWCASE.md) for the fictional demonstration.
 
 ## Preparing Normal from the tracked 1910 baseline

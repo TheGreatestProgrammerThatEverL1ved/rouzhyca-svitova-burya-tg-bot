@@ -17,6 +17,8 @@ Run from the repository root with the installed Python 3.12 environment:
 .venv/bin/python -m pytest -q tests/test_decision_selection_privacy.py tests/test_application_services.py tests/test_structured_conditions.py tests/test_decision_history_moves.py
 .venv/bin/python -m pytest -q tests/test_showcase_mode.py tests/test_campaign_baselines.py
 .venv/bin/python scripts/build_1910_baseline.py
+.venv/bin/python scripts/build_testing_seed.py
+.venv/bin/python -m pytest -q tests/test_testing_seed.py
 .venv/bin/python -m pytest -q tests/test_1910_documentation.py
 .venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
 .venv/bin/python -m pytest -q tests/test_phase6_architecture.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_admin_help.py tests/test_alpha_navigation.py
@@ -113,7 +115,18 @@ page; Telegram does not offer an idempotency key for `sendMessage`. Delivery is
 best effort when Telegram is unavailable. Actionable notices follow all broad
 announcements, including when trade announcement persistence fails.
 
-## Showcase and baseline acceptance
+## Testing, Showcase and baseline acceptance
+
+`test_testing_seed.py` checks every accepted definition/starting value, byte
+reproduction with contaminated bootstrap config, zero player/controller/role/secret
+state, strict schema/history/definition rejection and the documented tracked 1910
+checksum. Temporary runtime tests cover invalid/missing seeds on initialization
+and reset, existing-session reuse without a seed, corrupt existing files, actual
+atomic replacement failures at database/baseline/backup boundaries, clean retry,
+SysAdmin retention and seed-based reset even with a tampered runtime baseline.
+`test_test_mode.py` proves first activation writes the actual separate JSON,
+restart retention, EN/UK controls and fake-mirror isolation. Generic workflow tests
+create their own countries after activation rather than inheriting bootstrap seeds.
 
 `test_showcase_mode.py` exercises all six transitions in EN/UK, actor/token/current
 mode authorization, retained progress/preferences across switches and restart,
@@ -135,6 +148,8 @@ configuration. Human alpha/deployment checks remain explicitly unverified.
 ## Manual alpha in Test Mode
 
 SysAdmin confirms Test Mode ON; the whole bot now uses the isolated Testing DB.
+Fresh Testing uses the committed player-free seed; configured players/roles/passwords
+are not copied. Set Testing registration controls through SysAdmin if needed.
 Verify visible mode and run EN/UK player registration, multi-country menus,
 construction/Deal/trade paths, Decisions, pending choices/approvals, Spirits,
 Triggers/schedules/modifiers and Admin/SysAdmin navigation. Test blocked/stale/

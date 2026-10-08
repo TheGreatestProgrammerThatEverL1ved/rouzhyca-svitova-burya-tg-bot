@@ -35,8 +35,10 @@ active pending trades are rescheduled. Every restart selects Normal.
 
 Normal uses `data/database.json`, optionally restored/mirrored by R2. Testing is
 persistent local-only storage beside it, with an independent baseline and reset
-backups. A confirmed SysAdmin reset builds pristine state from the captured
-bootstrap configuration, retains SysAdmin access and replaces only Testing.
+backups. First activation and confirmed SysAdmin reset load its validated committed
+`data/seeds/testing.json`, retain runtime SysAdmin access and replace only Testing.
+Existing Testing state is never reinitialized; configured players/roles/passwords
+do not enter a fresh Testing snapshot.
 Showcase loads its own validated fictional seed and has its own baseline/backups.
 Both sandbox modes have no R2 discovery/worker and cannot overwrite the Normal
 remote object; storage aliases are rejected. Active exports/imports name/use the

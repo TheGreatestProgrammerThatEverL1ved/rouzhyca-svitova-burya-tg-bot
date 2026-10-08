@@ -113,7 +113,7 @@ async def test_mode_root_confirmations_switch_both_ways_and_no_normal_writes(tmp
     assert manager.runtime.database is manager.testing
     assert app.bot_data["config"].default_language == "uk"
     assert manager.testing.get_enable_i18n() is True
-    assert "Testing" in manager.testing.snapshot()["countries"]
+    assert len(manager.testing.snapshot()["countries"]) == 18
     assert "Normal" not in manager.testing.snapshot()["countries"]
     assert 91 in manager.testing.list_sysadmins()
     manager.testing.register_player(91)
@@ -130,7 +130,7 @@ async def test_mode_root_confirmations_switch_both_ways_and_no_normal_writes(tmp
 def test_restart_defaults_normal_and_retains_testing_data(tmp_path):
     manager, app, _ = _environment(tmp_path)
     manager.switch(app, testing=True, actor_user_id=91)
-    manager.testing.commit(lambda state: state["countries"]["Testing"]["resources"].update(money=777))
+    manager.testing.commit(lambda state: state["countries"]["Великобританія"]["resources"].update(money=777))
     restarted_normal = Database(path=manager.normal.path, remote_mirror=None)
     config = manager.bootstrap_config.copy(deep=True)
     runtime = RuntimeConfig(config, restarted_normal, I18nManager(config))
@@ -139,7 +139,7 @@ def test_restart_defaults_normal_and_retains_testing_data(tmp_path):
     app.bot_data["database_manager"] = restarted
     assert not restarted.is_testing and restarted.active is restarted_normal
     restarted.switch(app, testing=True, actor_user_id=91)
-    assert restarted.testing.snapshot()["countries"]["Testing"]["resources"]["money"] == 777
+    assert restarted.testing.snapshot()["countries"]["Великобританія"]["resources"]["money"] == 777
 
 
 def test_testing_first_switch_creates_real_file_without_normal_players_or_shared_state(tmp_path):
@@ -184,7 +184,7 @@ def test_isolated_storage_never_discovers_or_uploads_to_normal_remote(tmp_path, 
     monkeypatch.setattr("bot.database.R2Storage.from_env", Mock(side_effect=AssertionError("live discovery")))
     normal_bytes = manager.normal.path.read_bytes()
     manager.switch(app, testing=True, actor_user_id=91)
-    manager.testing.commit(lambda state: state["countries"]["Testing"]["resources"].update(money=999))
+    manager.testing.commit(lambda state: state["countries"]["Великобританія"]["resources"].update(money=999))
     backup = manager.reset_testing(app, actor_user_id=91)
     assert backup.exists()
     assert manager.testing.remote_mirror is None
@@ -324,10 +324,11 @@ def test_switch_uses_each_databases_i18n_overrides_caps_and_preferences(tmp_path
     disk = manager.normal.path.read_bytes()
     manager.switch(app, testing=True, actor_user_id=91)
     manager.testing.set_locale_override("uk", "welcome", "intro", "ТЕСТ")
+    seed_caps = manager.testing.get_resource_caps()
     manager.testing.set_resource_cap("money", {"max": 75})
     manager.testing.set_tradable_resources(["oil"])
     assert get_translator(contexts[91], 91)("welcome", "intro") == "ТЕСТ"
-    assert manager.runtime.resource_caps == {"money": {"max": 75}}
+    assert manager.runtime.resource_caps == {**seed_caps, "money": {"max": 75}}
     assert manager.runtime.tradable_resources == ["oil"]
     assert app.bot_data["config"].enable_i18n is True
     manager.switch(app, testing=False, actor_user_id=91)
@@ -343,6 +344,7 @@ async def test_player_and_admin_real_routes_commit_to_active_database_only(tmp_p
     manager, app, contexts = _environment(tmp_path)
     disk = manager.normal.path.read_bytes()
     manager.switch(app, testing=True, actor_user_id=91)
+    manager.testing.create_country("Testing", fresh_country_record({"name": "Testing", "resources": {"money": 100}}))
     manager.testing.register_player(11)
     manager.testing.add_player_country(11, "Testing")
     manager.testing.upsert_control_decision("Testing", {"number": 1, "name": "Test decision", "resource_changes": {"money": 7}})
@@ -413,6 +415,7 @@ async def test_player_spirits_conditional_prices_scheduled_outcome_and_trigger_c
     disk = manager.normal.path.read_bytes()
     manager.switch(app, testing=True, actor_user_id=91)
     db, context = manager.testing, contexts[11]
+    db.create_country("Testing", fresh_country_record({"name": "Testing", "resources": {"money": 100}}))
     db.register_player(11)
     db.set_player_language(11, language)
     db.add_player_country(11, "Testing")

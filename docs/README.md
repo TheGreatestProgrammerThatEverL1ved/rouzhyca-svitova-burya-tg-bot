@@ -34,8 +34,11 @@ campaign definitions, then persisted state owns later edits and progression.
 Source-fidelity tests check the mirrored campaign display text and accepted
 mechanics. The tracked [1910 baseline](Games/Third-Svitova-Burya-1910/database.json)
 is generated offline from the accepted bootstrap, without players/progression.
-It does not authorize or automatically perform a Normal replacement. Live data
-initialization and any further Goal D work remain separately authorized.
+Testing has its own committed [player-free 1910 seed](../data/seeds/testing.json);
+Showcase has its own [fictional seed](../data/seeds/showcase.json). Their three
+mutable runtime databases are independent and Git-ignored; see DATABASE for paths.
+The 1910 template does not authorize or automatically perform a Normal replacement.
+Live data initialization and any further Goal D work remain separately authorized.
 
 ## Documentation migration
 
