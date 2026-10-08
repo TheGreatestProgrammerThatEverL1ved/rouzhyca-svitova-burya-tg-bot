@@ -1,9 +1,9 @@
 # Unresolved campaign-rule meanings
 
-This is the authoritative ambiguity list. Every item below has status
-**unresolved**. Source wording is preserved; recommendations are suggestions for
-human review, not adopted rules. Goal C changes no runtime mechanics to implement
-them. Read the full context in [RULES_UK](RULES_UK.md), [RULES_EN](RULES_EN.md) or
+This is the authoritative ambiguity list. Items are **unresolved** unless
+explicitly marked **resolved** below. Source wording is preserved; recommendations
+are suggestions for human review, not adopted rules. Unresolved items do not
+authorize runtime changes. Read the full context in [RULES_UK](RULES_UK.md), [RULES_EN](RULES_EN.md) or
 [COUNTRIES](COUNTRIES.md) before ruling.
 
 ## Tactic casualty modifiers
@@ -207,17 +207,16 @@ Exact full source, retained in [COUNTRIES](COUNTRIES.md):
 > **Умова:** 250>фін.
 > Виберіть країну, у якої вкрадете 25 кораблів. Витратьте на цю блискавичну операцію 50 фін.
 
-The accepted import `d12e509` and Goal B rename `ce0e812` preserve
-`romania-decision-10`: Romania pays −50 finances and a selected foreign country
-loses 25 ships after target confirmation. No Romania ship gain is defined.
-The verb “вкрадете” could imply a transfer, but the full source does not specify
-an explicit recipient gain or its regular/exempt pool. The restoration must not
-silently create that missing effect.
-**Recommendation:** confirm whether the operation destroys/removes foreign ships
-or also transfers them to Romania, and specify the receiving pool if applicable.
-**Alternatives:** retain the accepted foreign loss only; explicitly authorize
-an additional Romanian gain in a separate correction.
-**Status:** unresolved source meaning; accepted execution unchanged.
+**Status:** resolved by explicit user decision after `525afc3`.
+**Approved interpretation:** a destructive raid, not a transfer. Romania pays
+50 finances, selects one foreign country, and that country loses 25 ships when
+the deferred effect resolves. Romania receives no ships. The existing condition,
+selection, timing and strict payment rules remain; no ship-underflow policy is
+changed.
+**Implementation:** existing `config.json` → `romania-decision-10` already has
+acting-country −50 money and deferred target −25 ships, with no Romanian gain.
+`test_romania_raid_destroys_target_ships_without_romanian_gain` verifies actual
+balances, deferred timing and reload; the original narrative remains in COUNTRIES.
 
 ## Insurgents — unlimited army versus configured regular pool
 
@@ -225,22 +224,24 @@ Exact source Spirit «Мир-народам!»:
 
 > Ви не можете мати військових заводів. Ви не обмежені в кількості солдат.
 
-The accepted bootstrap and tracked starting database store
-**60 regular soldiers / 30 steel / 0 exempt soldiers**, with no country cap
-override and no modifier on `insurgents-spirit-01`. Its current manual instruction
-claims exempt soldier accounting is automatic. Generic exempt pools do exist,
-but this definition does not exempt the Insurgents' starting army or regular
-Decision gains from the global steel ratio. An isolated first Next Move with the
-configured caps reduces their regular army from 60 to 30, leaving the exempt
-pool at zero (`test_reported_insurgent_unlimited_army_conflict_is_reproducible`).
-This is an observed pre-existing rule/definition conflict, not a restoration
-regression; tests that progress with empty caps do not prove the exception.
-**Recommendation:** separately authorize a generic definition/accounting policy
-for the country-wide exemption, its trading semantics and existing armies.
-Do not silently move units between pools, change config, or migrate a runtime DB.
-**Alternatives:** an explicitly defined country-wide exemption; explicit exempt
-starting units and grants with specified handling of future regular units.
-**Status:** unresolved implementation discrepancy; full source rule retained.
+**Status:** resolved by explicit user decision after `525afc3`.
+**Approved interpretation:** effectively unlimited **regular, tradeable** soldiers;
+not cap-exempt. At least one steel is required for a significant army. Steel is
+an ordinary tradeable resource. Existing exemption pools and the manual ban on
+military factories remain unchanged.
+**Implementation:** `config.json` → `insurgents-spirit-01` uses the existing
+`division_cap_multiplier = 999.0`; the effective regular cap is `steel * 999`:
+0 steel →0, 1 →999, 30 →29,970. The starting 60 soldiers / 30 steel are unchanged.
+Ordinary Next Move modifier resolution applies the multiplier while the Spirit
+is active; deactivation restores normal caps. The previous 60→30 discrepancy
+and false exempt-pool instructions are corrected in fresh bootstrap definitions,
+MANUAL and COUNTRIES. Focused production tests cover cap enforcement, regular
+Decision/gameplay gains, trades, exemptions, other countries and deactivation.
+
+Bootstrap remains one-time installation data. The regenerated tracked baseline
+is pristine; it does not update an initialized campaign. An existing active
+database with the old Spirit definition requires a **separate authorized update**.
+No Production, Testing or Showcase runtime database is changed by this correction.
 
 ## Sweep classification
 

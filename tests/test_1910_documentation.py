@@ -54,8 +54,17 @@ def test_every_full_source_section_survives():
             key, 'Full narrative/conditions/outcomes changed; review source and supersession before updating the ledger',
             row['historical_lines'], row['superseding_correction'])
     changed = [r for r in approved if r['superseding_correction'] != 'none']
-    assert len(changed) == 5
-    assert all(r['superseding_correction'].startswith('474e4ed:') for r in changed)
+    assert len(changed) == 7
+    earlier = [r for r in changed if r['superseding_correction'].startswith('474e4ed:')]
+    assert len(earlier) == 5
+    approved_corrections = {(r['country'], r['heading']): r['superseding_correction']
+                            for r in changed if r not in earlier}
+    assert approved_corrections == {
+        ('Повстанці', '### «Мир-народам!»'):
+            'user-approved after 525afc3: regular tradeable army; steel x999; manual factory ban retained',
+        ('Румунія', '### 10. Чорноморський рейд'):
+            'user-approved after 525afc3: target loses 25 ships; Romania receives none',
+    }
 
 
 def test_all_202_accounting_blocks_match_config_and_tracked_baseline():
@@ -83,6 +92,8 @@ def test_all_202_accounting_blocks_match_config_and_tracked_baseline():
     ('Німецька імперія', '### 3. Розвиток підводних човнів', '−200 фінансів'),
     ('Франція', '### Імперія кохання', 'мінімум 5 провінцій'),
     ('Франція', '### Основні правила', 'Позика повинна бути погашена через 3 ходи.'),
+    ('Повстанці', '### «Мир-народам!»', 'Ви не обмежені в кількості солдат.'),
+    ('Румунія', '### 10. Чорноморський рейд', 'Виберіть країну, у якої вкрадете 25 кораблів.'),
 ])
 def test_content_gate_detects_meaningful_loss_with_all_headings_intact(country, heading, removed):
     original = sections((CAMPAIGN / 'COUNTRIES.md').read_text())[country, heading]
@@ -134,23 +145,3 @@ def test_general_rulebooks_retain_all_numeric_rules_and_tactics():
     with (ROOT / 'tests/fixtures/1910_rulebooks_fidelity.csv').open() as stream:
         for row in csv.DictReader(stream):
             assert digest((CAMPAIGN / row['file']).read_text()) == row['sha256']
-
-
-def test_reported_insurgent_unlimited_army_conflict_is_reproducible(tmp_path):
-    """Characterize the existing discrepancy; do not silently fix campaign rules."""
-    from bot.application.moves import MoveService
-    from bot.config import BotConfig, resource_caps_to_dict
-    from bot.database import Database, initialise_from_config
-
-    config = BotConfig(bot_token='offline-test', **json.loads((ROOT / 'config.json').read_text()))
-    database = Database(path=tmp_path / 'isolated.json', remote_mirror=None)
-    initialise_from_config(config, database)
-    before = database.snapshot()['countries']['Повстанці']
-    assert before['resources']['divisions'] == 60 and before['resources']['steel'] == 30
-    assert before['cap_exempt']['divisions'] == 0
-    MoveService(database).progress(caps=resource_caps_to_dict(config.resource_caps), expected_move=1)
-    after = database.snapshot()['countries']['Повстанці']
-    assert after['resources']['divisions'] == 30 and after['cap_exempt']['divisions'] == 0
-    question = (CAMPAIGN / 'OPEN_QUESTIONS.md').read_text()
-    assert '60 regular soldiers / 30 steel / 0 exempt soldiers' in question
-    assert 'insurgents-spirit-01' in question

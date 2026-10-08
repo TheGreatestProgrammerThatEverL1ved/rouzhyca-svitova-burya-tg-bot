@@ -91,7 +91,7 @@ actual committed outcome before applying it.
 | Belgium Decision 12 **Всесвітня виставка в Брюсселі** | Define all **participants (no limit)** and grant each +5 happiness. The bot applies Belgium −100 finances and WT −5; do not repeat them. |
 | Belgium **Ротація в уряді** | Account for its 200-finance cost; player selects only one Decision in the bot and reports the second to the **Technical Commandant (Технічний комендант)** for manual handling. |
 | Austria-Hungary / Hungary **Брати по короні**, **Віденський контроль** | Resolve Austria's conflict priority and manually revert Hungary's conflicting selection; enforce the written same-move restriction. The bot keeps independent country slots and generic ownership. Enforce Hungary's manual construction/military-factory restrictions; its unconditional factory max 2 is already automatic. |
-| UNR **В чужій тіні**, Poland **Голос знизу**, Insurgents **Мир-народам!** | Enforce political construction/ownership restrictions, and record authorized Spirit state changes where needed. Bot purchase locks are not implemented; any violation remedy is human adjudication. Generic exempt-pool accounting exists, but the Insurgent country-wide army exception is not configured; see OPEN_QUESTIONS. |
+| UNR **В чужій тіні**, Poland **Голос знизу**, Insurgents **Мир-народам!** | Enforce political construction/ownership restrictions, and record authorized Spirit state changes where needed. Bot purchase locks are not implemented; any violation remedy is human adjudication. Insurgent regular soldiers remain tradeable: active `insurgents-spirit-01` applies `division_cap_multiplier = 999.0` (steel ×999; 0 steel →0, 1 →999, 30 →29,970). Steel remains tradeable; at least one steel is needed. Exempt pools are unchanged; deactivation restores normal caps. See the resolved interpretation in OPEN_QUESTIONS. |
 | Germany **Спадщина Німецької промисловості** | Convert factories/military factories manually and enforce at most two conversions per move. |
 | Germany customs union / **Гроші — ось наша головна зброя**; Austria-Hungary **Кровні узи** | Track political membership/treaty counts and combat-linked rewards. Germany's targeted money removal is entirely manual. |
 | Austria-Hungary **Голос народів**, **Віденський вальс**, **Розширення автономії краю**, **Розподіл регіональних фінансів**, **Високі мита** | Choose/apply loyalty outcomes, four invited countries' +10 happiness and targeted tariff −125 finances. Fixed configured self/foreign effects remain automatic. |
@@ -166,3 +166,15 @@ or migrated for these corrections.
    unrelated settings. Reload an isolated copy with `remote_mirror=None` before
    declaring the operator task complete. Keep both backups; recovery/import is
    reserved for rollback, not the normal correction path.
+
+## Confirmed corrections after dossier restoration
+
+Romania Decision 10 (`romania-decision-10`) is a destructive raid: Romania pays
+50 finances and chooses one foreign country; the deferred effect removes 25 ships
+from that target and gives Romania none. Preserve the existing condition, timing,
+selection and payment rules; this confirmation changes no ship-underflow policy.
+
+Fresh 1910 bootstrap and the pristine tracked baseline include the approved
+Insurgents multiplier. Bootstrap does not migrate initialized campaigns. If an
+existing active database still has the old Spirit definition, it requires a
+separate authorized update; do not manually move soldiers into exempt pools.

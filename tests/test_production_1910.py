@@ -243,7 +243,7 @@ def test_corrected_and_intentionally_manual_definitions():
     assert bundle['spirits']['russia-spirit-01']['modifiers'] == {}
     assert bundle['spirits']['serbia-spirit-01']['modifiers'] == {}
     assert bundle['spirits']['serbia-spirit-02']['modifiers'] == {}
-    assert bundle['spirits']['insurgents-spirit-01']['modifiers'] == {}
+    assert bundle['spirits']['insurgents-spirit-01']['modifiers'] == {'division_cap_multiplier': 999.0}
     assert bundle['spirits']['austria-hungary-spirit-01']['modifiers'] == {'division_cap_multiplier':0.5}
     assert bundle['spirits']['britain-spirit-01']['modifiers'] == {'shipyard_production':2.0, 'shipyard_cost_multiplier':0.8}
     assert bundle['spirits']['usa-spirit-01']['modifiers'] == {'factory_production':2.0}
@@ -1351,3 +1351,131 @@ def test_goal_b_bootstrap_never_rewrites_an_already_installed_pre_sync_campaign(
     before, disk = database.snapshot(), database.path.read_bytes()
     assert initialise_from_config(config, reload(database)) == 'already_applied'
     assert reload(database).snapshot() == before and database.path.read_bytes() == disk
+
+
+def test_insurgents_first_move_preserves_starting_regular_army(db, config):
+    from bot.config import resource_caps_to_dict
+    from bot.domain.campaign_modifiers import resolve_effective_modifiers
+    before = db.snapshot()['countries'][COUNTRY['insurgents']]
+    assert (before['resources']['divisions'], before['resources']['steel']) == (60, 30)
+    assert before['cap_exempt'] == {'divisions': 0, 'ships': 0}
+    assert resolve_effective_modifiers(db.snapshot(), COUNTRY['insurgents'])['division_cap_multiplier'] == 999.0
+    MoveService(db).progress(caps=resource_caps_to_dict(config.resource_caps), expected_move=1)
+    after = reload(db).snapshot()['countries'][COUNTRY['insurgents']]
+    assert (after['resources']['divisions'], after['resources']['steel']) == (60, 30)
+    assert after['cap_exempt'] == before['cap_exempt']
+
+
+@pytest.mark.parametrize('steel,soldiers,expected', [(1, 999, 999), (1, 1000, 999),
+                                                    (0, 60, 0), (30, 30000, 29970)])
+def test_insurgents_next_move_enforces_approved_cap_without_changing_exempt_pool(db, steel, soldiers, expected):
+    db.commit(lambda state: state['countries'][COUNTRY['insurgents']].update(
+        resources={**state['countries'][COUNTRY['insurgents']]['resources'],
+                   'steel': steel, 'divisions': soldiers},
+        cap_exempt={'divisions': 7, 'ships': 3}))
+    MoveService(db).progress(caps=db.get_resource_caps(), expected_move=1)
+    country = reload(db).snapshot()['countries'][COUNTRY['insurgents']]
+    assert country['resources']['divisions'] == expected
+    assert country['cap_exempt'] == {'divisions': 7, 'ships': 3}
+
+
+def test_insurgents_decision_and_gameplay_gains_remain_regular(db):
+    from bot.application.trades import TradeService
+    from bot.models import Trade
+    from bot.utils import trade_to_record
+    # Decision 8 exchanges the original two factories for 40 ordinary soldiers.
+    use(db, 'insurgents', 8)
+    assert balance(db, 'insurgents', 'divisions') == 100
+    AdminResourceService(db).adjust_single(country=COUNTRY['insurgents'], resource='divisions',
+                                          delta=15, actor_id=90, caps=db.get_resource_caps())
+    assert balance(db, 'insurgents', 'divisions') == 115
+    country = db.snapshot()['countries'][COUNTRY['insurgents']]
+    assert country['cap_exempt'] == {'divisions': 0, 'ships': 0}
+    target_before = balance(db, 'germany', 'divisions')
+    trade = Trade('insurgent-volunteers', COUNTRY['insurgents'], COUNTRY['germany'],
+                  {'divisions': 10, 'steel': 29}, {},
+                  {COUNTRY['insurgents']: {18: True}, COUNTRY['germany']: {1: True}},
+                  1.0, 100.0, trade_type='silent')
+    db.upsert_trade(trade.trade_id, trade_to_record(trade))
+    assert TradeService(db, clock=lambda: 12.5).execute(trade, caps=db.get_resource_caps()).status == 'success'
+    assert balance(db, 'insurgents', 'divisions') == 105
+    assert balance(db, 'insurgents', 'steel') == 1
+    assert balance(db, 'germany', 'divisions') == target_before + 10
+    # Steel loss affects the next ordinary cap pass, without creating an exemption.
+    AdminResourceService(db).adjust_single(country=COUNTRY['insurgents'], resource='divisions', delta=1000,
+                                          actor_id=90, caps=db.get_resource_caps())
+    MoveService(db).progress(caps=db.get_resource_caps(), expected_move=2)
+    assert balance(db, 'insurgents', 'divisions') == 999
+    AdminResourceService(db).adjust_single(country=COUNTRY['insurgents'], resource='steel', delta=-1,
+                                          actor_id=90, caps=db.get_resource_caps())
+    MoveService(db).progress(caps=db.get_resource_caps(), expected_move=3)
+    assert balance(db, 'insurgents', 'divisions') == 0
+    assert reload(db).snapshot()['countries'][COUNTRY['insurgents']]['cap_exempt'] == country['cap_exempt']
+
+
+def test_insurgents_spirit_deactivation_restores_normal_cap_and_other_countries_are_unchanged(db):
+    from bot.application.spirits import SpiritService
+    from bot.domain.campaign_modifiers import resolve_effective_modifiers
+    def prepare(state):
+        for country in state['countries'].values():
+            country['resources'].update(steel=10, divisions=2000)
+    db.commit(prepare)
+    for slug in SLUGS:
+        expected = 999.0 if slug == 'insurgents' else .5 if slug == 'austria-hungary' else 1.0
+        assert resolve_effective_modifiers(db.snapshot(), COUNTRY[slug])['division_cap_multiplier'] == expected
+    MoveService(db).progress(caps=db.get_resource_caps(), expected_move=1)
+    for slug in SLUGS:
+        expected = 2000 if slug == 'insurgents' else 5 if slug == 'austria-hungary' else 10
+        assert balance(db, slug, 'divisions') == expected
+    spirit = db.snapshot()['spirits']['insurgents-spirit-01']
+    assert SpiritService(db).set_active(actor_user_id=90, spirit_id=spirit['id'], active=False,
+                                       expected_revision=spirit['revision']).status == 'updated'
+    db = reload(db)
+    assert resolve_effective_modifiers(db.snapshot(), COUNTRY['insurgents'])['division_cap_multiplier'] == 1.0
+    MoveService(db).progress(caps=db.get_resource_caps(), expected_move=2)
+    for slug in SLUGS:
+        assert balance(db, slug, 'divisions') == (5 if slug == 'austria-hungary' else 10)
+        assert db.snapshot()['countries'][COUNTRY[slug]]['cap_exempt'] == {'divisions': 0, 'ships': 0}
+
+
+def test_updated_insurgent_bootstrap_does_not_migrate_existing_campaign(db, config):
+    # Model an initialized campaign retaining the old definition and instruction.
+    old = payload()['campaign_bootstrap']['spirits']['insurgents-spirit-01']
+    old['modifiers'] = {}
+    old['manual_action'] = {'uk': 'Попередня ручна інструкція', 'en': 'Previous manual instruction'}
+    db.commit(lambda state: state['spirits'].update({old['id']: old}))
+    db = reload(db)
+    before, disk = db.snapshot(), db.path.read_bytes()
+    assert initialise_from_config(config, db) == 'already_applied'
+    assert db.snapshot() == before and db.path.read_bytes() == disk
+
+
+def test_romania_raid_destroys_target_ships_without_romanian_gain(db):
+    def prepare(state):
+        state['countries'][COUNTRY['romania']]['resources'].update(
+            money=100, ships=20, shipyards=0, factories=0)
+        state['countries'][COUNTRY['germany']]['resources'].update(ships=100, shipyards=0, oil=500)
+    db.commit(prepare)
+    assert DecisionWarService(db).select_decision(country=COUNTRY['romania'], number=10).status == 'saved'
+    assert balance(db, 'romania', 'money') == 100
+    assert balance(db, 'germany', 'ships') == 100
+    advance(db, 2)
+    assert balance(db, 'romania', 'money') == 50
+    assert balance(db, 'romania', 'ships') == 20
+    assert balance(db, 'germany', 'ships') == 100  # Deferred until target confirmation.
+    db = reload(db)
+    pending = request(db, 'romania', 10)
+    binding = ResolutionService(db).edit_proposal(resolution_id=pending['id'],
+        expected_revision=pending['revision'], actor_user_id=9,
+        slot_binding='target', target_country=COUNTRY['germany'])
+    assert binding.status == 'updated'
+    assert balance(db, 'germany', 'ships') == 100
+    assert respond(db, binding.resolution, 'confirm', 9).status == 'resolved'
+    assert balance(db, 'germany', 'ships') == 75
+    assert balance(db, 'romania', 'ships') == 20
+    assert balance(db, 'romania', 'money') == 50
+    assert len(uses(db.snapshot(), country=COUNTRY['romania'])) == 1
+    after = db.snapshot()
+    assert reload(db).snapshot() == after
+    assert respond(db, binding.resolution, 'confirm', 9).status == 'already_resolved'
+    assert db.snapshot() == after

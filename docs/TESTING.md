@@ -29,7 +29,7 @@ Select relevant tests while editing, then run the full suite for substantial
 changes. Production source-fidelity tests protect exact configured country/Decision/
 Spirit display text, inventory/IDs and accepted behavior. The complete canonical
 dossier has a separate gate in `test_1910_documentation.py`: all 354 historical
-sections, five documented correction overlays, 202 complete accounting bundles,
+sections, five historical correction overlays plus two user-approved annotations after `525afc3`, 202 complete accounting bundles,
 manual instructions, both general rulebooks and campaign links/headings. The three
 `tests/fixtures/1910_*_fidelity.csv` ledgers distinguish full source prose from
 compact bot descriptions. Numeric and narrative deletion probes retain headings

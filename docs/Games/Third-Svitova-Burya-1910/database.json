@@ -10400,8 +10400,8 @@
     },
     "insurgents-spirit-01": {
       "manual_action": {
-        "uk": "Узгоджуйте з Адміном заборону військових заводів; бот не блокує такі покупки. Облік солдатів поза лімітом автоматичний.",
-        "en": "Coordinate the military-factory prohibition with the Admin; the bot does not block such purchases. Cap-exempt soldier accounting is automatic."
+        "uk": "Узгоджуйте з Адміном заборону військових заводів; бот не блокує такі покупки. Солдати залишаються звичайними й придатними до торгівлі: активний дух множить ліміт заліза на 999. Потрібна щонайменше 1 одиниця заліза; при 0 заліза ліміт звичайних солдатів дорівнює 0.",
+        "en": "Coordinate the military-factory prohibition with the Admin; the bot does not block such purchases. Soldiers remain regular and tradeable: the active Spirit multiplies the steel cap by 999. At least 1 steel is required; at 0 steel the regular soldier cap is 0."
       },
       "id": "insurgents-spirit-01",
       "revision": 1,
@@ -10409,7 +10409,9 @@
       "name": "«Мир-народам!»",
       "description": "Ви не можете мати військових заводів. Ви не обмежені в кількості солдат.",
       "active": true,
-      "modifiers": {}
+      "modifiers": {
+        "division_cap_multiplier": 999.0
+      }
     },
     "insurgents-spirit-02": {
       "manual_action": {

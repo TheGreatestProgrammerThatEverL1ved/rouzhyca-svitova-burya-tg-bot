@@ -7,15 +7,17 @@ Audit starting HEAD / fetched `origin/features-for-1910`:
 `6ec233b9adf605c6490eb37539f6c63a00cb3b0f`,
 `docs/Games/Third-Svitova-Burya-1910/COUNTRIES.md`, verified Git blob
 `8c7d49ecb33c6653b73d919828c2d52c93e927fa`.
-This report accompanies the restoration commit; that commit is its delivery HEAD.
+Restoration was delivered at `525afc3`. The bounded corrections below follow
+that protected complete source; the restoration validation is retained as history.
 
 Precedence: confirmed later corrections → accepted definitions/corrections →
 complete historical prose → other authoritative operator/rule documents.
 `bb394b859e68e515edf97109b0b27bd1eaff571b` removed automatic effects, conditions,
 limits and parts of narrative when adapting compact bot display descriptions.
 That display adaptation did not authorize shortening the canonical rulebook.
-Only `474e4ed18911684d522cff9da0c08813debd764e` subsequently changed the dossier's
-rules. Its five corrections are applied over the complete historical source.
+Before restoration, `474e4ed18911684d522cff9da0c08813debd764e` changed five dossier
+rules. Those five overlays remain, followed by the two user-approved annotations
+after `525afc3` described below.
 `f75ccff` changes execution underflow policy, not the 1910 amounts.
 
 All **354 historical sections**, including **18 country dossiers, 202 ordered
@@ -37,7 +39,9 @@ Whitespace-normalized hashes cover **all text**, not only headings or numbers.
 An intentional future edit requires source review before updating this ledger.
 [The separate display ledger](../../../tests/fixtures/1910_display_fidelity.csv)
 protects exact existing bot description bytes for 18 countries, 202 Decisions
-and 38 executable Spirits. Config and the tracked databases are unchanged.
+and 38 executable Spirits. The bot description bytes remain unchanged by the two later corrections; only
+the Insurgents Spirit modifier and UK/EN manual fields change in config and the
+regenerated pristine 1910 baseline.
 
 ## Country coverage
 
@@ -104,6 +108,33 @@ example; every source-defined troop exemption and manual production ban.
 | Current config and tracked 1910 database | Same starting balances/extras/caps/access, stable IDs, 202 Decisions, 38 Spirits, 15 Triggers, 9 Deals. Baseline normalization adds empty legacy delta maps and neutral modifier defaults; these are not gameplay conflicts. All Decision accounting blocks checked against both sources; baseline reproducibility separately checked |
 | Current Showcase seed, runtime manager, Test Mode tests and ignore rules | Normal, lazy Testing, lazy Showcase are independent files. Runtime creation does not put files on GitHub. Tracked starting sources are templates. No runtime database or real ID imported/committed |
 
+## Resolved corrections after `525afc3`
+
+Both ambiguities are **resolved** by explicit user decisions. Their original
+historical narratives remain intact in COUNTRIES; exactly two section-ledger
+canonical hashes and correction references are updated. Historical line ranges,
+historical hashes, the other 352 canonical sections, all five earlier overlays
+and the separate display/rulebook fixtures remain unchanged. The whole-campaign
+mechanics fingerprint now explicitly asserts the approved Spirit multiplier and
+reverses only that additional field in its comparison copy, retaining its
+historical digest to reject unrelated drift.
+
+| Resolved source meaning | Approved behavior / implementation reference |
+| --- | --- |
+| [Insurgent army](OPEN_QUESTIONS.md#insurgents--unlimited-army-versus-configured-regular-pool) | `config.json` → active `insurgents-spirit-01`: `division_cap_multiplier = 999.0`, ordinary steel ×999 cap (0 →0; 1 →999; 30 →29,970). Original 60 soldiers remain regular and tradeable, including Decision/gameplay gains; steel remains tradeable; exemption pools unchanged. Normal modifier resolution removes the multiplier on deactivation. Military-factory prohibition remains manual. |
+| [Romania 10](OPEN_QUESTIONS.md#romania-decision-10--stolen-ships-and-recipient) | `romania-decision-10` already implements the approved destructive raid: −50 finances to Romania, one foreign target loses 25 ships on deferred confirmation, no Romanian gain. Condition, target workflow, timing, payment and ship-underflow semantics unchanged. |
+
+Focused production tests exercise actual Next Move caps, regular gains/trading,
+steel loss, all other countries, Spirit deactivation/reload, and Romanian balances
+before/after target confirmation. The old bug characterization is replaced by
+approved-behavior coverage; the 354-section completeness gate remains intact.
+
+The isolated builder regenerates only the pristine tracked 1910 database.
+Bootstrap is one-time installation data and never migrates an initialized
+campaign. An existing active database retaining the old Insurgents definition
+requires a **separate authorized update**. No runtime Production/Testing/Showcase
+file, player ID, credential or live service is part of this correction.
+
 ## Remaining source conflicts
 
 These are **unresolved**, not omissions from the restored dossier. Recommendations
@@ -126,8 +157,6 @@ mechanics correction needs a separate authorized task.
 | [USA goal](OPEN_QUESTIONS.md#usa--national-goal-boolean-grouping) | Money/WT/army/happiness Boolean grouping unspecified; human scoring |
 | [France colonies](OPEN_QUESTIONS.md#france--імперія-кохання-colony-control-threshold) | Exact 50% boundary and partial/whole colony loss unclear; manual reward |
 | [Other underflow](OPEN_QUESTIONS.md#underflow-convention-for-other-unflagged-losses) | Unflagged penalties vs costs, including five named Trigger cases; retain strict policy |
-| [Insurgent army](OPEN_QUESTIONS.md#insurgents--unlimited-army-versus-configured-regular-pool) | Observed starting regular 60/steel 30/exempt 0 becomes regular 30 on first move with configured caps, despite unlimited-army source and display instruction. No corrective policy inferred |
-| [Romania 10](OPEN_QUESTIONS.md#romania-decision-10--stolen-ships-and-recipient) | “steal 25 ships” vs accepted target loss only; no specified Romania gain/pool. Newly made explicit by this full-prose audit |
 
 Material differences also include intentionally manual automatic-looking rules:
 USA per-factory steel/oil; Belgium second Decision; Hungary Vienna restrictions;
@@ -138,9 +167,9 @@ price edit. Belgium conference success WT −15 is the **total** outcome; the bo
 −5 is already counted, so only the manual remainder is applied. No source effect
 is silently turned into a new automatic mechanic.
 
-## Validation and stop boundary
+## Historical restoration validation at `525afc3`
 
-Executed validation:
+Executed for the earlier restoration (not results for the later correction):
 
 | Check | Actual result |
 | --- | --- |
@@ -162,9 +191,32 @@ starting resources, IDs and accepted behavior. Numeric/flavor deletion probes
 prove that retaining all headings cannot bypass the content gate. Campaign
 Markdown links/anchors/headings and both entire general rulebooks are checked.
 
-This task changes documentation and hermetic verification only. No config,
+The earlier restoration changed documentation and hermetic verification only. No config,
 tracked seed/database, runtime mechanics, Production/Testing/Showcase state,
 Telegram IDs, live Telegram/R2/Heroku, deployment, merge or player import is
 changed. Delivery is a commit pushed to `features-for-1910`, followed by a stop
 for independent review. Live deployment/Telegram behavior and the later Production
 CSV import remain outside this audit.
+
+## Validation of the two approved corrections
+
+| Check | Actual result |
+| --- | --- |
+| Focused production, documentation, bootstrap and baseline suites | **263 passed in 109.22s**; the strengthened active/deactivated country-cap check also passed separately |
+| Targeted correction/fidelity checks | **25 passed in 16.60s**, plus **1 passed in 2.16s** for the strengthened country-cap check |
+| Display plus documentation suites after fingerprint correction | **29 passed in 22.98s**; historical whole-campaign digest unchanged |
+| Final full hermetic `.venv/bin/python -m pytest -q --tb=short` | **1,948 passed in 263.48s** |
+| Isolated baseline builder `--write`, then verification | Reproduced SHA-256 `7fadc075d6fd929e5042cb4f11dab9f50a21d22fe36e78982bb88791b3e52e33`; inventory **18/202/38/15/9** |
+| Structural config/baseline comparison | Only `insurgents-spirit-01` modifier and UK/EN manual fields differ; all country values and other definitions unchanged |
+| Fidelity ledger/source comparison | All 354 historical identities, line ranges and hashes preserved; exactly two canonical correction rows changed; both original narratives retained |
+| Compileall; offline tracked JSON/config validation; `git diff --check` | Passed; config loads without rewriting, with dotenv disabled and dummy credentials |
+
+The initial new repeat-confirmation assertion expected `stale_revision`; existing
+resolution behavior correctly returns `already_resolved`. The assertion was
+corrected without changing execution. The first full run passed 1,947 tests and
+found one mechanics-fingerprint assertion still expecting the old Spirit. It now
+asserts the approved modifier before restoring the old value only for the
+historical comparison; the digest remains unchanged. All validation is hermetic;
+live Telegram/deployment and an existing campaign update remain unperformed.
+Delivery stops after pushing this bounded correction to `features-for-1910`
+for independent review, without merging or beginning another phase.

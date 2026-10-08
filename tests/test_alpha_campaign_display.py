@@ -259,8 +259,12 @@ def test_campaign_mechanics_exactly_match_authorized_start():
     assert belgium['name'] == 'Горіть у пеклі, смертливі Боші!'
     unlock = value['trigger_definitions']['usa-trade-unlock']
     assert unlock['source'] == {'kind': 'opening_move', 'country': COUNTRY['usa'], 'move': 4}
-    # Reverse only the four confirmed fields in this comparison copy. Keep the
+    insurgents = value['spirits']['insurgents-spirit-01']
+    assert insurgents['modifiers'] == {'division_cap_multiplier': 999.0}
+    # Reverse only the four earlier confirmed fields and the user-approved
+    # Insurgents modifier after 525afc3 in this comparison copy. Keep the
     # complete 6ec233b fingerprint to detect any unrelated definition drift.
+    insurgents['modifiers'] = {}
     britain['resources'].update(money=125, factories=1)
     belgium['name'] = 'Горіть у пеклі, спердливі Боші!'
     unlock['source']['move'] = 5
