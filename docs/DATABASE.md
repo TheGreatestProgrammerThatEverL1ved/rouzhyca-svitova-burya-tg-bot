@@ -30,6 +30,17 @@ to the active database identity. Mode/reset mutation rechecks current SysAdmin
 authority. All storage paths are checked for aliasing, including symlinks,
 hard links and backup collisions, before switching/resetting.
 
+Constructing the runtime manager does not create either sandbox JSON or its
+baseline. On the first confirmed switch to Testing, if its file does not exist,
+the manager builds pristine 1910 definitions from its deep-copied bootstrap,
+saves the independent baseline and atomically writes a **real separate JSON
+file** at `data/testing_database.json` on the runtime filesystem. It starts with
+no player accounts or country assignments; the switching SysAdmin is recorded in
+its SysAdmin list. Normal accounts, pending work and progression are never cloned.
+Later switches load the existing Testing file, retaining its own test accounts.
+Tests use temporary sibling paths and prove disk creation, reload, definition
+and nested-state isolation in `test_test_mode.py`.
+
 A sandbox reset first saves its own full backup, then replaces only that sandbox
 with pristine state, retaining current SysAdmins. Backup/baseline/replacement
 save failures leave active state and generation unchanged. Loading/bootstrap do
@@ -95,6 +106,10 @@ Already tracked files remain tracked despite ignore rules; review the staged dif
 and `git ls-files` before every data-related commit. Never force-add live snapshots,
 accounts, credentials or history. Keep real Production backups in private operator
 storage with their own retention policy, separately from this Git template.
+
+Creating an ignored runtime file locally or on a host does not publish it to
+GitHub. Only the committed 1910 starting artifact and fictional Showcase seed
+listed above are visible there; neither is an active runtime database.
 
 ## Aggregate layout
 
@@ -170,7 +185,7 @@ modifier keys may survive but are inert.
 
 Decision `number` is a display selector; stable `id` and positive `revision`
 protect references. `max_uses: 0` is unlimited; default is one. Definitions carry
-full narrative and conditions, legacy deltas, typed effects and optional targets,
+bot display prose and conditions, legacy deltas, typed effects and optional targets,
 player branches, approval stages and terminal resolution effects. Normal capacity
 is one selected Decision per country per move. Consumption history stores the
 accepted definition/use identity; later edits or deletion do not erase that use.

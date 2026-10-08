@@ -200,6 +200,48 @@ blocks recurring income.
 blocks it; only a lost colony blocks it.
 **Status:** unresolved; territory-based rewards remain manual.
 
+## Romania Decision 10 — stolen ships and recipient
+
+Exact full source, retained in [COUNTRIES](COUNTRIES.md):
+
+> **Умова:** 250>фін.
+> Виберіть країну, у якої вкрадете 25 кораблів. Витратьте на цю блискавичну операцію 50 фін.
+
+The accepted import `d12e509` and Goal B rename `ce0e812` preserve
+`romania-decision-10`: Romania pays −50 finances and a selected foreign country
+loses 25 ships after target confirmation. No Romania ship gain is defined.
+The verb “вкрадете” could imply a transfer, but the full source does not specify
+an explicit recipient gain or its regular/exempt pool. The restoration must not
+silently create that missing effect.
+**Recommendation:** confirm whether the operation destroys/removes foreign ships
+or also transfers them to Romania, and specify the receiving pool if applicable.
+**Alternatives:** retain the accepted foreign loss only; explicitly authorize
+an additional Romanian gain in a separate correction.
+**Status:** unresolved source meaning; accepted execution unchanged.
+
+## Insurgents — unlimited army versus configured regular pool
+
+Exact source Spirit «Мир-народам!»:
+
+> Ви не можете мати військових заводів. Ви не обмежені в кількості солдат.
+
+The accepted bootstrap and tracked starting database store
+**60 regular soldiers / 30 steel / 0 exempt soldiers**, with no country cap
+override and no modifier on `insurgents-spirit-01`. Its current manual instruction
+claims exempt soldier accounting is automatic. Generic exempt pools do exist,
+but this definition does not exempt the Insurgents' starting army or regular
+Decision gains from the global steel ratio. An isolated first Next Move with the
+configured caps reduces their regular army from 60 to 30, leaving the exempt
+pool at zero (`test_reported_insurgent_unlimited_army_conflict_is_reproducible`).
+This is an observed pre-existing rule/definition conflict, not a restoration
+regression; tests that progress with empty caps do not prove the exception.
+**Recommendation:** separately authorize a generic definition/accounting policy
+for the country-wide exemption, its trading semantics and existing armies.
+Do not silently move units between pools, change config, or migrate a runtime DB.
+**Alternatives:** an explicitly defined country-wide exemption; explicit exempt
+starting units and grants with specified handling of future regular units.
+**Status:** unresolved implementation discrepancy; full source rule retained.
+
 ## Sweep classification
 
 Question marks in Decision titles and rhetorical flavor are preserved, not treated

@@ -17,6 +17,7 @@ Run from the repository root with the installed Python 3.12 environment:
 .venv/bin/python -m pytest -q tests/test_decision_selection_privacy.py tests/test_application_services.py tests/test_structured_conditions.py tests/test_decision_history_moves.py
 .venv/bin/python -m pytest -q tests/test_showcase_mode.py tests/test_campaign_baselines.py
 .venv/bin/python scripts/build_1910_baseline.py
+.venv/bin/python -m pytest -q tests/test_1910_documentation.py
 .venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
 .venv/bin/python -m pytest -q tests/test_phase6_architecture.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_admin_help.py tests/test_alpha_navigation.py
 .venv/bin/python -m pytest -q tests/test_game_simulation.py tests/test_modern_game_simulation.py tests/test_sysadmin_self_test.py
@@ -25,9 +26,16 @@ Run from the repository root with the installed Python 3.12 environment:
 ```
 
 Select relevant tests while editing, then run the full suite for substantial
-changes. Production source-fidelity tests compare all canonical country/Decision/
-Spirit display text with the bootstrap, exact inventory/IDs and accepted behavior;
-path migrations must retain those assertions. Bootstrap/Test Mode suites check
+changes. Production source-fidelity tests protect exact configured country/Decision/
+Spirit display text, inventory/IDs and accepted behavior. The complete canonical
+dossier has a separate gate in `test_1910_documentation.py`: all 354 historical
+sections, five documented correction overlays, 202 complete accounting bundles,
+manual instructions, both general rulebooks and campaign links/headings. The three
+`tests/fixtures/1910_*_fidelity.csv` ledgers distinguish full source prose from
+compact bot descriptions. Numeric and narrative deletion probes retain headings
+while proving that missing rules fail the content gate. Review source provenance
+before updating any ledger; path migrations must retain these assertions.
+Bootstrap/Test Mode suites check
 fresh/existing state, receipts, reload, reset and isolation. Architecture tests
 protect imports/composition, routes and callback-expression inventory; i18n/Help
 and routed tests protect both languages, placeholders, input examples and byte/

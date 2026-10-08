@@ -10,6 +10,7 @@
 | [COUNTRIES](COUNTRIES.md) | Full country/faction dossier: goals, starting resources, Spirits, Decisions, diplomacy and narrative |
 | [MANUAL](MANUAL.md) | Scannable human/operator responsibilities |
 | [OPEN_QUESTIONS](OPEN_QUESTIONS.md) | Unresolved source meanings; no recommended interpretation is an adopted rule |
+| [RECONCILIATION](RECONCILIATION.md) | Full-source restoration evidence, country/Decision coverage and current conflicts |
 
 Current configured inventory: **18 countries/factions, 202 Control Decisions,
 38 Spirits, 15 Triggers and 9 Deals**. The Spirit count includes 36 dossier Spirits
@@ -21,9 +22,11 @@ humans decide combat, map, diplomacy, independence and other contextual outcomes
 Goal B is the independently accepted campaign synchronization checkpoint
 (**PASS**, `ce0e81203d4f24678bc1dac2e2453c1a15e9e96b`). Goal C consolidates these
 sources and corrects presentation while preserving that implementation baseline.
-Accepted sign/cap corrections have been applied directly to the dossier; it no
-longer requires a separate correction ledger. Mirrored config changes are text
-only. The runtime bundle is an initializer, not a second editable rulebook.
+Accepted sign/cap corrections have been applied directly to the dossier. The
+complete historical prose, with later confirmed corrections, is preserved beside
+labelled current accounting notes for every Decision. Compact configured display
+text is checked separately from complete rulebook content. The runtime bundle
+is an initializer, not a second editable rulebook.
 
 A validated pristine [database baseline](database.json) is now generated from the
 accepted bootstrap for future Production preparation. It preserves the current

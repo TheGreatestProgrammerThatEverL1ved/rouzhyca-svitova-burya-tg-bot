@@ -142,6 +142,40 @@ def test_restart_defaults_normal_and_retains_testing_data(tmp_path):
     assert restarted.testing.snapshot()["countries"]["Testing"]["resources"]["money"] == 777
 
 
+def test_testing_first_switch_creates_real_file_without_normal_players_or_shared_state(tmp_path):
+    manager, app, _ = _environment(tmp_path, accepted=True)
+    before, disk = manager.normal.snapshot(), manager.normal.path.read_bytes()
+    assert before['players'] and before['countries']['Normal']['players']
+    assert manager.testing is None
+    assert not manager.testing_path.exists() and not manager.baseline_path.exists()
+    assert not manager.showcase_path.exists()
+    captured = manager.bootstrap_config.copy(deep=True)
+    manager.switch(app, mode='testing', actor_user_id=91)
+    testing = manager.testing
+    assert testing.path == tmp_path / 'testing_database.json'
+    assert testing.path.is_file() and manager.baseline_path.is_file()
+    fresh = json.loads(testing.path.read_text())
+    assert fresh == testing.snapshot()
+    assert fresh['players'] == {}
+    assert all(not c['players'] for c in fresh['countries'].values())
+    assert fresh['sysadmins'] == [91]
+    assert fresh['event_facts'] == fresh['trigger_occurrences'] == {}
+    assert testing.remote_mirror is None and testing._store._remote_worker is None
+    testing.register_player(123)
+    testing.add_player_country(123, 'Великобританія')
+    testing.upsert_control_decision('Великобританія', {'number': 1, 'description': 'Testing-only edit'})
+    testing.commit(lambda state: state['countries']['Великобританія']['resources'].update(money=777))
+    assert manager.normal.snapshot() == before and manager.normal.path.read_bytes() == disk
+    assert manager.bootstrap_config == captured
+    manager.switch(app, mode='normal', actor_user_id=91)
+    manager.normal.commit(lambda state: state['countries']['Normal']['resources'].update(money=999))
+    assert testing.snapshot()['countries']['Великобританія']['resources']['money'] == 777
+    reloaded = Database(path=testing.path, remote_mirror=None)
+    assert reloaded.snapshot() == testing.snapshot()
+    assert reloaded.snapshot()['control_decisions']['Великобританія'][0]['description'] == 'Testing-only edit'
+    assert not manager.showcase_path.exists()
+
+
 def test_isolated_storage_never_discovers_or_uploads_to_normal_remote(tmp_path, monkeypatch):
     mirror = SimpleNamespace(download_to_file=Mock(return_value=False), upload_file=Mock(return_value=True))
     manager, app, _ = _environment(tmp_path, mirror=mirror)

@@ -1,5 +1,7 @@
 """Source fidelity and hermetic startup/behavior of the actual production bundle."""
 from copy import deepcopy
+import csv
+import hashlib
 import importlib
 import json
 from pathlib import Path
@@ -115,6 +117,8 @@ def source_sections():
 
 
 def source_display(text):
+    text = text.split('#### Облік у боті', 1)[0]
+    text = re.sub(r'^Облік у боті: .*\n?', '', text, flags=re.M)
     manual = {}
     for language, marker in (("uk", "Ручна дія (UK)"), ("en", "Manual action (EN)")):
         match = re.search(r'^\*\*' + re.escape(marker) + r':\*\* (.+)$', text, flags=re.M)
@@ -122,6 +126,15 @@ def source_display(text):
             manual[language] = match[1]
     prose = re.sub(r'^\*\*(?:Ручна дія \(UK\)|Manual action \(EN\)):\*\* .*\n?', '', text, flags=re.M)
     return re.sub(r'\n{3,}', '\n\n', prose).strip(), manual
+
+
+def assert_configured_display(kind, identity, description):
+    # The full offline rules include mechanics rendered separately by the bot.
+    # Preserve exact accepted UI text independently; completeness has its own
+    # section-by-section provenance gate in test_1910_documentation.py.
+    with (ROOT / 'tests/fixtures/1910_display_fidelity.csv').open() as stream:
+        rows = {(r['kind'], r['id']): r['description_sha256'] for r in csv.DictReader(stream)}
+    assert hashlib.sha256(description.encode()).hexdigest() == rows[kind, identity]
 
 def test_production_inventory_and_full_text():
     data = payload()
@@ -140,7 +153,7 @@ def test_production_inventory_and_full_text():
         intro, ds = body.split('## Контрольні рішення', 1)
         for heading in ('Національна мета','Стартові ресурси'):
             intro = re.sub('## '+heading+r'\n.*?(?=\n## |\Z)','',intro,flags=re.S)
-        assert country['description'] == source_display(intro)[0]
+        assert_configured_display('country', name, country['description'])
         assert country['national_goal'] == body.split('## Національна мета\n', 1)[1].split('\n## ', 1)[0].strip()
         assert country['flag'] and country['cap_exempt'] == {'divisions': 0, 'ships': 0}
         assert country['can_trade'] is (slug != 'usa')
@@ -152,7 +165,8 @@ def test_production_inventory_and_full_text():
         assert [d['number'] for d in entries] == list(range(1, count + 1))
         for d, n, title, text in zip(entries, headings[1::3], headings[2::3], headings[3::3]):
             prose, manual = source_display(text)
-            assert (d['number'], d['name'], d['description']) == (int(n), title, prose)
+            assert (d['number'], d['name']) == (int(n), title)
+            assert_configured_display('decision', d['id'], d['description'])
             assert d.get('manual_action', {}) == manual
             expected_id = 'belgium-decision-14' if (slug, int(n)) == ('belgium', 13) else f'{slug}-decision-{int(n):02}'
             assert d['id'] == expected_id
@@ -162,7 +176,8 @@ def test_production_inventory_and_full_text():
         for i, (title, text) in enumerate(zip(headings[1::2], headings[2::2]), 1):
             spirit = bundle['spirits'][f'{slug}-spirit-{i:02}']
             prose, manual = source_display(text)
-            assert (spirit['country'], spirit['name'], spirit['description']) == (name, title, prose)
+            assert (spirit['country'], spirit['name']) == (name, title)
+            assert_configured_display('spirit', spirit['id'], spirit['description'])
             assert spirit.get('manual_action', {}) == manual
     assert len(ids) == 202 and len(set(ids)) == 202
     for collection in ('spirits', 'trigger_definitions'):

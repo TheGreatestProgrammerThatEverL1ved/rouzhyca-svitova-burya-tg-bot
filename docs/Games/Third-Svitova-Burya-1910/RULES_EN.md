@@ -200,6 +200,10 @@ If a specific war lasts for more than **3 turns**, then starting on the **4th tu
 
 **Bot relevance:** this penalty should be applied automatically; players/admins should not have to count it manually.
 
+Accepted accounting clarification: overlapping long wars do not stack this
+penalty; a country receives one −7% happiness penalty per move. A new war after
+peace has its own age; reload preserves the existing move-based age.
+
 **Bot relevance:** **do not automate battle resolution**. The bot does not judge tactics, strategy, fronts, casus belli, or winners. After a military/Chief Commander has made a ruling, the bot may be instructed to apply the resulting casualties or other resource/state changes.
 
 ## XII. Battle tactics

@@ -1,8 +1,10 @@
 # 1910 operator manual
 
-Use [COUNTRIES](COUNTRIES.md) for narrative and manual consequences, and the
-structured campaign definitions/results for automatic conditions and effects.
-The 202 Decision descriptions omit duplicated automatic mechanics. Dossier
+Use [COUNTRIES](COUNTRIES.md) for the complete rules, including automatic and
+manual conditions and effects. Each of its 202 Decisions includes the original
+full prose and a labelled account of current bot execution. The compact bot
+descriptions render configured effects separately; they do not replace the
+canonical dossier. Dossier
 `Ручна дія (UK)` / `Manual action (EN)` entries map to the optional localized
 `manual_action` field; 🟡 in player lists/details marks these interventions
 separately from Decision availability/selection. Instructions appear in details
@@ -89,7 +91,7 @@ actual committed outcome before applying it.
 | Belgium Decision 12 **Всесвітня виставка в Брюсселі** | Define all **participants (no limit)** and grant each +5 happiness. The bot applies Belgium −100 finances and WT −5; do not repeat them. |
 | Belgium **Ротація в уряді** | Account for its 200-finance cost; player selects only one Decision in the bot and reports the second to the **Technical Commandant (Технічний комендант)** for manual handling. |
 | Austria-Hungary / Hungary **Брати по короні**, **Віденський контроль** | Resolve Austria's conflict priority and manually revert Hungary's conflicting selection; enforce the written same-move restriction. The bot keeps independent country slots and generic ownership. Enforce Hungary's manual construction/military-factory restrictions; its unconditional factory max 2 is already automatic. |
-| UNR **В чужій тіні**, Poland **Голос знизу**, Insurgents **Мир-народам!** | Enforce political construction/ownership restrictions, and record authorized Spirit state changes where needed. Bot purchase locks are not implemented; any violation remedy is human adjudication. Insurgent military exemption accounting is already automatic. |
+| UNR **В чужій тіні**, Poland **Голос знизу**, Insurgents **Мир-народам!** | Enforce political construction/ownership restrictions, and record authorized Spirit state changes where needed. Bot purchase locks are not implemented; any violation remedy is human adjudication. Generic exempt-pool accounting exists, but the Insurgent country-wide army exception is not configured; see OPEN_QUESTIONS. |
 | Germany **Спадщина Німецької промисловості** | Convert factories/military factories manually and enforce at most two conversions per move. |
 | Germany customs union / **Гроші — ось наша головна зброя**; Austria-Hungary **Кровні узи** | Track political membership/treaty counts and combat-linked rewards. Germany's targeted money removal is entirely manual. |
 | Austria-Hungary **Голос народів**, **Віденський вальс**, **Розширення автономії краю**, **Розподіл регіональних фінансів**, **Високі мита** | Choose/apply loyalty outcomes, four invited countries' +10 happiness and targeted tariff −125 finances. Fixed configured self/foreign effects remain automatic. |
