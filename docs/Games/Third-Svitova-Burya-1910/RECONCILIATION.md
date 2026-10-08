@@ -1,5 +1,112 @@
 # Complete 1910 dossier reconciliation
 
+## Separate human rulebook and synchronization
+
+This documentation task starts from fetched/local HEAD
+`7d9c6c2ce72040feec2fb0cd86e73cff572155fa`. The historical blob identified below
+was recovered from Git and compared with the current complete technical dossier, the accepted
+correction commits, current config, pristine baseline, general rules and manual.
+The comparison uses the precedence below; no gameplay definitions or state change.
+
+| Document | Verified content and presentation |
+| --- | --- |
+| Historical `6ec233b` / blob `8c7d49e…` | 3,022 lines; foundation for the Ukrainian organization, headings, narrative, jokes, goals, diplomacy and complete country rules. Earlier sign/cap/Goal B corrections are already incorporated here. Five later corrections supersede historical text; two later rulings clarify it. |
+| [COUNTRIES_HUMAN](COUNTRIES_HUMAN.md) | 3,368 lines / 168,597 UTF-8 bytes. Separate, complete Ukrainian player/administrator rulebook; all 354 section identities, 18 countries, 202 ordered Decisions and 36 dossier Spirits. Original prose remains contiguous in each section except five reviewed paragraph adaptations. Natural explanations retain accepted response timing, manual consequences and unresolved-question links; no accounting blocks, internal IDs, hashes or schemas. |
+| [COUNTRIES](COUNTRIES.md) | Technical/agent reference retains every country section byte-for-byte and all 202 accounting blocks. Only three navigation/synchronization lines are added to its introduction. The existing ledger changes only that introduction's canonical hash; all historical hashes, country hashes and correction references remain unchanged. |
+
+Four of the five paragraph adaptations translate existing implementation wording
+into player language without changing a rule: Ottoman manual removal/zero-floor
+expiry, Belgium's manually handled second Decision, Poland's requested-positive
+happiness/purchased-construction counting and Italy's purchased-factory counting.
+The fifth replaces Romania's misleading “steal” sentence with the approved target
+loss, retaining the full 25-ship / 50-finance raid and its narrative. The Insurgent
+“unlimited” wording is preserved with the approved ordinary-army ×999 explanation.
+No historical flavor is deleted outside the approved destructive-raid wording.
+
+### Complete retained correction inventory
+
+The first rows already exist in the historical foundation; the later rows are
+applied or clarified in the human version. They also remain complete in the
+technical version, sometimes alongside its more explicit accounting annotations.
+All numeric signs, recipients, conjunctions and manual boundaries are retained.
+
+| Accepted evidence | Rules retained in both versions |
+| --- | --- |
+| `13b9764`, `6ec233b` and source-correction history | Remove UNR/Hungary political steel bounds. Only AH steel max 200, Belgium steel max 100, Poland steel max 85 and Hungary factories max 2 remain unconditional country bounds; existing ratio caps remain separate. |
+| `a8eb833`, earlier source correction | Germany 3 costs 100 finances and 30 ships; all France/Britain/USA losses and WT +10 retained. Germany 16 gives UNR −15 happiness, Germany +10 happiness/+150 finances and removes the UNR Spirit, with manual political prerequisites/consequences. |
+| `a41d499` | AH 3 loses 30 combined Bosnian/Croatian loyalty. AH 10 requires Germany's approval: Hungary −75 finances/−10 happiness, AH +75 finances, Germany +125 finances; no extra Germany happiness or AH loyalty. |
+| Earlier corrected source / `d12e509` | Russia 7 gives UNR −15 happiness/−50 finances. Ottoman 5 gives −10 happiness/−50 finances/+25 soldiers; Ottoman 6 has both complete corrected signed alternatives. |
+| `d12e509` | Ottoman move-8 factory/military-factory losses each stop at zero and still end the Spirit. Unnamed-Decision removal stays manual; Decision 1 does not remove it. UNR 5 gives 40 **regular** soldiers after AH approval. |
+| Earlier source / `ce0e812` | Britain title «Реконструкція флоту», Influence 50, bands 0–39/40–89/90–100, exchanges 1:1; removed 1:1.5 does not return. Intelligence is unlimited-use: uses 1–2 cost 150 finances **and** 15 influence; uses 3+ cost 100 **and** 10 through manual price handling. |
+| Earlier source / `ce0e812` | Romania 2 keeps +5 happiness without the obsolete repression penalty. Sale of each infrastructure after the sixth yields 150 rather than 100 finances. Peaceful political treaties give exactly one of +50 finances/+5 happiness/+10 soldiers, at most twice/move, manually. Decision 10 is «Чорноморський рейд». |
+| Complete corrected source / current manual | France retains the entire World Lender table (100→150, 200→275, 300→400, 500→650; onward-loan bonuses 50/100/125/125), one loan per two moves, one outstanding loan, three-move repayment, −20 happiness default and additional factory losses for 300/500 loans; factory price 250. Decision 6’s distinct 500 / same amount / five moves / another loan wording remains a flagged manual contract conflict, not silently harmonized. |
+| Earlier source / accepted Deal | Serbia exchanges 20 happiness +100 finances for 20 soldiers outside the steel cap at manual 50% combat effectiveness; no per-move/per-game limit. |
+| Earlier corrected source / `ce0e812` | Greece's French mission is separate Decision 5. Greece 8 checks WT >50, costs 10 happiness and gives manual worldwide 50% infrastructure output with the still-unresolved Greek wartime exception. Greece 12 needs Britain approval: Britain −150 finances/+15 steel, Greece +25 steel; rejection has no resource effects. |
+| `ce0e812` | Belgium 12 exhibition: −100 finances/WT −5; unlimited human-defined participants each +5 happiness. Old 13 removed; former 14 becomes 13 «Сила слова»: −75 finances/−5 happiness/WT −5, every move, retaining its stable definition identity. The Spirit's second Decision and 200-finance payment remain manual through the Technical Commandant. |
+| Earlier source correction | Hungary 1 is «Мадяризація»: Hungary +20 happiness/−50 finances; AH all loyalties −10/−75 finances; no AH approval. |
+| Earlier source / `ce0e812` | Poland «Голос знизу» corrected name; Decision 7 requires support >10, costs 8 support, grants +30 happiness/+1 factory/+1 military factory and removes the Spirit. Purchased construction counts across moves; requested positive happiness counts only within a move, every full +10, even when the actual gain is capped. |
+| `ce0e812` | Bulgaria's acquired territory gives +1 military factory manually. Italy's replacement Spirit gives +50 finances for every second purchased factory across moves, excluding grants; Futurism is usable on moves 1–4, with missed-deadline −1 factory/−15 happiness manual. |
+| `ce0e812` | Complete human-enforced treaties: Germany/AH Triple Alliance, mutual guarantees and troop passage; Italy defence-only Triple Alliance; Britain Belgian guarantee; Russia/France obligatory war-entry agreement. Political independence stays human; Spirit removal does not adjudicate it. |
+| `474e4ed` | Britain starts with **150 finances / 2 factories**; AH 4 has no Romania/Serbia extra loyalty. Belgium 10 is «смертливі Боші» with defence 200% / attack 50% for **three moves**, all retreat/destruction/combat tracking manual. Bulgaria 9 grants casus belli against **Serbia and Greece**. USA trading blocked moves 1–3, opens at the **start of move 4**; war-declaration restriction before move 7 unchanged. |
+| `224c79f` | Insurgent starting 60 soldiers and all ordinary gains remain regular/tradeable; active Spirit steel ×999 cap (0→0, 1→999, 30→29,970), normal cap after deactivation; military-factory ban manual. Romania 10 pays 50 at use, selects one foreign target next move, removes 25 target ships after confirmation and grants Romania none; money <250 prerequisite and strict existing payment/ship-loss policy retained. |
+| `50dd31b`, `f75ccff`, existing manual/definitions | Infrastructure penalties and foreign happiness/support losses stop at zero by default; explicit strict payments/exchanges remain strict, including Bulgaria 8, Insurgents 8 and Ottoman 1's selected infrastructure payment. Other unflagged losses retain the accepted strict policy and their OPEN_QUESTIONS reference. No source amount changes. |
+| Accepted response lifecycle / current MANUAL | Decisions consumed before next-move choices/target confirmations/approvals; one current country controller or zero-controller SysAdmin fallback; one SysAdmin for Admin Approval. Deferred outcomes settle together after final success, immediate effects are not repeated, default rejection returns neither use nor payment. Britain 9 pays only after final approval; Belgium 1 success totals WT −15, including the already applied −5. |
+
+### Fidelity and future changes
+
+[The human section ledger](../../../tests/fixtures/1910_human_fidelity.csv)
+protects full content in every section, including added explanations, while
+requiring the reviewed original prose from the independently protected technical
+source. [The five adaptation records](../../../tests/fixtures/1910_human_readability.csv)
+name the exact old/new paragraph text and reason. The original historical,
+display and general-rulebook ledgers retain their existing roles.
+
+The new tests check every Decision's identity/order/limit, all starting balances,
+extra resources and fixed bounds against config **and** baseline, all dossier
+Spirits, concrete correction outcomes and manual/unresolved boundaries. Deleting a
+rule-bearing paragraph in **each of the 202 Decisions**, or restoring any tested
+superseded numeric rule, fails with headings intact. Reader checks reject technical
+annotations and verify navigation in both directions. These are documentation
+checks; actual game behavior is covered separately by the existing hermetic suites.
+
+Future accepted campaign-rule changes must update **both** complete versions in
+the same change, along with reviewed fidelity evidence. This requirement is in
+AGENTS and both documentation indexes. Do not refresh hashes to conceal omissions,
+or use compact configured text to regenerate either full rulebook.
+
+The unresolved meanings listed under **Remaining source conflicts** below remain
+unresolved. Their exact links accompany the relevant human text, preserving accepted
+current treatment rather than choosing new interpretations. General tactics remain
+in the linked general rulebook. No new conflict or rule ruling is introduced;
+Production import, database edits, deployment, merge and later roadmap work are
+outside this task. Delivery stops for independent review after commit/push.
+
+### Validation for this documentation task
+
+Actual commands and outcomes (separate from the older restoration results below):
+
+| Command / check | Result |
+| --- | --- |
+| `.venv/bin/python -m pytest -q tests/test_1910_documentation.py tests/test_1910_human_rulebook.py --tb=short` | **274 passed in 7.50s**, including full source, all Decision deletion probes and superseded-rule probes. Final post-report rerun: **274 passed in 7.28s**. |
+| `.venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_campaign_baselines.py tests/test_testing_seed.py tests/test_alpha_campaign_display.py --tb=short` | **420 passed in 143.83s**; existing full-campaign/source/behavior/bootstrap/mode/seed checks, using temporary state and fake transports. |
+| `.venv/bin/python -m pytest -q --tb=short` | **2,261 passed in 266.27s**. |
+| `.venv/bin/python scripts/build_1910_baseline.py` (without `--write`) | Pristine baseline byte-reproducible; SHA-256 `7fadc075d6fd929e5042cb4f11dab9f50a21d22fe36e78982bb88791b3e52e33`; inventory **18/202/38/15/9**. |
+| `.venv/bin/python -m compileall -q bot scripts tests` | Passed. |
+| Offline JSON/config check from TESTING | All **12 tracked JSON files** parse; dotenv disabled, process-local dummy bootstrap credentials; config loads without rewriting. |
+| Historical/final-content audit | Git hash-object reproduces the supplied original blob; all **354 historical line-range content hashes** verified against its bytes. Technical country body is byte-identical to starting HEAD; 202 accounting blocks still match both accepted data sources. |
+| Relative Markdown links/anchors | **18 Markdown files / 147 relative links** verified, including the new human rulebook. |
+| `git diff --check` and final scope audit | Passed; only the documentation and regression files below change. No gameplay code, config, seed or database changes. |
+
+Changed files: root `AGENTS.md` and `README.md`; `docs/README.md` and
+`docs/TESTING.md`; campaign `COUNTRIES_HUMAN.md`, `COUNTRIES.md`, `README.md`,
+`MANUAL.md`, `OPEN_QUESTIONS.md` and `RECONCILIATION.md`;
+`tests/test_1910_human_rulebook.py`; fixtures `1910_human_fidelity.csv`,
+`1910_human_readability.csv` and the introduction-only row of `1910_source_fidelity.csv`.
+
+These checks validate document fidelity and the existing hermetic behavior suite.
+No independent human gameplay session or live Telegram/Production/R2 validation
+was performed. Existing unresolved source meanings remain unchanged.
+
 ## Sources and method
 
 Audit starting HEAD / fetched `origin/features-for-1910`:

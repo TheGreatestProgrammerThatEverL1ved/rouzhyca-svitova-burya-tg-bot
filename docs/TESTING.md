@@ -19,7 +19,7 @@ Run from the repository root with the installed Python 3.12 environment:
 .venv/bin/python scripts/build_1910_baseline.py
 .venv/bin/python scripts/build_testing_seed.py
 .venv/bin/python -m pytest -q tests/test_testing_seed.py
-.venv/bin/python -m pytest -q tests/test_1910_documentation.py
+.venv/bin/python -m pytest -q tests/test_1910_documentation.py tests/test_1910_human_rulebook.py
 .venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
 .venv/bin/python -m pytest -q tests/test_phase6_architecture.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_admin_help.py tests/test_alpha_navigation.py
 .venv/bin/python -m pytest -q tests/test_game_simulation.py tests/test_modern_game_simulation.py tests/test_sysadmin_self_test.py
@@ -37,6 +37,16 @@ manual instructions, both general rulebooks and campaign links/headings. The thr
 compact bot descriptions. Numeric and narrative deletion probes retain headings
 while proving that missing rules fail the content gate. Review source provenance
 before updating any ledger; path migrations must retain these assertions.
+The separate player dossier gate in `test_1910_human_rulebook.py` protects all
+354 sections of COUNTRIES_HUMAN against the complete accepted prose and reviewed
+player explanations. It checks all 202 Decision identities/limits, every starting
+balance/extra resource/fixed bound against config and baseline, Spirits, concrete
+correction outcomes, manual boundaries, unresolved links and readable navigation.
+Its 202 deletion probes retain headings; numeric regression probes reject obsolete
+rules. `1910_human_fidelity.csv` and the five exact `1910_human_readability.csv`
+adaptations require source/correction review before changes. Future accepted rules
+update both full country documents together. These checks do not independently
+adjudicate combat, map, politics or other human gameplay.
 Bootstrap/Test Mode suites check
 fresh/existing state, receipts, reload, reset and isolation. Architecture tests
 protect imports/composition, routes and callback-expression inventory; i18n/Help

@@ -65,5 +65,7 @@ Start with the [documentation index and authority hierarchy](docs/README.md).
 - [Testing](docs/TESTING.md): hermetic checks and Test Performance coverage.
 - [Operations](docs/OPERATIONS.md): hosting, R2, recovery and logs.
 - [UX backlog](docs/UX_BACKLOG.md): remaining usability work.
+- [1910 Ukrainian country rulebook](docs/Games/Third-Svitova-Burya-1910/COUNTRIES_HUMAN.md): complete rules for players and human game administrators.
+- [1910 technical country reference](docs/Games/Third-Svitova-Burya-1910/COUNTRIES.md): full rules and accounting for agents and administrators.
 - [1910 campaign](docs/Games/Third-Svitova-Burya-1910/README.md): rules, countries,
   operator responsibilities and open questions.

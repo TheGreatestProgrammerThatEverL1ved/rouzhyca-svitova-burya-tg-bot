@@ -4,7 +4,7 @@ This is the authoritative ambiguity list. Items are **unresolved** unless
 explicitly marked **resolved** below. Source wording is preserved; recommendations
 are suggestions for human review, not adopted rules. Unresolved items do not
 authorize runtime changes. Read the full context in [RULES_UK](RULES_UK.md), [RULES_EN](RULES_EN.md) or
-[COUNTRIES](COUNTRIES.md) before ruling.
+[COUNTRIES_HUMAN](COUNTRIES_HUMAN.md) or the technical [COUNTRIES](COUNTRIES.md) before ruling.
 
 ## Tactic casualty modifiers
 

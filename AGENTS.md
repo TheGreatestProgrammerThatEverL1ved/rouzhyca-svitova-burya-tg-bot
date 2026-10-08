@@ -51,6 +51,9 @@ explain a non-obvious constraint or reason, not restate code.
 Read [the documentation hierarchy](docs/README.md) and the appropriate
 [Ukrainian](docs/Games/Third-Svitova-Burya-1910/RULES_UK.md) or
 [English](docs/Games/Third-Svitova-Burya-1910/RULES_EN.md) rules before gameplay work.
+Keep both complete country dossiers synchronized: player-facing `COUNTRIES_HUMAN.md`
+and technical `COUNTRIES.md`. Every accepted campaign-rule change updates both in
+the same change; review source/correction evidence before updating fidelity fixtures.
 The full offline rules do not imply a new bot feature. Human Commanders retain
 combat/tactics/casualties, fronts/map/territory/colonies, diplomacy/treaties,
 political independence, casus belli, crises and victory adjudication. Recording a

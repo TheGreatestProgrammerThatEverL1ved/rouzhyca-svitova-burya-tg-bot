@@ -18,11 +18,15 @@ canonical home:
 | --- | --- |
 | [RULES_UK](Games/Third-Svitova-Burya-1910/RULES_UK.md) | Authoritative Ukrainian general game rules |
 | [RULES_EN](Games/Third-Svitova-Burya-1910/RULES_EN.md) | Faithful English equivalent of the same rules |
-| [COUNTRIES](Games/Third-Svitova-Burya-1910/COUNTRIES.md) | Authoritative country dossier, including campaign exceptions and manual narrative |
+| [COUNTRIES_HUMAN](Games/Third-Svitova-Burya-1910/COUNTRIES_HUMAN.md) | Complete Ukrainian country rulebook for players and human game administrators |
+| [COUNTRIES](Games/Third-Svitova-Burya-1910/COUNTRIES.md) | Complete technical country reference for agents and administrators, including accounting and manual boundaries |
 | [MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md) | Current human/operator responsibilities and automation boundary |
 | [OPEN_QUESTIONS](Games/Third-Svitova-Burya-1910/OPEN_QUESTIONS.md) | Sole list of unresolved campaign-rule meanings; recommendations are not rulings |
 
-The dossier's explicit country exceptions supplement the general rules. Do not
+Both country documents describe the same accepted rules. Future accepted campaign-rule
+changes must update **both COUNTRIES_HUMAN.md and COUNTRIES.md** in the same change,
+with reviewed fidelity evidence and the relevant config/baseline checks.
+The dossiers' explicit country exceptions supplement the general rules. Do not
 silently resolve contradictions or treat human-only rules as automation requests.
 
 ## Machine data

@@ -7,10 +7,15 @@
 | --- | --- |
 | [RULES_UK](RULES_UK.md) | Authoritative Ukrainian general rules |
 | [RULES_EN](RULES_EN.md) | Equivalent English general rules |
-| [COUNTRIES](COUNTRIES.md) | Full country/faction dossier: goals, starting resources, Spirits, Decisions, diplomacy and narrative |
+| [COUNTRIES_HUMAN](COUNTRIES_HUMAN.md) | Complete Ukrainian rulebook for players and human game administrators: all country rules and narrative |
+| [COUNTRIES](COUNTRIES.md) | Complete technical reference for agents and administrators: the same full rules plus detailed accounting |
 | [MANUAL](MANUAL.md) | Scannable human/operator responsibilities |
 | [OPEN_QUESTIONS](OPEN_QUESTIONS.md) | Unresolved source meanings; no recommended interpretation is an adopted rule |
 | [RECONCILIATION](RECONCILIATION.md) | Full-source restoration evidence, country/Decision coverage and current conflicts |
+
+Future accepted campaign-rule changes must update **both COUNTRIES_HUMAN.md and
+COUNTRIES.md** together. Review the original prose and correction inventory before
+changing their fidelity evidence; compact bot text cannot replace either dossier.
 
 Current configured inventory: **18 countries/factions, 202 Control Decisions,
 38 Spirits, 15 Triggers and 9 Deals**. The Spirit count includes 36 dossier Spirits

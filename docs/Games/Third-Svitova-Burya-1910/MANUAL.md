@@ -1,6 +1,8 @@
 # 1910 operator manual
 
-Use [COUNTRIES](COUNTRIES.md) for the complete rules, including automatic and
+Players and human game administrators can read the complete Ukrainian rules in
+[COUNTRIES_HUMAN](COUNTRIES_HUMAN.md). Use [COUNTRIES](COUNTRIES.md) for the
+complete technical reference, including automatic and
 manual conditions and effects. Each of its 202 Decisions includes the original
 full prose and a labelled account of current bot execution. The compact bot
 descriptions render configured effects separately; they do not replace the
