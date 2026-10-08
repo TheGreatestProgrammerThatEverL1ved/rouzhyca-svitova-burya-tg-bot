@@ -5,10 +5,11 @@ from copy import deepcopy
 from typing import Any, Mapping
 
 from .resources import (
-    BASE_RESOURCES, MILITARY_RESOURCES, INFRASTRUCTURE_RESOURCES,
+    BASE_RESOURCES, MILITARY_RESOURCES,
     apply_resource_change, cap_exempt_balance,
     change_cap_exempt, resource_value, set_resource_total,
     total_military_strength, is_reserved_pool_name,
+    mandatory_loss_resource,
 )
 from .structured_conditions import (
     ConditionError, EvaluationContext, _country_ref, _name, _resource_name,
@@ -251,9 +252,14 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
         applied_value = value
         if kind == "add_resource" and operation.get("clamp_at_zero") is False and after < 0:
             raise EffectError(f"negative resource: {country}.{resource}")
+        # Foreign happiness/support consequences are imposed losses, not the
+        # acting country's payment. Resolve this at execution so accepted pending
+        # requests retain their original snapshots and work after ordinary reload.
+        mandatory_loss = (kind == "add_resource" and value < 0
+                          and mandatory_loss_resource(resource, country,
+                                                      context.acting_country, extras))
         if operation.get("clamp_at_zero") or (
-                kind == "add_resource" and resource in INFRASTRUCTURE_RESOURCES
-                and operation.get("clamp_at_zero") is not False):
+                mandatory_loss and operation.get("clamp_at_zero") is not False):
             after = max(0, after)
             applied_value = after - before
         if kind in {"set_resource", "set_cap_exempt"} and after < 0:

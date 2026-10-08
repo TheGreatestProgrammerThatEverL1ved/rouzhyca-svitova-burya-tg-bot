@@ -155,9 +155,20 @@ Spirit activation/deactivation and country `can_trade`. For example:
 
 Legacy deltas run first, then typed operations in list order. Negative
 infrastructure additions absent/true `clamp_at_zero` are mandatory losses;
-`false` declares a strict cost. Other negative resource additions may explicitly
-use true for a mandatory zero-clamped loss. Strict costs, failed effects and
-sibling rewards/facts are atomic. Generic effects cannot change `world_war`.
+foreign happiness and extra-resource support losses also floor at zero when the
+flag is absent. This applies to resolved fixed/bound targets other than the acting
+country, including legacy foreign deltas. The 1910 extra resources are political
+power, influence, elite/church support and national loyalties. Explicit `false`
+always declares a strict cost, including foreign extra-resource payments. Acting
+country costs and monetary/material/military additions retain full affordability;
+other mandatory losses can use explicit `true`. Exact assignments remain
+nonnegative and military losses consume regular units before exempt units.
+Typed preview and execution use the same engine; legacy projections share the
+default loss policy. No accepted request, occurrence or
+receipt is migrated: an already-pending Galicia branch works after ordinary
+reload, and its terminal receipts/facts show the actual loss (1 to 0 is −1,
+requested −3). Strict costs, failed effects and sibling rewards/facts are atomic.
+Generic effects cannot change `world_war`.
 
 Deals use positive integer `inputs` and ordinary `outputs` bundles, optional
 military-only `cap_exempt_outputs`, stable ID, label, revision and `max_per_move`.

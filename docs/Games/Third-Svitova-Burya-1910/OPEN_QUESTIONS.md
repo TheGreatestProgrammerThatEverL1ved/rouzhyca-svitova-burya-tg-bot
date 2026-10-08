@@ -218,3 +218,31 @@ is inferred. The unnamed Ottoman Spirit-removal route is an explicitly manual
 Admin intervention. Open-ended reforms, negotiations and Commander-created events
 are intentionally discretionary. No unresolved implementation-phase plan survives
 as a second source of campaign meaning.
+
+## Underflow convention for other unflagged losses
+
+The alpha correction floors foreign happiness and political/support losses at
+zero, with explicit strict overrides preserved. The 296 negative typed
+`add_resource` entries remain unchanged: 32 foreign happiness and 27 foreign
+support entries now use this execution default; 16 infrastructure entries already
+used their zero-floor default; 4 explicit strict and 2 explicit clamped entries
+retain their flags. The other 215 entries remain strict. No source amount changes.
+
+The remaining schema does not distinguish a monetary/military penalty from a
+payment, or an acting-country consequence from a voluntary resource cost.
+For example, Britain funding Greece Decision 12 must still afford all −150
+finances, and Serbia Decision 6 has Russia's −50 divisions/−50 finances behind
+approval. Applying a blanket zero floor would allow unfunded purchases/transfers.
+
+Exact unflagged Trigger cases outside the approved correction are
+`russia-patriotism-expiry` (−30 divisions),
+`russia-prison-loss` (−15 divisions),
+`ottomans-shackles-loss` (−10 divisions),
+`britain-imperial-crisis` (−75 finances/−5 happiness), and the alternatives of
+`ottomans-shackles-choice` (−50 finances or −5 happiness).
+Their source amounts are defined, but their behavior when insufficient is not
+marked in the accepted definitions. They retain existing strict behavior; this
+patch does not reinterpret their underflow convention.
+**Recommendation:** explicitly mark a confirmed mandatory loss with
+`clamp_at_zero: true` through the existing authoring workflow; mark costs false.
+**Status:** unresolved outside the scoped foreign happiness/support correction.

@@ -15,6 +15,14 @@ class ResourceBalanceError(ValueError):
     pass
 
 
+def mandatory_loss_resource(resource: str, country: str, acting_country: str | None,
+                            extra_resources: Mapping[str, Any]) -> bool:
+    """Default zero floor for infrastructure and imposed foreign support losses."""
+    return resource in INFRASTRUCTURE_RESOURCES or (
+        acting_country is not None and country.casefold() != acting_country.casefold()
+        and (resource == "happiness" or resource in extra_resources))
+
+
 def repair_infrastructure(country: MutableMapping[str, Any]) -> bool:
     """Repair legacy/recovered losses without changing other resource balances."""
     changed = False
