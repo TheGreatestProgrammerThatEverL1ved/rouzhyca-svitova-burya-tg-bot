@@ -251,8 +251,19 @@ def mechanic_projection(bundle):
 
 
 def test_campaign_mechanics_exactly_match_authorized_start():
-    # SHA256 of the complete mechanical projection at 6ec233b, not an inventory-only check.
     value = mechanic_projection(payload()['campaign_bootstrap'])
+    britain = next(c for c in value['countries'] if c['name'] == COUNTRY['britain'])
+    assert (britain['resources']['money'], britain['resources']['factories']) == (150, 2)
+    belgium = next(d for d in value['control_decisions'][COUNTRY['belgium']]
+                   if d['id'] == 'belgium-decision-10')
+    assert belgium['name'] == 'Горіть у пеклі, смертливі Боші!'
+    unlock = value['trigger_definitions']['usa-trade-unlock']
+    assert unlock['source'] == {'kind': 'opening_move', 'country': COUNTRY['usa'], 'move': 4}
+    # Reverse only the four confirmed fields in this comparison copy. Keep the
+    # complete 6ec233b fingerprint to detect any unrelated definition drift.
+    britain['resources'].update(money=125, factories=1)
+    belgium['name'] = 'Горіть у пеклі, спердливі Боші!'
+    unlock['source']['move'] = 5
     digest = hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     assert digest == '7b845b30c72b35f5f763ed7cfbb8f5e5638b8fcafcd65b1418b44c3567deae61'
 

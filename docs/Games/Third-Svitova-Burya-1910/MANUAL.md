@@ -84,18 +84,20 @@ actual committed outcome before applying it.
 | Greece Decision 8 **Сила з небес** | For that move apply the worldwide 50%-infrastructure output rule. The bot checks WT >50 and deducts Greece's 10 happiness only; the Greece-at-war scope question is centralized in OPEN_QUESTIONS. Coordinate temporary accounting and restore normal output afterward. |
 | Romania **Сидіти на двох стільцях** | While not at war, verify each signed political agreement and apply ONE of +50 finances / +5 happiness / +10 soldiers, **at most twice per move**. Bot trades are not political treaty events. |
 | Bulgaria **Імперський фенікс** | Verify each newly acquired territory and grant **+1 military factory** per territory. |
+| Bulgaria Decision 9 **Курс на велику Болгарію** | Record the casus belli against Serbia and Greece with the Commander/Admin. War declarations and territorial changes remain manual; the configured +10 happiness, +50 finances and WT +7 remain automatic. |
+| Belgium Decision 10 **Горіть у пеклі, смертливі Боші!** | Commander/Admin adjudicates the retreat by 2 provinces and destruction of all factories/military factories. Manually track defence efficiency 200% and attack efficiency 50% for **three moves**; no battle or expiry timer is automated. |
 | Belgium Decision 12 **Всесвітня виставка в Брюсселі** | Define all **participants (no limit)** and grant each +5 happiness. The bot applies Belgium −100 finances and WT −5; do not repeat them. |
 | Belgium **Ротація в уряді** | Account for its 200-finance cost; player selects only one Decision in the bot and reports the second to the **Technical Commandant (Технічний комендант)** for manual handling. |
 | Austria-Hungary / Hungary **Брати по короні**, **Віденський контроль** | Resolve Austria's conflict priority and manually revert Hungary's conflicting selection; enforce the written same-move restriction. The bot keeps independent country slots and generic ownership. Enforce Hungary's manual construction/military-factory restrictions; its unconditional factory max 2 is already automatic. |
 | UNR **В чужій тіні**, Poland **Голос знизу**, Insurgents **Мир-народам!** | Enforce political construction/ownership restrictions, and record authorized Spirit state changes where needed. Bot purchase locks are not implemented; any violation remedy is human adjudication. Insurgent military exemption accounting is already automatic. |
 | Germany **Спадщина Німецької промисловості** | Convert factories/military factories manually and enforce at most two conversions per move. |
 | Germany customs union / **Гроші — ось наша головна зброя**; Austria-Hungary **Кровні узи** | Track political membership/treaty counts and combat-linked rewards. Germany's targeted money removal is entirely manual. |
-| Austria-Hungary **Голос народів**, **Віденський вальс**, **Розширення автономії краю**, **Розподіл регіональних фінансів**, **Високі мита** | Choose/apply loyalty outcomes, four invited countries' happiness, conditional Romanian/Serbian loyalty and targeted tariff −125 finances. Fixed configured self/foreign effects remain automatic. |
+| Austria-Hungary **Голос народів**, **Віденський вальс**, **Розширення автономії краю**, **Розподіл регіональних фінансів**, **Високі мита** | Choose/apply loyalty outcomes, four invited countries' +10 happiness and targeted tariff −125 finances. Fixed configured self/foreign effects remain automatic. |
 | Temporary production/diplomacy exclusions | Germany **Технічний центр світу**: no military-factory soldier output that move; Britain **Центр світу — це Британія!**: no factory income that move; Greece **Смарагдове небо**: no country's Decision use that move; Italy **Церковна тиша**: chosen country's diplomacy ban. Coordinate outside the bot. |
 | Britain **Спадщина промислової революції**, **Реконструкція флоту** | Apply the one-move factory discount; perform 20 ships → 50 finances as manual resource operations. |
 | Britain **Розвиток розвід-агенств** | Commander supplies intelligence; after two uses SysAdmin edits/handles later cost as 100 finances **AND** 10 Imperial Influence. Unlimited use is already configured; no automatic stepped pricing. |
 | Britain **Імперська рівновага**, **Блокада** | Judge colonies/autonomy/random events and open-ended reforms. For blockade choose target, apply its penalties and enforce sea access. Recurring numeric influence-band effects and fixed Deals are already automatic. |
-| USA **Арсенал демократії** | Manually grant each factory's extra +10 steel / +10 oil per move. Factory-money multiplier and move-5 trade opening are automatic; other isolation/war restrictions remain human. |
+| USA **Арсенал демократії**, **За океаном** | Manually grant each factory's extra +10 steel / +10 oil per move. Factory-money multiplier and trade opening at the **opening of move 4** are automatic; trading is blocked during moves 1–3. Other isolation/war restrictions, including no war declarations before move 7, remain human. |
 | France **Світовий лихвар**, **російські позики**; Serbia **Французьке фінансування** | Keep loan records, outstanding balances, cooldown/repayment deadlines, onward-loan bonuses and default sanctions; free-form terms remain outside bot accounting. Automatic approval rewards do not settle debts. |
 | France **Обвалити франк**; USA **Кредити**, **Масова торгівля**, culture conference; Bulgaria **Татковина**; Romania **Врожай**, **Торгівля — наше все**; Poland **А чоботи вам витерти?**; Portugal **Колоніальне постачання** | Choose eligible manual recipients and apply their stated effects/payment. Romania harvest has no automatic changes; its trade-count Decision automates the prerequisite/self effects, not the two recipient rewards. |
 | France colonial/occupation Spirits; Russia **Вєлікая Пабєда!**; Ottoman **Меч і півмісяць**; Greece **За нами Зевс!**; Belgium **Останні ресурси**, **Країна-мурашник**, reconstruction; Insurgent province Spirit | Adjudicate map/battle/goal-triggered outcomes and record the resulting rewards/losses. |
@@ -111,3 +113,54 @@ casus belli, promises, crises and political changes. Hungary Decision 9 has no
 specified resource effects; Insurgent Decision 3 has only its stated −100-finance
 cost. Do not invent missing follow-up rewards. Their intentional no-effect/undefined
 outcome boundaries were explicitly accepted, rather than pending automation.
+
+## Applying confirmed corrections to an existing campaign
+
+The five confirmed corrections update the dossier and `config.json` for a fresh
+bootstrap. Britain's starting finances are **150** and factories **2**; its other
+starting resources, modifiers and Deals are unchanged. An installed Normal or
+Testing database owns its definitions and progression. The existing dataset
+receipt stays `svitova-burya-1910:v1`; restarting with corrected configuration
+does not update that database or its Testing baseline.
+
+The minimum safe next step is a **separately authorized, backup-first operator
+task** using the existing editors. No active database, R2 or Heroku was accessed
+or migrated for these corrections.
+
+1. Coordinate a quiet maintenance window, verify the visible Normal/Testing mode,
+   and use SysAdmin **Download Database** to archive the complete active snapshot
+   before any edit. Treat each mode separately. Review the export's current move,
+   definitions/revisions, accepted requests and `usa-trade-unlock` occurrences;
+   compare the affected fields with the dossier before preparing edits. Preserve
+   any unrelated manual changes. Do not reset, clear receipts, rebootstrap or
+   upload the fresh config as a database.
+2. Through the existing Admin Decision editors, edit only the corrected text and
+   UK/EN manual actions on `austria-hungary-decision-04`, `belgium-decision-10` and
+   `bulgaria-decision-09`. Edit only the trade timing sentence in the USA country
+   description and `usa-spirit-02` description/UK/EN manual action. Preserve IDs,
+   numeric effects, active/enabled state and other fields; normal saves increment
+   definition revisions. Accepted requests, Decision-use snapshots and histories
+   retain their original content; do not rewrite them.
+3. In Admin **Triggers**, edit the existing `usa-trade-unlock`, using **Other source
+   JSON**: `{"kind":"opening_move","country":"США","move":4}`. Preserve its
+   enabled state, conditions and `set_country_flag can_trade=true` action. Save
+   checks the current revision and changes future sources only. If move 4 has
+   already opened, this edit will not replay it; after reviewing progression and
+   any deliberate trade override, separately authorize setting USA `can_trade`
+   to true through Admin **Country trade access → USA → Restore trades** if a
+   catch-up is needed. Do not recreate
+   opening facts or delete an old occurrence. An earlier move-5 occurrence stays
+   immutable.
+4. Do not set progressed British balances to fresh starting values or blindly
+   grant +25 finances/+1 factory. Review the archived starting data and intervening
+   production, purchases, losses and manual changes; any compensating adjustment
+   requires its own explicit ruling. For a confirmed pristine, unplayed campaign,
+   the authorized operator can bring just money/factories to 150/2 through Admin
+   **Give Resources**, using reviewed deltas (+25/+1 only if the export still
+   shows 125/1). Historical manual outcomes are not replayed.
+5. Export again and compare before/after: only approved fields, their normal
+   revision increments and any explicitly ruled state adjustments may differ.
+   Verify unchanged ownership, progression, histories, receipts, pending work and
+   unrelated settings. Reload an isolated copy with `remote_mirror=None` before
+   declaring the operator task complete. Keep both backups; recovery/import is
+   reserved for rollback, not the normal correction path.

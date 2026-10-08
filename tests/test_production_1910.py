@@ -246,6 +246,132 @@ def test_corrected_and_intentionally_manual_definitions():
         assert d['manual_action']['uk'] and d['manual_action']['en'] and d['effects'] == []
 
 
+def test_five_confirmed_corrections_preserve_numeric_and_manual_boundaries():
+    waltz = decision('austria-hungary', 4)
+    assert waltz['manual_action'] == {
+        'uk': 'Повідомте Адміну 4 обрані європейські країни (Османів теж можна): кожна отримує +10 щастя.',
+        'en': 'Tell the Admin which 4 European countries you invite (the Ottomans are allowed): each receives +10 happiness.',
+    }
+    assert waltz['effects'] == [add_resource('money', -150), add_resource(LOYALTIES[0], 15),
+        *[add_resource(key, -10) for key in LOYALTIES[1:]],
+        add_resource('happiness', 15, {'fixed': COUNTRY['hungary']})]
+    belgium = decision('belgium', 10)
+    assert belgium['name'] == 'Горіть у пеклі, смертливі Боші!'
+    assert '200%' in belgium['description'] and '50%' in belgium['description']
+    assert 'протягом трьох ходів' in belgium['description']
+    for language, duration in [('uk', 'протягом трьох ходів'), ('en', 'for three moves')]:
+        assert duration in belgium['manual_action'][language]
+        assert '200%' in belgium['manual_action'][language] and '50%' in belgium['manual_action'][language]
+    assert 'відступ на 2 провінції' in belgium['manual_action']['uk']
+    assert 'burn all factories and military factories' in belgium['manual_action']['en']
+    assert belgium['effects'] == [] and belgium['conditions'] == []
+    bulgaria = decision('bulgaria', 9)
+    assert 'Отримайте казус беллум на Сербію та Грецію' in bulgaria['description']
+    assert 'казус беллум на Сербію та Грецію' in bulgaria['manual_action']['uk']
+    assert 'casus belli against Serbia and Greece' in bulgaria['manual_action']['en']
+    assert bulgaria['effects'] == [add_resource('happiness', 10), add_resource('money', 50),
+        {'type': 'add_global', 'name': 'tension', 'value': 7}]
+    bundle = payload()['campaign_bootstrap']
+    for slug in ('belgium', 'bulgaria'):
+        assert not any(t['source']['country'] == COUNTRY[slug]
+                       for t in bundle['trigger_definitions'].values())
+    ocean = bundle['spirits']['usa-spirit-02']
+    assert 'ходів 1, 2 та 3' in ocean['description']
+    assert 'на початку 4-го ходу' in ocean['description']
+    assert 'США не можуть оголошувати війни до 7-го ходу' in ocean['description']
+    assert 'opening of move 4' in ocean['manual_action']['en']
+    assert 'before move 7' in ocean['manual_action']['en']
+    assert ocean['active'] is True and ocean['modifiers'] == {}
+    assert bundle['trigger_definitions']['usa-trade-unlock']['action'] == {
+        'kind': 'effects', 'effects': [{'type': 'set_country_flag', 'target': 'acting',
+                                      'flag': 'can_trade', 'value': True}]}
+
+
+@pytest.mark.parametrize('slug,number,expected', [
+    ('austria-hungary', 4, {'money': -150, **dict(zip(LOYALTIES, (15, -10, -10, -10, -10)))}),
+    ('bulgaria', 9, {'happiness': 10, 'money': 50}),
+    ('belgium', 10, {}),
+])
+def test_confirmed_manual_corrections_do_not_automate_outcomes(db, slug, number, expected):
+    funded(db)
+    before = db.snapshot()
+    use(db, slug, number)
+    state = db.snapshot()
+    facts = [f for f in state['event_facts'].values()
+             if f['source']['kind'] == 'decision_used' and f['country'] == COUNTRY[slug]]
+    assert {f['payload']['resource']: f['payload']['requested_delta'] for f in facts} == expected
+    if slug == 'austria-hungary':
+        foreign = [f for f in state['event_facts'].values()
+                   if f['source']['kind'] == 'decision_used' and f['country'] != COUNTRY[slug]]
+        assert [(f['country'], f['payload']['resource'], f['payload']['requested_delta'])
+                for f in foreign] == [(COUNTRY['hungary'], 'happiness', 15)]
+    assert state['global_variables']['tension'] == (7 if slug == 'bulgaria' else 0)
+    for key in ('wars', 'scheduled_campaign_effects', 'campaign_modifiers', 'trigger_definitions'):
+        assert state[key] == before[key]
+    history = uses(state, country=COUNTRY[slug])
+    assert len(history) == 1 and history[0]['definition_id'] == decision(slug, number)['id']
+    assert reload(db).snapshot() == state
+
+
+def test_corrected_british_starting_balances_and_first_move_production(db):
+    assert balance(db, 'britain', 'money') == 150
+    assert balance(db, 'britain', 'factories') == 2
+    advance(db, 2)
+    assert balance(db, 'britain', 'money') == 250
+    assert balance(db, 'britain', 'factories') == 2
+    assert balance(db, 'britain', 'ships') == 60
+    assert balance(db, 'britain', 'imperial_influence') == 50
+    assert reload(db).snapshot() == db.snapshot()
+
+
+@pytest.mark.parametrize('edit_move', [3, 4, 5])
+def test_existing_trade_trigger_timing_edit_is_prospective_and_preserves_history(db, edit_move):
+    # Isolated old campaign: configuration is not a migration path.
+    db.commit(lambda state: state['trigger_definitions']['usa-trade-unlock']['source'].update(move=5))
+    advance(db, edit_move)
+    old_occurrences = deepcopy(db.snapshot()['trigger_occurrences'])
+    candidate = deepcopy(db.snapshot()['trigger_definitions']['usa-trade-unlock'])
+    candidate['source']['move'] = 4
+    result = TriggerService(db).save(actor_user_id=90, candidate=candidate, expected_revision=1)
+    assert result.status == 'updated' and result.definition['revision'] == 2
+    assert db.snapshot()['trigger_occurrences'] == old_occurrences
+    assert db.snapshot()['countries'][COUNTRY['usa']]['can_trade'] is (edit_move == 5)
+    state = db.snapshot()
+    assert reload(db).snapshot() == state
+    assert TriggerService(db).save(actor_user_id=90, candidate=candidate,
+                                   expected_revision=1).status == 'stale_revision'
+    assert db.snapshot() == state
+    advance(db, edit_move + 1)
+    assert db.snapshot()['countries'][COUNTRY['usa']]['can_trade'] is (edit_move != 4)
+    usa = [o for o in db.snapshot()['trigger_occurrences'].values()
+           if o['trigger']['id'] == 'usa-trade-unlock']
+    assert len(usa) == (0 if edit_move == 4 else 1)
+    if usa:
+        assert usa[0]['source']['move'] == (4 if edit_move == 3 else 5)
+        assert usa[0]['trigger']['revision'] == (2 if edit_move == 3 else 1)
+    for key, value in old_occurrences.items():
+        assert db.snapshot()['trigger_occurrences'][key] == value
+
+
+def test_confirmed_bootstrap_corrections_do_not_migrate_installed_campaign(tmp_path, config):
+    old_payload = payload()
+    bundle = old_payload['campaign_bootstrap']
+    bundle['countries'][5]['resources'].update(money=125, factories=1)
+    bundle['trigger_definitions']['usa-trade-unlock']['source']['move'] = 5
+    old = BotConfig(bot_token='offline-test', **old_payload)
+    database = Database(path=tmp_path / 'old-campaign.json', remote_mirror=None)
+    assert initialise_from_config(old, database) == 'applied'
+    before, disk = database.snapshot(), database.path.read_bytes()
+    assert initialise_from_config(config, reload(database)) == 'already_applied'
+    assert reload(database).snapshot() == before and database.path.read_bytes() == disk
+    advance(database, 3)
+    database.set_country_description(COUNTRY['usa'], 'Operator narrative')
+    database.commit(lambda state: state['countries'][COUNTRY['britain']]['resources'].update(money=987))
+    before, disk = database.snapshot(), database.path.read_bytes()
+    assert initialise_from_config(config, reload(database)) == 'already_applied'
+    assert reload(database).snapshot() == before and database.path.read_bytes() == disk
+
+
 def test_real_file_parser_and_bootstrap_idempotency(tmp_path, monkeypatch):
     config_file = tmp_path / 'config.json'
     config_file.write_bytes((ROOT / 'config.json').read_bytes())
@@ -526,10 +652,31 @@ def test_romania_committed_trades_and_usa_access(db):
     trade = Trade('usa',COUNTRY['usa'],COUNTRY['germany'],{'money':1},{},
                   {COUNTRY['usa']:{7:True},COUNTRY['germany']:{1:True}},1.0,100.0,trade_type='silent')
     db.upsert_trade(trade.trade_id,trade_to_record(trade))
-    assert TradeService(db,clock=lambda:12.5).execute(trade,caps={}).status == 'trade_blocked'
+    for move in (1, 2, 3):
+        advance(db, move)
+        assert db.snapshot()['countries'][COUNTRY['usa']]['can_trade'] is False
+        assert TradeService(db,clock=lambda:12.5).execute(trade,caps={}).status == 'trade_blocked'
+        assert not any(o['trigger']['id'] == 'usa-trade-unlock'
+                       for o in db.snapshot()['trigger_occurrences'].values())
+        before = db.snapshot()
+        db = reload(db)
+        assert db.snapshot() == before
+    advance(db,4)
+    db = reload(db)
+    assert db.snapshot()['countries'][COUNTRY['usa']]['can_trade'] is True
+    assert TradeService(db,clock=lambda:12.5).execute(trade,caps={}).status == 'success'
+    accepted = deepcopy([o for o in db.snapshot()['trigger_occurrences'].values()
+                         if o['trigger']['id'] == 'usa-trade-unlock'])
+    assert len(accepted) == 1
+    assert accepted[0]['source']['move'] == accepted[0]['due_move'] == 4
+    assert accepted[0]['status'] == 'applied'
+    # A later deliberate override must not be undone by the old move-5 timing.
+    db.commit(lambda state: state['countries'][COUNTRY['usa']].update(can_trade=False))
     advance(db,5)
     db = reload(db)
-    assert TradeService(db,clock=lambda:12.5).execute(trade,caps={}).status == 'success'
+    assert db.snapshot()['countries'][COUNTRY['usa']]['can_trade'] is False
+    assert [o for o in db.snapshot()['trigger_occurrences'].values()
+            if o['trigger']['id'] == 'usa-trade-unlock'] == accepted
 
 
 def test_world_war_condition_uses_independent_flag(db):
@@ -647,7 +794,7 @@ def test_production_branches_approvals_deals_and_trigger_inventory():
         'ottomans-shackles-activation','ottomans-shackles-loss','ottomans-shackles-choice',
         'ottomans-shackles-terminal','ottomans-shackles-removal','italy-industrialization'}
     assert triggers['russia-patriotism-expiry']['delay_moves']==3
-    assert triggers['usa-trade-unlock']['source']=={'kind':'opening_move','country':'США','move':5}
+    assert triggers['usa-trade-unlock']['source']=={'kind':'opening_move','country':'США','move':4}
     assert triggers['poland-happiness-support']['source']['accumulation']=='positive_requested_per_move'
     assert triggers['poland-construction-support']['source']['types']==['factories','military_factories','shipyards']
     assert triggers['greece-eirene-war-entry']['source']['kind']=='world_war_war_active'
@@ -667,11 +814,11 @@ def test_britain_recurring_bands_and_ottoman_move_eight(db, infrastructure):
     opening_money = balance(db,'britain','money')
     assert opening_money==5050
     advance(db,2)
-    assert balance(db,'britain','money')==opening_money+100  # 1 factory + Spirit tick
+    assert balance(db,'britain','money')==opening_money+150  # 2 factories + 50 Spirit income
     db = reload(db)
     AdminResourceService(db).adjust_single(country=COUNTRY['britain'],resource='imperial_influence',delta=-61)
     advance(db,3)
-    assert balance(db,'britain','money')==opening_money+75
+    assert balance(db,'britain','money')==opening_money+175  # another 100 production −75 crisis
     advance(db,8)
     state = db.snapshot()
     assert not state['spirits']['ottomans-spirit-01']['active']
@@ -911,7 +1058,7 @@ def test_goal_b_exact_source_and_manual_boundaries():
         add_resource('factories', 1), add_resource('military_factories', 1),
         {'type': 'deactivate_spirit', 'spirit_id': 'poland-spirit-01'}]
     britain = bundle['countries'][5]
-    assert britain['resources'] == dict(money=125, happiness=70, factories=1, military_factories=1,
+    assert britain['resources'] == dict(money=150, happiness=70, factories=2, military_factories=1,
         shipyards=1, divisions=30, ships=40, steel=100, oil=160)
     assert britain['extra_resources'] == {'imperial_influence': 50}
     assert '60/100' not in json.dumps(bundle, ensure_ascii=False)

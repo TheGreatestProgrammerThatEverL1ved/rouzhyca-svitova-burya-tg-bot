@@ -176,8 +176,11 @@ async def test_accepted_pristine_reset_confirmation_backup_access_and_only_testi
         assert {"factories", "military_factories", "shipyards", "money", "oil", "steel", "divisions", "ships", "happiness"} <= country["resources"].keys()
         assert {"cap_exempt", "resource_caps", "deals", "can_trade", "disabled_resources", "players", "description", "national_goal"} <= country.keys()
     britain = baseline["countries"]["Великобританія"]
-    assert britain["resources"]["money"] == 125 and britain["resources"]["factories"] == 1
+    assert britain["resources"]["money"] == 150 and britain["resources"]["factories"] == 2
     assert britain["extra_resources"]["imperial_influence"] == 50
+    assert baseline["trigger_definitions"]["usa-trade-unlock"]["source"] == {
+        "kind": "opening_move", "country": "США", "move": 4}
+    assert baseline["countries"]["США"]["can_trade"] is False
     assert baseline["control_decisions"]["Греція"][-1]["name"] == "Кумедні й лихі пригоди Алексіса Зорбаса"
     belgium = baseline["control_decisions"]["Бельгія"]
     assert [(d["number"], d["name"]) for d in belgium[-2:]] == [
@@ -194,6 +197,7 @@ async def test_accepted_pristine_reset_confirmation_backup_access_and_only_testi
     for move in range(1, 4):
         MoveService(manager.testing).progress(caps={}, expected_move=move)
     changed = manager.testing.snapshot()
+    assert changed["countries"]["США"]["can_trade"] is True
     query.message.date = datetime.now(timezone.utc) + timedelta(seconds=1)
     await _route(context, query, "sysadmin:test_mode:reset")
     assert manager.testing.snapshot() == changed

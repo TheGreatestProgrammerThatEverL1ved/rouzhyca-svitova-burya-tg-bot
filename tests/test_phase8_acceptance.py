@@ -635,10 +635,10 @@ def test_poland_counts_happiness_from_a_completed_deal_without_replaying_or_self
     assert len(occurrences(db, "poland_happiness")) == 1
 
 
-def test_usa_move_five_access_releases_queued_trade_without_spirit_dependency(tmp_path):
+def test_usa_move_four_access_releases_queued_trade_without_spirit_dependency(tmp_path):
     db = world(tmp_path)
     spirit(db, "ocean_legacy", "USA", active=True)
-    source(db, "usa_trade_open", "USA", {"kind": "opening_move", "move": 5},
+    source(db, "usa_trade_open", "USA", {"kind": "opening_move", "move": 4},
            effects=[{"type": "set_country_flag", "target": "acting", "flag": "can_trade", "value": True}])
     trade = Trade("queued", "USA", "Germany", {"money": 2}, {},
                   {"USA": {41: True, 42: True}, "Germany": {61: True, 62: True}},
@@ -646,7 +646,7 @@ def test_usa_move_five_access_releases_queued_trade_without_spirit_dependency(tm
     db.upsert_trade(trade.trade_id, trade_to_record(trade))
     assert TradeService(db, clock=lambda: 12.5).execute(trade, caps={}).status == "trade_blocked"
     assert TriggerService(db).initialize_campaign(actor_user_id=10) == "initialized"
-    for move in (2, 3, 4):
+    for move in (2, 3):
         advance(db, move)
         assert db.snapshot()["countries"]["USA"]["can_trade"] is False
     assert len(db.snapshot()["completed_trades"]) == 0
@@ -656,14 +656,16 @@ def test_usa_move_five_access_releases_queued_trade_without_spirit_dependency(tm
     assert WtRuleService(db).set_world_war(actor_user_id=10, expected=0, value=1) == "updated"
     assert db.snapshot()["countries"]["USA"]["can_trade"] is False
     db = reload(db)
-    advance(db, 5)
+    advance(db, 4)
     assert db.snapshot()["countries"]["USA"]["can_trade"] is True
     accepted = deepcopy(occurrences(db, "usa_trade_open"))
     assert TradeService(db, clock=lambda: 12.5).execute(trade, caps={}).status == "success"
     assert len(db.snapshot()["completed_trades"]) == 1
     with pytest.raises(StaleMoveError):
-        MoveService(db).progress(caps={}, expected_move=4)
+        MoveService(db).progress(caps={}, expected_move=3)
     db = reload(db)
+    assert occurrences(db, "usa_trade_open") == accepted
+    advance(db, 5)
     assert occurrences(db, "usa_trade_open") == accepted
     assert_sources(db)
 
@@ -680,7 +682,7 @@ def test_mixed_mechanic_full_descriptions_survive_player_render_without_manual_e
     britain(db)
     greece(db)
     spirit(db, "ocean_legacy", "USA", active=True)
-    source(db, "usa_trade_open", "USA", {"kind": "opening_move", "move": 5},
+    source(db, "usa_trade_open", "USA", {"kind": "opening_move", "move": 4},
            effects=[{"type": "set_country_flag", "target": "acting", "flag": "can_trade",
                      "value": True}])
     expected_sources = {"russia_long_war", "ottoman_activate", "ottoman_loss",
@@ -695,7 +697,7 @@ def test_mixed_mechanic_full_descriptions_survive_player_render_without_manual_e
                              "Все залежить від вашої фантазії",
                              "домініони дають більше підтримки", "колонії можуть бунтувати"),
         "children_of_eirene": ("одразу отримайте +20 заліза та +25 солдатів",),
-        "ocean_legacy": ("До початку 5-го ходу", "потрібна серйозна причина",
+        "ocean_legacy": ("До початку 4-го ходу", "потрібна серйозна причина",
                          "США не можуть оголошувати війни до 7-го ходу"),
     }
     before = db.snapshot()
@@ -775,7 +777,7 @@ def _integrated_phase8_campaign(path):
     britain(db)
     greece(db)
     poland(db)
-    source(db, "usa_trade_open", "USA", {"kind": "opening_move", "move": 5},
+    source(db, "usa_trade_open", "USA", {"kind": "opening_move", "move": 4},
            effects=[{"type": "set_country_flag", "target": "acting", "flag": "can_trade", "value": True}])
     db.commit(lambda state: state["resource_caps"].update(happiness={"max": 100}))
     scheduled = db.create_scheduled_effect({
@@ -835,6 +837,9 @@ def _integrated_phase8_campaign(path):
     assert db.snapshot()["countries"]["USA"]["can_trade"] is False
     assert not any(item["status"] == "applied" for item in occurrences(db, "russia_long_war"))
     advance(db, 4)
+    assert db.snapshot()["countries"]["USA"]["can_trade"] is True
+    assert len(occurrences(db, "usa_trade_open")) == 1
+    assert occurrences(db, "usa_trade_open")[0]["source"]["move"] == 4
     assert db.snapshot()["spirits"]["silk_shackles"]["active"] is True
     assert len(occurrences(db, "ottoman_choice")) == 1
     assert not any(item["status"] == "applied" for item in occurrences(db, "russia_long_war"))

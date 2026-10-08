@@ -61,8 +61,8 @@ Exact source lines:
 
 The starting list instead names Austrian, combined Bosnian/Croatian, Czech,
 Slovak and Slovenian loyalty; it does not give separate Ukrainian/Polish values.
-Decisions also refer to Romanian/Serbian loyalty. The text does not specify whether
-those additional nationalities require meters or only manual political tracking.
+The text does not specify whether those additional nationalities require meters
+or only manual political tracking.
 **Recommendation:** retain the accepted starting meters and use manual adjudication
 for unmodeled groups; do not invent starting numbers.
 **Alternatives:** revise the narrative roster; define additional meters and starting
