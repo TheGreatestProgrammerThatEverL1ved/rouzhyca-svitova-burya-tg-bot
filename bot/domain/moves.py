@@ -23,6 +23,7 @@ class MoveResult:
     before_resources: dict[str, dict[str, int]] = field(default_factory=dict)
     applied_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
     failed_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    applied_decision_uses: dict[str, dict[str, Any]] = field(default_factory=dict)
     branch_uses: list[dict[str, Any]] = field(default_factory=list)
     created_trigger_ids: list[str] = field(default_factory=list)
     created_resolution_ids: list[str] = field(default_factory=list)
@@ -134,6 +135,7 @@ def resolve_move(
             }
             continue
         use = append_use(state, name, entry, move)
+        result.applied_decision_uses[name] = deepcopy(use)
         apply_changes(state, name, entry, source_kind="decision_used",
                       source_id=use["id"], cause_id=use["id"])
         result.created_trigger_ids.extend(

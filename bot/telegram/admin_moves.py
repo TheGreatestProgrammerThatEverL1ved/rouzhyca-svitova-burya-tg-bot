@@ -248,10 +248,19 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
                             and record["source"]["move"] == move_number
                             and record["source"]["definition"].get("id") == decision.get("id")), None)
             deferred_stages = list(request["stages"]) if request else []
+            use = move_result.applied_decision_uses[country_name]
+            # Move-created occurrences include non-Decision sources. Only the
+            # immutable receipt of this exact consumption may supply its options.
             for occurrence_id in move_result.created_trigger_ids:
                 occurrence = final_snapshot.get("trigger_occurrences", {}).get(occurrence_id)
-                if (occurrence and occurrence["source"]["country"] == country_name
-                        and occurrence["action"]["kind"] == "resolution"):
+                source = occurrence["source"] if occurrence else {}
+                if (occurrence and occurrence["action"]["kind"] == "resolution"
+                        and source.get("kind") == "decision_used"
+                        and source.get("country") == use["country"]
+                        and source.get("decision_id") == use["definition_id"]
+                        and source.get("decision_revision") == use["revision"]
+                        and source.get("use_id") == use["id"]
+                        and source.get("use_move") == use["source_move"]):
                     deferred_stages.extend(occurrence["action"]["stages"])
             if deferred_stages:
                 lines.append(escape(translator("campaign_display", "public_options")))

@@ -117,6 +117,10 @@ move-1/once-only checks. Cancel commits nothing.
 
 Deferred Decision move announcements show the description and option labels only.
 This also covers Decision-sourced Trigger Resolutions, using occurrence snapshots.
+Their public options require `decision_used` source kind and an exact match to the
+consumed-use receipt's country, stable Decision ID, revision, use ID and source move.
+`MoveResult.applied_decision_uses` carries that receipt internally; it adds no persisted
+schema. Other same-country Trigger Resolutions remain separate workflows.
 Immediate effects still run at consumption. Private responders retain their effect
 previews. Only terminal resolution broadcasts show the chosen response path and
 applied receipts, with capped resource receipts aligned to reconciled event facts.
