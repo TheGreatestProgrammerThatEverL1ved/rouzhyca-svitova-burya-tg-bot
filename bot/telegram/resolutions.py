@@ -371,6 +371,12 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
             await notify_resolution(context, config, db, resolution_id)
             await show_detail(query, context, config, db, resolution_id)
             return
+        if result.status == "prerequisites_unavailable":
+            await query.answer(get_translator(context, query.from_user.id)(
+                "resolution", "prerequisites_unavailable",
+                default="Completion is currently unavailable. The request remains pending; try again later."),
+                show_alert=True)
+            return
         await query.answer(get_translator(context, query.from_user.id)(
             "resolution", "stale_response",
             default="Choice changed, expired, or is unavailable to you. Reopen your inbox."),

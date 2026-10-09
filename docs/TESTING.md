@@ -15,6 +15,7 @@ Run from the repository root with the installed Python 3.12 environment:
 .venv/bin/python -m pytest -q tests/test_alpha_campaign_display.py
 .venv/bin/python -m pytest -q tests/test_alpha_resource_losses.py tests/test_alpha_action_delivery.py
 .venv/bin/python -m pytest -q tests/test_decision_selection_privacy.py tests/test_application_services.py tests/test_structured_conditions.py tests/test_decision_history_moves.py
+.venv/bin/python -m pytest -q tests/test_resolution_foreign_conditions.py tests/test_resolutions.py tests/test_decision_branches.py tests/test_decision_approvals.py tests/test_decision_target_slots.py tests/test_triggers.py tests/test_trigger_sources.py
 .venv/bin/python -m pytest -q tests/test_showcase_mode.py tests/test_campaign_baselines.py
 .venv/bin/python scripts/build_1910_baseline.py
 .venv/bin/python scripts/build_testing_seed.py
@@ -107,6 +108,15 @@ immediate, scheduled, Trigger and all Resolution stage paths.
 callbacks across hidden foreign balances, including strict foreign payments and
 mixed AND/OR/NOT conditions. It checks latest committed state at Next Move,
 reload/history compatibility, local rejections and atomic payment/save failures.
+
+`test_resolution_foreign_conditions.py` exercises real Decision consumption,
+immutable Trigger occurrences, staged choices/approvals, bound targets, current
+legacy/structured prerequisites and EN/UK callbacks. It checks unchanged pending
+state/files with no save on a blocked terminal response, retry without another
+use, competing/duplicate/stale/unauthorized responses, reload/source edits/deletion,
+strict payment/save rollback and absence of terminal notifications. Mixed Boolean
+trees retain their full semantics; local-only prerequisites, intermediate stages,
+no-effect declines and Trigger source eligibility keep their existing scope.
 
 `test_alpha_action_delivery.py` checks original Decision/Trigger identities,
 EN/UK private notices, live responders and later stages, ordering after Decisions,

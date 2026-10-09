@@ -264,6 +264,12 @@ not reset counters. Reactivation must not replay once-only consumed transitions.
 Resolutions persist source snapshots, availability, staged choices/approvals,
 bindings/proposals, responses, status/outcome and stage/record revisions. Old
 pending work remains independently answerable after source edits/deactivation.
+Terminal effects revalidate foreign-dependent conditions in the accepted source
+snapshot, using current state and accepted bindings. A blocked attempt leaves
+the pending record and file unchanged; restoring the prerequisite permits retry
+without another source use. No source-snapshot migration or rewriting of accepted
+requests is required. See [ARCHITECTURE](ARCHITECTURE.md#resolutions-and-human-responses)
+for effect/decline scope and Trigger source boundaries.
 Use expected revisions and atomic transactions; never repurpose IDs to make old
 accepted work refer to a new mechanic. In this campaign Belgium's visible Decision
 13 retains `belgium-decision-14`; numbering changes do not rewrite semantic IDs.

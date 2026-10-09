@@ -118,6 +118,19 @@ or nothing. It never restores the source Decision. Failed effects preserve the
 pending request. Runtime target slots validate cardinality/self-target rules and
 bind stable countries/resources before final confirmation.
 
+Before any terminal nonempty effect bundle (success or explicit failure), the
+same transaction rechecks foreign-dependent prerequisites from the immutable
+source snapshot against current state. Legacy conditions and whole mixed
+AND/OR/NOT trees use the existing evaluators with the accepted country/resource
+bindings, source move/occurrence and current move. Separate local-only conditions
+are not rechecked. Trigger requests use only explicit occurrence conditions;
+their source event, scheduling eligibility and associated Decision are not replayed.
+An unmet or unresolved applicable prerequisite aborts before effects, facts,
+receipts, dispatch or persistence. The service returns `prerequisites_unavailable`;
+EN/UK feedback is generic and emits no terminal notifications. The request keeps
+its revision, stage, proposal, bindings and earlier responses for retry without
+another Decision use. Intermediate stages and no-effect declines remain available.
+
 Admin deletion requires a session-bound confirmation of the exact definition;
 identity/revision/content and current authority are checked inside the commit.
 Move confirmation displays N → N+1 and informational persisted pending-work counts;

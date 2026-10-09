@@ -15,7 +15,8 @@ from ..domain.ownership import player_controls_country
 from ..domain.resolutions import ResolutionError, localized, normalize_resolution
 from ..domain.resources import BASE_RESOURCES
 from ..domain.country_flags import trade_access
-from ..domain.structured_conditions import EvaluationContext
+from ..domain.state_changes import foreign_conditions_pass
+from ..domain.structured_conditions import ConditionError, EvaluationContext
 from ..domain.target_slots import selected_effects, validate_selected_countries, validate_slot_effects
 from ..roles import role_ids_from_state
 
@@ -24,6 +25,10 @@ from ..roles import role_ids_from_state
 class ResolutionResult:
     status: str
     resolution: dict[str, Any] | None = None
+
+
+class _PrerequisitesUnavailable(Exception):
+    """Abort the commit before dispatch or persistence on a retryable rejection."""
 
 
 def _collection(state: Mapping[str, Any]) -> dict[str, Any]:
@@ -356,6 +361,16 @@ class ResolutionService:
                 result = ResolutionResult("invalid_actor" if type(actor_user_id) is not int or actor_user_id < 1
                                           else "unauthorized", deepcopy(record))
                 return
+            effects_bundle = _selected_effects(selected, record)
+            if option["result"] != "continue" and effects_bundle:
+                try:
+                    eligible = foreign_conditions_pass(record["source"]["definition"], state,
+                                                       _effect_context(record, move))
+                except ConditionError:
+                    eligible = False
+                if not eligible:
+                    result = ResolutionResult("prerequisites_unavailable", deepcopy(record))
+                    raise _PrerequisitesUnavailable
             now = self._clock()
             response = {"stage_id": stage_id, "stage_revision": expected_stage_revision,
                         "option_id": option_id, "actor_id": actor_user_id,
@@ -371,7 +386,7 @@ class ResolutionService:
                 record["audit"]["updated_at"] = now
                 status = "advanced"
             else:
-                effects = apply_effects(state, {"effects": _selected_effects(selected, record)},
+                effects = apply_effects(state, {"effects": effects_bundle},
                                         _effect_context(record, move),
                                         source_kind="resolution", source_id=f"{resolution_id}:{stage_id}:{option_id}",
                                         cause_id=resolution_id, caps=state.get("resource_caps", {}))
@@ -384,7 +399,10 @@ class ResolutionService:
             _collection(state)[resolution_id] = record
             result = ResolutionResult(status, deepcopy(record))
 
-        self._database.commit(mutate)
+        try:
+            self._database.commit(mutate)
+        except _PrerequisitesUnavailable:
+            pass
         assert result is not None
         return result
 

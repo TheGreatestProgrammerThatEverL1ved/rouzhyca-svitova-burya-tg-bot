@@ -1347,6 +1347,7 @@
     "effects_applied": "Numeric effects applied.",
     "no_effects": "No numeric effects.",
     "effect_failure": "Effects cannot be applied with current resources. The request remains pending.",
+    "prerequisites_unavailable": "Completion is currently unavailable. The request remains pending; try again later.",
     "stale_response": "Request changed or is unavailable to you. Reopen your inbox.",
     "invalid_callback": "Invalid request button.",
     "inbox_button": "🔀 Pending resolutions",

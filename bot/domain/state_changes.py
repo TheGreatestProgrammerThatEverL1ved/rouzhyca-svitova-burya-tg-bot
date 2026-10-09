@@ -10,7 +10,8 @@ from .resources import (
     MILITARY_RESOURCES, mandatory_loss_resource, cap_exempt_balance,
     resource_value, total_military_strength,
 )
-from .structured_conditions import ConditionError, EvaluationContext, evaluate_tree
+from .structured_conditions import (ConditionError, EvaluationContext, evaluate_tree,
+                                    has_foreign_dependency)
 from .wars import NON_PLAYER_COUNTRY
 from .wt_rules import global_values
 
@@ -295,6 +296,42 @@ def strict_conditions_pass(
                     raise ConditionError(f"unknown or invalid condition operand: {token.strip()}")
         results.append(condition_passes(entry, state, country))
     return all(results)
+
+
+def foreign_conditions_pass(definition: Mapping[str, Any], state: Mapping[str, Any],
+                            context: EvaluationContext) -> bool:
+    """Recheck explicit foreign prerequisites, keeping mixed trees intact.
+
+    Separate local-only conditions were accepted at consumption/dispatch. They
+    are not new gates on a deferred response. Trigger callers supply the accepted
+    occurrence, rather than its scheduling source or associated Decision.
+    """
+    applicable = []
+    for entry in conditions(definition.get("conditions")):
+        if isinstance(entry, Mapping):
+            foreign = has_foreign_dependency(entry, state, context)
+        else:
+            war = _WAR.match(entry)
+            comparison = parse_condition_comparison(entry)
+            targets = []
+            if war and war.group(1):
+                target = war.group(1).strip()
+                if target.casefold() != NON_PLAYER_COUNTRY.casefold():
+                    targets.append(target)
+            elif comparison:
+                for token in (comparison[0], comparison[2]):
+                    try:
+                        float(token.strip())
+                        continue
+                    except ValueError:
+                        pass
+                    if "." in token and not re.match(r"^global[\s.-]+", token.strip(), re.IGNORECASE):
+                        targets.append(token.split(".", 1)[0].strip())
+            foreign = any((match_country(state, target) or target).casefold()
+                          != str(context.acting_country).casefold() for target in targets)
+        if foreign:
+            applicable.append(entry)
+    return strict_conditions_pass({"conditions": applicable}, state, context)
 
 
 def country_changes(raw: Any) -> dict[str, dict[str, int]]:

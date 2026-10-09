@@ -390,6 +390,42 @@ def evaluate_tree(tree: Mapping[str, Any], state: Mapping[str, Any], context: Ev
     return visit(tree)
 
 
+def has_foreign_dependency(tree: Mapping[str, Any], state: Mapping[str, Any],
+                           context: EvaluationContext) -> bool:
+    """Classify references without projecting or changing Boolean semantics.
+
+    A mixed expression must be evaluated intact, even when a local branch makes
+    selection's three-valued result definite. Bindings to the acting country
+    remain local. This reads identities only, never private resource values.
+    """
+    validate_tree(tree)
+
+    def visit(node: Mapping[str, Any]) -> bool:
+        tag, data = next(iter(node.items()))
+        if tag in {"all", "any"}:
+            return any(visit(child) for child in data)
+        if tag == "not":
+            return visit(data)
+        if tag == "compare":
+            refs = [value["resource"]["country"] for value in (data["left"], data["right"])
+                    if "resource" in value]
+        elif tag == "spirit":
+            from .spirits import SpiritError, spirit_from_state
+            try:
+                spirit = spirit_from_state(state, data["id"])
+            except SpiritError as exc:
+                raise ConditionError(str(exc)) from exc
+            refs = [{"fixed": spirit["country"]}]
+        else:
+            refs = [data["country"]]
+            refs.extend(data[key] for key in ("with", "counterparty") if key in data)
+        return any(resolve_country(ref, state, context)[1] for ref in refs
+                   if not (isinstance(ref, Mapping)
+                           and str(ref.get("fixed", "")).casefold() == NON_PLAYER_COUNTRY.casefold()))
+
+    return visit(tree)
+
+
 def normalize_conditions(value: Any, *, global_only: bool = False,
                          validate_legacy: bool = True) -> list[str | dict[str, Any]]:
     if value is None:
