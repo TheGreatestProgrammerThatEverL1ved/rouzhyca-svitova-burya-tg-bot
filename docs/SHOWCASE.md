@@ -41,7 +41,7 @@ one-time thresholds. An Admin records any resulting wars or World War separately
 | Ravenclaw 🦅 | Рейвенклов | Library scholars with abundant mana and weak military industry. Share ward research, secure two partners and preserve the library. Industrialise research, export influence to a chosen partner or respond to the owl. |
 | Hufflepuff 🦡 | Гафелпаф | Loyal greenhouse cooperatives with strong income, morale and convoys. Keep relief routes open, complete three voluntary exchanges and prevent isolation. Harvests, alumni support and trade counters reward cooperation. |
 | Ministry of Magic ⚖️ | Міністерство магії | A wealthy safety commission with Aurors, authority and fragile public trust. Secure a voluntary charter from three houses and contain dark magic without permanent emergency rule. Hearings repair morale; reserve equipment competes with influence spent on alerts. |
-| Death Eaters 💀 | Смертежери | Clandestine dark workshops, strong wand materials and mana, few patrons, low morale and no shipyards. Force negotiations or earn supervised readmission. Ordinary trade begins blocked; disclosure opens it and removes the secrecy bonus. |
+| Death Eaters 💀 | Смертежери | Clandestine dark workshops, strong Steel and Mana, few patrons, low Happiness and no shipyards. Force negotiations or earn supervised readmission. Ordinary trade begins blocked; disclosure opens it and removes the secrecy bonus. |
 
 Treaties, access rights, investigations, arrests, amnesty, intimidation,
 infiltration, combat, casualties, fronts, territory and victory are all decided
@@ -51,15 +51,34 @@ fulfil a national goal.
 
 ## Starting economy and Spirits
 
-Resource identifiers remain engine-compatible. In Showcase only, `money` displays
-as Galleons, `happiness` as community morale, `factories` as enchanted workshops,
-`military_factories` as wand armouries, `shipyards` as convoy yards, `divisions` as
-defenders, `ships` as enchanted convoys, `steel` as wand materials and `oil` as
-transport essence. `mana` and `influence` are ordinary extra resources. Numeric
-Decision explanations use these engine quantities; an Admin's authoring grammar
-continues to use canonical resource keys.
+Showcase uses the standard Burya resource and building names from
+[English](../bot/locales/en.json) and [Ukrainian](../bot/locales/uk.json) global
+locales. Mana and Influence are the only additional resources currently used;
+their labels are database-local. Harry Potter terminology describes the story,
+Spirits and Deal names, while actual resource quantities and building purchases
+use the normal localized names. Identifiers and all mechanics are unchanged.
 
-| Faction | Galleons / morale | Workshops / armouries / yards | Regular defenders / convoys | Materials / essence | Mana / influence |
+| Resource key | English | Ukrainian |
+| --- | --- | --- |
+| `money` | Money | Фінанси |
+| `happiness` | Happiness | Щастя |
+| `factories` | Factories | Фабрики |
+| `military_factories` | Military Factories | Військові заводи |
+| `shipyards` | Shipyards | Верфі |
+| `divisions` | Divisions | Дивізії |
+| `ships` | Ships | Кораблі |
+| `steel` | Steel | Сталь |
+| `oil` | Oil | Нафта |
+| `mana` | Mana | Мана |
+| `influence` | Influence | Вплив |
+
+| Building key | English | Ukrainian |
+| --- | --- | --- |
+| `factory` | Factory | Фабрика |
+| `military_factory` | Military Factory | Військовий завод |
+| `shipyard` | Shipyard | Верф |
+
+| Faction | Money / Happiness | Factories / Military Factories / Shipyards | Regular Divisions / Ships | Steel / Oil | Mana / Influence |
 | --- | --- | --- | --- | --- | --- |
 | Gryffindor | 950 / 78 | 3 / 3 / 1 | 18 / 3 | 32 / 12 | 18 / 8 |
 | Slytherin | 1250 / 62 | 4 / 2 / 1 | 12 / 3 | 24 / 18 | 16 / 22 |
@@ -68,10 +87,10 @@ continues to use canonical resource keys.
 | Ministry | 1400 / 58 | 4 / 2 / 1 | 16 / 5 | 30 / 18 | 24 / 28 |
 | Death Eaters | 800 / 45 | 3 / 3 / 0 | 22 / 0 | 38 / 8 | 38 / 6 |
 
-Every faction starts with 2 exempt defenders and 1 exempt convoy, separately
-accounted. Regular forces retain the engine's materials/essence caps. Exempt
+Every faction starts with 2 exempt Divisions and 1 exempt Ship, separately
+accounted. Regular forces retain the engine's Steel/Oil caps. Exempt
 forces do not consume those caps. Each faction has unconditional fixed mana
-bounds 0–60 and morale bounds 0–100. Death Eaters cannot purchase shipyards.
+bounds 0–60 and Happiness bounds 0–100. Death Eaters cannot purchase shipyards.
 Budgets and asymmetric production make choices meaningful; these are demonstration
 balances, not a claim of competitive playtesting.
 
@@ -101,19 +120,19 @@ A delayed response must still have sufficient resources at response time.
 
 | Faction | Decision 1 | Decision 2 | Decision 3 |
 | --- | --- | --- | --- |
-| Gryffindor | **Train the Defence League / Навчити оборонну лігу**: −60 money, −4 mana → +6 exempt defenders. | **Raise Protective Wards / Посилити захисні обереги**: −8 mana → +8 steel, +4 happiness. | **The Courageous Choice / Сміливий вибір**: −50 money at consumption; next-move choice of +100 money or +4 exempt defenders. Postponing the choice does not refund the commitment. |
+| Gryffindor | **Train the Defence League / Навчити оборонну лігу**: −60 money, −4 mana → +6 exempt Divisions. | **Raise Protective Wards / Посилити захисні обереги**: −8 mana → +8 steel, +4 happiness. | **The Courageous Choice / Сміливий вибір**: −50 money at consumption; next-move choice of +100 money or +4 exempt Divisions. Postponing the choice does not refund the commitment. |
 | Slytherin | **Courtyard Lobbying / Переговори у дворі**: −40 money → +4 influence. | **Potion Patent Auction / Аукціон патенту на зілля**: −8 influence, −6 mana → +120 money, +4 oil. | **Licensed Ward Consortium / Ліцензований консорціум оберегів**: Ravenclaw Country Approval, then SysAdmin Admin Approval. Only final acceptance spends 80 Slytherin money, grants Slytherin 6 steel and Ravenclaw 3 mana. Decline pays nothing. |
 | Ravenclaw | **Fund the Charm Laboratory / Профінансувати лабораторію чарів**: −50 money → +6 mana. | **Automate the Scriptorium / Автоматизувати скрипторій**: −14 mana, −100 money → +1 factory. | **Share the Ward Atlas / Поділитися атласом оберегів**: choose one foreign faction next move, then confirm −5 mana → +5 influence to the bound faction. Access/protection agreements are manual. |
-| Hufflepuff | **Greenhouse Harvest / Урожай теплиць**: −4 mana → +70 money, +2 happiness. | **Enchanted Relief Convoys / Зачаровані конвої допомоги**: −80 money, −6 mana → +6 oil, +2 exempt convoys. | **Alumni Relief Appeal / Звернення до випускників**: −20 money, +2 influence at consumption; +90 money two moves after the source move. |
-| Ministry | **Public Safety Hearing / Відкрите слухання з безпеки**: −60 money, −3 influence → +8 happiness. | **Equip the Auror Reserve / Спорядити резерв аврорів**: −120 money, −6 influence → +10 steel, +4 exempt defenders. | **Declare the Dark-Magic Alert / Оголосити тривогу темної магії**: −5 influence, +25 Global Tension. First crossing of 25 costs every faction 100 money and gives the Ministry 2 influence. Neither war nor World War is declared. |
-| Death Eaters | **Distil Forbidden Reserves / Перегнати заборонені запаси**: −45 money, −2 happiness → +8 mana. | **Forge Cursed Wands / Викувати прокляті палички**: −12 mana, −60 money → +8 steel, +5 exempt defenders. | **Supervised Disclosure / Підконтрольне розкриття**: −6 mana; open ordinary trade, deactivate Clandestine Workshops, receive +2 influence from its transition Trigger. Amnesty requires a human agreement. |
+| Hufflepuff | **Greenhouse Harvest / Урожай теплиць**: −4 mana → +70 money, +2 happiness. | **Enchanted Relief Convoys / Зачаровані конвої допомоги**: −80 money, −6 mana → +6 oil, +2 exempt Ships. | **Alumni Relief Appeal / Звернення до випускників**: −20 money, +2 influence at consumption; +90 money two moves after the source move. |
+| Ministry | **Public Safety Hearing / Відкрите слухання з безпеки**: −60 money, −3 influence → +8 happiness. | **Equip the Auror Reserve / Спорядити резерв аврорів**: −120 money, −6 influence → +10 steel, +4 exempt Divisions. | **Declare the Dark-Magic Alert / Оголосити тривогу темної магії**: −5 influence, +25 Global Tension. First crossing of 25 costs every faction 100 money and gives the Ministry 2 influence. Neither war nor World War is declared. |
+| Death Eaters | **Distil Forbidden Reserves / Перегнати заборонені запаси**: −45 money, −2 happiness → +8 mana. | **Forge Cursed Wands / Викувати прокляті палички**: −12 mana, −60 money → +8 steel, +5 exempt Divisions. | **Supervised Disclosure / Підконтрольне розкриття**: −6 mana; open ordinary trade, deactivate Clandestine Workshops, receive +2 influence from its transition Trigger. Amnesty requires a human agreement. |
 
 Each faction has two distinct internal Deals. Mana orders have a maximum of two
-units per move; exempt-defender contracts have no per-move limit. Both charge
+units per move; contracts for exempt Divisions have no per-move limit. Both charge
 per quantity and are subject to current resources, caps and enabled-resource
 checks. Foreign trade restrictions do not block these internal Deals.
 
-| Faction | Mana order (money → mana) | Exempt-defender contract (money → defenders) |
+| Faction | Mana order (Money → Mana) | Contract for exempt Divisions (Money → Divisions) |
 | --- | --- | --- |
 | Gryffindor | Duelling club supplies / Припаси клубу дуелей: 35 → 4 | Volunteer night patrol / Добровольчий нічний патруль: 50 → 3 |
 | Slytherin | Patron potion stock / Запас зілля покровителів: 30 → 4 | Contracted ward guards / Наймані охоронці оберегів: 65 → 2 |
@@ -129,13 +148,13 @@ checks. Foreign trade restrictions do not block these internal Deals.
 | Explicit initialization at move 1 | Cup Welcome Feast / Вітальний бенкет Кубка: Gryffindor +2 mana. Never fired by loading, switching or reset. |
 | Active Ravenclaw Spirit, entering moves 2, 4, … | Tower Research Stipend / Наукова виплата вежі: +2 mana. |
 | Hufflepuff Decision 3, delay 2 | Alumni Relief Delivery / Надходження допомоги випускників: +90 money. Consumption in source move 1 enters move 2; entering move 3 delivers it. |
-| Each two Slytherin factory/armoury purchases | Patron Infrastructure Recognition / Визнання інфраструктури покровителями: +2 influence. Buildings granted by Decisions do not increment the purchase counter. |
+| Each two Slytherin Factory/Military Factory purchases | Patron Infrastructure Recognition / Визнання інфраструктури покровителями: +2 influence. Buildings granted by Decisions do not increment the purchase counter. |
 | Each completed Hufflepuff standard trade | Cooperative Trust Dividend / Винагорода за кооперативну довіру: +1 influence. All live controller signatures are required. |
 | Gryffindor war recorded / ended | Castle Defence Muster / Збір захисників замку: +2 mana; Return to the Common Room / Повернення до вітальні: +2 happiness. |
 | World War changed to 1 | Emergency Auror Mobilisation / Надзвичайна мобілізація аврорів: activates Ministry emergency Spirit once. |
 | First WT 25 threshold | Safety Commission Alert / Тривога комісії безпеки: Ministry +2 influence. |
 | Death Eaters workshop Spirit deactivated | Disclosure Acknowledged / Розкриття визнано: +2 influence once. |
-| Entering move 3 | A Distress Owl at the Tower / Сова з тривожною звісткою біля вежі: private Ravenclaw Resolution **The Library Alarm / Тривога бібліотеки**. Choose −30 money/+4 happiness or −5 mana/+3 exempt defenders. Investigation and combat remain manual. |
+| Entering move 3 | A Distress Owl at the Tower / Сова з тривожною звісткою біля вежі: private Ravenclaw Resolution **The Library Alarm / Тривога бібліотеки**. Choose −30 money/+4 happiness or −5 mana/+3 exempt Divisions. Investigation and combat remain manual. |
 
 Global Tension retains all four existing one-time thresholds and live inflation
 rules. It never sets World War. War age and the ordinary flat long-war happiness
@@ -149,8 +168,9 @@ country lore/goals remain English strings; canonical country names and definitio
 IDs remain gameplay identities. The existing persisted `locale_overrides` stores
 EN/UK campaign text in a **`campaign` context keyed by stable identity and field**,
 for example `decision:gryffindor-decision-1.name`, `spirit:ravenclaw-tradition.description`
-and `country:Gryffindor.national_goal`. Separate campaign-local `countries`,
-`resources` and `buildings` contexts hold display labels.
+and `country:Gryffindor.national_goal`. Campaign-local `countries` holds faction display labels; `resources` holds only
+Mana and Influence. Standard resources and all buildings use global locale
+definitions without Showcase overrides.
 
 `campaign_text` in [bot/campaign_localization.py](../bot/campaign_localization.py)
 resolves an authored display field through the current viewer's Translator.
@@ -185,7 +205,8 @@ EN/UK input fields, and technical Admin IDs/source JSON remain canonical; they
 are not translated campaign display labels.
 
 Showcase validation allows only its complete campaign display contexts, with
-matching EN/UK fields, English source equality, unique source prose and complete
+matching EN/UK fields, no overrides for standard resources/buildings, English
+source equality, unique source prose and complete
 native localized maps. It still rejects players, credentials, histories, opening
 facts, progressed counters, unknown references and noncanonical definitions, then
 proves exact normalization and reload. Testing's validator remains strict about
@@ -205,10 +226,10 @@ its own unchanged pristine source.
    **Добровольці клубу дуелей** appears. Reopen after changing language.
 3. Purchase one Deal through its emitted button and quantity prompt. Buy two mana
    orders, then verify the per-move limit rejects another without charging.
-   Inspect the exempt-defender Deal and Death Eaters' absent shipyard button.
+   Inspect the Deal for exempt Divisions and Death Eaters' absent shipyard button.
 4. Open Decisions and inspect every faction's three different options. Select
    **Train the Defence League / Навчити оборонну лігу**; Admin → Next move →
-   Confirm consumes −60 money/−4 mana and adds six exempt defenders. No tactical
+   Confirm consumes −60 money/−4 mana and adds six exempt Divisions. No tactical
    outcome is decided. For the welcome feast's +2 mana, explicitly initialize
    campaign Triggers at move 1 before advancing; it is optional and once-only.
 5. In a fresh run, select Gryffindor Decision 3. On the next move the private
@@ -232,7 +253,7 @@ its own unchanged pristine source.
    trade, e.g. 2 steel for 1 oil, and obtain real controller signatures. Inspect
    country labels in drafts, summaries and signatures; completion grants
    Hufflepuff one influence. Silent and peace trades remain ordinary workflows.
-10. Buy two factories/armouries for Slytherin to cross its infrastructure counter.
+10. Buy two Factories/Military Factories for Slytherin to cross its infrastructure counter.
     Observe Ravenclaw's mana ticks and peace-time income modifier. Inspect the
     Ministry schedule in Admin; its aid starts when processing move 2.
 11. With a human ruling, Admin records a Gryffindor–Death Eaters war and later peace
@@ -247,6 +268,8 @@ its own unchanged pristine source.
 
 ## Safe activation, backup and reset
 
+The standard-terminology refinement becomes active in an existing session only
+after an explicitly confirmed Showcase Reset with its normal pre-reset backup.
 Updating the committed seed, startup, deployment or mode switching **never replaces
 an existing Showcase session**. This change does not perform a running reset.
 A new local Showcase file uses the validated seed on first entry; an existing
@@ -291,6 +314,12 @@ changes, delayed choices/approvals/targets, Trigger notices, dormant-Spirit view
 Admin definitions, trades/signatures, wars and Global references. It checks HTML,
 UTF-16 message limits, callback answer length and callback-data bytes, rejects
 unintended alternate campaign labels, and verifies stable saved identities.
+Resource and building labels are checked against the authoritative EN/UK locale
+dictionaries, including purchases, confirmations and language changes. A seed
+fingerprint protects mechanics and campaign identities from `d86357eeed92`,
+excluding only removed standard aliases and reviewed description fields.
+Alias rejection and confirmed-reset tests protect the terminology correction and
+the exact backup of a previous session.
 [Campaign baselines](../tests/test_campaign_baselines.py) execute representative
 costs, conditions, branches, approvals, caps, counters, schedules, production,
 trade restrictions, wars and tension effects with exact balances and reload.

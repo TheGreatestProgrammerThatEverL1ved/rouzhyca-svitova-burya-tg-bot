@@ -10,6 +10,7 @@ from .domain.campaign_effects import normalize_scheduled_effect
 from .domain.campaign_modifiers import normalize_campaign_modifier
 from .domain.trigger_counters import new_progress
 from .domain.triggers import COUNTER_KINDS
+from .i18n import I18nManager
 
 
 def validate_campaign_seed(payload: dict, *, label: str,
@@ -103,6 +104,9 @@ def _validate_campaign_locales(payload: dict, label: str) -> None:
     locales = payload["locale_overrides"]
     resources = {resource for country in payload["countries"].values()
                  for field in ("resources", "extra_resources") for resource in country[field]}
+    translations = I18nManager(BotConfig(bot_token="offline-seed-validation")).available_translations()
+    standard_resources = translations["en"]["resources"]
+    resources -= standard_resources.keys()
     expected = {}
     for country, record in payload["countries"].items():
         for field in ("description", "national_goal"):
@@ -124,12 +128,11 @@ def _validate_campaign_locales(payload: dict, label: str) -> None:
     if set(locales) != {"en", "uk"}:
         raise ValueError(f"{label} seed needs complete EN/UK campaign locales")
     for language, contexts in locales.items():
-        if set(contexts) != {"campaign", "countries", "resources", "buildings"}:
+        if set(contexts) != {"campaign", "countries", "resources"}:
             raise ValueError(f"{label} seed contains non-campaign locale overrides")
         if (set(contexts["campaign"]) != set(expected)
                 or set(contexts["countries"]) != set(payload["countries"])
                 or set(contexts["resources"]) != resources
-                or set(contexts["buildings"]) != {"factory", "military_factory", "shipyard"}
                 or any(not isinstance(value, str) or not value.strip()
                        for messages in contexts.values() for value in messages.values())):
             raise ValueError(f"{label} seed contains incomplete campaign locale fields")

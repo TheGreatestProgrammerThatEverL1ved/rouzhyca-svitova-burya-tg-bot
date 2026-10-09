@@ -1,7 +1,9 @@
 """Harry Potter campaign fidelity and actual EN/UK Telegram presentation."""
 from copy import deepcopy
 from html import unescape
+import hashlib
 import json
+from pathlib import Path
 import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -19,6 +21,16 @@ from telegram_html_assertions import assert_telegram_html
 
 FACTIONS = {'Gryffindor': 'Ґрифіндор', 'Slytherin': 'Слизерин', 'Ravenclaw': 'Рейвенклов',
             'Hufflepuff': 'Гафелпаф', 'Ministry of Magic': 'Міністерство магії', 'Death Eaters': 'Смертежери'}
+
+LOCALES = {language: json.loads((Path(__file__).resolve().parents[1] / 'bot' / 'locales' /
+                               f'{language}.json').read_text()) for language in ('en', 'uk')}
+
+
+def _assert_resource_labels(text, language, keys):
+    extra = load_showcase_seed()['locale_overrides'][language]['resources']
+    for key in keys:
+        expected = LOCALES[language]['resources'].get(key, extra.get(key))
+        assert expected in text, (key, expected, text)
 
 
 
@@ -55,6 +67,7 @@ def _record(query, context):
         return SimpleNamespace(chat=SimpleNamespace(id=kwargs['chat_id']), message_id=1)
     async def answer(text='', **kwargs):
         assert len(text) <= 200
+        rendered.append(text)
     query.message.reply_text = AsyncMock(side_effect=edit)
     query.edit_message_text.side_effect = edit
     query.answer.side_effect = answer
@@ -104,6 +117,12 @@ async def test_every_faction_country_decisions_spirits_deals_and_language_switch
             if ':page:' in callback:
                 await _route(context, query, callback)
         text = _assert_language(rendered, current, payload)
+        record = payload['countries'][faction]
+        _assert_resource_labels(text, current, [*record['resources'], *record['extra_resources']])
+        for resource, building in [('factories', 'factory'), ('military_factories', 'military_factory'),
+                                   ('shipyards', 'shipyard')]:
+            if resource not in record['disabled_resources']:
+                assert LOCALES[current]['buildings'][building] in text
         assert payload['locale_overrides'][current]['countries'][faction] in text
         for field in ['description', 'national_goal']:
             assert payload['locale_overrides'][current]['campaign'][f'country:{faction}.{field}'] in text
@@ -112,6 +131,9 @@ async def test_every_faction_country_decisions_spirits_deals_and_language_switch
         rendered.clear()
         await _route(context, query, next(c for c in country_callbacks if c.endswith(':decisions')))
         text = _assert_language(rendered, current, payload)
+        for decision in payload['control_decisions'][faction]:
+            _assert_resource_labels(text, current, [*decision.get('resource_changes', {}),
+                *(effect['resource'] for effect in decision.get('effects', []) if 'resource' in effect)])
         for decision in payload['control_decisions'][faction]:
             for field in ['name', 'description']:
                 assert payload['locale_overrides'][current]['campaign'][f"decision:{decision['id']}.{field}"] in text
@@ -130,7 +152,10 @@ async def test_every_faction_country_decisions_spirits_deals_and_language_switch
         for callback in (c for c in country_callbacks if ':deal:' in c):
             rendered.clear()
             await _route(context, query, callback)
-            _assert_language(rendered, current, payload)
+            text = _assert_language(rendered, current, payload)
+            deal = payload['countries'][faction]['deals'][int(callback.split(':deal:')[1])]
+            _assert_resource_labels(text, current, [*deal['inputs'], *deal['outputs'],
+                                                   *deal.get('cap_exempt_outputs', {})])
     assert db.get_player_countries(11) == [faction]
     assert manager.normal.snapshot()['countries']['Normal']['resources']['money'] == 50
 
@@ -290,6 +315,7 @@ async def test_admin_definition_country_views_and_dormant_spirit(tmp_path, langu
     text = _assert_language(rendered, language, seed)
     for faction in FACTIONS:
         assert seed['locale_overrides'][language]['countries'][faction] in text
+    _assert_resource_labels(text, language, seed['countries']['Gryffindor']['resources'])
     # All authored Trigger names through the actual paginated Admin list.
     rendered.clear()
     await _route(context, query, 'admin:triggers')
@@ -451,14 +477,17 @@ async def test_trade_signatures_wars_globals_and_admin_assignment(tmp_path, lang
     translate = get_translator(contexts[11], 11)
     text = format_trade_summary(trade, translator=translate)
     _assert_language([text], language, load_showcase_seed())
+    _assert_resource_labels(text, language, ['steel', 'oil'])
     draft = {'origin':'Hufflepuff','target':'Ministry of Magic','type':'standard','offer_from':{'steel':2},'offer_to':{'oil':1}}
     text = _trade_draft_description(contexts[11], draft, translate)
     assert_telegram_html(text)
     _assert_language([text], language, load_showcase_seed())
+    _assert_resource_labels(text, language, ['steel', 'oil'])
     query = _query(actor=11);rendered = _record(query, contexts[11])
     await _route(contexts[11], query, 'trade:list')
     await _route(contexts[11], query, next(c for c in _callbacks(query) if ':open:' in c))
     _assert_language(rendered, language, load_showcase_seed())
+    _assert_resource_labels(contexts[11].bot.send_message.await_args.kwargs['text'], language, ['steel', 'oil'])
     sign = next(b.callback_data for row in contexts[11].bot.send_message.await_args.kwargs['reply_markup'].inline_keyboard
                 for b in row if ':sign:' in (b.callback_data or ''))
     await _route(contexts[11], query, sign)
@@ -587,3 +616,130 @@ def test_immediate_faction_decisions_reject_unfunded_selection_without_state_cha
     before = db.snapshot()
     assert DecisionWarService(db).select_decision(country=faction, number=number).status == 'conditions_not_met'
     assert db.snapshot() == before
+
+
+def test_standard_resource_and_building_labels_come_from_authoritative_locales(tmp_path):
+    manager, app, contexts = _environment_showcase(tmp_path, 'en')
+    seed = load_showcase_seed()
+    for language in ('en', 'uk'):
+        overrides = seed['locale_overrides'][language]
+        assert set(overrides['resources']) == {'mana', 'influence'}
+        assert 'buildings' not in overrides
+        manager.active.set_player_language(11, language)
+        translate = get_translator(contexts[11], 11)
+        for context in ('resources', 'buildings'):
+            for key, label in LOCALES[language][context].items():
+                assert translate(context, key) == label
+        assert translate('resources', 'mana') == ('Mana' if language == 'en' else 'Мана')
+        assert translate('resources', 'influence') == ('Influence' if language == 'en' else 'Вплив')
+    for mode in ('normal', 'testing'):
+        manager.switch(app, mode=mode, actor_user_id=91)
+        for language in ('en', 'uk'):
+            manager.active.register_player(11)
+            manager.active.set_player_language(11, language)
+            translate = get_translator(contexts[11], 11)
+            for context in ('resources', 'buildings'):
+                for key, label in LOCALES[language][context].items():
+                    assert translate(context, key) == label
+
+
+@pytest.mark.parametrize('language', ['en', 'uk'])
+@pytest.mark.parametrize('context,key', [('resources', 'money'), ('resources', 'factories'),
+                                         ('buildings', 'factory')])
+def test_seed_rejects_reintroduced_standard_resource_or_building_overrides(tmp_path, monkeypatch, language, context, key):
+    seed = load_showcase_seed()
+    seed['locale_overrides'][language].setdefault(context, {})[key] = 'Forbidden magical alias'
+    path = tmp_path / 'aliased-seed.json'
+    path.write_text(json.dumps(seed))
+    monkeypatch.setattr('bot.showcase.SHOWCASE_SEED', path)
+    with pytest.raises(ValueError):
+        load_showcase_seed()
+
+
+def test_terminology_refinement_preserves_entire_mechanical_dataset():
+    seed = load_showcase_seed()
+    # Fingerprint of d86357eeed92, ignoring only the removed standard aliases
+    # and description fields reviewed for resource wording in this refinement.
+    # Other EN/UK campaign prose, names and stable catalogue keys stay protected.
+    for contexts in seed['locale_overrides'].values():
+        contexts.pop('buildings', None)
+        contexts['resources'] = {key: value for key, value in contexts['resources'].items()
+                                 if key not in LOCALES['en']['resources']}
+        contexts['campaign'] = {key: value for key, value in contexts['campaign'].items()
+            if not (key.startswith(('decision:', 'spirit:')) and key.endswith('.description'))}
+    for decisions in seed['control_decisions'].values():
+        for decision in decisions:
+            del decision['description']
+    for spirit in seed['spirits'].values():
+        del spirit['description']
+    for trigger in seed['trigger_definitions'].values():
+        if trigger['action']['kind'] == 'resolution':
+            del trigger['action']['description']
+    canonical = json.dumps(seed, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
+    assert hashlib.sha256(canonical).hexdigest() == '65e9d4e000bde68c608c29c86ce7a4e6fb191d18c5e9cd8c31060ef172c296f6'
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('language', ['en', 'uk'])
+@pytest.mark.parametrize('resource,building', [('factories', 'factory'),
+    ('military_factories', 'military_factory'), ('shipyards', 'shipyard')])
+async def test_standard_building_buttons_prices_and_purchase_confirmation_after_language_switch(tmp_path, language, resource, building):
+    manager, app, contexts = _environment_showcase(tmp_path, language)
+    db, context = manager.active, contexts[11]
+    db.add_player_country(11, 'Gryffindor')
+    query = _query(actor=11)
+    rendered = _record(query, context)
+    for current in (language, 'uk' if language == 'en' else 'en'):
+        await _route(context, query, 'language:set:' + current)
+        rendered.clear()
+        await _route(context, query, 'menu:my_country')
+        button = next(button for row in query.edit_message_text.await_args.kwargs['reply_markup'].inline_keyboard
+                      for button in row if (button.callback_data or '').endswith(':buy:' + resource))
+        cost = context.application.bot_data['config'].purchase_prices.dict()[resource]
+        assert LOCALES[current]['buildings'][building] in button.text
+        assert str(cost) in button.text
+        before = db.snapshot()['countries']['Gryffindor']['resources']
+        await _route(context, query, button.callback_data)
+        confirmation = query.message.reply_text.await_args.args[0]
+        _assert_resource_labels(confirmation, current, [resource, 'money'])
+        assert str(cost) in confirmation
+        _assert_language(rendered, current, load_showcase_seed())
+        after = db.snapshot()['countries']['Gryffindor']['resources']
+        expected = dict(before)
+        expected['money'] -= cost
+        expected[resource] += 1
+        assert after == expected
+    assert Database(path=db.path, remote_mirror=None).snapshot() == db.snapshot()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('language', ['en', 'uk'])
+async def test_existing_showcase_aliases_survive_switch_and_reset_preserves_exact_backup(tmp_path, language):
+    from test_showcase_mode import _confirm_mode
+    manager, app, contexts = _environment(tmp_path, language)
+    previous = load_showcase_seed()
+    previous['sysadmins'] = [91]
+    previous['locale_overrides']['en']['resources']['money'] = 'Galleons'
+    previous['locale_overrides']['uk']['resources']['money'] = 'Ґалеони'
+    legacy = Database(path=manager.showcase_path, remote_mirror=None)
+    legacy.replace_data(previous)
+    legacy.register_player(11)
+    legacy.add_player_country(11, 'Gryffindor')
+    legacy.set_player_language(11, language)
+    before, content = legacy.snapshot(), legacy.path.read_bytes()
+    normal = manager.normal.path.read_bytes()
+    manager.switch(app, mode='showcase', actor_user_id=91)
+    assert manager.active.snapshot() == before and manager.active.path.read_bytes() == content
+    assert get_translator(contexts[11], 11)('resources', 'money') == ('Galleons' if language == 'en' else 'Ґалеони')
+    query = _query(actor=91)
+    _record(query, contexts[91])
+    await _confirm_mode(contexts[91], query, 'reset')
+    backup = next(manager.showcase_backups.glob('*.json'))
+    assert json.loads(backup.read_text()) == before
+    expected = load_showcase_seed()
+    expected['sysadmins'] = [91]
+    assert manager.active.snapshot() == expected
+    assert manager.normal.path.read_bytes() == normal and not manager.testing_path.exists()
+    manager.active.register_player(11)
+    manager.active.set_player_language(11, language)
+    assert get_translator(contexts[11], 11)('resources', 'money') == LOCALES[language]['resources']['money']
