@@ -72,7 +72,7 @@ def test_complete_underflow_inventory_matches_every_negative_operation():
                 expected[identity, path] = country, effect
     with (campaign / "UNDERFLOW_INVENTORY.csv").open() as stream:
         rows = list(csv.DictReader(stream))
-    assert len(rows) == len(expected) == 296
+    assert len(rows) == len(expected) == 298
     assert {(r["definition_id"], r["effect_path"]) for r in rows} == expected.keys()
     for row in rows:
         country, effect = expected[row["definition_id"], row["effect_path"]]
@@ -85,7 +85,7 @@ def test_complete_underflow_inventory_matches_every_negative_operation():
     assert Counter(r["economic_meaning"] for r in rows) == {
         "source-explicit payment": 24, "explicit strict payment": 4,
         "approved foreign political/support penalty": 59, "approved infrastructure loss": 16,
-        "explicit mandatory penalty": 2, "historical deduction; classification unresolved": 191}
+        "explicit mandatory penalty": 4, "historical deduction; classification unresolved": 191}
 
 
 def requirement(resource, amount, country="acting"):

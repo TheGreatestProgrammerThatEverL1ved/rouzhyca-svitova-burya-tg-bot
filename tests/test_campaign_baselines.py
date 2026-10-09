@@ -54,7 +54,7 @@ def test_1910_baseline_is_reproducible_canonical_pristine_and_once_only(tmp_path
         assert generated[key] == entries
     assert (len(generated["countries"]), sum(map(len, generated["control_decisions"].values())),
             len(generated["spirits"]), len(generated["trigger_definitions"]),
-            sum(len(record["deals"]) for record in generated["countries"].values())) == (18, 202, 38, 15, 9)
+            sum(len(record["deals"]) for record in generated["countries"].values())) == (18, 202, 38, 16, 9)
     db = Database(path=tmp_path / "1910.json", remote_mirror=None)
     db.replace_data(expected)
     content = db.path.read_bytes()

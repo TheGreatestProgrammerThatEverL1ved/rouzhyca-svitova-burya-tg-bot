@@ -6417,9 +6417,9 @@ SysAdmin. Ефекти відкладених стадій застосовую�
 
 - −10 щастя.
 
-**Ручна дія (UK):** Якщо рішення не використане до початку 5-го ходу, повідомте Адміну про ручні −1 фабрику та −15 щастя.
+Облік у боті: На початку 5-го ходу Trigger `italy-futurism-deadline` один раз застосовує −1 фабрику та −15 щастя, якщо `italy-decision-07` не було успішно використано. Обидві втрати обмежені нулем; квитанції зберігають запитані та фактичні зміни. Сам вибір рішення не зараховується.
 
-**Manual action (EN):** If this Decision is unused before move 5 begins, tell the Admin to apply the manual −1 factory and −15 happiness.
+Облік у боті: EN — On entering move 5, `italy-futurism-deadline` applies −1 factory and −15 happiness once unless `italy-decision-07` was successfully consumed. Both losses floor at zero, with requested and applied receipts; selection alone does not count. Do not apply this penalty manually.
 
 #### Облік у боті
 

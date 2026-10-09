@@ -109,7 +109,7 @@ actual committed outcome before applying it.
 | UNR political parties/**Праця народу**/PP exchanges; Hungary **Монархія на двох**, secret/oil agreements; Poland **Відродження** | Chief Commander judges political progress and free-form exchanges, recipient/loyalty selections and associated resource outcomes. Independence remains a **political independence** judgment, even if the bot removes a Spirit. |
 | Greece **Діти Ерени**, **Національний розкол** | Track neutral every-two-move choice/reward and Commander-created crises. World War + Greek war entry's one-time grant/deactivation is already automatic. |
 | Ottoman **Шовкові кайдани** | Admin may manually deactivate via the unnamed-Decision route; Decision 1 does not remove it. Move-4 activation, recurring requests, move-8 clamped losses/expiry and configured France/Britain consent route are automatic. |
-| Italy **Італійський футуризм** missed before move 5 | Apply −1 factory / −15 happiness manually. Availability on moves 1–4 and used-Decision effects are automatic. Factory-purchase industrialization rewards are automatic and grants do not count. |
+| Italy **Італійський футуризм** missed before move 5 | Automatic once on entering move 5: −1 factory / −15 happiness if `italy-decision-07` has no committed stable-ID use; selection alone does not count. Losses floor at zero and retain requested/applied receipts. Do not repeat manually. UK: Бот один раз застосовує штраф на початку 5-го ходу, якщо рішення не було успішно використане; втрати обмежені нулем. Не дублюйте вручну. Availability on moves 1–4, consumed-Decision effects and factory-purchase industrialization rewards remain automatic; grants do not count as purchases. |
 
 Combat/map/political portions of every other Decision remain under the same
 cross-cutting responsibilities, including troop placement, front restoration,
@@ -180,3 +180,10 @@ Fresh 1910 bootstrap and the pristine tracked baseline include the approved
 Insurgents multiplier. Bootstrap does not migrate initialized campaigns. If an
 existing active database still has the old Spirit definition, it requires a
 separate authorized update; do not manually move soldiers into exempt pools.
+
+R5.1 adds `italy-futurism-deadline` only to fresh bootstrap definitions and the
+tracked 1910/Testing seeds. Installed campaigns are unchanged by restart or
+configuration updates. Adding it to a running campaign requires a separate
+authorized operator task; no past opening is replayed. Its exact-ID condition
+retains the engine’s separation of legacy number-only receipts and different
+Decision identities, even when they share display number 7.

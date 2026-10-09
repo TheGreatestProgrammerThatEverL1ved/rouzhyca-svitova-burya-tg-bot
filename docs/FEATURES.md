@@ -3,7 +3,7 @@
 The implementation baseline is **done**; Goal B is independently accepted at
 `ce0e81203d4f24678bc1dac2e2453c1a15e9e96b`. This is a capability map, not a
 production-readiness or final manual-alpha claim. The configured 1910 campaign
-has 18 countries/factions, 202 Decisions, 38 Spirits, 15 Triggers and 9 Deals.
+has 18 countries/factions, 202 Decisions, 38 Spirits, 16 Triggers and 9 Deals.
 
 | Implemented block | What operators/players can do today |
 | --- | --- |

@@ -278,7 +278,19 @@ def test_campaign_mechanics_exactly_match_authorized_start():
     assert unlock['source'] == {'kind': 'opening_move', 'country': COUNTRY['usa'], 'move': 4}
     insurgents = value['spirits']['insurgents-spirit-01']
     assert insurgents['modifiers'] == {'division_cap_multiplier': 999.0}
-    # Reverse only the exact R3 condition additions asserted above, the four
+    deadline = value['trigger_definitions'].pop('italy-futurism-deadline')
+    assert deadline == {
+        'id': 'italy-futurism-deadline', 'revision': 1, 'name': 'italy-futurism-deadline',
+        'enabled': True, 'source': {'kind': 'opening_move', 'country': COUNTRY['italy'], 'move': 5},
+        'conditions': [{'decision': {'country': 'acting', 'number': 7,
+                                    'definition_id': 'italy-decision-07', 'test': 'not_used'}}],
+        'action': {'kind': 'effects', 'effects': [
+            {'type': 'add_resource', 'target': 'acting', 'resource': 'factories',
+             'value': -1, 'clamp_at_zero': True},
+            {'type': 'add_resource', 'target': 'acting', 'resource': 'happiness',
+             'value': -15, 'clamp_at_zero': True}]},
+    }
+    # Reverse only the exact R5.1 Trigger and R3 conditions asserted above, the four
     # earlier confirmed fields and the user-approved Insurgents modifier in
     # this comparison copy. Keep the complete historical fingerprint to
     # detect unrelated definition drift.

@@ -8925,10 +8925,6 @@
             }
           }
         ],
-        "manual_action": {
-          "uk": "Якщо рішення не використане до початку 5-го ходу, повідомте Адміну про ручні −1 фабрику та −15 щастя.",
-          "en": "If this Decision is unused before move 5 begins, tell the Admin to apply the manual −1 factory and −15 happiness."
-        },
         "id": "italy-decision-07",
         "revision": 1
       },
@@ -10334,6 +10330,46 @@
             "target": "acting",
             "resource": "money",
             "value": 50
+          }
+        ]
+      }
+    },
+    "italy-futurism-deadline": {
+      "id": "italy-futurism-deadline",
+      "revision": 1,
+      "name": "italy-futurism-deadline",
+      "enabled": true,
+      "source": {
+        "kind": "opening_move",
+        "country": "Італія",
+        "move": 5
+      },
+      "conditions": [
+        {
+          "decision": {
+            "country": "acting",
+            "number": 7,
+            "definition_id": "italy-decision-07",
+            "test": "not_used"
+          }
+        }
+      ],
+      "action": {
+        "kind": "effects",
+        "effects": [
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "factories",
+            "value": -1,
+            "clamp_at_zero": true
+          },
+          {
+            "type": "add_resource",
+            "target": "acting",
+            "resource": "happiness",
+            "value": -15,
+            "clamp_at_zero": true
           }
         ]
       }

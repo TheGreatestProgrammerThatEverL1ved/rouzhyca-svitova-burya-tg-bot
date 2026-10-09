@@ -83,7 +83,7 @@ accepted `config.json` bootstrap at source HEAD `7e66b7a`, an isolated temporary
 `Database(..., remote_mirror=None)`, and the ordinary one-time initialization
 boundary. Generation reads no dotenv, environment credentials or live storage.
 It removes role IDs, seed players and registration credentials from the candidate.
-The `18/202/38/15/9` country/Decision/Spirit/Trigger/Deal inventory, accepted stable
+The `18/202/38/16/9` country/Decision/Spirit/Trigger/Deal inventory, accepted stable
 IDs/revisions, canonical definitions and current 1910 corrections are preserved.
 
 The pristine file has no controllers/accounts, trades/signatures, completed
@@ -100,11 +100,13 @@ coverage from campaign start. Byte-reproducible generation/check commands:
 
 The default command checks the tracked file. `--write` changes only that fixed
 Git artifact and refuses linked runtime destinations. Baseline SHA-256:
-`5f6b3de4a7ce7fa1fc6c5ae1604fcb39e5660d5a3d4d3e8db79feff3a70a7f58`.
+`df989044868a78d1cd8887dd243cd28b948ddc7775e89120b2c169177280874d`.
 This includes the accepted Insurgents `division_cap_multiplier = 999.0` correction
 at `224c79f` and R3's 22 source-explicit payment eligibility conditions; effects
-and starting state are unchanged. Generation provenance above describes the
-original template.
+and starting state are unchanged by R3. R5.1 adds the single
+`italy-futurism-deadline` opening-move Trigger and removes Decision 7’s obsolete
+manual-penalty instructions. Generation provenance above describes the original
+template.
 `test_testing_seed.py` checks this documented checksum against the tracked file.
 This is a reproducible campaign template, not live Production, not an automatically
 synchronized backup and not authorization to replace Normal. Production cutover,
@@ -377,7 +379,7 @@ an entire schema from documentation.
 
 The configured dataset `svitova-burya-1910:v1` contains **18 countries, 202
 Decisions, 38 Spirits (36 dossier Spirits plus two recurring unique mechanics),
-15 Triggers and 9 Deals**. A bundle accepts country templates with full goals,
+16 Triggers and 9 Deals**. A bundle accepts country templates with full goals,
 text, resources/extras/exempt pools, disabled resources/access/caps/modifiers/Deals,
 plus country-grouped Decisions and keyed Spirits/Triggers. The existing validators
 check raw allowed fields, types, positive revisions, unique IDs/Decision numbers
@@ -437,3 +439,22 @@ The three runtime modes, pristine sources, independent reset backups and active
 import/export routing are specified in the storage table above. All are independent
 on a retained local disk; sandbox state requires private exports to survive an
 ephemeral filesystem replacement. Audit metadata identifies the active mode.
+
+### Italy Futurism deadline (R5.1)
+
+Fresh campaigns include `italy-futurism-deadline` (revision 1), an enabled
+`opening_move` Trigger for Italy at move 5. Its structured `decision.not_used`
+predicate binds number 7 to `italy-decision-07`, independent of name/revision.
+Retained uses of that exact ID suppress the consequence, including after edits
+or deletion; legacy number-only counts and another identity at number 7 remain
+separate under the existing history contract. Selection is not consumption.
+The ordinary effects deduct 1 `factories` and 15 `happiness`, both explicitly
+`clamp_at_zero: true`; immutable action snapshots retain requested amounts,
+resource facts retain requested/applied deltas, and outcome receipts retain
+actual before/after balances. Move 4 consumption precedes move 5 opening dispatch
+in the same atomic transaction. Failed persistence rolls back both effects and occurrence state.
+Occurrence snapshots remain immutable; reload and later moves do not replay an
+opening, and adding a definition after move 5 does not catch up. The existing
+bootstrap receipt is unchanged: this definition does not migrate installed
+Normal/Testing campaigns. Decision 7’s move window, rewards and lifetime limit
+are unchanged.

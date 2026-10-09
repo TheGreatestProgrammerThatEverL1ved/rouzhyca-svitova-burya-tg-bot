@@ -270,6 +270,9 @@ zero, with explicit strict overrides preserved. The 296 negative typed
 support entries now use this execution default; 16 infrastructure entries already
 used their zero-floor default; 4 explicit strict and 2 explicit clamped entries
 retain their flags. The other 215 entries remain strict. No source amount changes.
+R5.1 subsequently adds two explicitly clamped mandatory deadline losses under
+`italy-futurism-deadline` (−1 factory / −15 happiness), bringing the inventory to
+298; it changes none of the preceding underflow classifications.
 
 The remaining schema does not distinguish a monetary/military penalty from a
 payment, or an acting-country consequence from a voluntary resource cost.
@@ -292,7 +295,7 @@ patch does not reinterpret their underflow convention.
 
 ### Economic inventory and explicit payment authoring
 
-The [complete underflow inventory](UNDERFLOW_INVENTORY.csv) records all 296
+The [complete underflow inventory](UNDERFLOW_INVENTORY.csv) records all 298
 negative typed operations by stable definition ID, exact effect path, resource,
 target, requested amount, explicit flag, economic classification, execution and
 recommendation. It is evidence for this section, not an additional rule source.

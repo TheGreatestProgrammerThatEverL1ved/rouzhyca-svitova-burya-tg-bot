@@ -319,7 +319,7 @@ country,heading,source_prose_sha256,human_sha256,reviewed_change
 Італія,### 4. Виборча реформа,5f14b7031d09373145373034c0b7e775e67732582089274e524897bafc452623,5f14b7031d09373145373034c0b7e775e67732582089274e524897bafc452623,none
 Італія,### 5. Електрифікація півночі,df6098237023507c745ac401e10856844c31eb22680480ea73012f0cbc7b54f1,df6098237023507c745ac401e10856844c31eb22680480ea73012f0cbc7b54f1,none
 Італія,### 6. Церковна тиша,5a77335d42e81d26f0b18e65dacae1166dcc72b9a1751a4482a045e8f7b502cc,af57e2683ba5373a6e146bc1699569cfda03d90d385dfd4098d7bdfc20866577,none; reviewed player explanation / manual boundary
-Італія,### 7. Італійський футуризм,c2e27ec06deb178d042067a0fd61f74f9496d89a4c1a6d4a113f87f3d7a30898,6ff5e25cd3a2d09426567f6f8e2d736a3298c9f7479c9010fa72649324c14650,none; reviewed player explanation / manual boundary
+Італія,### 7. Італійський футуризм,c2e27ec06deb178d042067a0fd61f74f9496d89a4c1a6d4a113f87f3d7a30898,22076fffb123545a94cf5e7f5e496a5a32fd0c0772083a6975905e27f0197ea3,"none; reviewed player explanation / manual boundary; R5.1 automation: exact-ID Futurism deadline, explicit zero-floor losses; original prose retained"
 Італія,### 8. Імперські амбіції,a7f6320929a3a8b5883b8b59ce03adacfdcb9415645cbe2c4497b4a9f501d44d,a7f6320929a3a8b5883b8b59ce03adacfdcb9415645cbe2c4497b4a9f501d44d,none
 Італія,### 9. Тиша перед бурею,26e6664be9c7f5e6b5e1769664094797ce7fa0ac406cf5d59b1a24b189aede0b,a65992106adf3833117e058269c97ef5b78b16161affbd360609851c3723b465,none; reviewed player explanation / manual boundary
 Італія,### 10. Гей! Ми теж велика імперія!(Крикніть це дивлячись на Османську імперію😈),4a5ff5c3cab409c893033ebff1c54e1904d794fd44ac0a9ba5b1c828f48b3d96,4a5ff5c3cab409c893033ebff1c54e1904d794fd44ac0a9ba5b1c828f48b3d96,none

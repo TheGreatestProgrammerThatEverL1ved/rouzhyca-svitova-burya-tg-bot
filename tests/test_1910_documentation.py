@@ -59,9 +59,13 @@ def test_every_full_source_section_survives():
          'none; R3 refinement: foreign contribution timing')]
     # R3's accounting and timing introduction do not replace historical prose
     # or any of the seven earlier accepted source corrections.
+    automation = [r for r in approved if '; R5.1 automation: ' in r['superseding_correction']]
+    assert [(r['country'], r['heading']) for r in automation] == [
+        ('Італія', '### 7. Італійський футуризм')]
     source_corrections = [{**r, 'superseding_correction':
                           r['superseding_correction'].split('; R3 user-confirmed eligibility condition: ')[0]
-                          .split('; R3 refinement: ')[0]}
+                          .split('; R3 refinement: ')[0]
+                          .split('; R5.1 automation: ')[0]}
                          for r in approved]
     changed = [r for r in source_corrections if r['superseding_correction'] != 'none']
     assert len(changed) == 7

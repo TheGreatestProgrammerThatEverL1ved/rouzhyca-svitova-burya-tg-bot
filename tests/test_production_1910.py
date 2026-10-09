@@ -807,7 +807,8 @@ def test_production_branches_approvals_deals_and_trigger_inventory():
         'greece-eirene-activation','greece-eirene-war-entry','britain-golden-age',
         'britain-imperial-crisis','poland-happiness-support','poland-construction-support',
         'ottomans-shackles-activation','ottomans-shackles-loss','ottomans-shackles-choice',
-        'ottomans-shackles-terminal','ottomans-shackles-removal','italy-industrialization'}
+        'ottomans-shackles-terminal','ottomans-shackles-removal','italy-industrialization',
+        'italy-futurism-deadline'}
     assert triggers['russia-patriotism-expiry']['delay_moves']==3
     assert triggers['usa-trade-unlock']['source']=={'kind':'opening_move','country':'США','move':4}
     assert triggers['poland-happiness-support']['source']['accumulation']=='positive_requested_per_move'
@@ -915,7 +916,7 @@ def test_all_imported_negative_infrastructure_effects_have_audited_semantics(db)
     state = db.snapshot()
     definitions = {key: state[key] for key in ('control_decisions', 'trigger_definitions', 'spirits')}
     found = list(negative_effects(definitions))
-    assert len(found) == 22
+    assert len(found) == 23
     strict = {path for path, effect in found if effect.get('clamp_at_zero') is False}
     assert strict == {
         ('control_decisions', COUNTRY['bulgaria'], 7, 'effects', 0),
@@ -924,7 +925,12 @@ def test_all_imported_negative_infrastructure_effects_have_audited_semantics(db)
         ('control_decisions', COUNTRY['ottomans'], 0, 'player_branch', 'options', 1, 'effects', 0),
     }
     for path, effect in found:
-        acting = path[1] if path[0] == 'control_decisions' else COUNTRY['ottomans']
+        if path[0] == 'control_decisions':
+            acting = path[1]
+        elif path[0] == 'trigger_definitions':
+            acting = state[path[0]][path[1]]['source']['country']
+        else:
+            acting = state[path[0]][path[1]]['country']
         trial = deepcopy(state)
         for country in trial['countries'].values():
             country['resources'].update({resource: 0 for resource in INFRASTRUCTURE_RESOURCES})

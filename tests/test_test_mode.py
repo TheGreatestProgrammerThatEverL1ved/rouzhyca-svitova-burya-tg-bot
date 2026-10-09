@@ -204,7 +204,7 @@ async def test_accepted_pristine_reset_confirmation_backup_access_and_only_testi
     await _confirm(context, query, "testing")
     baseline = manager.testing.snapshot()
     assert len(baseline["countries"]) == 18
-    assert len(baseline["spirits"]) == 38 and len(baseline["trigger_definitions"]) == 15
+    assert len(baseline["spirits"]) == 38 and len(baseline["trigger_definitions"]) == 16
     assert sum(len(entries) for entries in baseline["control_decisions"].values()) == 202
     for country in baseline["countries"].values():
         assert {"factories", "military_factories", "shipyards", "money", "oil", "steel", "divisions", "ships", "happiness"} <= country["resources"].keys()
