@@ -113,9 +113,9 @@ def resolve_move(
             continue
         ordinary, _, _ = partition_approval_conditions(entry, state, EvaluationContext(name, move))
         local_failed, foreign_failed = condition_failures({"conditions": ordinary}, state, name)
-        # Foreign rejection already determines the failure; otherwise retain
-        # the original projection even on local failure, but calculate it once.
-        unaffordable = not foreign_failed and projection_has_negative(state, name, entry)
+        # Failed prerequisites must not trigger effect validation or a separate
+        # affordability failure. Project only otherwise eligible Decisions.
+        unaffordable = not (local_failed or foreign_failed) and projection_has_negative(state, name, entry)
         if local_failed or foreign_failed or unaffordable:
             if foreign_failed or unaffordable:
                 result.failed_decisions[name] = {"number": entry.get("number"), "name": entry.get("name")}

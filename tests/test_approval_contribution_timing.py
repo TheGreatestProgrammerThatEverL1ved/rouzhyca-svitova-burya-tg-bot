@@ -377,13 +377,14 @@ def test_trigger_occurrence_foreign_gate_is_not_a_decision_contribution(tmp_path
 
 
 @pytest.mark.parametrize("foreign_fail,local_fail,unaffordable", [
-    (False, False, False), (False, False, True), (False, True, True), (True, False, True)])
+    (False, False, False), (False, False, True), (False, True, False), (False, True, True),
+    (True, False, False), (True, False, True), (True, True, False), (True, True, True)])
 def test_move_projection_is_computed_once_and_keeps_failure_reporting(tmp_path, monkeypatch,
                                                                      foreign_fail, local_fail, unaffordable):
     import bot.domain.moves as moves
 
     db, config = world(tmp_path)
-    conditions = ["B.money >= 5"] if foreign_fail else ["money >= 100"] if local_fail else []
+    conditions = (["B.money >= 5"] if foreign_fail else []) + (["money >= 100"] if local_fail else [])
     if foreign_fail:
         set_money(db, 0)
     db.upsert_control_decision("A", {"number": 1, "name": "Projection", "conditions": []})
@@ -392,9 +393,39 @@ def test_move_projection_is_computed_once_and_keeps_failure_reporting(tmp_path, 
     projection = Mock(return_value=unaffordable)
     monkeypatch.setattr(moves, "projection_has_negative", projection)
     result = MoveService(db).progress(caps={}, expected_move=1)
-    assert projection.call_count == (0 if foreign_fail else 1)
-    assert bool(result.failed_decisions) == (foreign_fail or unaffordable)
+    assert projection.call_count == (0 if local_fail or foreign_fail else 1)
+    assert bool(result.failed_decisions) == (foreign_fail or (not local_fail and unaffordable))
     assert bool(result.applied_decisions) == (not foreign_fail and not local_fail and not unaffordable)
+
+
+@pytest.mark.parametrize("conditions,foreign_fail", [
+    (["money >= 100"], False), (["B.money >= 5"], True),
+    (["money >= 100", "B.money >= 5"], True)])
+def test_ineligible_decision_never_runs_a_failing_affordability_projection(tmp_path, monkeypatch,
+                                                                        conditions, foreign_fail):
+    import bot.domain.moves as moves
+
+    db, config = world(tmp_path)
+    set_money(db, 0)
+    db.upsert_control_decision("A", {"number": 1, "name": "Ineligible"})
+    assert DecisionWarService(db).select_decision(country="A", number=1).status == "saved"
+    definition = db.upsert_control_decision("A", {"number": 1, "name": "Ineligible",
+        "conditions": conditions, "effects": [addition("missing_pool", -1)]})
+    # This valid operation shape references a missing resource: projecting it
+    # would raise, but a failed prerequisite must keep execution away from it.
+    before, disk = db.snapshot(), db.path.read_bytes()
+    with pytest.raises(EffectError, match="unknown resource: A.missing_pool"):
+        moves.projection_has_negative(before, "A", definition)
+    assert db.snapshot() == before and db.path.read_bytes() == disk
+    projection = Mock(wraps=moves.projection_has_negative)
+    monkeypatch.setattr(moves, "projection_has_negative", projection)
+    result = MoveService(db).progress(caps={}, expected_move=1)
+    projection.assert_not_called()
+    assert not result.applied_decisions and not uses(db.snapshot(), country="A")
+    assert result.failed_decisions == ({"A": {"number": 1, "name": "Ineligible"}} if foreign_fail else {})
+    assert balance(db.snapshot(), "A", "money") == 10
+    assert db.snapshot()["global_variables"]["move_number"] == 2
+    assert Database(path=db.path, remote_mirror=None).snapshot() == db.snapshot()
 
 
 @pytest.mark.parametrize("option", ["accept", "decline"])
