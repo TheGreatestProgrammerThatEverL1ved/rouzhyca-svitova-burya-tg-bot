@@ -1,5 +1,9 @@
 # Running and recovering the bot
 
+The [player-import readiness audit](PLAYER_IMPORT_READINESS.md) records the offline
+preflight evidence, remaining import decisions and the separately authorized
+Production procedure. Its HOLD does not authorize an import or live replacement.
+
 ## Runtime and hosting
 
 Python 3.12 and the pinned `requirements.txt` are the runtime contract. The
