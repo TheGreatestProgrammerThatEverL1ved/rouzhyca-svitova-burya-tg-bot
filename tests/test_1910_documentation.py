@@ -53,7 +53,12 @@ def test_every_full_source_section_survives():
         assert digest(current[key]) == row['canonical_sha256'], (
             key, 'Full narrative/conditions/outcomes changed; review source and supersession before updating the ledger',
             row['historical_lines'], row['superseding_correction'])
-    changed = [r for r in approved if r['superseding_correction'] != 'none']
+    # R3 adds eligibility accounting; it does not replace the historical prose
+    # or any of the seven earlier accepted source corrections.
+    source_corrections = [{**r, 'superseding_correction':
+                          r['superseding_correction'].split('; R3 user-confirmed eligibility condition: ')[0]}
+                         for r in approved]
+    changed = [r for r in source_corrections if r['superseding_correction'] != 'none']
     assert len(changed) == 7
     earlier = [r for r in changed if r['superseding_correction'].startswith('474e4ed:')]
     assert len(earlier) == 5

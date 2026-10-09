@@ -289,3 +289,109 @@ patch does not reinterpret their underflow convention.
 **Recommendation:** explicitly mark a confirmed mandatory loss with
 `clamp_at_zero: true` through the existing authoring workflow; mark costs false.
 **Status:** unresolved outside the scoped foreign happiness/support correction.
+
+### Economic inventory and explicit payment authoring
+
+The [complete underflow inventory](UNDERFLOW_INVENTORY.csv) records all 296
+negative typed operations by stable definition ID, exact effect path, resource,
+target, requested amount, explicit flag, economic classification, execution and
+recommendation. It is evidence for this section, not an additional rule source.
+Historical deductions without an accepted classification are marked unresolved
+and retain strict execution; their amounts are not silently converted into costs
+or mandatory penalties.
+
+The counts above describe **execution**, not 215 confirmed voluntary payments.
+The fresh 1910 definitions contain no foreign custom-resource payment hidden
+among the 27 support entries: those entries impose political/support losses.
+Their exact sources are `germany-decision-15` (Britain's `imperial_influence`),
+`austria-hungary-decision-01` (Poland's `elite_support` or UNR's
+`political_power`), `france-decision-08` (Italy's `church_approval`),
+`romania-decision-02` (Austrian loyalty), `serbia-decision-03` (Bosnian/Croatian
+loyalty), and `serbia-decision-04`, `unr-decision-01`, `unr-decision-04`,
+`hungary-decision-01`, `hungary-decision-07` (the specified Austrian and national
+loyalties). These are consequences for another country, rather than resources
+contributed to purchase a benefit. Their approved zero floor remains unchanged.
+The 32 foreign happiness consequences and 16 unflagged infrastructure losses
+also retain their approved defaults. The four explicitly strict infrastructure
+exchanges are `bulgaria-decision-08`, `insurgents-decision-08`, and the two
+`ottomans-decision-01` branches; `ottomans-shackles-terminal` explicitly clamps
+its two infrastructure losses.
+
+Confirmed spending includes `britain-decision-03` (choose −100 money, −30 ships
+or −30 divisions), `britain-decision-07` (−400 money), `britain-decision-09`
+(−300 or −400 money after approval), `britain-decision-10` (−150 money **and**
+−15 imperial influence), `greece-decision-12` (Britain's −150 money to fund the
+mine), and `romania-decision-10` (Romania's −50 money for the raid). All require
+full payment under the current engine. Political resources can be payments:
+Britain's intelligence expenditure is not a mandatory penalty merely because
+it spends influence. Other historical deductions remain as authored; a negative
+sign alone does not settle their economic meaning or authorize a new clamp.
+Manual payments, Britain’s infrastructure/1:1 Deals, and ordinary Trade/Deal
+inputs are separate contracts and are unchanged.
+
+Payment eligibility is a Decision condition. It checks the required balance;
+only the stated resource effects deduct resources. The user confirmed this
+distinction during R3. The following 22 source-explicit spending/exchange
+definitions now encode their balance prerequisites in fresh definitions. Their
+effects, amounts, recipients, timing, IDs and limits are unchanged. The source
+prose and historical fidelity evidence remain intact; both dossiers carry the
+new eligibility explanation. The existing pristine tracked template and Testing
+seed mirror these definitions, without updating any installed game.
+
+| Definition | Added balance requirement | Source meaning |
+| --- | --- | --- |
+| `germany-decision-08` | Acting `money >= 50` | Explicit telegram spending. |
+| `germany-decision-10` | Acting `money >= 200` AND `ships >= 20` | Finances and fleet exchanged for iron. |
+| `austria-hungary-decision-01` | Acting `money >= 25` | Explicit immediate Galicia payment; foreign losses are separate. |
+| `russia-decision-05` | Acting `money >= 250` | Fund the agrarian reform. |
+| `russia-decision-11` | Acting `money >= 150` | Purchase military technology; other mixed deductions retain strict execution without reclassification. |
+| `ottomans-decision-01` | Acting `factories >= 1` OR `military_factories >= 1` | Explicit whole-building exchange; do not require both alternatives. |
+| `france-decision-01` | Acting `money >= 200` | Explicit fortification spending. |
+| `britain-decision-03` | Acting `money >= 100` OR `ships >= 30` OR `divisions >= 30` | Alternative explicit payments; the selected branch still must afford its own full deduction. |
+| `britain-decision-07` | Acting `money >= 400` | Explicit technology spending; existing war condition retained. |
+| `britain-decision-09` | Acting `money >= 300` | At least one uprising can be funded; the other branch still requires all 400 when approved. |
+| `britain-decision-10` | Acting `money >= 150` AND `imperial_influence >= 15` | Explicit intelligence spending in both resources; later manually changed prices remain manual. |
+| `usa-decision-08` | Acting `money >= 50` | Explicit spending to lower tension. |
+| `bulgaria-decision-08` | Acting `factories >= 2` | Whole-building exchange. |
+| `romania-decision-02` | Acting `money >= 150` | Fund compatriots; foreign consequences are separate. |
+| `romania-decision-10` | Acting `money >= 50` | Explicit raid payment; existing `money < 250` condition retained. |
+| `serbia-decision-03` | Acting `money >= 150` | Fund the named groups; Austrian losses are separate. |
+| `greece-decision-01` | Acting `money >= 100` | Explicit immediate payment before choosing recipients. |
+| `greece-decision-06` | Acting `money >= 100` | Purchase technology and ship construction. |
+| `greece-decision-12` | Fixed Britain `money >= 150` | Confirmed mine funding; R2 rechecks this foreign prerequisite before approval effects. |
+| `belgium-decision-12` | Acting `money >= 100` | Explicit exhibition expense in the accepted operator explanation. |
+| `insurgents-decision-03` | Acting `money >= 100` | Explicit financial aid; no unspecified future reward is inferred. |
+| `insurgents-decision-08` | Acting `factories >= 2` | Whole-building exchange. |
+
+This list does not turn other negative historical effects into payments or
+mandatory penalties. Their current execution remains unchanged pending a
+source-grounded ruling. No new payment variable, automatic resource-name
+classification or accepted-snapshot migration is introduced.
+
+The unresolved cases below use their exact stable IDs. “Strict” means that
+insufficiency rejects the complete effect bundle, rather than deducting part.
+Direct Trigger failures become failed occurrences; deferred requests retain
+their pending state and can retry. Suggestions are **not** accepted rulings.
+
+| Definition / path | Resource and target | Current underflow | Suggested classification and reason |
+| --- | --- | --- | --- |
+| `russia-patriotism-expiry` / action | −30 `divisions`, acting Russia | Strict | Mandatory penalty candidate: delayed expiry loss; source does not define insufficiency. |
+| `russia-prison-loss` / action | −15 `divisions`, acting Russia | Strict | Mandatory penalty candidate: recurring long-war consequence, not a purchase. |
+| `ottomans-shackles-loss` / action | −10 `divisions`, acting Ottomans | Strict | Mandatory penalty candidate: recurring Spirit loss; no accepted zero-floor ruling. |
+| `britain-imperial-crisis` / action | −75 `money`, −5 `happiness`, acting Britain | Strict for both | Mandatory penalty candidates: recurring low-influence crisis; both must be classified together deliberately. |
+| `ottomans-shackles-choice` / `cost` / `money` | −50 `money`, acting Ottomans | Strict; request remains pending on failure | Clarify whether selecting a recurring consequence requires affordability or permits a partial mandatory loss. |
+| `ottomans-shackles-choice` / `cost` / `happiness` | −5 `happiness`, acting Ottomans | Strict; request remains pending on failure | Same choice ambiguity; acting happiness has no foreign-loss default. |
+| `serbia-decision-06` / `approve` / accept | −50 `divisions`, −50 `money`, fixed Russia | Strict for both; no Serbian factories on failure | Strict contribution candidates: Russia authorizes a military-technology benefit. Approval alone does not establish a zero-floor exception. |
+| `britain-decision-04` / `approve` / decline | −100 `money`, −10 `imperial_influence`, acting Britain | Strict for both | Mandatory diplomatic rejection-loss candidates; prose says loss, but has no accepted underflow ruling. |
+| `britain-decision-05` / immediate | −30 `imperial_influence`, acting Britain | Strict | Clarify mobilization price versus political consequence; the gain of troops does not settle underflow. |
+| `britain-decision-06` / `approve` / accept | −25 `divisions`, acting Britain | Strict | Clarify a military operation's committed force versus mandatory casualties; battle adjudication remains human. |
+| `britain-decision-11` / immediate | −80 `ships`, acting Britain | Strict | Strict force-commitment candidate: fleet must be held for blockade; no partial-fleet ruling. |
+
+The generic compatibility default is broader than this inventory: **any**
+foreign extra resource floors at zero when unflagged, including a future
+currency/material payment. A confirmed payment must therefore explicitly use
+`clamp_at_zero: false`; a confirmed mandatory penalty may use `true`. Do not
+infer classification from resource names, labels, foreign targets or approval.
+Existing accepted Decision uses, Trigger occurrences, Resolutions, receipts and
+facts must not be rewritten to fix authoring. Ordinary reload preserves their
+flags and their existing unflagged penalty behavior.

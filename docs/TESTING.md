@@ -104,6 +104,14 @@ mixed-language terminal outcomes including held effects and capped receipts.
 failure, strict payments and regular/exempt military accounting. It covers
 immediate, scheduled, Trigger and all Resolution stage paths.
 
+`test_strict_payments.py` checks explicit strict/clamped deductions through real
+Decision consumption, Scheduled Effects, Trigger dispatch and deferred
+country/SysAdmin approval. It covers full/exact payment, actual partial penalty
+facts, local/foreign base/extra resources, regular/exempt military pools,
+immutable accepted flags after edits/reload, R2 prerequisite retry, failed saves
+and competing terminal responses. Campaign source-fidelity tests remain separate;
+these explicit-policy cases do not settle unclassified historical effects.
+
 `test_decision_selection_privacy.py` compares selection checks, EN/UK previews and
 callbacks across hidden foreign balances, including strict foreign payments and
 mixed AND/OR/NOT conditions. It checks latest committed state at Next Move,

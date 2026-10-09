@@ -1047,7 +1047,10 @@ def test_goal_b_exact_source_and_manual_boundaries():
     assert 'Греція є винятком за умовою, що не у війні' in greece['manual_action']['uk']
     zorbas = decision('greece', 12)
     assert zorbas['name'] == 'Кумедні й лихі пригоди Алексіса Зорбаса'
-    assert zorbas['effects'] == zorbas['conditions'] == []
+    assert zorbas['effects'] == []
+    assert zorbas['conditions'] == [{'compare': {
+        'left': {'resource': {'country': {'fixed': COUNTRY['britain']}, 'name': 'money'}},
+        'op': '>=', 'right': {'number': 150}}}]
     assert zorbas['approval_stages'] == [{'id': 'approve', 'kind': 'country_approval',
         'country': COUNTRY['britain'], 'accept_effects': [
             add_resource('money', -150, {'fixed': COUNTRY['britain']}),
@@ -1161,8 +1164,7 @@ def test_production_zorbas_insufficient_money_rolls_back_and_can_retry(db):
     pending = request(db, 'greece', 12)
     db.commit(lambda state: state['countries'][COUNTRY['britain']]['resources'].update(money=149))
     before, disk = db.snapshot(), db.path.read_bytes()
-    with pytest.raises(EffectError, match='negative resource: Великобританія.money'):
-        respond(db, pending, 'accept', 6)
+    assert respond(db, pending, 'accept', 6).status == 'prerequisites_unavailable'
     assert db.snapshot() == before and db.path.read_bytes() == disk
     db = reload(db)
     AdminResourceService(db).adjust_single(country=COUNTRY['britain'], resource='money', delta=1)

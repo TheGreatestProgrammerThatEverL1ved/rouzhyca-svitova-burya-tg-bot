@@ -100,9 +100,11 @@ coverage from campaign start. Byte-reproducible generation/check commands:
 
 The default command checks the tracked file. `--write` changes only that fixed
 Git artifact and refuses linked runtime destinations. Baseline SHA-256:
-`7fadc075d6fd929e5042cb4f11dab9f50a21d22fe36e78982bb88791b3e52e33`.
-This reflects the accepted Insurgents `division_cap_multiplier = 999.0` correction
-at `224c79f`; generation provenance above describes the original template.
+`5f6b3de4a7ce7fa1fc6c5ae1604fcb39e5660d5a3d4d3e8db79feff3a70a7f58`.
+This includes the accepted Insurgents `division_cap_multiplier = 999.0` correction
+at `224c79f` and R3's 22 source-explicit payment eligibility conditions; effects
+and starting state are unchanged. Generation provenance above describes the
+original template.
 `test_testing_seed.py` checks this documented checksum against the tracked file.
 This is a reproducible campaign template, not live Production, not an automatically
 synchronized backup and not authorization to replace Normal. Production cutover,
@@ -322,6 +324,22 @@ receipt is migrated: an already-pending Galicia branch works after ordinary
 reload, and its terminal receipts/facts show the actual loss (1 to 0 is −1,
 requested −3). Strict costs, failed effects and sibling rewards/facts are atomic.
 Generic effects cannot change `world_war`.
+
+Payment balance requirements belong in Decision conditions; conditions do not
+spend resources. Only an explicitly configured effect deducts them. Preserve
+the source's stated amount, target and immediate/deferred spending time. Do not
+invent a deduction just because a balance prerequisite exists. For a typed
+deduction classified as a payment, supply `clamp_at_zero: false` explicitly. The compatibility
+default for foreign extra resources cannot distinguish support from a custom
+currency: an unflagged −5 currency addition at balance 1 deducts only 1 and can
+grant all sibling benefits. An explicit strict flag rejects that entire bundle;
+`true` deliberately applies a mandatory penalty and records requested −5/applied
+−1. Conditions and strict effect affordability are separate defenses in the same
+transaction. Foreign conditions stay private at selection and are rechecked at
+consumption and, using the accepted snapshot, on deferred terminal application.
+Do not classify a deduction by its resource name or target alone.
+See the campaign [economic inventory](Games/Third-Svitova-Burya-1910/OPEN_QUESTIONS.md#economic-inventory-and-explicit-payment-authoring)
+for approved penalties and unresolved historical losses.
 
 Deals use positive integer `inputs` and ordinary `outputs` bundles, optional
 military-only `cap_exempt_outputs`, stable ID, label, revision and `max_per_move`.

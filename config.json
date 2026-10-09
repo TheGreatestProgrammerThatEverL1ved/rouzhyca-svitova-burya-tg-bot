@@ -990,7 +990,22 @@
               "value": -50
             }
           ],
-          "conditions": []
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 50
+                }
+              }
+            }
+          ]
         },
         {
           "id": "germany-decision-09",
@@ -1067,7 +1082,36 @@
               "value": -20
             }
           ],
-          "conditions": []
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 200
+                }
+              }
+            },
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "ships"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 20
+                }
+              }
+            }
+          ]
         },
         {
           "id": "germany-decision-11",
@@ -1315,7 +1359,22 @@
               "value": -25
             }
           ],
-          "conditions": [],
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 25
+                }
+              }
+            }
+          ],
           "player_branch": {
             "options": [
               {
@@ -1933,7 +1992,22 @@
               "value": 1
             }
           ],
-          "conditions": []
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 250
+                }
+              }
+            }
+          ]
         },
         {
           "id": "russia-decision-06",
@@ -2230,7 +2304,22 @@
               "value": -15
             }
           ],
-          "conditions": [],
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 150
+                }
+              }
+            }
+          ],
           "manual_action": {
             "uk": "Узгодьте згоду модернізованої країни й повідомте коменданту: базова ефективність військ 75% на наступні 4 ходи.",
             "en": "Obtain the modernized country’s consent and tell the Commander: base troop efficiency is 75% for the next 4 moves."
@@ -2303,7 +2392,40 @@
               "value": 10
             }
           ],
-          "conditions": [],
+          "conditions": [
+            {
+              "any": [
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "factories"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 1
+                    }
+                  }
+                },
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "military_factories"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 1
+                    }
+                  }
+                }
+              ]
+            }
+          ],
           "player_branch": {
             "options": [
               {
@@ -2879,7 +3001,22 @@
               "value": -200
             }
           ],
-          "conditions": [],
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 200
+                }
+              }
+            }
+          ],
           "manual_action": {
             "uk": "Повідомте коменданту укріплення: нападник на кордоні Франція–Німеччина отримує −50% ефективності.",
             "en": "Notify the Commander of the fortifications: attackers on the France–Germany border receive −50% efficiency."
@@ -3396,7 +3533,54 @@
           "max_uses": 2,
           "enabled": true,
           "effects": [],
-          "conditions": [],
+          "conditions": [
+            {
+              "any": [
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "money"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 100
+                    }
+                  }
+                },
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "ships"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 30
+                    }
+                  }
+                },
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "divisions"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 30
+                    }
+                  }
+                }
+              ]
+            }
+          ],
           "player_branch": {
             "options": [
               {
@@ -3621,6 +3805,20 @@
               "war": {
                 "country": "acting"
               }
+            },
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 400
+                }
+              }
             }
           ],
           "manual_action": {
@@ -3695,7 +3893,22 @@
           "max_uses": 1,
           "enabled": true,
           "effects": [],
-          "conditions": [],
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 300
+                }
+              }
+            }
+          ],
           "player_branch": {
             "options": [
               {
@@ -3765,7 +3978,36 @@
               "value": -15
             }
           ],
-          "conditions": [],
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 150
+                }
+              }
+            },
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "imperial_influence"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 15
+                }
+              }
+            }
+          ],
           "manual_action": {
             "uk": "Наприкінці кожного ходу можете запитати Головного коменданта (відкрито чи закрито), чи була шпигунська операція; якщо так, можете дізнатися, про що вона була. Починаючи з третього використання, повідомте Адміну про зміну ціни на 100 фінансів І 10 імперського впливу.",
             "en": "At the end of each move you may ask the Chief Commander, openly or privately, whether a spy operation took place and, if so, what it concerned. From the third use, tell the Admin to change the cost to 100 finances AND 10 Imperial Influence."
@@ -4042,7 +4284,22 @@
               "value": -10
             }
           ],
-          "conditions": [],
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 50
+                }
+              }
+            }
+          ],
           "country_resource_changes": {
             "Німецька імперія": {
               "happiness": -10
@@ -4419,7 +4676,22 @@
               "value": 2
             }
           ],
-          "conditions": []
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "factories"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 2
+                }
+              }
+            }
+          ]
         },
         {
           "id": "bulgaria-decision-09",
@@ -4637,7 +4909,22 @@
               "value": -10
             }
           ],
-          "conditions": []
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 150
+                }
+              }
+            }
+          ]
         },
         {
           "id": "romania-decision-03",
@@ -4889,6 +5176,20 @@
                   "number": 250
                 }
               }
+            },
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 50
+                }
+              }
             }
           ],
           "target_slots": [
@@ -5038,7 +5339,22 @@
               "value": 5
             }
           ],
-          "conditions": []
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 150
+                }
+              }
+            }
+          ]
         },
         {
           "id": "serbia-decision-04",
@@ -5320,7 +5636,22 @@
               "value": -100
             }
           ],
-          "conditions": [],
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 100
+                }
+              }
+            }
+          ],
           "target_slots": [
             {
               "kind": "countries",
@@ -5515,7 +5846,22 @@
               "value": 75
             }
           ],
-          "conditions": []
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 100
+                }
+              }
+            }
+          ]
         },
         {
           "id": "greece-decision-07",
@@ -5714,7 +6060,24 @@
           "description": "На Кріт прибув англійський письменник Безіл, який купив затхлу залізорудну шахту. Йому на шляху постав кумедний старий грек Алексіс Зорбас, разом з яким вони почали своє діло по розбудові шахти.",
           "max_uses": 1,
           "enabled": true,
-          "conditions": [],
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": {
+                      "fixed": "Великобританія"
+                    },
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 150
+                }
+              }
+            }
+          ],
           "effects": [],
           "approval_stages": [
             {
@@ -6149,7 +6512,22 @@
               "value": -5
             }
           ],
-          "conditions": [],
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 100
+                }
+              }
+            }
+          ],
           "manual_action": {
             "uk": "Повідомте Адміну всіх учасників виставки (без обмеження кількості): кожна країна-учасниця отримує +5 щастя.",
             "en": "Tell the Admin all exhibition participants (no limit): each participating country receives +5 happiness."
@@ -8320,7 +8698,22 @@
               "value": -100
             }
           ],
-          "conditions": []
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "money"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 100
+                }
+              }
+            }
+          ]
         },
         {
           "id": "insurgents-decision-04",
@@ -8465,7 +8858,22 @@
               "value": 40
             }
           ],
-          "conditions": []
+          "conditions": [
+            {
+              "compare": {
+                "left": {
+                  "resource": {
+                    "country": "acting",
+                    "name": "factories"
+                  }
+                },
+                "op": ">=",
+                "right": {
+                  "number": 2
+                }
+              }
+            }
+          ]
         }
       ]
     },

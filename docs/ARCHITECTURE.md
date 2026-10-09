@@ -90,6 +90,11 @@ bundle succeeds. Negative infrastructure additions with absent/true
 `clamp_at_zero` are losses; false declares a strict cost. Configured negative
 non-infrastructure additions can opt into a mandatory zero clamp.
 
+Payment balances are ordinary Decision conditions, with no separate payment
+field. Checking a balance never spends it; configured effects own deductions
+and their timing. Strict payment effects use `clamp_at_zero: false`, mandatory
+penalties may use `true`, and existing unflagged loss defaults remain compatible.
+
 A country normally selects one Control Decision per move. Lifetime uses and
 immutable use records are separate from display numbers and pending selections.
 Selection treats foreign predicates as unknown using three-valued AND/OR/NOT

@@ -251,7 +251,24 @@ def mechanic_projection(bundle):
 
 
 def test_campaign_mechanics_exactly_match_authorized_start():
+    from test_strict_payments import PAYMENT_BALANCES, requirement
+
     value = mechanic_projection(payload()['campaign_bootstrap'])
+    reviewed = set()
+    for entries in value['control_decisions'].values():
+        for definition in entries:
+            identity = definition['id']
+            if identity not in PAYMENT_BALANCES:
+                continue
+            target = {'fixed': COUNTRY['britain']} if identity == 'greece-decision-12' else 'acting'
+            added = [requirement(resource, amount, target)
+                     for resource, amount in PAYMENT_BALANCES[identity]]
+            if identity in {'ottomans-decision-01', 'britain-decision-03'}:
+                added = [{'any': added}]
+            assert definition['conditions'][-len(added):] == added
+            del definition['conditions'][-len(added):]
+            reviewed.add(identity)
+    assert reviewed == PAYMENT_BALANCES.keys()
     britain = next(c for c in value['countries'] if c['name'] == COUNTRY['britain'])
     assert (britain['resources']['money'], britain['resources']['factories']) == (150, 2)
     belgium = next(d for d in value['control_decisions'][COUNTRY['belgium']]
@@ -261,9 +278,10 @@ def test_campaign_mechanics_exactly_match_authorized_start():
     assert unlock['source'] == {'kind': 'opening_move', 'country': COUNTRY['usa'], 'move': 4}
     insurgents = value['spirits']['insurgents-spirit-01']
     assert insurgents['modifiers'] == {'division_cap_multiplier': 999.0}
-    # Reverse only the four earlier confirmed fields and the user-approved
-    # Insurgents modifier after 525afc3 in this comparison copy. Keep the
-    # complete 6ec233b fingerprint to detect any unrelated definition drift.
+    # Reverse only the exact R3 condition additions asserted above, the four
+    # earlier confirmed fields and the user-approved Insurgents modifier in
+    # this comparison copy. Keep the complete historical fingerprint to
+    # detect unrelated definition drift.
     insurgents['modifiers'] = {}
     britain['resources'].update(money=125, factories=1)
     belgium['name'] = 'Горіть у пеклі, спердливі Боші!'
