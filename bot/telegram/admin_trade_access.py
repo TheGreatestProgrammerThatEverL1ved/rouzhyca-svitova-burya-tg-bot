@@ -1,6 +1,8 @@
 """Admin control of country trade access."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 from secrets import token_urlsafe
 
@@ -90,7 +92,7 @@ async def _show_detail(query, context, db, country, translate) -> None:
         "<b>{country}</b> — trade access: {status}\n"
         "Both countries must have access to send, sign, and complete a trade. "
         "Blocked pending trades keep their signatures until expiry. Restore access to let a live trade continue."
-    ), country=escape(country), status=status)
+    ), country=escape(campaign_text(country, translate)), status=status)
     await query.edit_message_text(text, parse_mode=ParseMode.HTML,
         reply_markup=InlineKeyboardMarkup([
             [InlineKeyboardButton(action, callback_data=f"admin:trade_access:set:{token}")],

@@ -1,6 +1,8 @@
 """Read-only presentation of fixed approval definitions."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 
 from ..domain.decision_approvals import normalize_approval_stages
@@ -19,7 +21,7 @@ def approval_summary(value, translate, *, allow_country_bindings: bool = False,
                          default="Invalid approval configuration: {detail}", detail=escape(str(exc)))
     lines = [translate("resolution", "approval_heading", default="Approvals after consumption:")]
     for index, stage in enumerate(stages, 1):
-        target = stage.get("country", translate("resolution", "sysadmin", default="SysAdmin"))
+        target = campaign_text(stage.get("country", translate("resolution", "sysadmin", default="SysAdmin")), translate)
         if state is not None and "country" in stage:
             target = country_label(stage["country"], state, translate)
         kind = (translate("resolution", "country_approval", default="Country Approval")

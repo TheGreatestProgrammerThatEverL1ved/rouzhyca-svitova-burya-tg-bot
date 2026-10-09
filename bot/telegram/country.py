@@ -1,6 +1,8 @@
 """Country views, purchases, and player control-decision Telegram workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 import time
 from html import escape
 from typing import Any, Dict, List, Optional
@@ -81,7 +83,7 @@ async def _show_spirit_list(query, context, db, country_name, token, page=0):
     rows = []
     for index, spirit in spirits[page * 6:(page + 1) * 6]:
         rows.append([InlineKeyboardButton(
-            text=(spirit["name"][:76] + manual_marker(spirit)), callback_data=f"country:{token}:spirit:{index}:0")])
+            text=(campaign_text(spirit["name"], translate)[:76] + manual_marker(spirit)), callback_data=f"country:{token}:spirit:{index}:0")])
     if pages > 1:
         nav = []
         if page:
@@ -118,9 +120,9 @@ async def _show_spirit_detail(query, context, db, country_name, token, index, pa
         return
     from ..presentation import render_markdown_html
     manual = manual_action_html(spirit, db.get_player_language(query.from_user.id), translate)
-    pages = paginate_html(render_markdown_html(spirit["description"]) + ("\n\n" + manual if manual else ""), limit=1800)
+    pages = paginate_html(render_markdown_html(campaign_text(spirit["description"], translate)) + ("\n\n" + manual if manual else ""), limit=1800)
     page = max(0, min(page, len(pages) - 1))
-    heading = escape(spirit["name"]) + manual_marker(spirit)
+    heading = escape(campaign_text(spirit["name"], translate)) + manual_marker(spirit)
     modifiers = "\n".join(
         f"{escape(modifier_label(key, translate))}: ×{value}"
         for key, value in spirit["modifiers"].items())
@@ -155,7 +157,7 @@ async def _show_country_selector(
     pages = max(1, (len(countries) + 5) // 6)
     page = max(0, min(page, pages - 1))
     rows = [
-        [InlineKeyboardButton(text=name, callback_data=f"country:choose:{token}:{index}")]
+        [InlineKeyboardButton(text=campaign_text(name, translate), callback_data=f"country:choose:{token}:{index}")]
         for index, name in enumerate(countries)
         if page * 6 <= index < (page + 1) * 6
     ]
@@ -373,10 +375,10 @@ def _build_country_view_keyboard(
         label = translate(
             "country_deals",
             "bundle_button",
-            label=deal.label,
+            label=campaign_text(deal.label, translate),
             inputs=cost_display,
             outputs=output_display,
-            default=f"{deal.label} → {output_display} (−{cost_display})",
+            default=f"{campaign_text(deal.label, translate)} → {output_display} (−{cost_display})",
         )
         rows.append(
             [
@@ -852,7 +854,7 @@ async def _handle_country_deal_purchase(
             "country_deals",
             "bundle_quantity_prompt",
             default="Enter quantity for {label}: {inputs} → {outputs} per unit. Max per move: {max_per_move}.",
-            label=escape(deal["label"]),
+            label=escape(campaign_text(deal["label"], translate)),
             inputs=escape(input_display),
             outputs=escape(output_display),
             max_per_move=max_per_move,
@@ -945,7 +947,7 @@ async def _process_country_deal_purchase(
                     translate(
                         "country_deals",
                         "limit_exceeded_reply",
-                        label=purchase.deal_label,
+                        label=campaign_text(purchase.deal_label, translate),
                         remaining=remaining,
                         default="❌ You can only buy {remaining} more this move for {label}.",
                     )
@@ -955,7 +957,7 @@ async def _process_country_deal_purchase(
                 translate(
                     "country_deals",
                     "limit_exceeded_reply",
-                    label=purchase.deal_label,
+                    label=campaign_text(purchase.deal_label, translate),
                     remaining=remaining,
                     default="❌ You can only buy {remaining} more this move for {label}.",
                 )

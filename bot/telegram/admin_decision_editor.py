@@ -1,6 +1,8 @@
 """Overview and navigation for an existing Decision's atomic edit draft."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -31,9 +33,9 @@ async def render_editor(context, state, *, query=None) -> None:
     changes = sum(len(pending.get(key) or {}) for key in (
         "resource_changes", "global_changes", "country_resource_changes", "effects"))
     branches = len((pending.get("player_branch") or {}).get("options", []))
-    text = tr("edit_overview", country=escape(state["country"][:100]),
-              number=pending["number"], name=escape(str(pending.get("name", ""))[:100]),
-              description=escape(str(pending.get("description", ""))[:300]),
+    text = tr("edit_overview", country=escape(campaign_text(state["country"], translate)[:100]),
+              number=pending["number"], name=escape(campaign_text(str(pending.get("name", "")), translate)[:100]),
+              description=escape(campaign_text(str(pending.get("description", "")), translate)[:300]),
               status=escape(status), uses=escape(uses_text), changes=changes,
               conditions=len(pending.get("conditions") or []), branches=branches,
               approvals=len(pending.get("approval_stages") or []),

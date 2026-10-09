@@ -1,6 +1,9 @@
 """Admin country-deal management workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
+
 from html import escape
 from typing import Any, Dict, List, Optional, Tuple
 from uuid import uuid4
@@ -47,11 +50,11 @@ def _deal_menu_text(
             "admin_deals",
             "menu_header",
             default="<b>{country}</b> – deals.",
-            country=escape(country),
+            country=escape(campaign_text(country, translate)),
         )
     )
     if translate is None:
-        header = header.format(country=escape(country))
+        header = header.format(country=escape(campaign_text(country, translate)))
     if not deals:
         empty_text = (
             translate(
@@ -77,7 +80,7 @@ def _deal_menu_text(
                 "admin_deals",
                 "bundle_line",
                 default="• {label}: {exchange} (max {max_per_move}/move)",
-                label=escape(entry["label"]),
+                label=escape(campaign_text(entry["label"], translate)),
                 exchange=escape(exchange),
                 max_per_move=entry["max_per_move"],
             )
@@ -196,7 +199,7 @@ async def _show_deal_list(
             "admin_deals",
             "deal_button",
             default="{label} ({resource})",
-            label=entry["label"],
+            label=campaign_text(entry["label"], translate),
             resource=resource_label,
         )
         return label, entry["id"]
@@ -508,7 +511,7 @@ async def _admin_deals(query, params: List[str], context, config: BotConfig, db:
                 "admin_deals",
                 "label_prompt_edit",
                 default="Update the label (current: {current}).",
-                current=escape(selected["label"]),
+                current=escape(campaign_text(selected["label"], translate)),
             )
             state.update(
                 {
@@ -873,7 +876,7 @@ async def _apply_deal_max(context, db: Database, value: int, user_message=None) 
                 "admin_deals",
                 "saved",
                 default="Deal saved for <b>{country}</b>.",
-                country=escape(country),
+                country=escape(campaign_text(country, translate)),
             ),
             parse_mode=ParseMode.HTML,
         )

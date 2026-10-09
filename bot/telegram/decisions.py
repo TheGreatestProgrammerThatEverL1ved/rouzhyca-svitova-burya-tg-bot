@@ -1,6 +1,8 @@
 """Player control-decision selection and navigation workflow."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 from typing import Any, Dict, List
 
@@ -90,8 +92,8 @@ async def show_country_decisions(
             entry_with_status = dict(entry)
             entry_with_status["_player_status"] = status
             decisions_with_status.append(entry_with_status)
-            name = escape(str(entry.get("name", number)))
-            description = escape(entry.get("description", ""))
+            name = escape(campaign_text(str(entry.get("name", number)), translate))
+            description = escape(campaign_text(entry.get("description", ""), translate))
             remaining = _control_decision_uses_remaining(entry, usage_counts)
             if remaining is None:
                 uses_text = translate(

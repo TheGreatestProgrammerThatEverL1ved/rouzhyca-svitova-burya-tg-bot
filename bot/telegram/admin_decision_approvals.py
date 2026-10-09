@@ -1,6 +1,8 @@
 """Bounded approval authoring inside the Control Decision draft."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from copy import deepcopy
 from html import escape
 from uuid import uuid4
@@ -27,7 +29,7 @@ async def _show_country_selector(query, db, page, translate, selected=None):
         list(countries), page=page, prefix=prefix,
         back="admin:control_decisions:approval:list",
         selected=[selected] if selected else [],
-        labels={key: f"{item.get('flag', '🏳️')} {item.get('name', key)}"
+        labels={key: f"{item.get('flag', '🏳️')} {campaign_text(item.get('name', key), translate)}"
                 for key, item in countries.items()})
     await query.edit_message_text(translate("resolution", "target_prompt",
                                             default="Select the approving country:"),

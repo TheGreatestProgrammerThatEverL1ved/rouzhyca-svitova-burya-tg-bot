@@ -1,6 +1,8 @@
 """Sysadmin role management and environment configuration operations."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 import io
 import logging
@@ -157,7 +159,7 @@ def _role_assignment_keyboard(
             continue
         name = info.get("name") or str(user_id)
         countries = info.get("countries", [])
-        suffix = f" – {', '.join(countries)}" if countries else ""
+        suffix = f" – {', '.join(campaign_text(country, translate) for country in countries)}" if countries else ""
         prefix = "🔒" if user_id in locked_ids else ("✅" if user_id in active_ids else "⬜️")
         rows.append(
             [

@@ -13,21 +13,25 @@ from .domain.triggers import COUNTER_KINDS
 
 
 def validate_campaign_seed(payload: dict, *, label: str,
-                           credential_free_registration: bool = False) -> dict:
+                           credential_free_registration: bool = False,
+                           campaign_locales: bool = False) -> dict:
     try:
         return _validate_campaign_seed(payload, label=label,
-                                       credential_free_registration=credential_free_registration)
+                                       credential_free_registration=credential_free_registration,
+                                       campaign_locales=campaign_locales)
     except (KeyError, TypeError, AttributeError) as exc:
         raise ValueError(f"{label} seed contains malformed schema") from exc
 
 
 def _validate_campaign_seed(payload: dict, *, label: str,
-                            credential_free_registration: bool) -> dict:
+                            credential_free_registration: bool, campaign_locales: bool) -> dict:
     if not isinstance(payload, dict):
         raise ValueError(f"{label} seed must be a JSON object")
     editable = {"countries", "control_decisions", "spirits", "trigger_definitions",
                 "trigger_counter_progress", "scheduled_campaign_effects", "campaign_modifiers",
                 "resource_caps", "tradable_resources", "settings"}
+    if campaign_locales:
+        editable.add("locale_overrides")
     if set(payload) != set(DEFAULT_DB) | {"campaign_bootstrap_receipt"}:
         raise ValueError(f"{label} seed must use the complete current schema")
     for key, default in DEFAULT_DB.items():
@@ -43,6 +47,8 @@ def _validate_campaign_seed(payload: dict, *, label: str,
     if (settings["registration_password"] or settings["pending_trade_broadcasts"]
             or (credential_free_registration and settings["registration_password_required"])):
         raise ValueError(f"{label} seed contains credentials, broadcasts or disallowed registration controls")
+    if campaign_locales:
+        _validate_campaign_locales(payload, label)
     countries = []
     for record in payload["countries"].values():
         record = deepcopy(record)
@@ -90,3 +96,59 @@ def _validate_campaign_seed(payload: dict, *, label: str,
         if Database(path=db.path, remote_mirror=None).snapshot() != payload:
             raise ValueError(f"{label} seed does not survive reload")
     return payload
+
+
+def _validate_campaign_locales(payload: dict, label: str) -> None:
+    """Allow only complete authored display catalogues, not arbitrary UI overrides."""
+    locales = payload["locale_overrides"]
+    resources = {resource for country in payload["countries"].values()
+                 for field in ("resources", "extra_resources") for resource in country[field]}
+    expected = {}
+    for country, record in payload["countries"].items():
+        for field in ("description", "national_goal"):
+            expected[f"country:{country}.{field}"] = record[field]
+        for deal in record["deals"]:
+            expected[f"deal:{deal['id']}.label"] = deal["label"]
+    for entries in payload["control_decisions"].values():
+        for record in entries:
+            for field in ("name", "description"):
+                expected[f"decision:{record['id']}.{field}"] = record[field]
+    for collection, prefix, fields in (("spirits", "spirit", ("name", "description")),
+                                        ("trigger_definitions", "trigger", ("name",)),
+                                        ("scheduled_campaign_effects", "scheduled_campaign_effects", ("name",)),
+                                        ("campaign_modifiers", "campaign_modifiers", ("name",))):
+        entries = payload[collection]
+        for record in entries.values() if isinstance(entries, dict) else entries:
+            for field in fields:
+                expected[f"{prefix}:{record['id']}.{field}"] = record[field]
+    if set(locales) != {"en", "uk"}:
+        raise ValueError(f"{label} seed needs complete EN/UK campaign locales")
+    for language, contexts in locales.items():
+        if set(contexts) != {"campaign", "countries", "resources", "buildings"}:
+            raise ValueError(f"{label} seed contains non-campaign locale overrides")
+        if (set(contexts["campaign"]) != set(expected)
+                or set(contexts["countries"]) != set(payload["countries"])
+                or set(contexts["resources"]) != resources
+                or set(contexts["buildings"]) != {"factory", "military_factory", "shipyard"}
+                or any(not isinstance(value, str) or not value.strip()
+                       for messages in contexts.values() for value in messages.values())):
+            raise ValueError(f"{label} seed contains incomplete campaign locale fields")
+    if locales["en"]["campaign"] != expected or len(set(expected.values())) != len(expected):
+        raise ValueError(f"{label} seed contains ambiguous campaign source text")
+    if locales["en"]["countries"] != {key: value["name"] for key, value in payload["countries"].items()}:
+        raise ValueError(f"{label} seed contains invalid canonical country labels")
+
+    def native_text(value):
+        if isinstance(value, dict):
+            for field, child in value.items():
+                if field in {"label", "title", "description", "manual_action"} and isinstance(child, dict):
+                    if (set(child) != {"en", "uk"}
+                            or any(not isinstance(text, str) or not text.strip() for text in child.values())):
+                        raise ValueError(f"{label} seed contains incomplete native localized text")
+                else:
+                    native_text(child)
+        elif isinstance(value, list):
+            for child in value:
+                native_text(child)
+    for collection in ("control_decisions", "trigger_definitions", "spirits"):
+        native_text(payload[collection])

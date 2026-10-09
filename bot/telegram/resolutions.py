@@ -1,6 +1,8 @@
 """Persisted player-choice inbox and response adapter."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 import logging
 import re
 from copy import deepcopy
@@ -88,7 +90,7 @@ async def show_inbox(query, context, config: BotConfig, db: Database,
     for view in views[page * 8:(page + 1) * 8]:
         target_country = view["stage"]["scope"].get("country")
         target = country_label(target_country, snapshot, translate) if target_country else translate("resolution", "sysadmin", default="SysAdmin")
-        label = f"{country_label(view['source']['country'], snapshot, translate)}: {view['title']} → {target}"
+        label = f"{country_label(view['source']['country'], snapshot, translate)}: {campaign_text(view['title'], translate)} → {target}"
         lines.append(f"• {escape(label)} — {translate('resolution', 'available_move', default='available move {move}', move=view['available_move'])}")
         rows.append([InlineKeyboardButton(text=label[:60], callback_data=f"r:v:{view['id']}")])
     if not views:
@@ -141,7 +143,7 @@ async def show_detail(query, context, config: BotConfig, db: Database,
                             default="{source} asks {target} · {kind} · stage {current}/{total}",
                             source=escape(country_label(view["source"]["country"], snapshot, translate)), target=escape(country_label(target, snapshot, translate) if view["stage"]["scope"].get("country") else target),
                             kind=escape(kind), current=stage_number, total=len(view["stages"])))
-    lines = [f"<b>{escape(view['title'])}</b>", escape(view["description"]), stage_line,
+    lines = [f"<b>{escape(campaign_text(view['title'], translate))}</b>", escape(campaign_text(view["description"], translate)), stage_line,
              translate("resolution", "source_consumed",
                        default="The Control Decision was consumed in move {move}. This choice is available from move {available}.",
                        move=service.get(resolution_id)["source"]["move"],
@@ -249,7 +251,7 @@ async def show_detail(query, context, config: BotConfig, db: Database,
             text=translate("admin_help", "button", default="❓ Help"),
             callback_data=f"r:h:{view['id']}")])
     await edit_detail_page(query, "\n".join(lines), translate=translate,
-        prefix=f"r:d:{view['id']}:{view['revision']}", page=page, heading=view["title"],
+        prefix=f"r:d:{view['id']}:{view['revision']}", page=page, heading=campaign_text(view["title"], translate),
         reply_markup=InlineKeyboardMarkup(rows))
 
 
@@ -396,7 +398,7 @@ async def broadcast_control_decision_outcome(context, db, record):
         translate = get_translator(context, player_id)
         language = db.get_player_language(player_id)
         source = record["source"]
-        title = f"#{number} {name if isinstance(name, str) else localized(name, language)}"
+        title = f"#{number} {campaign_text(name, translate) if isinstance(name, str) else localized(name, language)}"
         lines = [translate("campaign_display", "public_outcome", default="Control Decision resolved: {country} · {decision}",
                            country=escape(country_label(source["country"], snapshot, translate)), decision=escape(title))]
         for index, response in enumerate(record["responses"]):

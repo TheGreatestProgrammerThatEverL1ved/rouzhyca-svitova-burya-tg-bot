@@ -1,6 +1,8 @@
 """Admin resource-cap and country-modifier workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 import re
 from typing import Any, Dict, List, Mapping, Optional
@@ -845,7 +847,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                     "admin_modifiers",
                     "prompt_modifier",
                     default="Select a modifier for <b>{country}</b>:",
-                    country=escape(str(country)),
+                    country=escape(campaign_text(str(country), translate)),
                 ),
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
@@ -899,7 +901,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                     "admin_modifiers",
                     "prompt_modifier",
                     default="Select a modifier for <b>{country}</b>:",
-                    country=escape(str(country)),
+                    country=escape(campaign_text(str(country), translate)),
                 ),
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
@@ -932,7 +934,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 "input_header_value",
                 default="Set the value for <b>{modifier}</b> in <b>{country}</b> (current: {current}).",
                 modifier=escape(str(modifier)),
-                country=escape(str(country)),
+                country=escape(campaign_text(str(country), translate)),
                 current=escape(_format_global_variable_value(current_value)),
             )
             state.update(
@@ -970,7 +972,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                     "admin_modifiers",
                     "prompt_modifier",
                     default="Select a modifier for <b>{country}</b>:",
-                    country=escape(str(country)),
+                    country=escape(campaign_text(str(country), translate)),
                 ),
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
@@ -1628,7 +1630,7 @@ async def _apply_modifier_update(
         "update_confirmation",
         default="Modifier <b>{modifier}</b> for <b>{country}</b> set to <b>{value}</b>.",
         modifier=escape(canonical_modifier),
-        country=escape(str(country)),
+        country=escape(campaign_text(str(country), translate)),
         value=escape(value_display),
     )
     _clear_admin_state(context)

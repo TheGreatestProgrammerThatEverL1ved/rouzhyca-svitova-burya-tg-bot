@@ -1,6 +1,8 @@
 """Entity and resource selection helpers for admin workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -73,7 +75,7 @@ async def _show_country_list(
         page,
         prefix=prefix,
         back_callback=back_callback,
-        label_builder=_country_label_builder,
+        label_builder=lambda info: (f"{info.get('flag', '🏳️')} {campaign_text(info['name'], translator)}", info["name"]),
         empty_label=empty_label,
         token_prefix=token_prefix,
         back_label=back_label,
@@ -118,7 +120,7 @@ def _build_player_keyboard(
             user_id = info.get("user_id") or int(info.get("id", 0))
             name = info.get("name") or str(user_id)
             countries = info.get("countries", [])
-            suffix = f" – {', '.join(countries)}" if countries else ""
+            suffix = f" – {', '.join(campaign_text(country, translate) for country in countries)}" if countries else ""
             prefix_symbol = "🛡️ " if int(user_id) in highlight_set else ""
             rows.append(
                 [

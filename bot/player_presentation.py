@@ -1,6 +1,8 @@
 """Semantic campaign display; identifiers remain confined to authoring/state."""
 from __future__ import annotations
 
+from .campaign_localization import campaign_text
+
 from html import escape
 import re
 from typing import Mapping
@@ -68,7 +70,7 @@ def player_effects_html(effects, acting, state, translate, resource_emojis=None,
         if kind in {'activate_spirit', 'deactivate_spirit'}:
             spirit = state.get('spirits', {}).get(effect['spirit_id'], {})
             heading = country_label(spirit.get('country', acting), state, translate)
-            label = spirit.get('name') or translate('campaign_display', 'national_spirit', default='National Spirit')
+            label = campaign_text(spirit.get('name'), translate) or translate('campaign_display', 'national_spirit', default='National Spirit')
             verb = translate('campaign_display', 'spirit_active' if kind == 'activate_spirit' else 'spirit_inactive',
                              default='Active' if kind == 'activate_spirit' else 'Inactive')
             if outcomes:
@@ -174,7 +176,7 @@ def player_condition_text(condition, acting, state, translate, resource_emojis=N
         return f"{operand(value['left'])} {value['op']} {operand(value['right'])}"
     if tag == 'spirit':
         spirit = state.get('spirits', {}).get(value['id'], {})
-        return (spirit.get('name') or tr('national_spirit', 'National Spirit')) + ' ' + tr('spirit_' + value['state'], value['state'])
+        return (campaign_text(spirit.get('name'), translate) or tr('national_spirit', 'National Spirit')) + ' ' + tr('spirit_' + value['state'], value['state'])
     label = country(value['country'])
     if tag in {'war', 'war_duration', 'completed_trade_count'}:
         label += ' ' + tr(tag, {'war': 'at war', 'war_duration': 'war duration', 'completed_trade_count': 'completed trades'}[tag])

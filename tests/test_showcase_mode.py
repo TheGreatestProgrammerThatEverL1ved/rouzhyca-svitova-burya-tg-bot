@@ -122,7 +122,7 @@ async def test_showcase_reset_backups_cancel_duplicate_and_other_modes_unchanged
     db.register_player(91)
     db.set_player_language(91, language)
     db.register_player(11)
-    db.add_player_country(11, "Aurorian Crown")
+    db.add_player_country(11, "Gryffindor")
     MoveService(db).progress(caps=db.get_resource_caps(), expected_move=1)
     progressed = db.snapshot()
     query, context = _query(date=_fresh_date()), contexts[91]
@@ -286,7 +286,7 @@ async def test_showcase_real_player_decision_move_and_audit_use_only_active_data
     manager.switch(app, mode="showcase", actor_user_id=91)
     db, context = manager.active, contexts[11]
     db.register_player(11)
-    db.add_player_country(11, "Aurorian Crown")
+    db.add_player_country(11, "Gryffindor")
     query = _query(actor=11, date=_fresh_date())
     await _route(context, query, "menu:my_country")
     decision_menu = next(callback for callback in _callbacks(query) if callback.endswith(":decisions"))
@@ -296,7 +296,7 @@ async def test_showcase_real_player_decision_move_and_audit_use_only_active_data
     audit = Mock()
     monkeypatch.setattr("bot.telegram.admin_moves.game_logger", audit)
     await _advance_move(contexts[91], _query(date=_fresh_date()))
-    assert db.snapshot()["countries"]["Aurorian Crown"]["extra_resources"]["mana"] == 25
+    assert db.snapshot()["countries"]["Gryffindor"]["extra_resources"]["mana"] == 14
     assert audit.info.call_args.kwargs["extra"]["event"]["metadata"]["database_mode"] == "showcase"
     assert manager.normal.path.read_bytes() == original
 

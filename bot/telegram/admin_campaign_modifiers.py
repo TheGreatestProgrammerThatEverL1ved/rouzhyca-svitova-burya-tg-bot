@@ -1,6 +1,8 @@
 """Admin lifecycle for persisted conditional Campaign Modifiers."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
@@ -52,7 +54,7 @@ def _modifier_text(modifier: Mapping[str, Any], translate: Translator, names=Non
         targets = _tr(translate, "targets_all", "All countries")
     else:
         targets = ", ".join(
-            escape(str(name)) for name in modifier.get("target_countries", [])
+            escape(campaign_text(str(name), translate)) for name in modifier.get("target_countries", [])
         ) or _tr(translate, "none", "None")
     conditions = modifier.get("conditions", [])
     condition_text = (
@@ -73,7 +75,7 @@ def _modifier_text(modifier: Mapping[str, Any], translate: Translator, names=Non
             "Multiplier: ×{multiplier}\n\n"
             "<b>Conditions</b>\n{conditions}"
         ),
-        name=escape(str(modifier.get("name", ""))),
+        name=escape(campaign_text(str(modifier.get("name", "")), translate)),
         id=escape(str(modifier.get("id", ""))),
         status=escape(status),
         targets=targets,
@@ -127,7 +129,7 @@ def _list_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=f"{marker} {modifier.get('name') or modifier_id}",
+                    text=f"{marker} {campaign_text(modifier.get('name') or modifier_id, translate)}",
                     callback_data=f"{_LIST_NAMESPACE}:select:{token}",
                 )
             ]
@@ -272,7 +274,7 @@ def _active_draft(state: Dict[str, Any]) -> Optional[dict[str, Any]]:
 
 async def _prompt_name(context, state: Dict[str, Any], *, query=None) -> None:
     current = escape(
-        str(state.get("draft", {}).get("name") or _tr(state["translator"], "none", "None"))
+        campaign_text(str(state.get("draft", {}).get("name") or _tr(state["translator"], "none", "None")), state["translator"])
     )
     header = _tr(
         state["translator"],
@@ -371,7 +373,7 @@ def _target_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=f"{marker}{info.get('flag', '🏳️')} {name}",
+                    text=f"{marker}{info.get('flag', '🏳️')} {campaign_text(name, translate)}",
                     callback_data=f"{_TARGET_NAMESPACE}:{action}:{token}",
                 )
             ]
@@ -837,7 +839,7 @@ async def _admin_campaign_modifiers(
                     translate,
                     "confirm_delete",
                     "Delete <b>{name}</b>? This cannot be undone.",
-                    name=escape(str(modifier.get("name", ""))),
+                    name=escape(campaign_text(str(modifier.get("name", "")), translate)),
                 ),
                 markup,
                 query=query,

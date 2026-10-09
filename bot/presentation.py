@@ -1,6 +1,8 @@
 """Localized HTML and text presentation for bot models."""
 from __future__ import annotations
 
+from .campaign_localization import campaign_text
+
 from html import escape, unescape
 import re
 from typing import Dict, List, Optional
@@ -130,8 +132,8 @@ def describe_country(
         return default
 
     none_label = label("general", "none", "None")
-    goal_text = escape(country.national_goal) if country.national_goal else none_label
-    description_value = country.description.strip()
+    goal_text = escape(campaign_text(country.national_goal, translator)) if country.national_goal else none_label
+    description_value = campaign_text(country.description, translator).strip()
     description_text = render_markdown_html(description_value) if description_value else none_label
     resource_lines = []
     for key, value in country.all_resources().items():
@@ -167,7 +169,7 @@ def describe_country(
     spirits_text = ""
     if country.active_spirits:
         visible = country.active_spirits[:3]
-        names = "\n".join(f"• {escape(spirit.name[:30])}{manual_marker({'manual_action': spirit.manual_action})}" for spirit in visible)
+        names = "\n".join(f"• {escape(campaign_text(spirit.name, translator)[:30])}{manual_marker({'manual_action': spirit.manual_action})}" for spirit in visible)
         if len(country.active_spirits) > len(visible):
             names += f"\n• +{len(country.active_spirits) - len(visible)}"
         spirits_text = (f"\n\n<b>{escape(label('country_view', 'spirits_heading', 'National Spirits'))}</b>:\n"
@@ -229,9 +231,9 @@ def format_trade_summary(
         "countries_line",
         "{from_flag} {from_country} ⇄ {to_flag} {to_country}",
         from_flag=country_flags.get(trade.from_country, "🏳️"),
-        from_country=trade.from_country,
+        from_country=campaign_text(trade.from_country, translator),
         to_flag=country_flags.get(trade.to_country, "🏳️"),
-        to_country=trade.to_country,
+        to_country=campaign_text(trade.to_country, translator),
     )
     header = f"{trade_title}\n{countries_line}\n{type_line}"
     offer_sections = [
@@ -259,7 +261,7 @@ def format_trade_summary(
         ]
         if not entries:
             entries.append(no_players_label)
-        signature_lines.append(f"{country_flags.get(country, '🏳️')} {country}: " + ", ".join(entries))
+        signature_lines.append(f"{country_flags.get(country, '🏳️')} {campaign_text(country, translator)}: " + ", ".join(entries))
 
     body = "\n\n".join(offer_sections)
     signature_text = "\n".join(signature_lines)

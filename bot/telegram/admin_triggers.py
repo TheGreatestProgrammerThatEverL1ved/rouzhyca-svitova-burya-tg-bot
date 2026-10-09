@@ -1,6 +1,8 @@
 """Admin authoring and persisted diagnostics for Control Decision triggers."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from copy import deepcopy
 from html import escape
 import json
@@ -142,7 +144,7 @@ async def _show(query, context, state, text, markup, *, evidence=None):
         record = evidence[2]
         name = record.get("name") or record.get("trigger", {}).get("name")
         if name:
-            heading += ": " + name
+            heading += ": " + campaign_text(name, state["translator"])
     state["trigger_detail_pages"] = {"token": token, "text": text, "markup": markup,
         "db": context.application.bot_data["db"], "evidence": deepcopy(evidence), "heading": heading}
     await edit_detail_page(query, text, translate=state["translator"],
@@ -160,7 +162,7 @@ def _action_details(action, state, db):
     for stage in action["stages"]:
         lines.append(_stage_kind(state, stage["kind"]))
         if stage["scope"].get("country"):
-            lines.append(_safe(stage["scope"]["country"]))
+            lines.append(_safe(campaign_text(stage["scope"]["country"], state["translator"])))
         for option in stage["options"]:
             lines.extend(["<b>" + escape(localized(option["label"], language)) + "</b>",
                           _result(state, option["result"]),
@@ -186,9 +188,9 @@ async def _list(query, context, db, state, kind, page=0):
             return f"⚠️ {key[:52]}", key
         if kind == "definitions":
             icon = "✅" if record["enabled"] else "⏸️"
-            return f"{icon} {record['name'][:50]}", key
+            return f"{icon} {campaign_text(record['name'], state['translator'])[:50]}", key
         return _tr(state, "occurrence_list_label", status=_status(state, record["status"]),
-                   name=record["trigger"]["name"][:32],
+                   name=campaign_text(record["trigger"]["name"], state["translator"])[:32],
                    source_move=record["source"].get("use_move", record["source"].get("move")),
                    due_move=record["due_move"]), key
     keyboard = _build_list_keyboard(context, items, page, prefix=namespace,
@@ -225,9 +227,9 @@ def _source_name(db, definition, state):
         decisions = []
     match = next((item for item in decisions if isinstance(item, Mapping) and item.get("id") == source["decision_id"]), None)
     if match:
-        return _tr(state, "source_decision", country=_safe(source["country"]),
-                   number=_safe(match.get("number", "?")), name=_safe(match.get("name", "?")))
-    return _tr(state, "source_missing", country=_safe(source["country"]),
+        return _tr(state, "source_decision", country=_safe(campaign_text(source["country"], state["translator"])),
+                   number=_safe(match.get("number", "?")), name=_safe(campaign_text(match.get("name", "?"), state["translator"])))
+    return _tr(state, "source_missing", country=_safe(campaign_text(source["country"], state["translator"])),
                decision_id=_safe(source["decision_id"]))
 
 
@@ -238,20 +240,20 @@ def _counter_lines(db, state, source, definition_id=None):
     if kind == "resource_gain":
         requested = source["accumulation"] == "positive_requested_per_move"
         preview = _tr(state, "preview_resource_gain_requested" if requested else "preview_resource_gain",
-                      country=_safe(source["country"]),
+                      country=_safe(campaign_text(source["country"], state["translator"])),
                       resource=_safe(source["resource"]), pool=_safe(source["pool"]),
                       sources=_safe(", ".join(source["source_kinds"])),
                       threshold=source["threshold"])
         excludes = _tr(state, "excludes_resource_gain_requested" if requested
                        else "excludes_resource_gain")
     elif kind == "construction_count":
-        preview = _tr(state, "preview_construction_count", country=_safe(source["country"]),
+        preview = _tr(state, "preview_construction_count", country=_safe(campaign_text(source["country"], state["translator"])),
                       types=_safe(", ".join(source["types"])), threshold=source["threshold"])
         excludes = _tr(state, "excludes_construction_count")
     else:
-        preview = _tr(state, "preview_completed_trade_count", country=_safe(source["country"]),
+        preview = _tr(state, "preview_completed_trade_count", country=_safe(campaign_text(source["country"], state["translator"])),
                       types=_safe(", ".join(source["types"])),
-                      counterparty=_safe(source.get("counterparty", _tr(state, "any_counterparty"))),
+                      counterparty=_safe(campaign_text(source.get("counterparty", _tr(state, "any_counterparty")), state["translator"])),
                       threshold=source["threshold"])
         excludes = _tr(state, "excludes_completed_trade_count")
     repeat = _tr(state, "repeat_once" if source["repeat"] == "once" else "repeat_each_threshold")
@@ -292,7 +294,7 @@ async def _definition(query, context, db, state, key):
         await _show(query, context, state, "\n".join(lines), _markup([(_tr(state, "back"), "definitions")]),
                     evidence=("trigger_definitions", key, evidence))
         return
-    lines = [_tr(state, "definition_identity", name=_safe(value["name"]),
+    lines = [_tr(state, "definition_identity", name=_safe(campaign_text(value["name"], state["translator"])),
                  trigger_id=_safe(value["id"]), revision=value["revision"]),
              _source_name(db, value, state),
              _tr(state, "definition_status", status=_tr(state, "enabled" if value["enabled"] else "disabled")),
@@ -324,12 +326,12 @@ async def _occurrence(query, context, db, state, key):
                  _tr(state, "evidence_value", evidence=_safe(repr(evidence)))]
     else:
         trigger, source = value["trigger"], value["source"]
-        lines = [_tr(state, "definition_identity", name=_safe(trigger["name"]),
+        lines = [_tr(state, "definition_identity", name=_safe(campaign_text(trigger["name"], state["translator"])),
                      trigger_id=_safe(trigger["id"]), revision=trigger["revision"]),
                  _tr(state, "occurrence_id", occurrence_id=_safe(value["id"]))]
         if source["kind"] == "decision_used":
-            lines.extend([_tr(state, "occurrence_decision", country=_safe(source["country"]),
-                              number=source["decision_number"], name=_safe(source["decision_name"])),
+            lines.extend([_tr(state, "occurrence_decision", country=_safe(campaign_text(source["country"], state["translator"])),
+                              number=source["decision_number"], name=_safe(campaign_text(source["decision_name"], state["translator"]))),
                           _tr(state, "occurrence_decision_id", decision_id=_safe(source["decision_id"]),
                               revision=source["decision_revision"]),
                           _tr(state, "occurrence_use_id", use_id=_safe(source["use_id"]))])
@@ -374,11 +376,11 @@ async def _editor(query, context, db, state, *, message=None):
         return
     source = draft.get("source") or {}
     action = draft.get("action") or {}
-    source_line = (_tr(state, "editor_source", country=_safe(source.get("country") or "—"),
+    source_line = (_tr(state, "editor_source", country=_safe(campaign_text(source.get("country") or "—", state["translator"])),
                        decision_id=_safe(source.get("decision_id") or "—"))
                    if source.get("kind") == "decision_used" else
                    _tr(state, "source_detail", source=_safe(json.dumps(source, ensure_ascii=False))))
-    lines = [_tr(state, "editor_heading"), _tr(state, "editor_name", name=_safe(draft.get("name") or "—")),
+    lines = [_tr(state, "editor_heading"), _tr(state, "editor_name", name=_safe(campaign_text(draft.get("name") or "—", state["translator"]))),
              source_line,
              _tr(state, "editor_conditions", count=len(draft.get("conditions", []))),
              _tr(state, "action_line", action=_action(state, action.get("kind", "—")))]
@@ -459,7 +461,7 @@ async def _stages(query, context, state):
     for index, stage in enumerate(stages):
         lines.append(_tr(state, "stage_line", number=index + 1,
                          kind=_stage_kind(state, stage["kind"]),
-                         scope=_safe(stage["scope"].get("country", _tr(state, "sysadmin_scope")))))
+                         scope=_safe(campaign_text(stage["scope"].get("country", _tr(state, "sysadmin_scope")), state["translator"]))))
         for option in stage["options"]:
             lines.append(_tr(state, "stage_option_line", option_id=_safe(option["id"]),
                              label=_safe(option["label"].get(label_language, option["label"]["en"])),
@@ -546,7 +548,7 @@ async def _selector(query, context, db, state, kind, page=0):
     snapshot = db.snapshot()
     if kind in {"source_country", "stage_country"}:
         values = sorted(snapshot.get("countries", {}))
-        labels = {country: country for country in values}
+        labels = {country: campaign_text(country, state["translator"]) for country in values}
         back = "editor" if kind == "source_country" else "stages"
     else:
         country = state["trigger_draft"].get("source", {}).get("country")
@@ -555,7 +557,7 @@ async def _selector(query, context, db, state, kind, page=0):
         if not isinstance(decisions, list):
             decisions = []
         values = [item["id"] for item in decisions if isinstance(item, Mapping) and isinstance(item.get("id"), str)]
-        labels = {item["id"]: f"#{item.get('number', '?')} {item.get('name', '?')}" for item in decisions if isinstance(item, Mapping) and item.get("id") in values}
+        labels = {item["id"]: f"#{item.get('number', '?')} {campaign_text(item.get('name', '?'), state['translator'])}" for item in decisions if isinstance(item, Mapping) and item.get("id") in values}
         back = "editor"
     namespace = f"{ROOT}:select:{kind}"
     items = [(labels[value][:52], value) for value in values]
@@ -708,9 +710,9 @@ async def handle_admin_triggers(query, params, context, config, db):
         for fact in facts:
             source = fact["source"]
             lines.append(_tr(state, "event_fact_line", move=fact["move"],
-                             kind=_safe(fact["kind"]), country=_safe(fact["country"] or "–"),
-                             source=_safe(f"{source['kind']}:{source['id']}"),
-                             event_id=_safe(fact["id"])))
+                             kind=_safe(fact["kind"]), country=_safe(campaign_text(fact["country"] or "–", state["translator"])),
+                             source=f"<code>{_safe(source['kind'] + ':' + source['id'])}</code>",
+                             event_id=f"<code>{_safe(fact['id'])}</code>"))
             if fact["kind"] == "resource_changed":
                 payload = fact["payload"]
                 lines.append(_tr(state, "resource_fact_detail", resource=_safe(payload["resource"]),
@@ -722,7 +724,7 @@ async def handle_admin_triggers(query, params, context, config, db):
             elif fact["kind"] == "trade_completed":
                 lines.append(_tr(state, "trade_fact_detail", sequence=_safe(fact.get("trade_sequence")),
                                  trade_type=_safe(fact.get("trade_type")),
-                                 counterparty=_safe(fact.get("related_id"))))
+                                 counterparty=_safe(campaign_text(fact.get("related_id"), state["translator"]))))
         await _show(query, context, state, "\n".join(lines),
                     _markup([(_tr(state, "back"), "home")]))
         return

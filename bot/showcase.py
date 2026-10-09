@@ -10,4 +10,5 @@ SHOWCASE_SEED = Path(__file__).resolve().parent.parent / "data" / "seeds" / "sho
 
 def load_showcase_seed() -> dict:
     payload = json.loads(SHOWCASE_SEED.read_text(encoding="utf-8"))
-    return validate_campaign_seed(payload, label="Showcase", credential_free_registration=True)
+    return validate_campaign_seed(payload, label="Showcase", credential_free_registration=True,
+                                  campaign_locales=True)

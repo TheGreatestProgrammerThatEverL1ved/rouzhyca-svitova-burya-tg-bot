@@ -1,170 +1,18 @@
 {
   "countries": {
-    "Aurorian Crown": {
-      "name": "Aurorian Crown",
-      "flag": "🌅",
+    "Gryffindor": {
+      "name": "Gryffindor",
+      "flag": "🦁",
       "resources": {
-        "money": 1200,
-        "happiness": 70,
-        "factories": 4,
-        "military_factories": 2,
-        "shipyards": 1,
-        "divisions": 8,
-        "ships": 3,
-        "steel": 30,
-        "oil": 20
-      },
-      "cap_exempt": {
-        "divisions": 2,
-        "ships": 1
-      },
-      "can_trade": true,
-      "resource_caps": {
-        "mana": {
-          "min": 0,
-          "max": 60
-        },
-        "happiness": {
-          "min": 0,
-          "max": 100
-        }
-      },
-      "description": "A council of dawn mages guards mountain observatories and an elected royal charter. / Рада магів світанку охороняє обсерваторії та виборну королівську хартію.",
-      "extra_resources": {
-        "mana": 20,
-        "influence": 10
-      },
-      "disabled_resources": [],
-      "deals": [
-        {
-          "id": "aurorian-crystals",
-          "label": "Mana crystals / Кристали мани",
-          "inputs": {
-            "money": 25
-          },
-          "outputs": {
-            "mana": 5
-          },
-          "max_per_move": 2,
-          "revision": 1
-        },
-        {
-          "id": "aurorian-volunteers",
-          "label": "Volunteer wardens / Добровольці",
-          "inputs": {
-            "money": 40
-          },
-          "outputs": {},
-          "cap_exempt_outputs": {
-            "divisions": 2
-          },
-          "max_per_move": 0,
-          "revision": 1
-        }
-      ],
-      "modifiers": {
-        "factory_production": 1.0,
-        "military_factory_production": 1.0,
-        "shipyard_production": 1.0,
-        "division_cap_multiplier": 1.0,
-        "ship_cap_multiplier": 1.0,
-        "factory_cost_multiplier": 1.0,
-        "military_factory_cost_multiplier": 1.0,
-        "shipyard_cost_multiplier": 1.0
-      },
-      "national_goal": "Connect three observatories through voluntary accords. Commanders judge accords and victory. / Поєднати три обсерваторії добровільними угодами. Угоди й перемогу визначають командири.",
-      "players": []
-    },
-    "Ember Republic": {
-      "name": "Ember Republic",
-      "flag": "🔥",
-      "resources": {
-        "money": 1200,
-        "happiness": 70,
-        "factories": 4,
+        "money": 950,
+        "happiness": 78,
+        "factories": 3,
         "military_factories": 3,
-        "shipyards": 0,
-        "divisions": 8,
-        "ships": 3,
-        "steel": 30,
-        "oil": 20
-      },
-      "cap_exempt": {
-        "divisions": 2,
-        "ships": 1
-      },
-      "can_trade": true,
-      "resource_caps": {
-        "mana": {
-          "min": 0,
-          "max": 60
-        },
-        "happiness": {
-          "min": 0,
-          "max": 100
-        }
-      },
-      "description": "Guild delegates forge spell engines in a volcanic republic. / Делегати гільдій будують чарівні двигуни у вулканічній республіці.",
-      "extra_resources": {
-        "mana": 20,
-        "influence": 10
-      },
-      "disabled_resources": [
-        "shipyards"
-      ],
-      "deals": [
-        {
-          "id": "ember-crystals",
-          "label": "Mana crystals / Кристали мани",
-          "inputs": {
-            "money": 25
-          },
-          "outputs": {
-            "mana": 5
-          },
-          "max_per_move": 2,
-          "revision": 1
-        },
-        {
-          "id": "ember-volunteers",
-          "label": "Volunteer wardens / Добровольці",
-          "inputs": {
-            "money": 40
-          },
-          "outputs": {},
-          "cap_exempt_outputs": {
-            "divisions": 2
-          },
-          "max_per_move": 0,
-          "revision": 1
-        }
-      ],
-      "modifiers": {
-        "factory_production": 1.0,
-        "military_factory_production": 1.0,
-        "shipyard_production": 1.0,
-        "division_cap_multiplier": 1.0,
-        "ship_cap_multiplier": 1.0,
-        "factory_cost_multiplier": 1.0,
-        "military_factory_cost_multiplier": 1.0,
-        "shipyard_cost_multiplier": 1.0
-      },
-      "national_goal": "Build a reliable civil forge network without sacrificing public trust. Human adjudication. / Розбудувати цивільні кузні зі збереженням довіри. Оцінювання людьми.",
-      "players": []
-    },
-    "Verdant Concord": {
-      "name": "Verdant Concord",
-      "flag": "🌿",
-      "resources": {
-        "money": 1200,
-        "happiness": 70,
-        "factories": 4,
-        "military_factories": 2,
         "shipyards": 1,
-        "divisions": 8,
+        "divisions": 18,
         "ships": 3,
-        "steel": 30,
-        "oil": 20
+        "steel": 32,
+        "oil": 12
       },
       "cap_exempt": {
         "divisions": 2,
@@ -181,30 +29,105 @@
           "max": 100
         }
       },
-      "description": "Forest communes protect living libraries and cultivate patient diplomacy. / Лісові громади бережуть живі бібліотеки та розвивають дипломатію.",
+      "description": "Welcome to the Hogwarts Concord Cup! Gryffindor has turned its duelling club into a volunteer defence league. Courage wins friends, but charging ahead leaves the treasury thin. Ravenclaw can supply wards; the Ministry demands restraint while Death Eaters test the school perimeter.",
       "extra_resources": {
-        "mana": 20,
-        "influence": 10
+        "mana": 18,
+        "influence": 8
       },
       "disabled_resources": [],
       "deals": [
         {
-          "id": "verdant-crystals",
-          "label": "Mana crystals / Кристали мани",
+          "id": "gryffindor-crystals",
+          "label": "Duelling club supplies",
           "inputs": {
-            "money": 25
+            "money": 35
           },
           "outputs": {
-            "mana": 5
+            "mana": 4
           },
           "max_per_move": 2,
           "revision": 1
         },
         {
-          "id": "verdant-volunteers",
-          "label": "Volunteer wardens / Добровольці",
+          "id": "gryffindor-volunteers",
+          "label": "Volunteer night patrol",
           "inputs": {
-            "money": 40
+            "money": 50
+          },
+          "outputs": {},
+          "cap_exempt_outputs": {
+            "divisions": 3
+          },
+          "max_per_move": 0,
+          "revision": 1
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Protect the Cup, build an alliance with two houses and defeat a dark-magic incursion without abandoning civilian safety. Human Commanders judge alliances, combat, territory and victory.",
+      "players": []
+    },
+    "Slytherin": {
+      "name": "Slytherin",
+      "flag": "🐍",
+      "resources": {
+        "money": 1250,
+        "happiness": 62,
+        "factories": 4,
+        "military_factories": 2,
+        "shipyards": 1,
+        "divisions": 12,
+        "ships": 3,
+        "steel": 24,
+        "oil": 18
+      },
+      "cap_exempt": {
+        "divisions": 2,
+        "ships": 1
+      },
+      "can_trade": true,
+      "resource_caps": {
+        "mana": {
+          "min": 0,
+          "max": 60
+        },
+        "happiness": {
+          "min": 0,
+          "max": 100
+        }
+      },
+      "description": "Generations of ambitious prefects built Slytherin a network of patrons and potion contracts. Its delegation wants to write the Cup charter before anyone else reads it. Ministry approval offers legitimacy; Ravenclaw offers technical credibility. Dark family connections create awkward questions, not an automatic alliance.",
+      "extra_resources": {
+        "mana": 16,
+        "influence": 22
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "slytherin-crystals",
+          "label": "Patron potion stock",
+          "inputs": {
+            "money": 30
+          },
+          "outputs": {
+            "mana": 4
+          },
+          "max_per_move": 2,
+          "revision": 1
+        },
+        {
+          "id": "slytherin-volunteers",
+          "label": "Contracted ward guards",
+          "inputs": {
+            "money": 65
           },
           "outputs": {},
           "cap_exempt_outputs": {
@@ -224,21 +147,21 @@
         "military_factory_cost_multiplier": 1.0,
         "shipyard_cost_multiplier": 1.0
       },
-      "national_goal": "Negotiate access to two foreign libraries; humans record the treaties. / Узгодити доступ до двох іноземних бібліотек; угоди фіксують люди.",
+      "national_goal": "Negotiate a charter that recognises Slytherin leadership, secure a research partner and keep trade open through the crisis. Treaties, political influence on people and victory require human judgment.",
       "players": []
     },
-    "Tidebound League": {
-      "name": "Tidebound League",
-      "flag": "🌊",
+    "Ravenclaw": {
+      "name": "Ravenclaw",
+      "flag": "🦅",
       "resources": {
-        "money": 1200,
-        "happiness": 70,
+        "money": 1050,
+        "happiness": 72,
         "factories": 4,
         "military_factories": 1,
-        "shipyards": 2,
+        "shipyards": 1,
         "divisions": 8,
-        "ships": 3,
-        "steel": 30,
+        "ships": 4,
+        "steel": 18,
         "oil": 20
       },
       "cap_exempt": {
@@ -256,16 +179,16 @@
           "max": 100
         }
       },
-      "description": "Harbour cities elect navigators to maintain enchanted sea lanes. / Портові міста обирають навігаторів для підтримки зачарованих морських шляхів.",
+      "description": "Ravenclaw has catalogued centuries of experimental charms in the tower library. Its laboratories can turn mana into industry, but a brilliant paper cannot guard a gate. Share ward research with Gryffindor or sell it to Slytherin; Hufflepuff can keep researchers supplied.",
       "extra_resources": {
-        "mana": 20,
-        "influence": 10
+        "mana": 32,
+        "influence": 12
       },
       "disabled_resources": [],
       "deals": [
         {
-          "id": "tidebound-crystals",
-          "label": "Mana crystals / Кристали мани",
+          "id": "ravenclaw-crystals",
+          "label": "Library reagent order",
           "inputs": {
             "money": 25
           },
@@ -276,8 +199,83 @@
           "revision": 1
         },
         {
-          "id": "tidebound-volunteers",
-          "label": "Volunteer wardens / Добровольці",
+          "id": "ravenclaw-volunteers",
+          "label": "Research escort",
+          "inputs": {
+            "money": 55
+          },
+          "outputs": {},
+          "cap_exempt_outputs": {
+            "divisions": 2
+          },
+          "max_per_move": 0,
+          "revision": 1
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Publish a shared ward design, establish two research partnerships and preserve the library during the crisis. Access agreements, protection of locations and victory are human-administered.",
+      "players": []
+    },
+    "Hufflepuff": {
+      "name": "Hufflepuff",
+      "flag": "🦡",
+      "resources": {
+        "money": 1150,
+        "happiness": 88,
+        "factories": 5,
+        "military_factories": 1,
+        "shipyards": 2,
+        "divisions": 10,
+        "ships": 7,
+        "steel": 22,
+        "oil": 30
+      },
+      "cap_exempt": {
+        "divisions": 2,
+        "ships": 1
+      },
+      "can_trade": true,
+      "resource_caps": {
+        "mana": {
+          "min": 0,
+          "max": 60
+        },
+        "happiness": {
+          "min": 0,
+          "max": 100
+        }
+      },
+      "description": "Hufflepuff built the Cup supply network from greenhouse cooperatives and patient friendships. Its convoys and kitchens are dependable, its duelling force modest. Trade with Ravenclaw and the Ministry builds trust; choose whether relief should also reach sanctioned outsiders.",
+      "extra_resources": {
+        "mana": 20,
+        "influence": 10
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "hufflepuff-crystals",
+          "label": "Greenhouse essence",
+          "inputs": {
+            "money": 20
+          },
+          "outputs": {
+            "mana": 4
+          },
+          "max_per_move": 2,
+          "revision": 1
+        },
+        {
+          "id": "hufflepuff-volunteers",
+          "label": "Cooperative convoy guards",
           "inputs": {
             "money": 40
           },
@@ -299,22 +297,97 @@
         "military_factory_cost_multiplier": 1.0,
         "shipyard_cost_multiplier": 1.0
       },
-      "national_goal": "Keep three sea lanes open by agreement; fronts and maps remain human-managed. / Зберегти три морські шляхи за угодами; фронти й карти ведуть люди.",
+      "national_goal": "Keep relief routes open, complete three voluntary exchanges and prevent a house from being isolated by the crisis. Route access, humanitarian agreements and victory are judged by humans.",
       "players": []
     },
-    "Umbral Principality": {
-      "name": "Umbral Principality",
-      "flag": "🌘",
+    "Ministry of Magic": {
+      "name": "Ministry of Magic",
+      "flag": "⚖️",
       "resources": {
-        "money": 1200,
-        "happiness": 70,
+        "money": 1400,
+        "happiness": 58,
         "factories": 4,
         "military_factories": 2,
         "shipyards": 1,
-        "divisions": 8,
-        "ships": 3,
+        "divisions": 16,
+        "ships": 5,
         "steel": 30,
-        "oil": 20
+        "oil": 18
+      },
+      "cap_exempt": {
+        "divisions": 2,
+        "ships": 1
+      },
+      "can_trade": true,
+      "resource_caps": {
+        "mana": {
+          "min": 0,
+          "max": 60
+        },
+        "happiness": {
+          "min": 0,
+          "max": 100
+        }
+      },
+      "description": "The Ministry has placed the Cup under a temporary safety commission after suspicious wand shipments. Its Aurors and budget are substantial; public trust is brittle. Approve cooperation, fund apprentices and decide when a dark-magic scare merits an emergency declaration.",
+      "extra_resources": {
+        "mana": 24,
+        "influence": 28
+      },
+      "disabled_resources": [],
+      "deals": [
+        {
+          "id": "ministry-crystals",
+          "label": "Approved potion requisition",
+          "inputs": {
+            "money": 40
+          },
+          "outputs": {
+            "mana": 5
+          },
+          "max_per_move": 2,
+          "revision": 1
+        },
+        {
+          "id": "ministry-volunteers",
+          "label": "Reserve Auror contract",
+          "inputs": {
+            "money": 60
+          },
+          "outputs": {},
+          "cap_exempt_outputs": {
+            "divisions": 3
+          },
+          "max_per_move": 0,
+          "revision": 1
+        }
+      ],
+      "modifiers": {
+        "factory_production": 1.0,
+        "military_factory_production": 1.0,
+        "shipyard_production": 1.0,
+        "division_cap_multiplier": 1.0,
+        "ship_cap_multiplier": 1.0,
+        "factory_cost_multiplier": 1.0,
+        "military_factory_cost_multiplier": 1.0,
+        "shipyard_cost_multiplier": 1.0
+      },
+      "national_goal": "Obtain a voluntary safety charter from three houses and contain dark magic without permanent emergency rule. Political consent, arrests, sanctions policy and victory remain human decisions.",
+      "players": []
+    },
+    "Death Eaters": {
+      "name": "Death Eaters",
+      "flag": "💀",
+      "resources": {
+        "money": 800,
+        "happiness": 45,
+        "factories": 3,
+        "military_factories": 3,
+        "shipyards": 0,
+        "divisions": 22,
+        "ships": 0,
+        "steel": 38,
+        "oil": 8
       },
       "cap_exempt": {
         "divisions": 2,
@@ -331,34 +404,36 @@
           "max": 100
         }
       },
-      "description": "Twilight scholars balance secrecy with a reforming civic assembly. Trade is initially sealed. / Сутінкові вчені поєднують таємність із громадськими реформами. Торгівля спочатку закрита.",
+      "description": "A clandestine circle of Death Eaters wants to turn the Cup into proof that fear outperforms cooperation. Powerful dark workshops compensate for few patrons and no shipyards. Ordinary foreign trade begins blocked. A supervised disclosure can reopen it at the cost of secrecy; the Ministry and Gryffindor are natural rivals.",
       "extra_resources": {
-        "mana": 20,
-        "influence": 10
+        "mana": 38,
+        "influence": 6
       },
-      "disabled_resources": [],
+      "disabled_resources": [
+        "shipyards"
+      ],
       "deals": [
         {
-          "id": "umbral-crystals",
-          "label": "Mana crystals / Кристали мани",
+          "id": "death-eaters-crystals",
+          "label": "Hidden reagent cache",
           "inputs": {
-            "money": 25
+            "money": 30
           },
           "outputs": {
-            "mana": 5
+            "mana": 6
           },
           "max_per_move": 2,
           "revision": 1
         },
         {
-          "id": "umbral-volunteers",
-          "label": "Volunteer wardens / Добровольці",
+          "id": "death-eaters-volunteers",
+          "label": "Masked recruits",
           "inputs": {
-            "money": 40
+            "money": 45
           },
           "outputs": {},
           "cap_exempt_outputs": {
-            "divisions": 2
+            "divisions": 3
           },
           "max_per_move": 0,
           "revision": 1
@@ -374,82 +449,7 @@
         "military_factory_cost_multiplier": 1.0,
         "shipyard_cost_multiplier": 1.0
       },
-      "national_goal": "Open the archives through a negotiated charter. Diplomacy remains manual. / Відкрити архіви узгодженою хартією. Дипломатія лишається ручною.",
-      "players": []
-    },
-    "Lumen Free Isles": {
-      "name": "Lumen Free Isles",
-      "flag": "✨",
-      "resources": {
-        "money": 1200,
-        "happiness": 70,
-        "factories": 4,
-        "military_factories": 2,
-        "shipyards": 1,
-        "divisions": 8,
-        "ships": 3,
-        "steel": 30,
-        "oil": 20
-      },
-      "cap_exempt": {
-        "divisions": 2,
-        "ships": 1
-      },
-      "can_trade": true,
-      "resource_caps": {
-        "mana": {
-          "min": 0,
-          "max": 60
-        },
-        "happiness": {
-          "min": 0,
-          "max": 100
-        }
-      },
-      "description": "Island assemblies maintain beacon towers and welcome visiting apprentices. / Острівні збори утримують маяки та приймають учнів.",
-      "extra_resources": {
-        "mana": 20,
-        "influence": 10
-      },
-      "disabled_resources": [],
-      "deals": [
-        {
-          "id": "lumen-crystals",
-          "label": "Mana crystals / Кристали мани",
-          "inputs": {
-            "money": 25
-          },
-          "outputs": {
-            "mana": 5
-          },
-          "max_per_move": 2,
-          "revision": 1
-        },
-        {
-          "id": "lumen-volunteers",
-          "label": "Volunteer wardens / Добровольці",
-          "inputs": {
-            "money": 40
-          },
-          "outputs": {},
-          "cap_exempt_outputs": {
-            "divisions": 2
-          },
-          "max_per_move": 0,
-          "revision": 1
-        }
-      ],
-      "modifiers": {
-        "factory_production": 1.0,
-        "military_factory_production": 1.0,
-        "shipyard_production": 1.0,
-        "division_cap_multiplier": 1.0,
-        "ship_cap_multiplier": 1.0,
-        "factory_cost_multiplier": 1.0,
-        "military_factory_cost_multiplier": 1.0,
-        "shipyard_cost_multiplier": 1.0
-      },
-      "national_goal": "Create a voluntary sanctuary for apprentices; humans determine asylum and victory. / Створити добровільний прихисток учнів; притулок і перемогу визначають люди.",
+      "national_goal": "Force negotiations over your exclusion or earn a supervised return to the Cup. Intimidation, infiltration, combat, territorial outcomes and victory are human-administered; resource changes alone do not prove success.",
       "players": []
     }
   },
@@ -546,91 +546,93 @@
     }
   },
   "control_decisions": {
-    "Aurorian Crown": [
+    "Gryffindor": [
       {
-        "id": "aurorian-decision-1",
+        "id": "gryffindor-decision-1",
         "revision": 1,
         "number": 1,
-        "name": "Civic enchantment / Громадські чари",
-        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
+        "name": "Train the Defence League",
+        "description": "Spend 60 money and 4 mana for 6 cap-exempt defenders. Repeatable; selection pays nothing, consumption pays the cost. Battles remain human-run.",
         "enabled": true,
         "max_uses": 0,
         "resource_changes": {
-          "money": -30,
-          "mana": 5,
-          "happiness": 3
+          "money": -60,
+          "mana": -4
+        },
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "add_cap_exempt",
+            "target": "acting",
+            "resource": "divisions",
+            "value": 6
+          }
+        ],
+        "conditions": [
+          "money >= 60",
+          "mana >= 4"
+        ]
+      },
+      {
+        "id": "gryffindor-decision-2",
+        "revision": 1,
+        "number": 2,
+        "name": "Raise Protective Wards",
+        "description": "Spend 8 mana for 8 steel and 4 happiness. Reinforce the regular force cap before recruiting; ward locations are decided by humans.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {
+          "mana": -8,
+          "steel": 8,
+          "happiness": 4
         },
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
         "conditions": [
-          "money >= 30"
+          "mana >= 8"
         ]
       },
       {
-        "id": "aurorian-decision-2",
-        "revision": 1,
-        "number": 2,
-        "name": "Arcane investment / Магічна інвестиція",
-        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
-        "enabled": true,
-        "max_uses": 1,
-        "resource_changes": {},
-        "global_changes": {},
-        "country_resource_changes": {},
-        "effects": [
-          {
-            "type": "add_resource",
-            "target": "acting",
-            "resource": "mana",
-            "value": -10
-          },
-          {
-            "type": "add_resource",
-            "target": "acting",
-            "resource": "factories",
-            "value": 1
-          }
-        ],
-        "conditions": [
-          "mana >= 10"
-        ]
-      },
-      {
-        "id": "aurorian-decision-3",
+        "id": "gryffindor-decision-3",
         "revision": 1,
         "number": 3,
-        "name": "Dawn charter / Хартія світанку",
-        "description": "Choose a civil or military programme on the next move. / Оберіть цивільну чи військову програму на наступному ході.",
+        "name": "The Courageous Choice",
+        "description": "Commit 50 money, then choose next move: a public relief rally (+100 money) or a night watch (+4 cap-exempt defenders). The commitment is paid even if you postpone the choice.",
         "enabled": true,
         "max_uses": 1,
-        "resource_changes": {},
+        "resource_changes": {
+          "money": -50
+        },
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          "money >= 50"
+        ],
         "player_branch": {
           "options": [
             {
               "id": "civil",
               "label": {
-                "en": "Civil observatories",
-                "uk": "Цивільні обсерваторії"
+                "en": "Public relief rally",
+                "uk": "Збір допомоги"
               },
               "effects": [
                 {
                   "type": "add_resource",
                   "target": "acting",
                   "resource": "money",
-                  "value": 80
+                  "value": 100
                 }
               ]
             },
             {
               "id": "guard",
               "label": {
-                "en": "Volunteer guardians",
-                "uk": "Добровольці-охоронці"
+                "en": "Night watch volunteers",
+                "uk": "Добровольці нічної варти"
               },
               "effects": [
                 {
@@ -645,74 +647,68 @@
         }
       }
     ],
-    "Ember Republic": [
+    "Slytherin": [
       {
-        "id": "ember-decision-1",
+        "id": "slytherin-decision-1",
         "revision": 1,
         "number": 1,
-        "name": "Civic enchantment / Громадські чари",
-        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
+        "name": "Courtyard Lobbying",
+        "description": "Spend 40 money for 4 influence; repeatable patron visits strengthen your negotiating budget. Human players decide concessions.",
         "enabled": true,
         "max_uses": 0,
         "resource_changes": {
-          "money": -30,
-          "mana": 5,
-          "happiness": 3
+          "money": -40,
+          "influence": 4
         },
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
         "conditions": [
-          "money >= 30"
+          "money >= 40"
         ]
       },
       {
-        "id": "ember-decision-2",
+        "id": "slytherin-decision-2",
         "revision": 1,
         "number": 2,
-        "name": "Arcane investment / Магічна інвестиція",
-        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
+        "name": "Potion Patent Auction",
+        "description": "Spend 8 influence and 6 mana for 120 money and 4 oil. Sell a patent once without surrendering your political identity.",
         "enabled": true,
         "max_uses": 1,
-        "resource_changes": {},
+        "resource_changes": {
+          "influence": -8,
+          "mana": -6,
+          "money": 120,
+          "oil": 4
+        },
         "global_changes": {},
         "country_resource_changes": {},
-        "effects": [
-          {
-            "type": "add_resource",
-            "target": "acting",
-            "resource": "mana",
-            "value": -10
-          },
-          {
-            "type": "add_resource",
-            "target": "acting",
-            "resource": "factories",
-            "value": 1
-          }
-        ],
+        "effects": [],
         "conditions": [
-          "mana >= 10"
+          "influence >= 8",
+          "mana >= 6"
         ]
       },
       {
-        "id": "ember-decision-3",
+        "id": "slytherin-decision-3",
         "revision": 1,
         "number": 3,
-        "name": "Joint forge / Спільна кузня",
-        "description": "Verdant approval then SysAdmin approval grants 6 steel to Ember and 3 mana to Verdant. No payment until success. Treaty details remain manual. / Погодження Verdant, потім SysAdmin: 6 сталі Ember та 3 мани Verdant. Угоду укладають люди.",
+        "name": "Licensed Ward Consortium",
+        "description": "Ravenclaw approves, then a SysAdmin approves. Only final acceptance spends 80 Slytherin money, grants Slytherin 6 steel and Ravenclaw 3 mana. Decline pays nothing; the actual licence is human-administered.",
         "enabled": true,
         "max_uses": 1,
         "resource_changes": {},
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          "money >= 80"
+        ],
         "approval_stages": [
           {
             "id": "forest",
             "kind": "country_approval",
-            "country": "Verdant Concord",
+            "country": "Ravenclaw",
             "accept_effects": [],
             "decline_effects": []
           },
@@ -723,13 +719,19 @@
               {
                 "type": "add_resource",
                 "target": "acting",
+                "resource": "money",
+                "value": -80
+              },
+              {
+                "type": "add_resource",
+                "target": "acting",
                 "resource": "steel",
                 "value": 6
               },
               {
                 "type": "add_resource",
                 "target": {
-                  "fixed": "Verdant Concord"
+                  "fixed": "Ravenclaw"
                 },
                 "resource": "mana",
                 "value": 3
@@ -740,62 +742,53 @@
         ]
       }
     ],
-    "Verdant Concord": [
+    "Ravenclaw": [
       {
-        "id": "verdant-decision-1",
+        "id": "ravenclaw-decision-1",
         "revision": 1,
         "number": 1,
-        "name": "Civic enchantment / Громадські чари",
-        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
+        "name": "Fund the Charm Laboratory",
+        "description": "Spend 50 money for 6 mana. Repeatable experiments replenish research reserves without granting battlefield outcomes.",
         "enabled": true,
         "max_uses": 0,
         "resource_changes": {
-          "money": -30,
-          "mana": 5,
-          "happiness": 3
+          "money": -50,
+          "mana": 6
         },
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
         "conditions": [
-          "money >= 30"
+          "money >= 50"
         ]
       },
       {
-        "id": "verdant-decision-2",
+        "id": "ravenclaw-decision-2",
         "revision": 1,
         "number": 2,
-        "name": "Arcane investment / Магічна інвестиція",
-        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
+        "name": "Automate the Scriptorium",
+        "description": "Spend 14 mana and 100 money for one factory. Peace-time research bonuses make the investment attractive; war interrupts the conditional bonus.",
         "enabled": true,
         "max_uses": 1,
-        "resource_changes": {},
+        "resource_changes": {
+          "mana": -14,
+          "money": -100,
+          "factories": 1
+        },
         "global_changes": {},
         "country_resource_changes": {},
-        "effects": [
-          {
-            "type": "add_resource",
-            "target": "acting",
-            "resource": "mana",
-            "value": -10
-          },
-          {
-            "type": "add_resource",
-            "target": "acting",
-            "resource": "factories",
-            "value": 1
-          }
-        ],
+        "effects": [],
         "conditions": [
-          "mana >= 10"
+          "mana >= 14",
+          "money >= 100"
         ]
       },
       {
-        "id": "verdant-decision-3",
+        "id": "ravenclaw-decision-3",
         "revision": 1,
         "number": 3,
-        "name": "Library exchange / Обмін бібліотек",
-        "description": "Select one other faction, spend 5 mana and grant it 5 influence after confirmation. Human diplomats agree access. / Оберіть іншу фракцію, витратіть 5 мани та надайте їй 5 впливу. Доступ узгоджують люди.",
+        "name": "Share the Ward Atlas",
+        "description": "Choose another faction next move. Confirmation spends 5 mana and gives the selected faction 5 influence. Negotiate access and protection with human diplomats.",
         "enabled": true,
         "max_uses": 1,
         "resource_changes": {},
@@ -834,132 +827,207 @@
         ]
       }
     ],
-    "Tidebound League": [
+    "Hufflepuff": [
       {
-        "id": "tidebound-decision-1",
+        "id": "hufflepuff-decision-1",
         "revision": 1,
         "number": 1,
-        "name": "Civic enchantment / Громадські чари",
-        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
+        "name": "Greenhouse Harvest",
+        "description": "Spend 4 mana for 70 money and 2 happiness. Repeatable harvests support a patient economic strategy.",
         "enabled": true,
         "max_uses": 0,
         "resource_changes": {
-          "money": -30,
-          "mana": 5,
-          "happiness": 3
+          "mana": -4,
+          "money": 70,
+          "happiness": 2
         },
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
         "conditions": [
-          "money >= 30"
+          "mana >= 4"
         ]
       },
       {
-        "id": "tidebound-decision-2",
+        "id": "hufflepuff-decision-2",
         "revision": 1,
         "number": 2,
-        "name": "Arcane investment / Магічна інвестиція",
-        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
+        "name": "Enchanted Relief Convoys",
+        "description": "Spend 80 money and 6 mana for 6 oil and 2 cap-exempt ships. Human Commanders decide route access and any interceptions.",
         "enabled": true,
         "max_uses": 1,
-        "resource_changes": {},
+        "resource_changes": {
+          "money": -80,
+          "mana": -6,
+          "oil": 6
+        },
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [
           {
-            "type": "add_resource",
+            "type": "add_cap_exempt",
             "target": "acting",
-            "resource": "mana",
-            "value": -10
-          },
-          {
-            "type": "add_resource",
-            "target": "acting",
-            "resource": "factories",
-            "value": 1
+            "resource": "ships",
+            "value": 2
           }
         ],
         "conditions": [
-          "mana >= 10"
+          "money >= 80",
+          "mana >= 6"
         ]
       },
       {
-        "id": "tidebound-decision-3",
+        "id": "hufflepuff-decision-3",
         "revision": 1,
         "number": 3,
-        "name": "Signal expedition / Сигнальна експедиція",
-        "description": "Gain 2 influence on consumption; a beacon grant of 40 money arrives two moves after use. / Отримайте 2 впливу під час використання; грант 40 грошей надійде через два ходи.",
+        "name": "Alumni Relief Appeal",
+        "description": "Spend 20 money and gain 2 influence now. A Trigger grants 90 money two moves after consumption. Relief distribution outside numeric accounting remains manual.",
         "enabled": true,
         "max_uses": 1,
         "resource_changes": {
+          "money": -20,
           "influence": 2
         },
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": []
+        "conditions": [
+          "money >= 20"
+        ]
       }
     ],
-    "Umbral Principality": [
+    "Ministry of Magic": [
       {
-        "id": "umbral-decision-1",
+        "id": "ministry-decision-1",
         "revision": 1,
         "number": 1,
-        "name": "Civic enchantment / Громадські чари",
-        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
+        "name": "Public Safety Hearing",
+        "description": "Spend 60 money and 3 influence for 8 happiness. Repeatable hearings rebuild trust; they do not automatically approve arrests or sanctions.",
         "enabled": true,
         "max_uses": 0,
         "resource_changes": {
-          "money": -30,
-          "mana": 5,
-          "happiness": 3
+          "money": -60,
+          "influence": -3,
+          "happiness": 8
         },
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
         "conditions": [
-          "money >= 30"
+          "money >= 60",
+          "influence >= 3"
         ]
       },
       {
-        "id": "umbral-decision-2",
+        "id": "ministry-decision-2",
         "revision": 1,
         "number": 2,
-        "name": "Arcane investment / Магічна інвестиція",
-        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
+        "name": "Equip the Auror Reserve",
+        "description": "Spend 120 money and 6 influence for 10 steel and 4 cap-exempt defenders. Deployment, searches and combat need human rulings.",
         "enabled": true,
         "max_uses": 1,
-        "resource_changes": {},
+        "resource_changes": {
+          "money": -120,
+          "influence": -6,
+          "steel": 10
+        },
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [
           {
-            "type": "add_resource",
+            "type": "add_cap_exempt",
             "target": "acting",
-            "resource": "mana",
-            "value": -10
-          },
-          {
-            "type": "add_resource",
-            "target": "acting",
-            "resource": "factories",
-            "value": 1
+            "resource": "divisions",
+            "value": 4
           }
         ],
         "conditions": [
-          "mana >= 10"
+          "money >= 120",
+          "influence >= 6"
         ]
       },
       {
-        "id": "umbral-decision-3",
+        "id": "ministry-decision-3",
         "revision": 1,
         "number": 3,
-        "name": "Unseal the ports / Відкрити порти",
-        "description": "Open ordinary trade and deactivate the sealed archive Spirit. Political treaties remain manual. / Відкрити торгівлю й деактивувати дух закритих архівів. Політичні угоди ручні.",
+        "name": "Declare the Dark-Magic Alert",
+        "description": "Spend 5 influence and raise Global Tension by 25. The threshold applies a one-time loss of 100 money to every faction and grants the Ministry 2 influence. This declares neither war nor World War.",
         "enabled": true,
         "max_uses": 1,
-        "resource_changes": {},
+        "resource_changes": {
+          "influence": -5
+        },
+        "global_changes": {
+          "tension": 25
+        },
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [
+          "influence >= 5"
+        ]
+      }
+    ],
+    "Death Eaters": [
+      {
+        "id": "death-eaters-decision-1",
+        "revision": 1,
+        "number": 1,
+        "name": "Distil Forbidden Reserves",
+        "description": "Spend 45 money and 2 happiness for 8 mana. Repeatable dark experiments exchange public confidence for magical power. No attacks are simulated.",
+        "enabled": true,
+        "max_uses": 0,
+        "resource_changes": {
+          "money": -45,
+          "happiness": -2,
+          "mana": 8
+        },
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [],
+        "conditions": [
+          "money >= 45",
+          "happiness >= 2"
+        ]
+      },
+      {
+        "id": "death-eaters-decision-2",
+        "revision": 1,
+        "number": 2,
+        "name": "Forge Cursed Wands",
+        "description": "Spend 12 mana and 60 money for 8 steel and 5 cap-exempt defenders. Human Commanders determine the consequences of using dark magic.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {
+          "mana": -12,
+          "money": -60,
+          "steel": 8
+        },
+        "global_changes": {},
+        "country_resource_changes": {},
+        "effects": [
+          {
+            "type": "add_cap_exempt",
+            "target": "acting",
+            "resource": "divisions",
+            "value": 5
+          }
+        ],
+        "conditions": [
+          "mana >= 12",
+          "money >= 60"
+        ]
+      },
+      {
+        "id": "death-eaters-decision-3",
+        "revision": 1,
+        "number": 3,
+        "name": "Supervised Disclosure",
+        "description": "Spend 6 mana, open ordinary foreign trade and deactivate Clandestine Workshops. The transition grants 2 influence. Amnesty and political recognition require a human-negotiated agreement.",
+        "enabled": true,
+        "max_uses": 1,
+        "resource_changes": {
+          "mana": -6
+        },
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [
@@ -971,77 +1039,12 @@
           },
           {
             "type": "deactivate_spirit",
-            "spirit_id": "umbral-archives"
-          }
-        ],
-        "conditions": []
-      }
-    ],
-    "Lumen Free Isles": [
-      {
-        "id": "lumen-decision-1",
-        "revision": 1,
-        "number": 1,
-        "name": "Civic enchantment / Громадські чари",
-        "description": "Spend 30 money for 5 mana and 3 happiness at move consumption. / Витратити 30 грошей на 5 мани й 3 щастя під час ходу.",
-        "enabled": true,
-        "max_uses": 0,
-        "resource_changes": {
-          "money": -30,
-          "mana": 5,
-          "happiness": 3
-        },
-        "global_changes": {},
-        "country_resource_changes": {},
-        "effects": [],
-        "conditions": [
-          "money >= 30"
-        ]
-      },
-      {
-        "id": "lumen-decision-2",
-        "revision": 1,
-        "number": 2,
-        "name": "Arcane investment / Магічна інвестиція",
-        "description": "Requires 10 mana; spend it for one factory. / Потрібно 10 мани; витратити її на одну фабрику.",
-        "enabled": true,
-        "max_uses": 1,
-        "resource_changes": {},
-        "global_changes": {},
-        "country_resource_changes": {},
-        "effects": [
-          {
-            "type": "add_resource",
-            "target": "acting",
-            "resource": "mana",
-            "value": -10
-          },
-          {
-            "type": "add_resource",
-            "target": "acting",
-            "resource": "factories",
-            "value": 1
+            "spirit_id": "death-eaters-archives"
           }
         ],
         "conditions": [
-          "mana >= 10"
+          "mana >= 6"
         ]
-      },
-      {
-        "id": "lumen-decision-3",
-        "revision": 1,
-        "number": 3,
-        "name": "Beacon challenge / Виклик маяка",
-        "description": "Raise WT by 25; mechanical threshold consequences apply once. This does not declare a war or World War. / Збільшити WT на 25; наслідки порогу одноразові. Це не оголошує війну чи світову війну.",
-        "enabled": true,
-        "max_uses": 1,
-        "resource_changes": {},
-        "global_changes": {
-          "tension": 25
-        },
-        "country_resource_changes": {},
-        "effects": [],
-        "conditions": []
       }
     ]
   },
@@ -1052,14 +1055,14 @@
   },
   "resolutions": {},
   "trigger_definitions": {
-    "aurorian-opening": {
-      "id": "aurorian-opening",
+    "gryffindor-opening": {
+      "id": "gryffindor-opening",
       "revision": 1,
-      "name": "Opening ceremony / Відкриття",
+      "name": "Cup Welcome Feast",
       "enabled": true,
       "source": {
         "kind": "opening_move",
-        "country": "Aurorian Crown",
+        "country": "Gryffindor",
         "move": 1
       },
       "conditions": [],
@@ -1075,15 +1078,15 @@
         ]
       }
     },
-    "verdant-library-tick": {
-      "id": "verdant-library-tick",
+    "ravenclaw-library-tick": {
+      "id": "ravenclaw-library-tick",
       "revision": 1,
-      "name": "Library stipend / Бібліотечна виплата",
+      "name": "Tower Research Stipend",
       "enabled": true,
       "source": {
         "kind": "spirit_tick",
-        "country": "Verdant Concord",
-        "spirit_id": "verdant-tradition",
+        "country": "Ravenclaw",
+        "spirit_id": "ravenclaw-tradition",
         "anchor": "campaign",
         "first_move": 2,
         "interval_moves": 2
@@ -1101,15 +1104,15 @@
         ]
       }
     },
-    "tidebound-delayed-grant": {
-      "id": "tidebound-delayed-grant",
+    "hufflepuff-delayed-grant": {
+      "id": "hufflepuff-delayed-grant",
       "revision": 1,
-      "name": "Delayed beacon grant / Відкладений грант",
+      "name": "Alumni Relief Delivery",
       "enabled": true,
       "source": {
         "kind": "decision_used",
-        "country": "Tidebound League",
-        "decision_id": "tidebound-decision-3"
+        "country": "Hufflepuff",
+        "decision_id": "hufflepuff-decision-3"
       },
       "conditions": [],
       "action": {
@@ -1119,20 +1122,20 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": 40
+            "value": 90
           }
         ]
       },
       "delay_moves": 2
     },
-    "ember-forge-counter": {
-      "id": "ember-forge-counter",
+    "slytherin-forge-counter": {
+      "id": "slytherin-forge-counter",
       "revision": 1,
-      "name": "Forge expansion / Розбудова кузень",
+      "name": "Patron Infrastructure Recognition",
       "enabled": true,
       "source": {
         "kind": "construction_count",
-        "country": "Ember Republic",
+        "country": "Slytherin",
         "threshold": 2,
         "repeat": "each_threshold",
         "types": [
@@ -1153,14 +1156,14 @@
         ]
       }
     },
-    "tidebound-trade-counter": {
-      "id": "tidebound-trade-counter",
+    "hufflepuff-trade-counter": {
+      "id": "hufflepuff-trade-counter",
       "revision": 1,
-      "name": "Harbour exchange / Портовий обмін",
+      "name": "Cooperative Trust Dividend",
       "enabled": true,
       "source": {
         "kind": "completed_trade_count",
-        "country": "Tidebound League",
+        "country": "Hufflepuff",
         "threshold": 1,
         "repeat": "each_threshold",
         "types": [
@@ -1180,14 +1183,14 @@
         ]
       }
     },
-    "aurorian-war-start": {
-      "id": "aurorian-war-start",
+    "gryffindor-war-start": {
+      "id": "gryffindor-war-start",
       "revision": 1,
-      "name": "Mobilised wards / Мобілізовані обереги",
+      "name": "Castle Defence Muster",
       "enabled": true,
       "source": {
         "kind": "war_started",
-        "country": "Aurorian Crown"
+        "country": "Gryffindor"
       },
       "conditions": [],
       "action": {
@@ -1202,14 +1205,14 @@
         ]
       }
     },
-    "aurorian-war-end": {
-      "id": "aurorian-war-end",
+    "gryffindor-war-end": {
+      "id": "gryffindor-war-end",
       "revision": 1,
-      "name": "Reconciliation / Примирення",
+      "name": "Return to the Common Room",
       "enabled": true,
       "source": {
         "kind": "war_ended",
-        "country": "Aurorian Crown"
+        "country": "Gryffindor"
       },
       "conditions": [],
       "action": {
@@ -1224,14 +1227,14 @@
         ]
       }
     },
-    "lumen-world-war": {
-      "id": "lumen-world-war",
+    "ministry-world-war": {
+      "id": "ministry-world-war",
       "revision": 1,
-      "name": "Emergency mobilisation / Надзвичайна мобілізація",
+      "name": "Emergency Auror Mobilisation",
       "enabled": true,
       "source": {
         "kind": "world_war_changed",
-        "country": "Lumen Free Isles",
+        "country": "Ministry of Magic",
         "to": 1
       },
       "conditions": [],
@@ -1240,19 +1243,19 @@
         "effects": [
           {
             "type": "activate_spirit",
-            "spirit_id": "lumen-emergency"
+            "spirit_id": "ministry-emergency"
           }
         ]
       }
     },
-    "lumen-wt-25": {
-      "id": "lumen-wt-25",
+    "ministry-wt-25": {
+      "id": "ministry-wt-25",
       "revision": 1,
-      "name": "Beacon alert / Тривога маяка",
+      "name": "Safety Commission Alert",
       "enabled": true,
       "source": {
         "kind": "wt_threshold_fired",
-        "country": "Lumen Free Isles",
+        "country": "Ministry of Magic",
         "threshold": "25"
       },
       "conditions": [],
@@ -1268,15 +1271,15 @@
         ]
       }
     },
-    "umbral-reopening": {
-      "id": "umbral-reopening",
+    "death-eaters-reopening": {
+      "id": "death-eaters-reopening",
       "revision": 1,
-      "name": "Archive reopening / Відкриття архівів",
+      "name": "Disclosure Acknowledged",
       "enabled": true,
       "source": {
         "kind": "spirit_changed",
-        "country": "Umbral Principality",
-        "spirit_id": "umbral-archives",
+        "country": "Death Eaters",
+        "spirit_id": "death-eaters-archives",
         "active": false
       },
       "conditions": [],
@@ -1291,11 +1294,90 @@
           }
         ]
       }
+    },
+    "ravenclaw-distress-owl": {
+      "id": "ravenclaw-distress-owl",
+      "revision": 1,
+      "name": "A Distress Owl at the Tower",
+      "enabled": true,
+      "source": {
+        "kind": "opening_move",
+        "country": "Ravenclaw",
+        "move": 3
+      },
+      "conditions": [],
+      "action": {
+        "kind": "resolution",
+        "title": {
+          "en": "The Library Alarm",
+          "uk": "Тривога бібліотеки"
+        },
+        "description": {
+          "en": "An owl reports cursed marks near the library. Choose a peaceful public briefing (spend 30 money for 4 happiness) or reinforce the ward team (spend 5 mana for 3 cap-exempt defenders). Investigation, culpability and combat outcomes require human Commanders. Neither choice automatically declares a war.",
+          "uk": "Сова повідомляє про прокляті знаки біля бібліотеки. Оберіть мирне відкрите пояснення (30 грошей за 4 щастя) або підсилення команди оберегів (5 мани за 3 захисники поза лімітом). Розслідування, вину та результати боїв визначають командири. Жоден вибір автоматично не оголошує війну."
+        },
+        "stages": [
+          {
+            "id": "response",
+            "kind": "choice",
+            "scope": {
+              "kind": "country",
+              "country": "Ravenclaw"
+            },
+            "options": [
+              {
+                "id": "briefing",
+                "label": {
+                  "en": "Public library briefing",
+                  "uk": "Відкрите пояснення бібліотеки"
+                },
+                "result": "success",
+                "effects": [
+                  {
+                    "type": "add_resource",
+                    "target": "acting",
+                    "resource": "money",
+                    "value": -30
+                  },
+                  {
+                    "type": "add_resource",
+                    "target": "acting",
+                    "resource": "happiness",
+                    "value": 4
+                  }
+                ]
+              },
+              {
+                "id": "wards",
+                "label": {
+                  "en": "Reinforce the tower wards",
+                  "uk": "Посилити обереги вежі"
+                },
+                "result": "success",
+                "effects": [
+                  {
+                    "type": "add_resource",
+                    "target": "acting",
+                    "resource": "mana",
+                    "value": -5
+                  },
+                  {
+                    "type": "add_cap_exempt",
+                    "target": "acting",
+                    "resource": "divisions",
+                    "value": 3
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
     }
   },
   "trigger_occurrences": {},
   "trigger_counter_progress": {
-    "ember-forge-counter": {
+    "slytherin-forge-counter": {
       "revision": 1,
       "cutover_event_fact_id": 0,
       "cutover_trade_sequence": 0,
@@ -1307,7 +1389,7 @@
       "last_event_fact_id": 0,
       "last_trade_sequence": 0
     },
-    "tidebound-trade-counter": {
+    "hufflepuff-trade-counter": {
       "revision": 1,
       "cutover_event_fact_id": 0,
       "cutover_trade_sequence": 0,
@@ -1322,13 +1404,13 @@
   },
   "scheduled_campaign_effects": [
     {
-      "id": "lumen-apprentice-aid",
-      "name": "Apprentice aid / Допомога учням",
+      "id": "ministry-apprentice-aid",
+      "name": "Peace-time Apprentice Fund",
       "enabled": true,
       "scope": "country",
       "target_mode": "one",
       "target_countries": [
-        "Lumen Free Isles"
+        "Ministry of Magic"
       ],
       "start_move": 2,
       "end_move": 4,
@@ -1345,12 +1427,12 @@
   ],
   "campaign_modifiers": [
     {
-      "id": "verdant-peace-economy",
-      "name": "Peaceful library economy / Мирна економіка бібліотек",
+      "id": "ravenclaw-peace-economy",
+      "name": "Uninterrupted Tower Research",
       "enabled": true,
       "target_mode": "one",
       "target_countries": [
-        "Verdant Concord"
+        "Ravenclaw"
       ],
       "modifier_key": "factory_production",
       "multiplier": 1.2,
@@ -1361,78 +1443,78 @@
     }
   ],
   "spirits": {
-    "aurorian-tradition": {
-      "id": "aurorian-tradition",
+    "gryffindor-tradition": {
+      "id": "gryffindor-tradition",
       "revision": 1,
-      "country": "Aurorian Crown",
-      "name": "Dawn academies / Академії світанку",
-      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
+      "country": "Gryffindor",
+      "name": "Duelling Club Volunteers",
+      "description": "Experienced duelists increase military-factory production by 20%. They do not decide battle winners; tactics and casualties remain human-administered.",
+      "active": true,
+      "modifiers": {
+        "military_factory_production": 1.2
+      }
+    },
+    "slytherin-tradition": {
+      "id": "slytherin-tradition",
+      "revision": 1,
+      "country": "Slytherin",
+      "name": "Patronage Network",
+      "description": "Patrons reduce factory construction costs by 10%. Influence is a spendable campaign resource, not permission to control another faction.",
+      "active": true,
+      "modifiers": {
+        "factory_cost_multiplier": 0.9
+      }
+    },
+    "ravenclaw-tradition": {
+      "id": "ravenclaw-tradition",
+      "revision": 1,
+      "country": "Ravenclaw",
+      "name": "Tower Research Fellows",
+      "description": "Laboratory collaboration increases factory income by 10%; a recurring Trigger supplies 2 mana on entering moves 2, 4, 6 and so on while this Spirit is active.",
       "active": true,
       "modifiers": {
         "factory_production": 1.1
       }
     },
-    "ember-tradition": {
-      "id": "ember-tradition",
+    "hufflepuff-tradition": {
+      "id": "hufflepuff-tradition",
       "revision": 1,
-      "country": "Ember Republic",
-      "name": "Spell forges / Магічні кузні",
-      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
+      "country": "Hufflepuff",
+      "name": "Greenhouse Cooperative",
+      "description": "Cooperative logistics increases shipyard production by 15%. Each completed standard trade grants 1 influence through its counter; signatures must be obtained normally.",
       "active": true,
       "modifiers": {
-        "military_factory_production": 1.1
+        "shipyard_production": 1.15
       }
     },
-    "verdant-tradition": {
-      "id": "verdant-tradition",
+    "death-eaters-archives": {
+      "id": "death-eaters-archives",
       "revision": 1,
-      "country": "Verdant Concord",
-      "name": "Living libraries / Живі бібліотеки",
-      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
+      "country": "Death Eaters",
+      "name": "Clandestine Workshops",
+      "description": "Hidden suppliers increase military-factory production by 15%. Disclosure deactivates this Spirit and opens ordinary trade; internal Deals still work under the initial trade restriction.",
       "active": true,
       "modifiers": {
-        "factory_production": 1.1
+        "military_factory_production": 1.15
       }
     },
-    "tidebound-tradition": {
-      "id": "tidebound-tradition",
+    "ministry-tradition": {
+      "id": "ministry-tradition",
       "revision": 1,
-      "country": "Tidebound League",
-      "name": "Navigator guild / Гільдія навігаторів",
-      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
+      "country": "Ministry of Magic",
+      "name": "Safety Commission",
+      "description": "Public procurement increases factory income by 5%. Peace-time apprentice aid grants 2 mana during processing of moves 2–4; it stops while World War is active.",
       "active": true,
       "modifiers": {
-        "shipyard_production": 1.1
+        "factory_production": 1.05
       }
     },
-    "umbral-archives": {
-      "id": "umbral-archives",
+    "ministry-emergency": {
+      "id": "ministry-emergency",
       "revision": 1,
-      "country": "Umbral Principality",
-      "name": "Sealed archives / Закриті архіви",
-      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
-      "active": true,
-      "modifiers": {
-        "factory_production": 1.1
-      }
-    },
-    "lumen-tradition": {
-      "id": "lumen-tradition",
-      "revision": 1,
-      "country": "Lumen Free Isles",
-      "name": "Beacon fellowship / Братство маяків",
-      "description": "A starting civic tradition; listed modifiers are automatic. Alliances and battle outcomes require human Commanders. / Початкова громадська традиція; зазначені модифікатори автоматичні. Союзи й бої визначають командири.",
-      "active": true,
-      "modifiers": {
-        "factory_production": 1.1
-      }
-    },
-    "lumen-emergency": {
-      "id": "lumen-emergency",
-      "revision": 1,
-      "country": "Lumen Free Isles",
-      "name": "Emergency lanterns / Надзвичайні ліхтарі",
-      "description": "Inactive initially; Admin can activate it. / Спочатку неактивний; Admin може активувати.",
+      "country": "Ministry of Magic",
+      "name": "Emergency Auror Mandate",
+      "description": "Initially dormant. Setting World War to 1 activates this Spirit once and reduces factory costs by 10%. Emergency authority and its repeal remain human-administered.",
       "active": false,
       "modifiers": {
         "factory_cost_multiplier": 0.9
@@ -1443,8 +1525,243 @@
   "wars": {},
   "long_war_penalty_receipts": {},
   "text_overrides": {},
-  "locale_overrides": {},
+  "locale_overrides": {
+    "en": {
+      "campaign": {
+        "country:Gryffindor.description": "Welcome to the Hogwarts Concord Cup! Gryffindor has turned its duelling club into a volunteer defence league. Courage wins friends, but charging ahead leaves the treasury thin. Ravenclaw can supply wards; the Ministry demands restraint while Death Eaters test the school perimeter.",
+        "country:Gryffindor.national_goal": "Protect the Cup, build an alliance with two houses and defeat a dark-magic incursion without abandoning civilian safety. Human Commanders judge alliances, combat, territory and victory.",
+        "spirit:gryffindor-tradition.name": "Duelling Club Volunteers",
+        "spirit:gryffindor-tradition.description": "Experienced duelists increase military-factory production by 20%. They do not decide battle winners; tactics and casualties remain human-administered.",
+        "country:Slytherin.description": "Generations of ambitious prefects built Slytherin a network of patrons and potion contracts. Its delegation wants to write the Cup charter before anyone else reads it. Ministry approval offers legitimacy; Ravenclaw offers technical credibility. Dark family connections create awkward questions, not an automatic alliance.",
+        "country:Slytherin.national_goal": "Negotiate a charter that recognises Slytherin leadership, secure a research partner and keep trade open through the crisis. Treaties, political influence on people and victory require human judgment.",
+        "spirit:slytherin-tradition.name": "Patronage Network",
+        "spirit:slytherin-tradition.description": "Patrons reduce factory construction costs by 10%. Influence is a spendable campaign resource, not permission to control another faction.",
+        "country:Ravenclaw.description": "Ravenclaw has catalogued centuries of experimental charms in the tower library. Its laboratories can turn mana into industry, but a brilliant paper cannot guard a gate. Share ward research with Gryffindor or sell it to Slytherin; Hufflepuff can keep researchers supplied.",
+        "country:Ravenclaw.national_goal": "Publish a shared ward design, establish two research partnerships and preserve the library during the crisis. Access agreements, protection of locations and victory are human-administered.",
+        "spirit:ravenclaw-tradition.name": "Tower Research Fellows",
+        "spirit:ravenclaw-tradition.description": "Laboratory collaboration increases factory income by 10%; a recurring Trigger supplies 2 mana on entering moves 2, 4, 6 and so on while this Spirit is active.",
+        "country:Hufflepuff.description": "Hufflepuff built the Cup supply network from greenhouse cooperatives and patient friendships. Its convoys and kitchens are dependable, its duelling force modest. Trade with Ravenclaw and the Ministry builds trust; choose whether relief should also reach sanctioned outsiders.",
+        "country:Hufflepuff.national_goal": "Keep relief routes open, complete three voluntary exchanges and prevent a house from being isolated by the crisis. Route access, humanitarian agreements and victory are judged by humans.",
+        "spirit:hufflepuff-tradition.name": "Greenhouse Cooperative",
+        "spirit:hufflepuff-tradition.description": "Cooperative logistics increases shipyard production by 15%. Each completed standard trade grants 1 influence through its counter; signatures must be obtained normally.",
+        "country:Ministry of Magic.description": "The Ministry has placed the Cup under a temporary safety commission after suspicious wand shipments. Its Aurors and budget are substantial; public trust is brittle. Approve cooperation, fund apprentices and decide when a dark-magic scare merits an emergency declaration.",
+        "country:Ministry of Magic.national_goal": "Obtain a voluntary safety charter from three houses and contain dark magic without permanent emergency rule. Political consent, arrests, sanctions policy and victory remain human decisions.",
+        "spirit:ministry-tradition.name": "Safety Commission",
+        "spirit:ministry-tradition.description": "Public procurement increases factory income by 5%. Peace-time apprentice aid grants 2 mana during processing of moves 2–4; it stops while World War is active.",
+        "country:Death Eaters.description": "A clandestine circle of Death Eaters wants to turn the Cup into proof that fear outperforms cooperation. Powerful dark workshops compensate for few patrons and no shipyards. Ordinary foreign trade begins blocked. A supervised disclosure can reopen it at the cost of secrecy; the Ministry and Gryffindor are natural rivals.",
+        "country:Death Eaters.national_goal": "Force negotiations over your exclusion or earn a supervised return to the Cup. Intimidation, infiltration, combat, territorial outcomes and victory are human-administered; resource changes alone do not prove success.",
+        "spirit:death-eaters-archives.name": "Clandestine Workshops",
+        "spirit:death-eaters-archives.description": "Hidden suppliers increase military-factory production by 15%. Disclosure deactivates this Spirit and opens ordinary trade; internal Deals still work under the initial trade restriction.",
+        "decision:gryffindor-decision-1.name": "Train the Defence League",
+        "decision:gryffindor-decision-1.description": "Spend 60 money and 4 mana for 6 cap-exempt defenders. Repeatable; selection pays nothing, consumption pays the cost. Battles remain human-run.",
+        "decision:gryffindor-decision-2.name": "Raise Protective Wards",
+        "decision:gryffindor-decision-2.description": "Spend 8 mana for 8 steel and 4 happiness. Reinforce the regular force cap before recruiting; ward locations are decided by humans.",
+        "decision:gryffindor-decision-3.name": "The Courageous Choice",
+        "decision:gryffindor-decision-3.description": "Commit 50 money, then choose next move: a public relief rally (+100 money) or a night watch (+4 cap-exempt defenders). The commitment is paid even if you postpone the choice.",
+        "decision:slytherin-decision-1.name": "Courtyard Lobbying",
+        "decision:slytherin-decision-1.description": "Spend 40 money for 4 influence; repeatable patron visits strengthen your negotiating budget. Human players decide concessions.",
+        "decision:slytherin-decision-2.name": "Potion Patent Auction",
+        "decision:slytherin-decision-2.description": "Spend 8 influence and 6 mana for 120 money and 4 oil. Sell a patent once without surrendering your political identity.",
+        "decision:slytherin-decision-3.name": "Licensed Ward Consortium",
+        "decision:slytherin-decision-3.description": "Ravenclaw approves, then a SysAdmin approves. Only final acceptance spends 80 Slytherin money, grants Slytherin 6 steel and Ravenclaw 3 mana. Decline pays nothing; the actual licence is human-administered.",
+        "decision:ravenclaw-decision-1.name": "Fund the Charm Laboratory",
+        "decision:ravenclaw-decision-1.description": "Spend 50 money for 6 mana. Repeatable experiments replenish research reserves without granting battlefield outcomes.",
+        "decision:ravenclaw-decision-2.name": "Automate the Scriptorium",
+        "decision:ravenclaw-decision-2.description": "Spend 14 mana and 100 money for one factory. Peace-time research bonuses make the investment attractive; war interrupts the conditional bonus.",
+        "decision:ravenclaw-decision-3.name": "Share the Ward Atlas",
+        "decision:ravenclaw-decision-3.description": "Choose another faction next move. Confirmation spends 5 mana and gives the selected faction 5 influence. Negotiate access and protection with human diplomats.",
+        "decision:hufflepuff-decision-1.name": "Greenhouse Harvest",
+        "decision:hufflepuff-decision-1.description": "Spend 4 mana for 70 money and 2 happiness. Repeatable harvests support a patient economic strategy.",
+        "decision:hufflepuff-decision-2.name": "Enchanted Relief Convoys",
+        "decision:hufflepuff-decision-2.description": "Spend 80 money and 6 mana for 6 oil and 2 cap-exempt ships. Human Commanders decide route access and any interceptions.",
+        "decision:hufflepuff-decision-3.name": "Alumni Relief Appeal",
+        "decision:hufflepuff-decision-3.description": "Spend 20 money and gain 2 influence now. A Trigger grants 90 money two moves after consumption. Relief distribution outside numeric accounting remains manual.",
+        "decision:ministry-decision-1.name": "Public Safety Hearing",
+        "decision:ministry-decision-1.description": "Spend 60 money and 3 influence for 8 happiness. Repeatable hearings rebuild trust; they do not automatically approve arrests or sanctions.",
+        "decision:ministry-decision-2.name": "Equip the Auror Reserve",
+        "decision:ministry-decision-2.description": "Spend 120 money and 6 influence for 10 steel and 4 cap-exempt defenders. Deployment, searches and combat need human rulings.",
+        "decision:ministry-decision-3.name": "Declare the Dark-Magic Alert",
+        "decision:ministry-decision-3.description": "Spend 5 influence and raise Global Tension by 25. The threshold applies a one-time loss of 100 money to every faction and grants the Ministry 2 influence. This declares neither war nor World War.",
+        "decision:death-eaters-decision-1.name": "Distil Forbidden Reserves",
+        "decision:death-eaters-decision-1.description": "Spend 45 money and 2 happiness for 8 mana. Repeatable dark experiments exchange public confidence for magical power. No attacks are simulated.",
+        "decision:death-eaters-decision-2.name": "Forge Cursed Wands",
+        "decision:death-eaters-decision-2.description": "Spend 12 mana and 60 money for 8 steel and 5 cap-exempt defenders. Human Commanders determine the consequences of using dark magic.",
+        "decision:death-eaters-decision-3.name": "Supervised Disclosure",
+        "decision:death-eaters-decision-3.description": "Spend 6 mana, open ordinary foreign trade and deactivate Clandestine Workshops. The transition grants 2 influence. Amnesty and political recognition require a human-negotiated agreement.",
+        "deal:gryffindor-crystals.label": "Duelling club supplies",
+        "deal:gryffindor-volunteers.label": "Volunteer night patrol",
+        "deal:slytherin-crystals.label": "Patron potion stock",
+        "deal:slytherin-volunteers.label": "Contracted ward guards",
+        "deal:ravenclaw-crystals.label": "Library reagent order",
+        "deal:ravenclaw-volunteers.label": "Research escort",
+        "deal:hufflepuff-crystals.label": "Greenhouse essence",
+        "deal:hufflepuff-volunteers.label": "Cooperative convoy guards",
+        "deal:ministry-crystals.label": "Approved potion requisition",
+        "deal:ministry-volunteers.label": "Reserve Auror contract",
+        "deal:death-eaters-crystals.label": "Hidden reagent cache",
+        "deal:death-eaters-volunteers.label": "Masked recruits",
+        "spirit:ministry-emergency.name": "Emergency Auror Mandate",
+        "spirit:ministry-emergency.description": "Initially dormant. Setting World War to 1 activates this Spirit once and reduces factory costs by 10%. Emergency authority and its repeal remain human-administered.",
+        "trigger:gryffindor-opening.name": "Cup Welcome Feast",
+        "trigger:ravenclaw-library-tick.name": "Tower Research Stipend",
+        "trigger:hufflepuff-delayed-grant.name": "Alumni Relief Delivery",
+        "trigger:slytherin-forge-counter.name": "Patron Infrastructure Recognition",
+        "trigger:hufflepuff-trade-counter.name": "Cooperative Trust Dividend",
+        "trigger:gryffindor-war-start.name": "Castle Defence Muster",
+        "trigger:gryffindor-war-end.name": "Return to the Common Room",
+        "trigger:ministry-world-war.name": "Emergency Auror Mobilisation",
+        "trigger:ministry-wt-25.name": "Safety Commission Alert",
+        "trigger:death-eaters-reopening.name": "Disclosure Acknowledged",
+        "scheduled_campaign_effects:ministry-apprentice-aid.name": "Peace-time Apprentice Fund",
+        "campaign_modifiers:ravenclaw-peace-economy.name": "Uninterrupted Tower Research",
+        "trigger:ravenclaw-distress-owl.name": "A Distress Owl at the Tower"
+      },
+      "countries": {
+        "Gryffindor": "Gryffindor",
+        "Slytherin": "Slytherin",
+        "Ravenclaw": "Ravenclaw",
+        "Hufflepuff": "Hufflepuff",
+        "Ministry of Magic": "Ministry of Magic",
+        "Death Eaters": "Death Eaters"
+      },
+      "resources": {
+        "money": "Galleons",
+        "happiness": "Community morale",
+        "factories": "Enchanted workshops",
+        "military_factories": "Wand armouries",
+        "shipyards": "Convoy yards",
+        "divisions": "Defenders",
+        "ships": "Enchanted convoys",
+        "steel": "Wand materials",
+        "oil": "Transport essence",
+        "mana": "Mana",
+        "influence": "Influence"
+      },
+      "buildings": {
+        "factory": "Enchanted workshop",
+        "military_factory": "Wand armoury",
+        "shipyard": "Convoy yard"
+      }
+    },
+    "uk": {
+      "campaign": {
+        "country:Gryffindor.description": "Ласкаво просимо на Кубок злагоди Гоґвортсу! Ґрифіндор перетворив клуб дуелей на добровольчу оборонну лігу. Сміливість здобуває друзів, але поспіх виснажує скарбницю. Рейвенклов може надати обереги; Міністерство вимагає стриманості, поки смертежери випробовують захист школи.",
+        "country:Gryffindor.national_goal": "Захистити Кубок, укласти союз із двома факультетами й відбити вторгнення темної магії, не занедбавши безпеки цивільних. Союзи, бої, території та перемогу оцінюють командири.",
+        "spirit:gryffindor-tradition.name": "Добровольці клубу дуелей",
+        "spirit:gryffindor-tradition.description": "Досвідчені дуелянти збільшують виробництво військових фабрик на 20%. Переможців боїв, тактику й втрати визначають люди.",
+        "country:Slytherin.description": "Покоління амбітних старост створили для Слизерину мережу покровителів і контрактів на зілля. Делегація хоче написати хартію Кубка раніше, ніж інші її прочитають. Міністерство надає легітимність, Рейвенклов — наукову довіру. Темні родинні зв’язки породжують незручні запитання, а не автоматичний союз.",
+        "country:Slytherin.national_goal": "Узгодити хартію, яка визнає лідерство Слизерину, знайти наукового партнера й зберегти торгівлю під час кризи. Угоди, політичний вплив на людей і перемогу оцінюють командири.",
+        "spirit:slytherin-tradition.name": "Мережа покровителів",
+        "spirit:slytherin-tradition.description": "Покровителі знижують вартість будівництва фабрик на 10%. Вплив є ресурсом кампанії, а не дозволом керувати іншою фракцією.",
+        "country:Ravenclaw.description": "Рейвенклов зібрав у бібліотеці вежі століття дослідних чарів. Лабораторії перетворюють ману на промисловість, але блискуча стаття не охороняє браму. Поділіться оберегами з Ґрифіндором або продайте їх Слизерину; Гафелпаф забезпечить дослідників.",
+        "country:Ravenclaw.national_goal": "Оприлюднити спільний проєкт оберегів, створити два наукові партнерства й зберегти бібліотеку під час кризи. Доступ, захист місць і перемогу визначають люди.",
+        "spirit:ravenclaw-tradition.name": "Дослідники вежі",
+        "spirit:ravenclaw-tradition.description": "Співпраця лабораторій збільшує дохід фабрик на 10%; повторюваний тригер дає 2 мани на початку ходів 2, 4, 6 і далі, поки дух активний.",
+        "country:Hufflepuff.description": "Гафелпаф створив мережу постачання Кубка з тепличних кооперативів і терплячої дружби. Конвої та кухні надійні, бойові сили скромні. Торгівля з Рейвенкловом і Міністерством зміцнює довіру; вирішіть, чи допомагати також вигнанцям під санкціями.",
+        "country:Hufflepuff.national_goal": "Зберегти шляхи допомоги, завершити три добровільні обміни й не допустити ізоляції факультету під час кризи. Доступ до шляхів, гуманітарні угоди та перемогу оцінюють люди.",
+        "spirit:hufflepuff-tradition.name": "Тепличний кооператив",
+        "spirit:hufflepuff-tradition.description": "Кооперативна логістика збільшує виробництво верфей на 15%. Кожна завершена звичайна торгівля дає 1 вплив через лічильник; потрібні звичайні підписи.",
+        "country:Ministry of Magic.description": "Міністерство підпорядкувало Кубок тимчасовій комісії безпеки після підозрілих поставок паличок. Аврорів і коштів чимало, довіра громадськості хитка. Схвалюйте співпрацю, підтримуйте учнів і вирішіть, коли загроза темної магії потребує надзвичайного стану.",
+        "country:Ministry of Magic.national_goal": "Отримати добровільну хартію безпеки від трьох факультетів і стримати темну магію без постійного надзвичайного стану. Політичну згоду, арешти, санкції та перемогу визначають люди.",
+        "spirit:ministry-tradition.name": "Комісія безпеки",
+        "spirit:ministry-tradition.description": "Державні закупівлі збільшують дохід фабрик на 5%. Мирна допомога учням дає 2 мани під час обробки ходів 2–4; під час світової війни вона припиняється.",
+        "country:Death Eaters.description": "Таємне коло смертежерів хоче довести на Кубку, що страх сильніший за співпрацю. Потужні темні майстерні компенсують брак покровителів і верфей. Звичайна зовнішня торгівля спочатку заблокована. Підконтрольне розкриття відновить її ціною таємності; Міністерство й Ґрифіндор — природні суперники.",
+        "country:Death Eaters.national_goal": "Домогтися переговорів щодо виключення або заслужити підконтрольне повернення до Кубка. Залякування, проникнення, бої, території та перемогу визначають люди; зміни ресурсів не доводять успіху.",
+        "spirit:death-eaters-archives.name": "Таємні майстерні",
+        "spirit:death-eaters-archives.description": "Приховані постачальники збільшують виробництво військових фабрик на 15%. Розкриття деактивує дух і відкриває звичайну торгівлю; внутрішні пропозиції доступні й за початкової заборони.",
+        "decision:gryffindor-decision-1.name": "Навчити оборонну лігу",
+        "decision:gryffindor-decision-1.description": "Витратити 60 грошей і 4 мани на 6 захисників поза лімітом. Повторюване; оплата під час виконання, а не вибору. Бої ведуть люди.",
+        "decision:gryffindor-decision-2.name": "Посилити захисні обереги",
+        "decision:gryffindor-decision-2.description": "Витратити 8 мани на 8 сталі й 4 щастя. Підвищте ліміт звичайних сил перед набором; місця оберегів визначають люди.",
+        "decision:gryffindor-decision-3.name": "Сміливий вибір",
+        "decision:gryffindor-decision-3.description": "Сплатити 50 грошей, а наступного ходу обрати: збір допомоги (+100 грошей) або нічна варта (+4 захисники поза лімітом). Оплата лишається, навіть якщо відкласти вибір.",
+        "decision:slytherin-decision-1.name": "Переговори у дворі",
+        "decision:slytherin-decision-1.description": "Витратити 40 грошей на 4 впливу; повторювані зустрічі зміцнюють бюджет переговорів. Поступки визначають гравці.",
+        "decision:slytherin-decision-2.name": "Аукціон патенту на зілля",
+        "decision:slytherin-decision-2.description": "Витратити 8 впливу й 6 мани на 120 грошей і 4 нафти. Одноразово продайте патент, зберігши політичну самостійність.",
+        "decision:slytherin-decision-3.name": "Ліцензований консорціум оберегів",
+        "decision:slytherin-decision-3.description": "Спочатку погоджує Рейвенклов, потім системний адміністратор. Лише остаточна згода коштує Слизерину 80 грошей, дає йому 6 сталі, а Рейвенклову 3 мани. Відмова без оплати; ліцензію оформлюють люди.",
+        "decision:ravenclaw-decision-1.name": "Профінансувати лабораторію чарів",
+        "decision:ravenclaw-decision-1.description": "Витратити 50 грошей на 6 мани. Повторювані досліди поповнюють запаси для науки, не визначаючи результатів боїв.",
+        "decision:ravenclaw-decision-2.name": "Автоматизувати скрипторій",
+        "decision:ravenclaw-decision-2.description": "Витратити 14 мани й 100 грошей на одну фабрику. Мирні наукові бонуси роблять інвестицію вигідною; війна припиняє умовний бонус.",
+        "decision:ravenclaw-decision-3.name": "Поділитися атласом оберегів",
+        "decision:ravenclaw-decision-3.description": "Наступного ходу оберіть іншу фракцію. Підтвердження коштує 5 мани й дає обраній фракції 5 впливу. Доступ і захист узгодьте з дипломатами.",
+        "decision:hufflepuff-decision-1.name": "Урожай теплиць",
+        "decision:hufflepuff-decision-1.description": "Витратити 4 мани на 70 грошей і 2 щастя. Повторювані врожаї підтримують терплячу економічну стратегію.",
+        "decision:hufflepuff-decision-2.name": "Зачаровані конвої допомоги",
+        "decision:hufflepuff-decision-2.description": "Витратити 80 грошей і 6 мани на 6 нафти й 2 кораблі поза лімітом. Доступ до шляхів і перехоплення визначають командири.",
+        "decision:hufflepuff-decision-3.name": "Звернення до випускників",
+        "decision:hufflepuff-decision-3.description": "Витратити 20 грошей і здобути 2 впливу під час виконання. Через два ходи тригер дає 90 грошей. Розподіл допомоги поза обліком ведуть люди.",
+        "decision:ministry-decision-1.name": "Відкрите слухання з безпеки",
+        "decision:ministry-decision-1.description": "Витратити 60 грошей і 3 впливу на 8 щастя. Повторювані слухання відновлюють довіру, але не схвалюють арешти чи санкції автоматично.",
+        "decision:ministry-decision-2.name": "Спорядити резерв аврорів",
+        "decision:ministry-decision-2.description": "Витратити 120 грошей і 6 впливу на 10 сталі й 4 захисники поза лімітом. Розгортання, обшуки та бої потребують рішень людей.",
+        "decision:ministry-decision-3.name": "Оголосити тривогу темної магії",
+        "decision:ministry-decision-3.description": "Витратити 5 впливу й підвищити глобальну напругу на 25. Поріг одноразово забирає 100 грошей у кожної фракції та дає Міністерству 2 впливу. Це не оголошує війну чи світову війну.",
+        "decision:death-eaters-decision-1.name": "Перегнати заборонені запаси",
+        "decision:death-eaters-decision-1.description": "Витратити 45 грошей і 2 щастя на 8 мани. Повторювані темні досліди обмінюють довіру на магічну силу. Напади не симулюються.",
+        "decision:death-eaters-decision-2.name": "Викувати прокляті палички",
+        "decision:death-eaters-decision-2.description": "Витратити 12 мани й 60 грошей на 8 сталі й 5 захисників поза лімітом. Наслідки застосування темної магії визначають командири.",
+        "decision:death-eaters-decision-3.name": "Підконтрольне розкриття",
+        "decision:death-eaters-decision-3.description": "Витратити 6 мани, відкрити звичайну зовнішню торгівлю й деактивувати Таємні майстерні. Перехід дає 2 впливу. Амністія та політичне визнання потребують угоди між людьми.",
+        "deal:gryffindor-crystals.label": "Припаси клубу дуелей",
+        "deal:gryffindor-volunteers.label": "Добровольчий нічний патруль",
+        "deal:slytherin-crystals.label": "Запас зілля покровителів",
+        "deal:slytherin-volunteers.label": "Наймані охоронці оберегів",
+        "deal:ravenclaw-crystals.label": "Замовлення реагентів бібліотеки",
+        "deal:ravenclaw-volunteers.label": "Науковий супровід",
+        "deal:hufflepuff-crystals.label": "Теплична есенція",
+        "deal:hufflepuff-volunteers.label": "Охоронці кооперативних конвоїв",
+        "deal:ministry-crystals.label": "Схвалена заявка на зілля",
+        "deal:ministry-volunteers.label": "Контракт резервного аврора",
+        "deal:death-eaters-crystals.label": "Прихована схованка реагентів",
+        "deal:death-eaters-volunteers.label": "Новобранці в масках",
+        "spirit:ministry-emergency.name": "Надзвичайний мандат аврорів",
+        "spirit:ministry-emergency.description": "Спочатку неактивний. Увімкнення світової війни одноразово активує дух і знижує вартість фабрик на 10%. Надзвичайні повноваження та їх скасування визначають люди.",
+        "trigger:gryffindor-opening.name": "Вітальний бенкет Кубка",
+        "trigger:ravenclaw-library-tick.name": "Наукова виплата вежі",
+        "trigger:hufflepuff-delayed-grant.name": "Надходження допомоги випускників",
+        "trigger:slytherin-forge-counter.name": "Визнання інфраструктури покровителями",
+        "trigger:hufflepuff-trade-counter.name": "Винагорода за кооперативну довіру",
+        "trigger:gryffindor-war-start.name": "Збір захисників замку",
+        "trigger:gryffindor-war-end.name": "Повернення до вітальні",
+        "trigger:ministry-world-war.name": "Надзвичайна мобілізація аврорів",
+        "trigger:ministry-wt-25.name": "Тривога комісії безпеки",
+        "trigger:death-eaters-reopening.name": "Розкриття визнано",
+        "scheduled_campaign_effects:ministry-apprentice-aid.name": "Мирний фонд учнів",
+        "campaign_modifiers:ravenclaw-peace-economy.name": "Безперервні дослідження вежі",
+        "trigger:ravenclaw-distress-owl.name": "Сова з тривожною звісткою біля вежі"
+      },
+      "countries": {
+        "Gryffindor": "Ґрифіндор",
+        "Slytherin": "Слизерин",
+        "Ravenclaw": "Рейвенклов",
+        "Hufflepuff": "Гафелпаф",
+        "Ministry of Magic": "Міністерство магії",
+        "Death Eaters": "Смертежери"
+      },
+      "resources": {
+        "money": "Ґалеони",
+        "happiness": "Настрій спільноти",
+        "factories": "Зачаровані майстерні",
+        "military_factories": "Арсенали паличок",
+        "shipyards": "Конвойні верфі",
+        "divisions": "Захисники",
+        "ships": "Зачаровані конвої",
+        "steel": "Матеріали для паличок",
+        "oil": "Транспортна есенція",
+        "mana": "Мана",
+        "influence": "Вплив"
+      },
+      "buildings": {
+        "factory": "Зачарована майстерня",
+        "military_factory": "Арсенал паличок",
+        "shipyard": "Конвойна верф"
+      }
+    }
+  },
   "campaign_bootstrap_receipt": {
-    "dataset_id": "wizarding-showcase:v1"
+    "dataset_id": "hogwarts-showcase-v2"
   }
 }

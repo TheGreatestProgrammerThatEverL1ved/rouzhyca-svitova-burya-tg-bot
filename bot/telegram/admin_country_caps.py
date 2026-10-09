@@ -1,6 +1,8 @@
 """Country fixed bounds within the existing Admin resource-cap menu."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from copy import deepcopy
 from html import escape
 import re
@@ -47,7 +49,7 @@ async def _render(context, db, *, query=None, country=None, resource=None, page=
         text = _tr(state, "country_prompt", "Select a country for its resource limits:")
         visible, total, current = _paginate(sorted(countries), page)
         for name in visible:
-            rows.append([_button(state, name, {"country": name})])
+            rows.append([_button(state, campaign_text(name, translate), {"country": name})])
         navigation = []
         for next_page in (current - 1, current + 1):
             if 0 <= next_page < total:
@@ -64,7 +66,7 @@ async def _render(context, db, *, query=None, country=None, resource=None, page=
         base_action = {"country": country, "resource": resource,
                        "expected_overrides": overrides, "expected_defaults": defaults}
         text = _tr(state, "country_heading", "<b>Resource limits: {country}</b>",
-                   country=escape(country))
+                   country=escape(campaign_text(country, state["translator"])))
         text += "\n" + _tr(state, "country_defaults", "Global limits are defaults. Clearing a country bound restores that default.")
         if resource is None:
             text += "\n\n" + _tr(state, "country_overrides", "Country limits")

@@ -1,6 +1,8 @@
 """Text authoring and presentation for validated Phase 2 primitives."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 import json
 import re
 from html import escape
@@ -135,7 +137,7 @@ def _spirit_name(spirit_id: str, names: Mapping[str, str] | None,
                  translate: Translator | None) -> str:
     label = names.get(spirit_id) if names else None
     if label:
-        return f"{label} [{spirit_id}]"
+        return f"{campaign_text(label, translate)} [{spirit_id}]"
     return f"{_label(translate, 'spirit', 'Spirit ID')} [{spirit_id}]"
 
 
@@ -143,7 +145,7 @@ def _country(ref: Any, translate: Translator | None) -> str:
     if ref == "acting":
         return _label(translate, "acting", "acting country")
     if "fixed" in ref:
-        return str(ref["fixed"])
+        return campaign_text(str(ref["fixed"]), translate)
     return _label(translate, "target_binding", "target [{name}]").replace(
         "{name}", ref["binding"]
     )

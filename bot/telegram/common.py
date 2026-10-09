@@ -1,6 +1,8 @@
 """Shared Telegram adapter concerns used by multiple player workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from datetime import datetime, timezone
 import asyncio
 from html import escape
@@ -190,7 +192,7 @@ def format_war_lines(
             continue
         opponent = countries[0] if countries[1] == country_name else countries[1]
         flag = country_flags.get(opponent, "🏳️") if country_flags else "🏳️"
-        opponent_label = f"{flag} {opponent}".strip()
+        opponent_label = f"{flag} {campaign_text(opponent, translator)}".strip()
         identifier = f"{escape(str(entry['id']))} · " if entry.get("id") else ""
         started_at = _format_timestamp(entry.get("started_at"))
         ended_at = _format_timestamp(entry.get("ended_at"))
@@ -257,7 +259,7 @@ def format_war_status_lines(
             wars, country_name, translator, country_flags=flags,
             current_move=current_move,
         )
-        label = f"{flags.get(country_name, '🏳️')} {country_name}".strip()
+        label = f"{flags.get(country_name, '🏳️')} {campaign_text(country_name, translator)}".strip()
         lines.extend(f"{label} {line}" for line in country_lines)
     return lines
 

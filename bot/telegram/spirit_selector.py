@@ -1,6 +1,8 @@
 """Bounded Spirit ID selection shared by Admin authoring workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from telegram.constants import ParseMode
 
 from ..domain.spirits import SpiritError, spirit_from_state
@@ -29,7 +31,7 @@ async def show(query, context, db, *, prefix, back, page=0):
     keyboard = _build_list_keyboard(
         context, items, page, prefix, back,
         lambda spirit: (
-            f"{spirit['country'][:22]} · {spirit['name'][:30]} "
+            f"{campaign_text(spirit['country'], translate)[:22]} · {campaign_text(spirit['name'], translate)[:30]} "
             f"({'●' if spirit['active'] else '○'})", spirit["id"]),
         translate("spirits", "empty", default="No Spirits"),
         translate=translate)

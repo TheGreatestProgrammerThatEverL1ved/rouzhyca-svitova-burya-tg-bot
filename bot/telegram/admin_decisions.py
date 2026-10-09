@@ -1,6 +1,8 @@
 """Admin control-decision and war management workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from copy import deepcopy
 from uuid import uuid4
 from html import escape
@@ -138,7 +140,7 @@ def _war_label_builder(
 ) -> Tuple[str, str]:
     countries = entry.get("countries", []) if isinstance(entry, Mapping) else []
     versus = translate("wars", "versus", default="vs") if translate else "vs"
-    label = f" {versus} ".join(countries) if countries else (
+    label = f" {versus} ".join(campaign_text(country, translate) for country in countries) if countries else (
         translate("wars", "unknown", default="Unknown") if translate else "Unknown"
     )
     prefix = "🕊️" if entry.get("ended_at") else "⚔️"
@@ -583,8 +585,8 @@ async def _render_control_decision_list(
     if decisions:
         for entry in decisions:
             number = entry.get("number")
-            name = escape(str(entry.get("name", number)))
-            description = _render_stored_text(entry.get("description", ""))
+            name = escape(campaign_text(str(entry.get("name", number)), translate))
+            description = _render_stored_text(campaign_text(entry.get("description", ""), translate))
             status = translate(
                 "control_decisions",
                 "status_enabled" if entry.get("enabled", True) else "status_disabled",
@@ -691,7 +693,7 @@ async def _render_control_decision_list(
         "control_decisions",
         "admin_header",
         default="Control decisions for <b>{country}</b> (move {move}).",
-        country=escape(country),
+        country=escape(campaign_text(country, translate)),
         move=move_number,
     )
     text = header
@@ -969,8 +971,8 @@ async def _admin_control_decisions(
         header = tr("prompt_name_edit" if field == "name" else "prompt_description_edit",
                     default="Update {field} for decision #{number} (current: {name}).",
                     field=field, number=pending["number"],
-                    name=escape(str(pending.get("name", ""))[:200]),
-                    description=escape(str(pending.get("description", ""))[:300]))
+                    name=escape(campaign_text(str(pending.get("name", "")), translate)[:200]),
+                    description=escape(campaign_text(str(pending.get("description", "")), translate)[:300]))
         if field == "manual_action":
             header = translate("campaign_display", "prompt_manual")
         state.update(input_header=header, input_back_callback=editor_back(state),
@@ -1446,7 +1448,7 @@ async def _admin_control_decisions(
         state["delete_confirmation"] = {"token": token, "db": db,
             "country": country, "definition": deepcopy(decision)}
         await query.edit_message_text(translate("control_decisions", "delete_confirmation",
-            country=escape(country), number=decision["number"], name=escape(decision["name"])),
+            country=escape(campaign_text(country, translate)), number=decision["number"], name=escape(campaign_text(decision["name"], translate))),
             parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton(translate("control_decisions", "confirm_delete"),
                     callback_data=f"admin:control_decisions:delete_confirm:{token}")],
@@ -1589,7 +1591,7 @@ def _decision_change_label(
     if scope == "country_resource":
         country_name = country or "?"
         resource_label = format_resource_label(name, emoji_map, translator=translate)
-        return f"{country_name}: {resource_label}"
+        return f"{campaign_text(country_name, translate)}: {resource_label}"
     return format_resource_label(name, emoji_map, translator=translate)
 
 
@@ -1836,7 +1838,7 @@ async def _render_control_decision_change_options(
         prompt_default = "Select a country to edit."
         text = translate("control_decisions", prompt_key, default=prompt_default)
     elif scope == "country_resource":
-        country_label = escape(country or "?")
+        country_label = escape(campaign_text(country or "?", translate))
         text = translate(
             "control_decisions",
             "changes_select_country_resource_prompt",

@@ -1,4 +1,5 @@
 """Private actionable requests, using immutable source identity and live responders."""
+from ..campaign_localization import campaign_text
 from html import escape
 import logging
 
@@ -15,8 +16,8 @@ logger = logging.getLogger(__name__)
 def notification_html(view, snapshot, translate):
     decision = view["decision"]
     title = (translate("resolution", "action_decision", number=decision["number"],
-                       name=escape(decision["name"])) if decision else
-             translate("resolution", "action_trigger", title=escape(view["title"])))
+                       name=escape(campaign_text(decision["name"], translate))) if decision else
+             translate("resolution", "action_trigger", title=escape(campaign_text(view["title"], translate))))
     scope = view["stage"]["scope"]
     responder = (country_label(scope["country"], snapshot, translate)
                  if scope["kind"] == "country" else translate("resolution", "sysadmin"))

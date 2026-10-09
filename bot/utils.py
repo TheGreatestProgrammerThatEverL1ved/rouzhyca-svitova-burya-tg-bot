@@ -1,6 +1,8 @@
 """Utility helpers for the Telegram strategy bot."""
 from __future__ import annotations
 
+from .campaign_localization import campaign_text
+
 import time
 from typing import Any, Dict, Mapping, Optional, Tuple
 
@@ -98,7 +100,7 @@ def _format_trade_block(
     flag = flag_lookup.get(country, "🏳️")
     emoji_map = _resolved_resource_emojis(resource_emojis)
 
-    context = {"flag": flag, "country": country, "sends_label": resolved_templates["sends_label"]}
+    context = {"flag": flag, "country": campaign_text(country, translator), "sends_label": resolved_templates["sends_label"]}
     lines = [
         resolved_templates["section_header"].format_map(context),
         resolved_templates["sends_header"].format_map(context),

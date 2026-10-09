@@ -21,7 +21,7 @@ from test_test_mode import _environment, main
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "docs/Games/Third-Svitova-Burya-1910/database.json"
-NAMES = ("Aurorian Crown", "Ember Republic", "Verdant Concord", "Tidebound League", "Umbral Principality", "Lumen Free Isles")
+NAMES = ("Gryffindor", "Slytherin", "Ravenclaw", "Hufflepuff", "Death Eaters", "Ministry of Magic")
 
 
 def _assert_pristine(payload):
@@ -72,12 +72,12 @@ def test_1910_baseline_is_reproducible_canonical_pristine_and_once_only(tmp_path
 def test_showcase_schema_pristine_stable_id_inventory_and_config_independence(tmp_path):
     payload = load_showcase_seed()
     _assert_pristine(payload)
-    assert tuple(payload["countries"]) == NAMES
-    assert payload["campaign_bootstrap_receipt"] == {"dataset_id": "wizarding-showcase:v1"}
+    assert tuple(payload["countries"]) == (*NAMES[:4], NAMES[5], NAMES[4])
+    assert payload["campaign_bootstrap_receipt"] == {"dataset_id": "hogwarts-showcase-v2"}
     assert sum(map(len, payload["control_decisions"].values())) == 18
-    assert len(payload["spirits"]) == 7 and len(payload["trigger_definitions"]) == 10
-    assert {entry["id"] for entry in payload["scheduled_campaign_effects"]} == {"lumen-apprentice-aid"}
-    assert {entry["id"] for entry in payload["campaign_modifiers"]} == {"verdant-peace-economy"}
+    assert len(payload["spirits"]) == 7 and len(payload["trigger_definitions"]) == 11
+    assert {entry["id"] for entry in payload["scheduled_campaign_effects"]} == {"ministry-apprentice-aid"}
+    assert {entry["id"] for entry in payload["campaign_modifiers"]} == {"ravenclaw-peace-economy"}
     source = SHOWCASE_SEED.read_bytes()
     db = Database(path=tmp_path / "showcase.json", remote_mirror=None)
     db.replace_data(payload)
@@ -88,7 +88,7 @@ def test_showcase_schema_pristine_stable_id_inventory_and_config_independence(tm
         assert record["description"] and record["national_goal"]
         assert set(record["resources"]) == {"money", "happiness", "factories", "military_factories", "shipyards",
                                              "divisions", "ships", "steel", "oil"}
-        assert record["extra_resources"] == {"mana": 20, "influence": 10}
+        assert set(record["extra_resources"]) == {"mana", "influence"}
         assert record["cap_exempt"] == {"divisions": 2, "ships": 1}
     campaign = json.loads(BASELINE.read_text())
     assert set(payload["countries"]).isdisjoint(campaign["countries"])
@@ -103,9 +103,9 @@ def test_showcase_source_rejects_nonpristine_or_invalid_definitions(tmp_path, mo
     elif corruption == "history":
         payload["control_decision_history"]["legacy_counts"] = {NAMES[0]: {"1": 1}}
     elif corruption == "reference":
-        payload["trigger_definitions"]["tidebound-delayed-grant"]["source"]["decision_id"] = "missing"
+        payload["trigger_definitions"]["hufflepuff-delayed-grant"]["source"]["decision_id"] = "missing"
     elif corruption == "counter":
-        payload["trigger_counter_progress"]["ember-forge-counter"]["total"] = 1
+        payload["trigger_counter_progress"]["slytherin-forge-counter"]["total"] = 1
     elif corruption == "schedule":
         payload["scheduled_campaign_effects"][0]["target_countries"] = ["Missing"]
     elif corruption == "duplicate":
@@ -152,21 +152,21 @@ def test_immediate_conditional_repeatable_decisions_and_opening_once(showcase):
     db = showcase
     assert TriggerService(db).initialize_campaign(actor_user_id=11) == "unauthorized"
     assert TriggerService(db).initialize_campaign(actor_user_id=91) == "initialized"
-    assert db.snapshot()["countries"][NAMES[0]]["extra_resources"]["mana"] == 22
+    assert db.snapshot()["countries"][NAMES[0]]["extra_resources"]["mana"] == 20
     assert TriggerService(db).initialize_campaign(actor_user_id=91) == "already_initialized"
     assert Database(path=db.path, remote_mirror=None).snapshot() == db.snapshot()
     before_money = db.snapshot()["countries"][NAMES[0]]["resources"]["money"]
     _use(db, NAMES[0], 1)
-    assert db.snapshot()["countries"][NAMES[0]]["extra_resources"]["mana"] == 27
-    assert db.snapshot()["countries"][NAMES[0]]["resources"]["money"] == before_money - 30 + 220
+    assert db.snapshot()["countries"][NAMES[0]]["extra_resources"]["mana"] == 16
+    assert db.snapshot()["countries"][NAMES[0]]["resources"]["money"] == before_money - 60 + 150
     _use(db, NAMES[0], 1)
-    assert db.snapshot()["countries"][NAMES[0]]["extra_resources"]["mana"] == 32
+    assert db.snapshot()["countries"][NAMES[0]]["extra_resources"]["mana"] == 12
     db.commit(lambda state: state["countries"][NAMES[1]]["extra_resources"].update(mana=0))
     assert DecisionWarService(db).select_decision(country=NAMES[1], number=2).status == "conditions_not_met"
     db.commit(lambda state: state["countries"][NAMES[1]]["extra_resources"].update(mana=20))
     _use(db, NAMES[1], 2)
-    assert db.snapshot()["countries"][NAMES[1]]["resources"]["factories"] == 5
-    assert db.snapshot()["countries"][NAMES[1]]["extra_resources"]["mana"] == 10
+    assert db.snapshot()["countries"][NAMES[1]]["resources"]["factories"] == 4
+    assert db.snapshot()["countries"][NAMES[1]]["extra_resources"]["mana"] == 14
     assert DecisionWarService(db).select_decision(country=NAMES[1], number=2).status == "already_used"
 
 
@@ -179,13 +179,13 @@ def test_branch_country_and_sysadmin_approval_target_binding_reload_and_duplicat
     db = Database(path=db.path, remote_mirror=None)
     service = ResolutionService(db)
     branch = _pending(db, NAMES[0])
-    assert service.view(branch["id"], language="uk")["stage"]["options"][0]["label"] == "Цивільні обсерваторії"
+    assert service.view(branch["id"], language="uk")["stage"]["options"][0]["label"] == "Збір допомоги"
     before = db.snapshot()["countries"][NAMES[0]]
     assert _respond(service, branch, 12, option).status == "unauthorized"
     accepted = _respond(service, branch, 11, option)
     assert accepted.status == "resolved"
     after = db.snapshot()["countries"][NAMES[0]]
-    assert after["resources"]["money"] == before["resources"]["money"] + (80 if option == "civil" else 0)
+    assert after["resources"]["money"] == before["resources"]["money"] + (100 if option == "civil" else 0)
     assert after["cap_exempt"]["divisions"] == before["cap_exempt"]["divisions"] + (4 if option == "guard" else 0)
     state = db.snapshot()
     assert _respond(service, branch, 11, option).status == "already_resolved"
@@ -195,15 +195,15 @@ def test_branch_country_and_sysadmin_approval_target_binding_reload_and_duplicat
     assert first.status == "advanced"
     assert _respond(service, first.resolution, 12, "accept").status == "unauthorized"
     assert _respond(service, first.resolution, 91, "accept").status == "resolved"
-    assert db.snapshot()["countries"][NAMES[1]]["resources"]["steel"] == 36
+    assert db.snapshot()["countries"][NAMES[1]]["resources"]["steel"] == 30
     target = _pending(db, NAMES[2])
     binding = service.edit_proposal(resolution_id=target["id"], expected_revision=target["revision"],
                                    actor_user_id=13, slot_binding="ally", target_country=NAMES[5])
     assert binding.status == "updated"
     result = _respond(service, binding.resolution, 13, "confirm")
     assert result.status == "resolved"
-    assert db.snapshot()["countries"][NAMES[5]]["extra_resources"]["influence"] == 15
-    assert db.snapshot()["countries"][NAMES[2]]["extra_resources"]["mana"] == 20  # 20 + tick 2 + approval 3 - 5
+    assert db.snapshot()["countries"][NAMES[5]]["extra_resources"]["influence"] == 33
+    assert db.snapshot()["countries"][NAMES[2]]["extra_resources"]["mana"] == 32  # 32 + tick 2 + approval 3 - 5
 
 
 def test_delayed_grant_scheduled_aid_spirit_ticks_and_conditional_production(showcase):
@@ -212,44 +212,44 @@ def test_delayed_grant_scheduled_aid_spirit_ticks_and_conditional_production(sho
     assert effective["factory_production"] == pytest.approx(1.32)
     _use(db, NAMES[3], 3)
     state = db.snapshot()
-    assert state["countries"][NAMES[3]]["resources"]["money"] == 1400
-    assert state["countries"][NAMES[5]]["extra_resources"]["mana"] == 20
-    assert state["countries"][NAMES[2]]["extra_resources"]["mana"] == 22
+    assert state["countries"][NAMES[3]]["resources"]["money"] == 1380
+    assert state["countries"][NAMES[5]]["extra_resources"]["mana"] == 24
+    assert state["countries"][NAMES[2]]["extra_resources"]["mana"] == 34
     assert any(item["status"] == "pending" for item in state["trigger_occurrences"].values())
     db = Database(path=db.path, remote_mirror=None)
     MoveService(db).progress(caps=db.get_resource_caps(), expected_move=2)
-    assert db.snapshot()["countries"][NAMES[3]]["resources"]["money"] == 1640
-    assert db.snapshot()["countries"][NAMES[5]]["extra_resources"]["mana"] == 22
+    assert db.snapshot()["countries"][NAMES[3]]["resources"]["money"] == 1720
+    assert db.snapshot()["countries"][NAMES[5]]["extra_resources"]["mana"] == 26
     assert WtRuleService(db).set_world_war(actor_user_id=91, expected=0, value=1) == "updated"
-    assert db.snapshot()["spirits"]["lumen-emergency"]["active"] is True
+    assert db.snapshot()["spirits"]["ministry-emergency"]["active"] is True
     assert resolve_effective_modifiers(db.snapshot(), NAMES[2])["factory_production"] == 1.1
     MoveService(db).progress(caps=db.get_resource_caps(), expected_move=3)
-    assert db.snapshot()["countries"][NAMES[5]]["extra_resources"]["mana"] == 22  # aid suppressed during World War
-    assert db.snapshot()["countries"][NAMES[2]]["extra_resources"]["mana"] == 24
+    assert db.snapshot()["countries"][NAMES[5]]["extra_resources"]["mana"] == 26  # aid suppressed during World War
+    assert db.snapshot()["countries"][NAMES[2]]["extra_resources"]["mana"] == 36
 
 
 def test_deals_caps_exempt_pools_infrastructure_counter_and_trade_access(showcase):
     db, country = showcase, NAMES[1]
     service = CountryService(db)
-    args = dict(actor_user_id=12, country=country, deal_id="ember-crystals", quantity=2, expected_revision=1)
+    args = dict(actor_user_id=12, country=country, deal_id="slytherin-crystals", quantity=2, expected_revision=1)
     assert service.purchase_deal_for_player(**args).status == "success"
     purchased = db.snapshot()
     assert service.purchase_deal_for_player(**args).status == "limit"
     assert db.snapshot() == purchased  # Rejection neither charges nor emits facts.
-    args.update(deal_id="ember-volunteers", quantity=3)
+    args.update(deal_id="slytherin-volunteers", quantity=3)
     assert service.purchase_deal_for_player(**args).status == "success"
     assert db.snapshot()["countries"][country]["cap_exempt"]["divisions"] == 8
-    assert db.snapshot()["countries"][country]["resources"]["divisions"] == 8
+    assert db.snapshot()["countries"][country]["resources"]["divisions"] == 12
     for _ in range(2):
         result = service.purchase_building_for_player(actor_user_id=12, country=country, resource="factories",
                     base_prices={"factories":200}, global_modifiers={}, modifier_key="factory_cost_multiplier")
         assert result.status == "success"
-    assert db.snapshot()["countries"][country]["extra_resources"]["influence"] == 12
-    disabled = service.purchase_building_for_player(actor_user_id=12, country=country, resource="shipyards",
+    assert db.snapshot()["countries"][country]["extra_resources"]["influence"] == 24
+    disabled = service.purchase_building_for_player(actor_user_id=15, country=NAMES[4], resource="shipyards",
                     base_prices={"shipyards":250}, global_modifiers={}, modifier_key="shipyard_cost_multiplier")
     assert disabled.status == "disabled"
     db.commit(lambda state: state["countries"][country]["extra_resources"].update(mana=60))
-    args.update(deal_id="ember-crystals", quantity=1)
+    args.update(deal_id="slytherin-crystals", quantity=1)
     MoveService(db).progress(caps=db.get_resource_caps(), expected_move=1)
     capped = db.snapshot()
     assert service.purchase_deal_for_player(**args).status == "capped"
@@ -259,8 +259,8 @@ def test_deals_caps_exempt_pools_infrastructure_counter_and_trade_access(showcas
                                 trade_type="standard", timeout_seconds=300, actor_user_id=15)
     _use(db, NAMES[4], 3)
     assert db.snapshot()["countries"][NAMES[4]]["can_trade"] is True
-    assert db.snapshot()["spirits"]["umbral-archives"]["active"] is False
-    assert db.snapshot()["countries"][NAMES[4]]["extra_resources"]["influence"] == 12
+    assert db.snapshot()["spirits"]["death-eaters-archives"]["active"] is False
+    assert db.snapshot()["countries"][NAMES[4]]["extra_resources"]["influence"] == 8
 
 
 def test_trade_signature_counter_war_and_wt_world_war_independence(showcase):
@@ -273,14 +273,14 @@ def test_trade_signature_counter_war_and_wt_world_war_independence(showcase):
     assert final.execution.status == "success"
     assert db.snapshot()["countries"][NAMES[3]]["extra_resources"]["influence"] == 11
     war = DecisionWarService(db, clock=lambda:100).start_war(NAMES[0], NAMES[4], actor_id=91)
-    assert war and db.snapshot()["countries"][NAMES[0]]["extra_resources"]["mana"] == 22
+    assert war and db.snapshot()["countries"][NAMES[0]]["extra_resources"]["mana"] == 20
     assert DecisionWarService(db, clock=lambda:100).end_war(NAMES[0],NAMES[4],actor_id=91)
-    assert db.snapshot()["countries"][NAMES[0]]["resources"]["happiness"] == 72
+    assert db.snapshot()["countries"][NAMES[0]]["resources"]["happiness"] == 80
     _use(db, NAMES[5], 3)
     state = db.snapshot()
     assert state["global_variables"]["tension"] == 25 and state["world_war"] == 0
     assert set(state["wt_threshold_receipts"]) == {"25"}
-    assert state["countries"][NAMES[5]]["extra_resources"]["influence"] == 12
+    assert state["countries"][NAMES[5]]["extra_resources"]["influence"] == 25
     assert Database(path=db.path,remote_mirror=None).snapshot() == state
 
 

@@ -1,6 +1,8 @@
 """Inline keyboards used across the bot."""
 from __future__ import annotations
 
+from .campaign_localization import campaign_text
+
 import html
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
@@ -108,7 +110,7 @@ def countries_keyboard(
     rows: List[List[InlineKeyboardButton]] = []
     current_row: List[InlineKeyboardButton] = []
     for name in countries:
-        button_text = f"🤝 {name}"
+        button_text = f"🤝 {campaign_text(name, translate)}"
         button = InlineKeyboardButton(text=button_text, callback_data=f"{prefix}:{name}")
         if len(button_text) > 16:
             if current_row:
@@ -648,7 +650,7 @@ def control_decision_admin_keyboard(
     rows: List[List[InlineKeyboardButton]] = []
     for entry in decisions:
         number = entry.get("number")
-        name = str(entry.get("name") or number)
+        name = campaign_text(str(entry.get("name") or number), translate)
         edit_label = f"✏️ #{number} {name}"
         if translate:
             translated = translate(
@@ -749,7 +751,7 @@ def control_decision_player_keyboard(
     rows: List[List[InlineKeyboardButton]] = []
     for entry in decisions:
         number = entry.get("number")
-        name = str(entry.get("name") or number)
+        name = campaign_text(str(entry.get("name") or number), translate)
         status = entry.get("_player_status")
         uses_label = entry.get("_player_uses_label")
         if status == "selected" or selected_number == number:

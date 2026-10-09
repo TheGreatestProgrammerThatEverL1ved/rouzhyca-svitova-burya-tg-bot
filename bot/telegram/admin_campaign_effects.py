@@ -1,6 +1,8 @@
 """Admin lifecycle for persisted Scheduled Campaign Effects."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional
@@ -88,7 +90,7 @@ def _effect_text(
             targets_text = _tr(translate, "targets_all", "All countries")
         else:
             country_names = ", ".join(
-                escape(str(name)) for name in effect.get("target_countries", [])
+                escape(campaign_text(str(name), translate)) for name in effect.get("target_countries", [])
             )
             targets_text = country_names or _tr(translate, "none", "None")
         changes = effect.get("resource_changes", {})
@@ -136,7 +138,7 @@ def _effect_text(
             "<b>Conditions</b>\n{conditions}\n\n"
             "<b>Changes</b>\n{changes}"
         ),
-        name=escape(str(effect.get("name", ""))),
+        name=escape(campaign_text(str(effect.get("name", "")), translate)),
         id=escape(str(effect.get("id", ""))),
         status=escape(status),
         scope=escape(scope_text),
@@ -191,7 +193,7 @@ def _list_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=f"{marker} {effect.get('name') or effect_id}",
+                    text=f"{marker} {campaign_text(effect.get('name') or effect_id, translate)}",
                     callback_data=f"{_LIST_NAMESPACE}:select:{token}",
                 )
             ]
@@ -323,7 +325,7 @@ async def _expired(query, context, db: Database, state: Dict[str, Any]) -> None:
 
 async def _prompt_name(context, state: Dict[str, Any], *, query=None) -> None:
     draft = state.get("draft", {})
-    current = escape(str(draft.get("name") or _tr(state["translator"], "none", "None")))
+    current = escape(campaign_text(str(draft.get("name") or _tr(state["translator"], "none", "None")), state["translator"]))
     header = _tr(
         state["translator"],
         "prompt_name",
@@ -451,7 +453,7 @@ def _target_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=f"{marker}{flag} {name}",
+                    text=f"{marker}{flag} {campaign_text(name, translate)}",
                     callback_data=f"{_TARGET_NAMESPACE}:{action}:{token}",
                 )
             ]
@@ -1051,7 +1053,7 @@ async def _admin_campaign_effects(
                     translate,
                     "confirm_delete",
                     "Delete <b>{name}</b>? This cannot be undone.",
-                    name=escape(str(effect.get("name", ""))),
+                    name=escape(campaign_text(str(effect.get("name", "")), translate)),
                 ),
                 markup,
                 query=query,

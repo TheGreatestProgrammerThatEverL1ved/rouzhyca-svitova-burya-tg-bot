@@ -1,6 +1,8 @@
 """Player trade drafting, signatures, execution, and notification workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 import logging
 import time
 from html import escape
@@ -64,7 +66,7 @@ def _blocked_trade_notice(snapshot: Dict, trade: Trade, translate: Translator) -
     return "\n" + translate("trade", "blocked_pending", default=(
         "⛔ Pending: {countries} cannot trade. Signatures remain until expiry; "
         "an Admin can restore access."
-    ), countries=", ".join(blocked))
+    ), countries=", ".join(campaign_text(name, translate) for name in blocked))
 
 
 def ensure_trade_draft(context, user_id: int, origin_country: Optional[str]) -> Optional[Dict]:
@@ -95,7 +97,7 @@ def _selector(context, query, countries: List[str], kind: str, translate, *, sna
         "draft_id": context.user_data.get("trade_draft", {}).get("id"),
     }
     rows = [[InlineKeyboardButton(
-        text=f"{'✅' if trade_access(snapshot['countries'][name]) else '❌'} {name}",
+        text=f"{'✅' if trade_access(snapshot['countries'][name]) else '❌'} {campaign_text(name, translate)}",
         callback_data=f"trade:{kind}:{token}:{index}")]
             for index, name in enumerate(countries)]
     rows.append([InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"), callback_data="menu:trades")])
@@ -103,7 +105,7 @@ def _selector(context, query, countries: List[str], kind: str, translate, *, sna
 
 
 async def _blocked_selection(query, context, snapshot, country, kind, countries, translate):
-    explanation = translate("trade_errors", "country_blocked", country=escape(country))
+    explanation = translate("trade_errors", "country_blocked", country=escape(campaign_text(country, translate)))
     prompt = translate("trade", "select_origin" if kind == "origin" else "select_country")
     await query.edit_message_text(
         f"{explanation}\n\n{prompt}", parse_mode=ParseMode.HTML,
@@ -370,7 +372,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         await query.edit_message_text(
             translate("trade", "input_amount_regular",
                       default="Input the amount. {country} has {available} regular {resource} available for trade.",
-                      country=escape(country_name), available=available, resource=escape(resource)),
+                      country=escape(campaign_text(country_name, translate)), available=available, resource=escape(resource)),
             parse_mode=ParseMode.HTML,
             reply_markup=None,
         )
@@ -452,9 +454,9 @@ def _trade_draft_description(
     )
     header_line = header_line_template.format(
         origin_flag=flags.get(origin_key, "🏳️"),
-        origin=origin,
+        origin=campaign_text(origin, translator),
         target_flag=flags.get(target_key, "🏳️"),
-        target=target,
+        target=campaign_text(target, translator),
     )
     header = f"{header_title}\n{header_line}"
     trade_type = (draft.get("type") or "silent").lower()
@@ -476,7 +478,7 @@ def _trade_draft_description(
     )
     notice = ("\n\n" + _resolve("trade_draft", "blocked_notice",
               "⛔ {countries} cannot trade. An Admin can restore access.").format(
-                  countries=", ".join(escape(name) for name in blocked))) if blocked else ""
+                  countries=", ".join(escape(campaign_text(name, translator)) for name in blocked))) if blocked else ""
     return f"{header}{notice}\n\n{offer_text}"
 
 

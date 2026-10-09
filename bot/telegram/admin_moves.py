@@ -1,6 +1,8 @@
 """Admin move progression and its Telegram broadcasts."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 import logging
 import time
@@ -213,11 +215,11 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
                 lines.append(line)
                 continue
             decision_number = decision.get("number")
-            decision_name = decision.get("name") or ""
+            decision_name = campaign_text(decision.get("name") or "", translator)
             title = f"#{decision_number} {decision_name}"
             lines.append(f"\n<b>{escape(country_display)} · {escape(title)}</b>")
             if decision.get("description"):
-                lines.append(escape(decision["description"]))
+                lines.append(escape(campaign_text(decision["description"], translator)))
             # The immutable request is also the source for equivalent deferred choices.
             request = next((record for record in final_snapshot.get("resolutions", {}).values()
                             if record["source"]["kind"] == "control_decision"

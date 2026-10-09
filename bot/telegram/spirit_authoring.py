@@ -1,6 +1,8 @@
 """Shared Spirit picker for existing Decision, Resolution and Trigger drafts."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 from secrets import token_urlsafe
 
@@ -94,8 +96,8 @@ async def handle(query, params, context, db):
         await query.answer(translate("spirits", "draft_expired"), show_alert=True)
         return
     state.pop("spirit_authoring", None)
-    text = translate("spirits", "reference_added", name=escape(spirit["name"]),
-                     country=escape(spirit["country"]), spirit_id=escape(spirit["id"]))
+    text = translate("spirits", "reference_added", name=escape(campaign_text(spirit["name"], translate)),
+                     country=escape(campaign_text(spirit["country"], translate)), spirit_id=escape(spirit["id"]))
     await query.edit_message_text(text, parse_mode=ParseMode.HTML,
                                   reply_markup=InlineKeyboardMarkup([[
                                       InlineKeyboardButton(

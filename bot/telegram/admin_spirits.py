@@ -1,6 +1,8 @@
 """National Spirit Admin lifecycle and diagnostics."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 from secrets import token_urlsafe
 from typing import Any, Mapping
@@ -64,7 +66,7 @@ def _reference_text(state, reference):
     if not reference:
         return _tr(state, "none")
     if reference.startswith("Control Decision in "):
-        return _tr(state, "reference_decision", country=reference[len("Control Decision in "):])
+        return _tr(state, "reference_decision", country=campaign_text(reference[len("Control Decision in "):], state["translator"]))
     collections = {
         "trigger_definitions": "reference_trigger_definition",
         "trigger_occurrences": "reference_trigger_occurrence",
@@ -82,7 +84,7 @@ async def _countries(query, context, db, state, page=0):
     items = sorted(db.snapshot().get("countries", {}))
     keyboard = _build_list_keyboard(
         context, items, page, f"{ROOT}:countries", "admin:panel",
-        lambda item: (item, item), _tr(state, "empty_countries"),
+        lambda item: (campaign_text(item, state["translator"]), item), _tr(state, "empty_countries"),
         token_prefix=token_urlsafe(5), translate=state["translator"])
     await _show(query, context, _tr(state, "choose_country"), keyboard.inline_keyboard)
 
@@ -96,13 +98,13 @@ async def _list(query, context, db, state, page=0):
     keyboard = _build_list_keyboard(
         context, items, page, f"{ROOT}:list", ROOT,
         lambda item: (("⚠️ " + item[0][:48]) if item[1] is None else
-                      ("✅ " if item[1]["active"] else "⏸️ ") + item[1]["name"][:48], item[0]),
+                      ("✅ " if item[1]["active"] else "⏸️ ") + campaign_text(item[1]["name"], state["translator"])[:48], item[0]),
         _tr(state, "empty"), token_prefix=token_urlsafe(5),
         translate=state["translator"])
     rows = list(keyboard.inline_keyboard[:-1])
     rows.append([_button(state, "new", "new")])
     rows.append(keyboard.inline_keyboard[-1])
-    title = escape(country) if country else _tr(state, "all_countries")
+    title = escape(campaign_text(country, state["translator"])) if country else _tr(state, "all_countries")
     await _show(query, context, _tr(state, "list_heading", country=title), rows)
 
 
@@ -129,16 +131,16 @@ async def _editor(query, context, db, state, message=""):
     original = draft.get("id")
     revision = draft.get("revision", 0)
     active = _tr(state, "active") if draft["active"] else _tr(state, "inactive")
-    description = draft["description"]
+    description = campaign_text(draft["description"], state["translator"])
     preview = escape(description[:50]) + ("…" if len(description) > 50 else "")
     mods = "\n".join(f"{escape(modifier_label(key, state['translator']))}: ×{value}"
                      for key, value in draft["modifiers"].items())
     lines = [_tr(state, "editor_heading"),
              f"ID: <code>{escape(original or _tr(state, 'new_id'))}</code>",
              f"{_tr(state, 'revision')}: {revision}",
-             f"{_tr(state, 'country')}: {escape(draft['country'])}",
+             f"{_tr(state, 'country')}: {escape(campaign_text(draft['country'], state['translator']))}",
              f"{_tr(state, 'state')}: {active}",
-             f"{_tr(state, 'name')}: {escape(draft['name'])}",
+             f"{_tr(state, 'name')}: {escape(campaign_text(draft['name'], state['translator']))}",
              f"{_tr(state, 'description')}: {preview}",
              f"{_tr(state, 'modifiers')}:\n{mods or _tr(state, 'none')}"]
     if draft.get("manual_action"):
@@ -189,9 +191,9 @@ async def _description(query, context, state, page):
     if not isinstance(draft, dict):
         await query.answer(_tr(state, "draft_expired"), show_alert=True)
         return
-    pages = paginate_markdown_html(draft["description"])
+    pages = paginate_markdown_html(campaign_text(draft["description"], state["translator"]))
     page = max(0, min(page, len(pages) - 1))
-    text = (f"<b>{escape(draft['name'] or _tr(state, 'new_id'))}</b> "
+    text = (f"<b>{escape(campaign_text(draft['name'], state['translator']) or _tr(state, 'new_id'))}</b> "
             f"({page + 1}/{len(pages)})\n\n{pages[page] or _tr(state, 'none')}")
     rows = []
     nav = []
@@ -381,7 +383,7 @@ async def handle_admin_spirits(query, params, context, config, db):
             return
         rows = [[_edit_button(state, "confirm_delete", "delete_confirm")],
                 [_back(state, f"{ROOT}:editor:{state['spirit_editor_nonce']}")]]
-        await _show(query, context, _tr(state, "delete_prompt", name=escape(draft["name"])), rows)
+        await _show(query, context, _tr(state, "delete_prompt", name=escape(campaign_text(draft["name"], state["translator"]))), rows)
         return
     if action == "delete_confirm":
         try:
