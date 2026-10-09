@@ -266,7 +266,7 @@ not reset counters. Reactivation must not replay once-only consumed transitions.
 Resolutions persist source snapshots, availability, staged choices/approvals,
 bindings/proposals, responses, status/outcome and stage/record revisions. Old
 pending work remains independently answerable after source edits/deactivation.
-Terminal effects revalidate foreign-dependent conditions in the accepted source
+Terminal effects revalidate applicable foreign-dependent conditions in the accepted source
 snapshot, using current state and accepted bindings. A blocked attempt leaves
 the pending record and file unchanged; restoring the prerequisite permits retry
 without another source use. No source-snapshot migration or rewriting of accepted
@@ -335,8 +335,15 @@ currency: an unflagged −5 currency addition at balance 1 deducts only 1 and ca
 grant all sibling benefits. An explicit strict flag rejects that entire bundle;
 `true` deliberately applies a mandatory penalty and records requested −5/applied
 −1. Conditions and strict effect affordability are separate defenses in the same
-transaction. Foreign conditions stay private at selection and are rechecked at
-consumption and, using the accepted snapshot, on deferred terminal application.
+transaction. Foreign conditions stay private at selection. Ordinary prerequisites
+are checked at consumption and, using the accepted snapshot, on deferred terminal
+application. A balance matching the approving foreign country's accept-only
+contribution is checked at its acceptance and final execution; it does not block
+request creation or decline. This requires matching actual identities, scope and
+full stated amount, with no immediate/decline deduction in that pool. Mixed
+OR/NOT timing remains unchanged pending clarification. Matched unflagged
+contributions execute strictly through a temporary effect copy; stored effects,
+snapshots and existing explicit flags are never rewritten.
 Do not classify a deduction by its resource name or target alone.
 See the campaign [economic inventory](Games/Third-Svitova-Burya-1910/OPEN_QUESTIONS.md#economic-inventory-and-explicit-payment-authoring)
 for approved penalties and unresolved historical losses.

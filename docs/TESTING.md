@@ -112,6 +112,14 @@ immutable accepted flags after edits/reload, R2 prerequisite retry, failed saves
 and competing terminal responses. Campaign source-fidelity tests remain separate;
 these explicit-policy cases do not settle unclassified historical effects.
 
+`test_approval_contribution_timing.py` covers foreign accept-only balance checks
+at approval rather than request creation, live funding/shortage, decline,
+intermediate/final approvals, full combined deductions, R2 mixed-AND scope,
+unchanged OR/NOT gates, accepted country/resource bindings, source edits/reload,
+save failure, stale/competing responses, military pools, EN/UK private feedback
+and Greece Decision 12. It also verifies the single immediate affordability
+projection and unchanged failure reporting.
+
 `test_decision_selection_privacy.py` compares selection checks, EN/UK previews and
 callbacks across hidden foreign balances, including strict foreign payments and
 mixed AND/OR/NOT conditions. It checks latest committed state at Next Move,

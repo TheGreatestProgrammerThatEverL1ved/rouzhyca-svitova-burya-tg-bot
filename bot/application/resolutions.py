@@ -15,7 +15,8 @@ from ..domain.ownership import player_controls_country
 from ..domain.resolutions import ResolutionError, localized, normalize_resolution
 from ..domain.resources import BASE_RESOURCES
 from ..domain.country_flags import trade_access
-from ..domain.state_changes import foreign_conditions_pass
+from ..domain.decision_approvals import partition_approval_conditions, strict_approval_effects
+from ..domain.state_changes import conditions, foreign_conditions_pass, strict_conditions_pass
 from ..domain.structured_conditions import ConditionError, EvaluationContext
 from ..domain.target_slots import selected_effects, validate_selected_countries, validate_slot_effects
 from ..roles import role_ids_from_state
@@ -87,6 +88,29 @@ def _effect_context(record: Mapping[str, Any], move: int) -> EvaluationContext:
         target_bindings=record["target_bindings"]["countries"],
         resource_bindings=record["target_bindings"]["resources"],
     )
+
+
+def _approval_conditions(record: Mapping[str, Any], state: Mapping[str, Any],
+                         context: EvaluationContext) -> tuple[list, dict[str, list], list]:
+    definition = record["source"]["definition"]
+    if record["source"]["kind"] != "control_decision":
+        # Trigger occurrences own their predicates; never reinterpret the
+        # associated Decision or its approvals as the Trigger's eligibility.
+        return conditions(definition.get("conditions")), {}, []
+    approvals = []
+    for stage in record["stages"]:
+        if stage["kind"] == "choice":
+            continue
+        options = {option["id"]: option for option in stage["options"]}
+        if (set(options) != {"accept", "decline"} or options["decline"]["result"] != "failure"
+                or options["accept"]["result"] not in {"continue", "success"}):
+            return conditions(definition.get("conditions")), {}, []
+        approvals.append({"id": stage["id"], "kind": stage["kind"],
+                          **({"country": stage["scope"]["country"]}
+                             if stage["kind"] == "country_approval" else {}),
+                          "accept_effects": _selected_effects([options["accept"]], record),
+                          "decline_effects": _selected_effects([options["decline"]], record)})
+    return partition_approval_conditions({**definition, "approval_stages": approvals}, state, context)
 
 
 def _configuration_issues(
@@ -361,16 +385,41 @@ class ResolutionService:
                 result = ResolutionResult("invalid_actor" if type(actor_user_id) is not int or actor_user_id < 1
                                           else "unauthorized", deepcopy(record))
                 return
-            effects_bundle = _selected_effects(selected, record)
-            if option["result"] != "continue" and effects_bundle:
+            context = _effect_context(record, move)
+            selected_stages = ([record["stages"][index] for index in range(len(record["responses"]))]
+                               if option["result"] == "success" else []) + [stage]
+            selected_parts = [selected_effects(chosen["effects"], record.get("target_slots", []),
+                                              record["target_bindings"]["countries"])
+                              for chosen in selected]
+            ordinary, deferred, retained = [], {}, []
+            if (option["result"] != "continue" and any(selected_parts)) or (
+                    stage["kind"] == "country_approval" and option_id == "accept" and selected_parts[-1]):
                 try:
-                    eligible = foreign_conditions_pass(record["source"]["definition"], state,
-                                                       _effect_context(record, move))
+                    ordinary, deferred, retained = _approval_conditions(record, state, context)
                 except ConditionError:
-                    eligible = False
-                if not eligible:
                     result = ResolutionResult("prerequisites_unavailable", deepcopy(record))
                     raise _PrerequisitesUnavailable
+            applicable = deferred.get(stage_id, []) if option_id == "accept" else []
+            contribution_pairs = set()
+            effects_bundle = []
+            for chosen_stage, chosen, effects in zip(selected_stages, selected, selected_parts):
+                prerequisites = deferred.get(chosen_stage["id"], []) if chosen["id"] == "accept" else []
+                if prerequisites:
+                    effects, pairs = strict_approval_effects(effects, prerequisites, state, context)
+                    contribution_pairs.update(pairs)
+                    if option["result"] == "success" and chosen_stage["id"] != stage_id:
+                        applicable = applicable + [p for p in prerequisites if p not in applicable]
+                effects_bundle.extend(effects)
+            try:
+                eligible = strict_conditions_pass({"conditions": applicable}, state, context)
+                if eligible and option["result"] != "continue" and effects_bundle:
+                    eligible = (foreign_conditions_pass({"conditions": ordinary}, state, context)
+                                and strict_conditions_pass({"conditions": retained}, state, context))
+            except ConditionError:
+                eligible = False
+            if not eligible:
+                result = ResolutionResult("prerequisites_unavailable", deepcopy(record))
+                raise _PrerequisitesUnavailable
             now = self._clock()
             response = {"stage_id": stage_id, "stage_revision": expected_stage_revision,
                         "option_id": option_id, "actor_id": actor_user_id,
@@ -386,10 +435,16 @@ class ResolutionService:
                 record["audit"]["updated_at"] = now
                 status = "advanced"
             else:
-                effects = apply_effects(state, {"effects": effects_bundle},
-                                        _effect_context(record, move),
-                                        source_kind="resolution", source_id=f"{resolution_id}:{stage_id}:{option_id}",
-                                        cause_id=resolution_id, caps=state.get("resource_caps", {}))
+                try:
+                    effects = apply_effects(state, {"effects": effects_bundle}, context,
+                                            source_kind="resolution", source_id=f"{resolution_id}:{stage_id}:{option_id}",
+                                            cause_id=resolution_id, caps=state.get("resource_caps", {}))
+                except EffectError as exc:
+                    if str(exc) not in {f"negative resource: {country}.{resource}"
+                                        for country, resource in contribution_pairs}:
+                        raise
+                    result = ResolutionResult("prerequisites_unavailable", deepcopy(record))
+                    raise _PrerequisitesUnavailable from exc
                 record["responses"].append(response)
                 record["status"] = "resolved"
                 record["outcome"] = {"status": option["result"], "effects": effects}

@@ -100,8 +100,15 @@ immutable use records are separate from display numbers and pending selections.
 Selection treats foreign predicates as unknown using three-valued AND/OR/NOT
 logic, and checks only local resource affordability. Player previews show defined
 conditions/effects without foreign balances or their current truth/affordability.
-At Next Move, the full conditions and strict immediate payments are checked
+At Next Move, ordinary conditions and strict immediate payments are checked
 against the transaction's current state before consumption or any bundle effects.
+An inclusive positive literal balance prerequisite can instead belong to a
+foreign country's accept-only contribution: its actual country/resource must
+match the country-approval scope and the complete negative accept amount (per
+stage or across that country's stages). Explicit clamped losses, same-pool
+immediate operations, assignments and decline deductions do not establish this
+match. Matching reads identities, not balances. Only conjunction leaves are
+separated; OR/NOT expressions retain their original eligibility gate.
 `MoveService.progress` checks the expected move and atomically resolves selections,
 production, schedules, long-war penalties, Trigger dispatch and final caps.
 Skipped/failed paths retain their defined history/consumption behavior.
@@ -124,7 +131,7 @@ pending request. Runtime target slots validate cardinality/self-target rules and
 bind stable countries/resources before final confirmation.
 
 Before any terminal nonempty effect bundle (success or explicit failure), the
-same transaction rechecks foreign-dependent prerequisites from the immutable
+same transaction rechecks ordinary foreign-dependent prerequisites from the immutable
 source snapshot against current state. Legacy conditions and whole mixed
 AND/OR/NOT trees use the existing evaluators with the accepted country/resource
 bindings, source move/occurrence and current move. Separate local-only conditions
@@ -134,7 +141,18 @@ An unmet or unresolved applicable prerequisite aborts before effects, facts,
 receipts, dispatch or persistence. The service returns `prerequisites_unavailable`;
 EN/UK feedback is generic and emits no terminal notifications. The request keeps
 its revision, stage, proposal, bindings and earlier responses for retry without
-another Decision use. Intermediate stages and no-effect declines remain available.
+another Decision use. No-effect declines remain available.
+
+Matched foreign contributions are checked against live state when their country
+accepts, including intermediate acceptance, and again when final success releases
+all held effects. Decline discards held accept effects and does not check those
+contribution balances. Remaining local leaves of a previously mixed AND tree
+retain their R2 terminal revalidation; separate local-only conditions retain
+their original consumption-only gate. Execution copies of matched unflagged
+deductions use the existing strict flag, so even several deductions cannot
+partially pay while granting full benefits. Explicit flags and immutable stored
+snapshots remain unchanged. Insufficiency aborts the same retryable transaction.
+Trigger occurrence prerequisites retain their original R2 behavior.
 
 Admin deletion requires a session-bound confirmation of the exact definition;
 identity/revision/content and current authority are checked inside the commit.

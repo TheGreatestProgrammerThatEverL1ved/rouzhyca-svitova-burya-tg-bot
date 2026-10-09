@@ -358,7 +358,7 @@ seed mirror these definitions, without updating any installed game.
 | `serbia-decision-03` | Acting `money >= 150` | Fund the named groups; Austrian losses are separate. |
 | `greece-decision-01` | Acting `money >= 100` | Explicit immediate payment before choosing recipients. |
 | `greece-decision-06` | Acting `money >= 100` | Purchase technology and ship construction. |
-| `greece-decision-12` | Fixed Britain `money >= 150` | Confirmed mine funding; R2 rechecks this foreign prerequisite before approval effects. |
+| `greece-decision-12` | Fixed Britain `money >= 150` | Confirmed mine funding; check at Britain’s acceptance and final effects, not before request creation or decline. |
 | `belgium-decision-12` | Acting `money >= 100` | Explicit exhibition expense in the accepted operator explanation. |
 | `insurgents-decision-03` | Acting `money >= 100` | Explicit financial aid; no unspecified future reward is inferred. |
 | `insurgents-decision-08` | Acting `factories >= 2` | Whole-building exchange. |
@@ -395,3 +395,27 @@ infer classification from resource names, labels, foreign targets or approval.
 Existing accepted Decision uses, Trigger occurrences, Resolutions, receipts and
 facts must not be rewritten to fix authoring. Ordinary reload preserves their
 flags and their existing unflagged penalty behavior.
+
+
+### Compound foreign contribution timing
+
+Simple inclusive literal balance checks, including leaves joined only through
+`all`, may be associated with an approving foreign country's accept-only
+contribution by matching actual country/resource identity, approval scope and
+complete stated deduction amount. Greece `greece-decision-12` is the confirmed
+1910 example: Britain's 150 finances are required at acceptance, and its full
+payment is applied with both iron gains. Insufficient funding does not prevent
+request creation, and decline does not require that payment. Local and unrelated
+foreign prerequisites retain their existing gates. No campaign definition or
+accepted source snapshot is rewritten by this timing rule.
+
+An expression such as `any(payment_balance, unrelated_condition)` or
+`not(payment_balance)` does not establish an independent payment prerequisite.
+Separating it could change which alternatives establish eligibility or which
+path may be declined. **Status:** the complete expression retains its original
+Next Move and R2 terminal checks; no temporal interpretation is inferred.
+**Recommendation:** obtain an explicit ruling on the intended alternatives
+before changing such a definition. Unresolved target bindings, nonliteral or
+nonmatching amounts, same-pool immediate operations/assignments or decline
+costs likewise retain their existing eligibility boundary. Explicit strict
+payment effects remain strict; explicit clamped penalties remain penalties.

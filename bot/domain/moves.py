@@ -10,6 +10,8 @@ from .state_changes import apply_changes, condition_failures, projection_has_neg
 from .economy import calculate_production, enforce_caps
 from .resources import BASE_RESOURCES, apply_resource_change, resource_value, repair_infrastructure
 from .decision_history import append_use, count as decision_use_count, legacy_definition_id
+from .decision_approvals import partition_approval_conditions
+from .structured_conditions import EvaluationContext
 from .target_slots import normalize_runtime_definition
 from .triggers import decision_use_scheduling_issue, schedule_decision_use
 from .wars import apply_long_war_penalty
@@ -109,9 +111,13 @@ def resolve_move(
         maximum = int(entry.get("max_uses", 1))
         if maximum > 0 and decision_use_count(state, name, number, definition_id=definition_id) >= maximum:
             continue
-        local_failed, foreign_failed = condition_failures(entry, state, name)
-        if local_failed or foreign_failed or projection_has_negative(state, name, entry):
-            if foreign_failed or projection_has_negative(state, name, entry):
+        ordinary, _, _ = partition_approval_conditions(entry, state, EvaluationContext(name, move))
+        local_failed, foreign_failed = condition_failures({"conditions": ordinary}, state, name)
+        # Foreign rejection already determines the failure; otherwise retain
+        # the original projection even on local failure, but calculate it once.
+        unaffordable = not foreign_failed and projection_has_negative(state, name, entry)
+        if local_failed or foreign_failed or unaffordable:
+            if foreign_failed or unaffordable:
                 result.failed_decisions[name] = {"number": entry.get("number"), "name": entry.get("name")}
             continue
         if any(key in entry for key in ("player_branch", "approval_stages", "target_slots")):
