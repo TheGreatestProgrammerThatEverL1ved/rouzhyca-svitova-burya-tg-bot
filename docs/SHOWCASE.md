@@ -252,7 +252,13 @@ its own unchanged pristine source.
    remove the workshop Spirit. Separately create a Hufflepuff↔Ministry standard
    trade, e.g. 2 steel for 1 oil, and obtain real controller signatures. Inspect
    country labels in drafts, summaries and signatures; completion grants
-   Hufflepuff one influence. Silent and peace trades remain ordinary workflows.
+   Hufflepuff one influence. Repeat with a silent offer: all controllers must sign,
+   and the offer stays private to them without the standard-trade influence reward.
+   After Admin records a human-decided Hufflepuff–Ministry war, a fully signed peace
+   offer ends that war and publicly announces its end; the offer remains private.
+   Leave another offer unsigned or partly signed until its timeout: it expires
+   without moving resources. Switch to Testing or Normal while an offer is pending,
+   then return to Showcase to check retained signatures and the rescheduled timeout.
 10. Buy two Factories/Military Factories for Slytherin to cross its infrastructure counter.
     Observe Ravenclaw's mana ticks and peace-time income modifier. Inspect the
     Ministry schedule in Admin; its aid starts when processing move 2.
@@ -326,6 +332,12 @@ trade restrictions, wars and tension effects with exact balances and reload.
 [Showcase mode tests](../tests/test_showcase_mode.py) protect confirmed reset,
 pre-reset backup, failure atomicity, restart/session preservation, stale authority,
 mode serialization, no remote use and untouched other-mode files.
+[Showcase trade tests](../tests/test_showcase_trades.py) use the versioned seed,
+Admin's war application service, routed signatures and scheduled timeouts in EN/UK.
+They verify private silent/peace offers, all-controller consent, final-save rollback,
+completion facts/receipts, once-only war closure, expiry and reload. Confirmed mode
+round trips test overlapping trade IDs, stale jobs, retained pending/overdue state
+and isolation from other database files and remote mirrors.
 
 See [TESTING](TESTING.md) for the broader hermetic suite, JSON/config validation
 and compilation entrypoints. These automated checks do not claim a hands-on live
