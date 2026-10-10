@@ -100,13 +100,15 @@ coverage from campaign start. Byte-reproducible generation/check commands:
 
 The default command checks the tracked file. `--write` changes only that fixed
 Git artifact and refuses linked runtime destinations. Baseline SHA-256:
-`df989044868a78d1cd8887dd243cd28b948ddc7775e89120b2c169177280874d`.
+`b124805ed24cc8bddb2b8dc349634843cfc6078f6c94a1586ed6186a65020d50`.
 This includes the accepted Insurgents `division_cap_multiplier = 999.0` correction
 at `224c79f` and R3's 22 source-explicit payment eligibility conditions; effects
 and starting state are unchanged by R3. R5.1 adds the single
 `italy-futurism-deadline` opening-move Trigger and removes Decision 7’s obsolete
-manual-penalty instructions. Generation provenance above describes the original
-template.
+manual-penalty instructions. R5.2 adds Britain Decision 2’s one-time next-move
+20 Ships → 50 Finances / permanent Skip choice, with strict payment, and removes
+its obsolete manual-exchange instructions. Generation provenance above describes
+the original template.
 `test_testing_seed.py` checks this documented checksum against the tracked file.
 This is a reproducible campaign template, not live Production, not an automatically
 synchronized backup and not authorization to replace Normal. Production cutover,

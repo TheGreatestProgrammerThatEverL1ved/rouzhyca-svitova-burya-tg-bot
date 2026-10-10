@@ -290,10 +290,22 @@ def test_campaign_mechanics_exactly_match_authorized_start():
             {'type': 'add_resource', 'target': 'acting', 'resource': 'happiness',
              'value': -15, 'clamp_at_zero': True}]},
     }
-    # Reverse only the exact R5.1 Trigger and R3 conditions asserted above, the four
-    # earlier confirmed fields and the user-approved Insurgents modifier in
-    # this comparison copy. Keep the complete historical fingerprint to
-    # detect unrelated definition drift.
+    fleet = next(d for d in value['control_decisions'][COUNTRY['britain']]
+                 if d['id'] == 'britain-decision-02')
+    assert fleet.pop('player_branch') == {'options': [
+        {'id': 'exchange', 'label': {
+            'en': 'Exchange once: 20 Ships → 50 Finances (no further batches)',
+            'uk': 'Обміняти один раз: 20 кораблів → 50 фінансів (без додаткових обмінів)'},
+         'effects': [
+             {'type': 'add_resource', 'target': 'acting', 'resource': 'ships',
+              'value': -20, 'clamp_at_zero': False},
+             {'type': 'add_resource', 'target': 'acting', 'resource': 'money', 'value': 50}]},
+        {'id': 'skip', 'label': {'en': 'Skip permanently (no exchange)',
+                                'uk': 'Пропустити назавжди (без обміну)'}, 'effects': []}]}
+    # Reverse only the exact R5.2 branch, R5.1 Trigger and R3 conditions asserted
+    # above, the four earlier confirmed fields and the user-approved Insurgents
+    # modifier in this comparison copy. Keep the complete historical fingerprint
+    # to detect unrelated definition drift.
     insurgents['modifiers'] = {}
     britain['resources'].update(money=125, factories=1)
     belgium['name'] = 'Горіть у пеклі, спердливі Боші!'

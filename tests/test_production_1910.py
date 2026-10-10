@@ -768,7 +768,7 @@ def test_production_branches_approvals_deals_and_trigger_inventory():
     bundle = payload()['campaign_bootstrap']
     branches = {(s,n):len(decision(s,n)['player_branch']['options']) for s,n in (
         ('austria-hungary',1),('russia',7),('ottomans',1),('ottomans',6),
-        ('britain',3),('britain',9),('belgium',7))}
+        ('britain',2),('britain',3),('britain',9),('belgium',7))}
     actual = {(s,d['number']):len(d['player_branch']['options']) for s in SLUGS
               for d in bundle['control_decisions'][COUNTRY[s]] if d.get('player_branch')}
     assert actual == branches

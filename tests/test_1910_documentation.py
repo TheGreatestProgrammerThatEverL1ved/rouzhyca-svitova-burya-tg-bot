@@ -62,10 +62,15 @@ def test_every_full_source_section_survives():
     automation = [r for r in approved if '; R5.1 automation: ' in r['superseding_correction']]
     assert [(r['country'], r['heading']) for r in automation] == [
         ('Італія', '### 7. Італійський футуризм')]
+    fleet = [r for r in approved if '; R5.2 user-confirmed one-time exchange: ' in r['superseding_correction']]
+    assert [(r['country'], r['heading'], r['superseding_correction']) for r in fleet] == [
+        ('Великобританія', '### 2. Реконструкція флоту',
+         'none; R5.2 user-confirmed one-time exchange: britain-decision-02')]
     source_corrections = [{**r, 'superseding_correction':
                           r['superseding_correction'].split('; R3 user-confirmed eligibility condition: ')[0]
                           .split('; R3 refinement: ')[0]
-                          .split('; R5.1 automation: ')[0]}
+                          .split('; R5.1 automation: ')[0]
+                          .split('; R5.2 user-confirmed one-time exchange: ')[0]}
                          for r in approved]
     changed = [r for r in source_corrections if r['superseding_correction'] != 'none']
     assert len(changed) == 7

@@ -3519,9 +3519,39 @@
           "enabled": true,
           "effects": [],
           "conditions": [],
-          "manual_action": {
-            "uk": "Повідомте Адміну про реконструкцію: за кожні витрачені 20 кораблів отримайте +50 фінансів.",
-            "en": "Report the reconstruction to the Admin: receive +50 finances for every 20 ships spent."
+          "player_branch": {
+            "options": [
+              {
+                "id": "exchange",
+                "label": {
+                  "en": "Exchange once: 20 Ships → 50 Finances (no further batches)",
+                  "uk": "Обміняти один раз: 20 кораблів → 50 фінансів (без додаткових обмінів)"
+                },
+                "effects": [
+                  {
+                    "type": "add_resource",
+                    "target": "acting",
+                    "resource": "ships",
+                    "value": -20,
+                    "clamp_at_zero": false
+                  },
+                  {
+                    "type": "add_resource",
+                    "target": "acting",
+                    "resource": "money",
+                    "value": 50
+                  }
+                ]
+              },
+              {
+                "id": "skip",
+                "label": {
+                  "en": "Skip permanently (no exchange)",
+                  "uk": "Пропустити назавжди (без обміну)"
+                },
+                "effects": []
+              }
+            ]
           }
         },
         {
