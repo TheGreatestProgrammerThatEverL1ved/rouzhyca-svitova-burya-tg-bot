@@ -32,6 +32,11 @@ to the active database identity. Mode/reset mutation rechecks current SysAdmin
 authority. All storage paths are checked for aliasing, including symlinks,
 hard links and backup collisions, before switching/resetting.
 
+Admin/SysAdmin edits in Testing or Showcase commit only to that sandbox's role
+lists; they never synchronize `ADMIN_IDS`, `SYSADMIN_IDS` or `.env`. Normal role
+edits retain deployment configuration synchronization. Configured/locked SysAdmin
+access and the authorized switching actor's sandbox access remain available.
+
 Constructing the runtime manager does not create either sandbox JSON or its
 baseline. On the first confirmed switch to Testing, if its file does not exist,
 the manager validates the committed Testing seed, saves the independent runtime

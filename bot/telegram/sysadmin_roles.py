@@ -50,6 +50,11 @@ def _persist_environment_variable(name: str, value: str) -> None:
 
 
 def _sync_role_environment(role: str, config: BotConfig, db: Database) -> None:
+    # RuntimeDatabaseManager owns this marker; sandbox roles must never become
+    # deployment configuration, which would grant Normal authority on reload.
+    if getattr(db, "database_mode", "normal") != "normal":
+        return
+
     env_name = "SYSADMIN_IDS" if role == "sysadmin" else "ADMIN_IDS"
     ids: set[int] = set()
     if role == "admin":
