@@ -201,8 +201,9 @@ def test_keyboard_token_helpers() -> None:
     token_one = admin_common._register_keyboard_token(state, "admin:test", "alpha", prefix="x")
     token_two = admin_common._register_keyboard_token(state, "admin:test", "beta", prefix="x")
 
-    assert token_one == "x1"
-    assert token_two == "x2"
+    assert token_one.startswith("x_")
+    assert token_two.startswith("x_")
+    assert token_one != token_two
 
     context = SimpleNamespace(user_data={"admin_state": state})
     assert admin_common._resolve_keyboard_token(context, "admin:test", token_two) == "beta"

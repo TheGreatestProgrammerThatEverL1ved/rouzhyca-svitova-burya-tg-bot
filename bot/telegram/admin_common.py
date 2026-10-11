@@ -1,6 +1,7 @@
 """Shared state, token, pagination, and input helpers for privileged workflows."""
 from __future__ import annotations
 
+from itertools import count
 from typing import Any, Dict, Iterable, List, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -8,6 +9,12 @@ from telegram.constants import ParseMode
 
 from ..i18n import Translator
 from .common import _paginate, get_translator
+
+
+# Issuance IDs outlive namespace replacement, panel clearing and DB switches.
+# Only current mappings are retained; pre-startup messages are rejected by the
+# runtime database manager, so no token history or persisted counter is needed.
+_KEYBOARD_TOKEN_IDS = count(1)
 
 
 def _message_text_with_entities(message: Optional[Message]) -> str:
@@ -27,17 +34,18 @@ def _reset_keyboard_tokens(state: Dict, namespace: str) -> None:
 
 
 def _register_keyboard_token(
-    state: Dict, namespace: str, value: str, *, prefix: str = "t"
+    state: Dict, namespace: str, value: Any, *, prefix: str = "t"
 ) -> str:
     store = _keyboard_token_store(state)
-    entry = store.setdefault(namespace, {"counter": 0, "values": {}})
-    entry["counter"] += 1
-    token = f"{prefix}{entry['counter']}"
+    entry = store.setdefault(namespace, {"values": {}})
+    token = f"{prefix}_{next(_KEYBOARD_TOKEN_IDS):x}"
     entry["values"][token] = value
     return token
 
 
-def _resolve_keyboard_token(context, namespace: str, token: str) -> Optional[str]:
+def _resolve_keyboard_token(context, namespace: str, token: str) -> Any | None:
+    if not isinstance(token, str):
+        return None
     state = context.user_data.get("admin_state", {}) if context else {}
     store = state.get("keyboard_tokens", {})
     entry = store.get(namespace)

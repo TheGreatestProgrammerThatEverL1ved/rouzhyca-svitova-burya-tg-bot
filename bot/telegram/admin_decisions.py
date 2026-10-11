@@ -418,7 +418,6 @@ async def _admin_wars_end(
         token = None
 
     if token:
-        _clear_awaiting_input(context)
         war_key = _resolve_keyboard_token(context, prefix, token)
         if not war_key:
             await query.answer(
@@ -426,6 +425,7 @@ async def _admin_wars_end(
                 show_alert=True,
             )
             return
+        _clear_awaiting_input(context)
         wars_state["selected_war"] = war_key
         war_entry = db.get_war_by_key(war_key)
         countries = war_entry.get("countries", []) if war_entry else []
@@ -742,10 +742,21 @@ async def _admin_control_decisions(
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id if query else None)
     state["translator"] = translate
-    _clear_awaiting_input(context)
     tr = lambda key, default, **kwargs: translate(
         "control_decisions", key, default=default, **kwargs
     )
+
+    # Reject obsolete selections before closing an input prompt or normalizing
+    # the pending draft. Valid selections retain the existing editor behavior.
+    if (len(params) > 1 and params[0] == "changes"
+            and params[1] in {"resource_select", "global_select", "country_select", "country_resource_select"}
+            and isinstance(state.get("pending_decision"), dict)):
+        scope = params[1].removesuffix("_select")
+        token = params[2] if len(params) > 2 else ""
+        if not _resolve_keyboard_token(context, f"admin:control_decisions:changes:{scope}", token):
+            await query.answer(tr("changes_target_missing", default="Selection expired."), show_alert=True)
+            return
+    _clear_awaiting_input(context)
 
     prompt = tr(
         "prompt_country_admin",

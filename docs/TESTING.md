@@ -11,6 +11,7 @@ active Normal/Testing database or use developer credentials.
 Run from the repository root with the installed Python 3.12 environment:
 
 ```bash
+.venv/bin/python -m pytest -q tests/test_admin_selector_identity.py tests/test_admin_tokens.py tests/test_main_helpers.py
 .venv/bin/python -m pytest -q tests/test_p0_safety_and_details.py
 .venv/bin/python -m pytest -q tests/test_alpha_campaign_display.py
 .venv/bin/python -m pytest -q tests/test_alpha_resource_losses.py tests/test_alpha_action_delivery.py
@@ -98,6 +99,20 @@ transport; these checks do not contact Telegram.
 `test_p0_safety_and_details.py` checks routed confirmations, Cancel/stale/repeated
 callbacks, current authority, database identity, complete detail navigation and
 mixed-language terminal outcomes including held effects and capped receipts.
+
+`test_admin_selector_identity.py` reproduces the old A/K country-deletion collision
+through the real callback route and verifies rejected callbacks preserve snapshots,
+files and pending selections. It covers pagination, reopening, panel clearing,
+independent namespaces, current authority, EN/UK feedback, callback byte limits,
+Back/Help, structured regular/exempt resource selections and all six mode switches.
+Shared token issuance uses a process-wide counter that survives selector/state
+replacement; only current namespace mappings remain. The runtime startup message
+guard protects callbacks from earlier processes. The audited callers include
+country creation/removal/assignment/details/description/goals, resources/disabled
+resources, caps/ratios, static modifiers, globals/localization/text keys, Decisions,
+wars, Deals, trade access, Spirits (including authoring pickers), Triggers,
+scheduled effects and campaign modifiers. Direct-builder regressions complement
+the routed workflows and the existing authoring suites.
 
 `test_alpha_resource_losses.py` exercises both real Galicia branches at balances
 0–3, existing immutable pending requests after reload, actual deltas, atomic

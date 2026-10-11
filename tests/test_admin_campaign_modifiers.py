@@ -277,10 +277,24 @@ async def test_campaign_modifier_selected_targets_and_invalid_inputs(tmp_path) -
         for callback in _callbacks(query)
         if callback.startswith("admin:campaign_modifiers:targets:toggle:")
     ]
-    for callback in callbacks:
-        await handle_admin_actions(
-            query, callback.removeprefix("admin:"), context, config, db
-        )
+    assert len(callbacks) == 2
+    await handle_admin_actions(
+        query, callbacks[0].removeprefix("admin:"), context, config, db
+    )
+    # Toggling A re-renders the selector, so B must use its new button.
+    await handle_admin_actions(
+        query, callbacks[1].removeprefix("admin:"), context, config, db
+    )
+    assert context.user_data["admin_state"]["draft"]["target_countries"] == ["A"]
+    query.answer.assert_awaited_with("Country selection expired.", show_alert=True)
+    current_b = next(
+        button.callback_data
+        for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+        for button in row if button.text.endswith(" B")
+    )
+    await handle_admin_actions(
+        query, current_b.removeprefix("admin:"), context, config, db
+    )
     await handle_admin_actions(
         query, "campaign_modifiers:targets:done", context, config, db
     )
