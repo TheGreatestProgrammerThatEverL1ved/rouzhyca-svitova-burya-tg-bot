@@ -33,3 +33,4 @@ data/seeds/**
 !data/seeds/testing.json
 !data/seeds/showcase.json
 !docs/Games/Third-Svitova-Burya-1910/database.json
+!docs/Games/Third-Svitova-Burya-1910/database_with_players.json

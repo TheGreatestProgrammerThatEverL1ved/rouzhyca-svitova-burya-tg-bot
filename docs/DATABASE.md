@@ -18,6 +18,7 @@ directory. Runtime sandbox paths are siblings of that Normal path.
 | `data/seeds/testing.json` | Versioned strictly player-free accepted 1910 source | Explicitly tracked; never progressing state |
 | `data/seeds/showcase.json` | Versioned pristine fictional source, independent of 1910/config | Explicitly tracked; never progressing state |
 | `docs/Games/Third-Svitova-Burya-1910/database.json` | Reproducible clean 1910 campaign baseline | Explicitly tracked; never an automatic live backup |
+| `docs/Games/Third-Svitova-Burya-1910/database_with_players.json` | Separate 1910 snapshot with 33 registered players in 16 countries | Explicitly tracked; offline review artifact, no runtime import |
 
 Startup always chooses Normal. Testing and Showcase load lazily; subsequent
 entry and local restart retain each database's own progress, ownership, roles,
@@ -202,6 +203,30 @@ normalization/round trips. This does not make arbitrary extension mechanics
 executable. Malformed gameplay definitions and contradictory ownership are
 validated according to their collection's compatibility rules; do not assume
 normalization is a universal repair tool.
+
+## Separate 1910 player snapshot
+
+The separately authorized [player-populated snapshot](Games/Third-Svitova-Burya-1910/database_with_players.json)
+copies the pristine campaign baseline and adds exactly the 33 supplied Telegram
+IDs and country relationships. New records are registered, omit personal names
+and usernames, and include the canonical language default (`uk`). Both canonical
+player ownership and sorted reverse country rosters are populated. All other
+fields, definitions and state values remain identical to the player-free baseline;
+the two countries without supplied players keep empty rosters.
+
+Reproduce or check it offline from the repository root:
+
+```bash
+.venv/bin/python scripts/build_1910_players.py --write
+.venv/bin/python scripts/build_1910_players.py
+.venv/bin/python -m pytest -q tests/test_1910_players.py
+```
+
+The builder uses the existing registration/ownership APIs on temporary files with
+`remote_mirror=None`, verifies complete state preservation and reload/access,
+and writes only the fixed separate documentation artifact when `--write` is
+specified. It never selects, initializes or replaces Normal, Testing or Showcase.
+This artifact does not authorize live import, R2 upload, deployment or merge.
 
 ## Countries and ownership
 
