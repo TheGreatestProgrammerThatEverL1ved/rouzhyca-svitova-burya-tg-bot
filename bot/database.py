@@ -244,6 +244,10 @@ class Database:
             previous_data = self._data
             next_data = deepcopy(previous_data)
             mutator(next_data)
+            caps_changed = next_data.get("resource_caps") != previous_data.get("resource_caps")
+            if caps_changed:
+                next_data["resource_caps"] = resource_caps_to_dict(
+                    parse_resource_caps(next_data.get("resource_caps")))
             from .campaign_bootstrap import campaign_evidence
             if (not next_data.get("campaign_bootstrap_receipt")
                     and not next_data.get("campaign_state_seen")
@@ -277,6 +281,12 @@ class Database:
                     validate_infrastructure(country)
                     country["cap_exempt"] = normalize_cap_exempt(country.get("cap_exempt", {}))
                     country["can_trade"] = trade_access(country)
+            if caps_changed:
+                from .domain.campaign_modifiers import resolve_all_effective_modifiers
+                from .domain.economy import validate_cap_limits
+                validate_cap_limits(next_data.get("countries", {}),
+                                    next_data["resource_caps"],
+                                    resolve_all_effective_modifiers(next_data))
             self._data = next_data
             if defer_sync or self._batch_depth > 0:
                 self._pending_batch_write = True

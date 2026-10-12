@@ -75,6 +75,20 @@ def bundle_purchase_error(
 _CAP_MULTIPLIERS = {"divisions": "division_cap_multiplier", "ships": "ship_cap_multiplier"}
 
 
+class ResourceCapValueError(ValueError):
+    """A ratio or its calculated ceiling cannot be represented finitely."""
+
+
+def finite_cap_ratio(value: Any) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ResourceCapValueError("resource cap ratio must be a finite number") from exc
+    if not math.isfinite(number):
+        raise ResourceCapValueError("resource cap ratio must be a finite number")
+    return number
+
+
 def _number(value: Any, cast):
     if value is None or value == "":
         return None
@@ -98,6 +112,16 @@ def effective_resource_caps(
                       if key in bounds and bounds[key] not in (None, "")})
         merged[resource] = entry
     return merged
+
+
+def validate_cap_limits(
+    countries: Mapping[str, Any], caps: Mapping[str, Any],
+    effective_modifiers: Mapping[str, Mapping[str, Any]],
+) -> None:
+    """Check proposed limits without enforcing balances or producing history."""
+    from copy import deepcopy
+    for name, country in countries.items():
+        enforce_caps(deepcopy(country), caps, effective_modifiers.get(name, {}))
 
 
 def enforce_caps(
@@ -131,14 +155,23 @@ def enforce_caps(
         ratios = config.get("per_resource")
         if isinstance(ratios, Mapping):
             for base, ratio_raw in ratios.items():
-                ratio = _number(ratio_raw, float)
-                if ratio is None:
-                    continue
-                limit = max(0.0, float(resource_value(country, base)) * ratio)
+                ratio = finite_cap_ratio(ratio_raw)
+                try:
+                    limit = float(resource_value(country, base)) * ratio
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ResourceCapValueError("resource cap limit is not finite") from exc
+                if not math.isfinite(limit):
+                    raise ResourceCapValueError("resource cap limit is not finite")
+                limit = max(0.0, limit)
                 key = _CAP_MULTIPLIERS.get(resource)
-                multiplier = _number(effective_modifiers.get(key), float) if key else None
+                try:
+                    multiplier = _number(effective_modifiers.get(key), float) if key else None
+                except OverflowError as exc:
+                    raise ResourceCapValueError("resource cap multiplier is not finite") from exc
                 if multiplier is not None:
                     limit *= multiplier
+                if not math.isfinite(limit):
+                    raise ResourceCapValueError("resource cap limit is not finite")
                 dynamic.append(int(limit))
         if dynamic:
             maximum = min(dynamic) if maximum is None else min(maximum, min(dynamic))

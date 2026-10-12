@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, StrictBool, StrictStr, ValidationError, r
 
 from .domain.campaign_modifiers import SUPPORTED_MODIFIER_KEYS
 from .domain.deals import normalize_deal
+from .domain.economy import finite_cap_ratio
 from .domain.wars import require_playable_country_name
 from .models import DEFAULT_TRADABLE_RESOURCES
 
@@ -110,14 +111,17 @@ class ResourceCapConfig(BaseModel):
         if value is None or value == "":
             return None
         if isinstance(value, (int, float)):
-            return int(value)
+            try:
+                return int(value)
+            except (ValueError, OverflowError) as exc:
+                raise ValueError("min/max must be finite numeric values") from exc
         if isinstance(value, str):
             stripped = value.strip()
             if not stripped:
                 return None
             try:
                 return int(float(stripped))
-            except ValueError as exc:  # pragma: no cover - defensive
+            except (ValueError, OverflowError) as exc:  # pragma: no cover - defensive
                 raise ValueError("min/max must be numeric") from exc
         if isinstance(value, bool):  # pragma: no cover - bools behave like ints
             return int(value)
@@ -142,12 +146,7 @@ class ResourceCapConfig(BaseModel):
                 ratio = ratio.strip()
                 if not ratio:
                     continue
-            try:
-                normalized[key] = float(ratio)
-            except (TypeError, ValueError) as exc:
-                raise ValueError(
-                    f"per_resource ratio for '{key}' must be numeric"
-                ) from exc
+            normalized[key] = finite_cap_ratio(ratio)
         return normalized
 
     @root_validator(allow_reuse=True)
@@ -194,17 +193,19 @@ def parse_resource_caps(
                 continue
             if isinstance(raw_value, str):
                 raw_value = raw_value.strip()
-            try:
-                ratio_value = float(raw_value)
-            except (TypeError, ValueError):
-                continue
+            ratio_value = finite_cap_ratio(raw_value)
             pending = pending_ratios.setdefault(target, {})
             pending[ratio_resource] = ratio_value
             continue
 
+        # Invalid ratios must fail load/import rather than silently erase a policy.
+        raw_ratios = (raw_value.per_resource if isinstance(raw_value, ResourceCapConfig)
+                      else raw_value.get("per_resource") if isinstance(raw_value, Mapping)
+                      else None)
+        ResourceCapConfig._coerce_per_resource(raw_ratios)
         try:
             if isinstance(raw_value, ResourceCapConfig):
-                entry = raw_value
+                entry = ResourceCapConfig(**raw_value.dict())
             elif isinstance(raw_value, Mapping):
                 entry = ResourceCapConfig(**dict(raw_value))
             elif raw_value in (None, ""):
@@ -219,7 +220,7 @@ def parse_resource_caps(
                     entry = ResourceCapConfig(max=int(float(stripped)))
             else:
                 continue
-        except (ValueError, ValidationError):
+        except (ValueError, OverflowError, ValidationError):
             continue
         normalized[key] = entry
 
@@ -237,7 +238,8 @@ def parse_resource_caps(
 
 
 def resource_cap_to_dict(cap: ResourceCapConfig) -> Dict[str, Any]:
-    data = cap.dict(exclude_none=True)
+    # Models are mutable; validate again before crossing the persistence boundary.
+    data = ResourceCapConfig(**cap.dict()).dict(exclude_none=True)
     if not data.get("per_resource"):
         data.pop("per_resource", None)
     return data
@@ -249,6 +251,8 @@ def resource_caps_to_dict(
     payload: Dict[str, Dict[str, Any]] = {}
     for name, cap in caps.items():
         if not isinstance(cap, ResourceCapConfig):
+            ResourceCapConfig._coerce_per_resource(
+                cap.get("per_resource") if isinstance(cap, Mapping) else None)
             try:
                 cap_model = ResourceCapConfig(**cap)
             except (TypeError, ValidationError):

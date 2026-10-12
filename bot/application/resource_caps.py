@@ -1,4 +1,4 @@
-"""Atomic, human-operated country cap policy edits."""
+"""Atomic, human-operated resource cap policy edits."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -10,6 +10,25 @@ from ..domain.campaign_modifiers import resolve_effective_modifiers
 from ..domain.economy import enforce_caps
 from ..domain.event_facts import mark_recovery_cutover
 from ..roles import role_ids_from_state
+
+
+class GlobalResourceCapService:
+    def __init__(self, database: Database) -> None:
+        self._database = database
+
+    def edit(self, *, resource: str, cap: dict[str, Any] | None,
+             fallback_caps: Mapping[str, Any] | None = None) -> bool:
+        """Commit policy and recovery balance adjustments with one local save."""
+        from .admin_resources import AdminResourceService
+        with self._database.batch_update():
+            if cap is None:
+                if not self._database.delete_resource_cap(resource):
+                    return False
+            else:
+                self._database.set_resource_cap(resource, cap)
+            caps = self._database.get_resource_caps() or fallback_caps or {}
+            AdminResourceService(self._database).enforce_new_caps(caps)
+        return True
 
 
 class CountryResourceCapService:

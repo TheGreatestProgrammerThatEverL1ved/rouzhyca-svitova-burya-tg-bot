@@ -227,7 +227,18 @@ Registration and country assignment are separate. Pending country responses use
 live ownership, without rewriting accepted request snapshots.
 
 Global caps may contain fixed min/max and `per_resource` ratios, including legacy
-ratio-key normalization. Country overrides accept unconditional fixed min/max
+ratio-key normalization. Ratios must be representable finite numbers; zero and
+negative ratios retain their existing accounting semantics. Malformed or nonfinite
+ratios fail validation, including flattened legacy keys, rather than dropping a
+policy during load/import. Proposed policies and loaded/imported caps are checked
+against copied country balances and effective modifiers; an overflowing calculated
+limit is rejected without applying balances or generating history. Direct cap API
+edits validate policy safety. Global Admin cap edits commit the policy and all
+resulting balance enforcement in one database batch, with one local save and cache
+refresh after success. Calculation/save failure restores the previous policy,
+balances and coverage; successful balance adjustments retain the recovery cutover
+without minting gameplay rewards.
+Country overrides accept unconditional fixed min/max
 only; empty overrides mean global policy. The 1910 political UNR/Hungary steel
 limits were explicitly removed. Infrastructure is nonnegative; load/import repairs
 legacy negative infrastructure, and commits reject direct negative assignments.

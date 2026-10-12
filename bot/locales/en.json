@@ -764,6 +764,7 @@
     "ratio.input_prompt": "Enter the ratio",
     "ratio.instructions": "Please provide a base resource and ratio, e.g. <code>steel 1.5</code>.",
     "ratio.number_required": "Ratio must be a number, e.g. <code>1.25</code>.",
+    "ratio.finite_required": "Use a finite ratio whose limit can be calculated for every country.",
     "ratio_heading": "Adjust cap ratio for <b>{target}</b> based on <b>{base}</b>.\nCurrent value: <code>{value}</code>",
     "ratio_help": "Use the buttons below to update or remove this ratio.",
     "summary_line": "• <b>{label}</b>: {detail}",

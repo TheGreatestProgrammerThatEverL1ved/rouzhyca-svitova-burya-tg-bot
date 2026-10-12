@@ -10,7 +10,10 @@ from typing import Any, Dict, List, Mapping, Optional
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
-from ..config import BotConfig, SUPPORTED_MODIFIER_KEYS
+from ..config import BotConfig, SUPPORTED_MODIFIER_KEYS, resource_caps_to_dict
+from ..application.resource_caps import GlobalResourceCapService
+from ..domain.economy import ResourceCapValueError, finite_cap_ratio
+from ..runtime_config import runtime_config
 from ..database import Database
 from ..domain.campaign_modifiers import (
     MODIFIER_ALIASES,
@@ -37,7 +40,6 @@ from .admin_entities import _resource_emojis, _show_country_list
 from .admin_help import render_admin_help
 from .common import (
     _paginate,
-    _runtime_resource_caps,
     _set_awaiting_input,
 )
 from .runtime_cache import _refresh_resource_caps_cache
@@ -63,6 +65,25 @@ def _modifier_value(
 def _apply_caps_to_all_countries(db: Database, caps: Mapping[str, Any]) -> None:
     from ..application.admin_resources import AdminResourceService
     AdminResourceService(db).enforce_new_caps(caps)
+
+
+def _edit_global_cap(context, config: BotConfig, db: Database,
+                     resource: str, cap: dict[str, Any] | None) -> bool:
+    fallback = resource_caps_to_dict(config.resource_caps) if runtime_config(context) else {}
+    changed = GlobalResourceCapService(db).edit(
+        resource=resource, cap=cap, fallback_caps=fallback)
+    _refresh_resource_caps_cache(context, db)
+    return changed
+
+
+async def _cap_input_error(context, state, translate, user_message) -> None:
+    if user_message is not None:
+        await user_message.reply_text(translate(
+            "admin_resource_caps", "ratio.finite_required",
+            default="Use a finite ratio whose limit can be calculated for every country."),
+            parse_mode=ParseMode.HTML)
+    await _display_input_prompt(context, state, state.get("input_header") or translate(
+        "admin_resource_caps", "ratio.input_prompt", default="Enter the ratio"))
 
 
 def _format_ratio_value(value: Any) -> str:
@@ -1103,16 +1124,13 @@ async def _admin_resource_caps(
         return
 
     if command == "delete":
-        if not db.delete_resource_cap(resource):
+        if not _edit_global_cap(context, config, db, resource, None):
             await query.answer(
                 tr("alerts.already_removed", "Resource cap already removed"),
                 show_alert=True,
             )
             await _render_resource_caps_menu(context, state, db, query=query)
             return
-        _refresh_resource_caps_cache(context, db)
-        caps_snapshot = _runtime_resource_caps(context, config, db)
-        _apply_caps_to_all_countries(db, caps_snapshot)
         highlight = (
             tr(
                 "highlights.cap_removed",
@@ -1174,10 +1192,7 @@ async def _admin_resource_caps(
         updated.pop(key, None)
         if "per_resource" in updated and not updated["per_resource"]:
             updated.pop("per_resource")
-        db.set_resource_cap(resource, updated)
-        _refresh_resource_caps_cache(context, db)
-        caps_snapshot = _runtime_resource_caps(context, config, db)
-        _apply_caps_to_all_countries(db, caps_snapshot)
+        _edit_global_cap(context, config, db, resource, updated)
         action = "Minimum" if command == "clear_min" else "Maximum"
         highlight = tr(
             "highlights.minimum_cleared"
@@ -1265,10 +1280,7 @@ async def _admin_resource_caps(
                 updated["per_resource"] = ratios
             else:
                 updated.pop("per_resource", None)
-            db.set_resource_cap(resource, updated)
-            _refresh_resource_caps_cache(context, db)
-            caps_snapshot = _runtime_resource_caps(context, config, db)
-            _apply_caps_to_all_countries(db, caps_snapshot)
+            _edit_global_cap(context, config, db, resource, updated)
             state["stage"] = "detail"
             state.pop("ratio_base", None)
             highlight = (
@@ -1377,10 +1389,7 @@ async def _apply_resource_cap_add(
         await _render_resource_cap_detail(context, state, db, normalized, highlight=highlight)
         return
 
-    db.set_resource_cap(normalized, {})
-    _refresh_resource_caps_cache(context, db)
-    caps_snapshot = _runtime_resource_caps(context, config, db)
-    _apply_caps_to_all_countries(db, caps_snapshot)
+    _edit_global_cap(context, config, db, normalized, {})
     _clear_awaiting_input(context)
     state["resource"] = normalized
     state["stage"] = "detail"
@@ -1426,10 +1435,7 @@ async def _apply_resource_cap_bound(
     entry = caps.get(resource)
     updated = dict(entry) if isinstance(entry, dict) else {}
     updated[field] = int(value)
-    db.set_resource_cap(resource, updated)
-    _refresh_resource_caps_cache(context, db)
-    caps_snapshot = _runtime_resource_caps(context, config, db)
-    _apply_caps_to_all_countries(db, caps_snapshot)
+    _edit_global_cap(context, config, db, resource, updated)
     _clear_awaiting_input(context)
     value_display = escape(str(int(value)))
     highlight = translate(
@@ -1531,13 +1537,19 @@ async def _apply_resource_cap_ratio_add(
     caps = db.get_resource_caps()
     entry = caps.get(resource)
     ratios = dict(entry.get("per_resource", {})) if isinstance(entry, dict) else {}
+    try:
+        ratio_value = finite_cap_ratio(ratio_value)
+    except ResourceCapValueError:
+        await _cap_input_error(context, state, translate, user_message)
+        return
     ratios[base_token] = ratio_value
     updated = dict(entry) if isinstance(entry, dict) else {}
     updated["per_resource"] = ratios
-    db.set_resource_cap(resource, updated)
-    _refresh_resource_caps_cache(context, db)
-    caps_snapshot = _runtime_resource_caps(context, config, db)
-    _apply_caps_to_all_countries(db, caps_snapshot)
+    try:
+        _edit_global_cap(context, config, db, resource, updated)
+    except ResourceCapValueError:
+        await _cap_input_error(context, state, translate, user_message)
+        return
     _clear_awaiting_input(context)
     emoji_map = _resource_emojis(context)
     highlight = tr(
@@ -1577,13 +1589,19 @@ async def _apply_resource_cap_ratio_update(
     caps = db.get_resource_caps()
     entry = caps.get(resource)
     ratios = dict(entry.get("per_resource", {})) if isinstance(entry, dict) else {}
-    ratios[base_resource] = float(value)
+    try:
+        value = finite_cap_ratio(value)
+    except ResourceCapValueError:
+        await _cap_input_error(context, state, translate, user_message)
+        return
+    ratios[base_resource] = value
     updated = dict(entry) if isinstance(entry, dict) else {}
     updated["per_resource"] = ratios
-    db.set_resource_cap(resource, updated)
-    _refresh_resource_caps_cache(context, db)
-    caps_snapshot = _runtime_resource_caps(context, config, db)
-    _apply_caps_to_all_countries(db, caps_snapshot)
+    try:
+        _edit_global_cap(context, config, db, resource, updated)
+    except ResourceCapValueError:
+        await _cap_input_error(context, state, translate, user_message)
+        return
     _clear_awaiting_input(context)
     highlight = tr(
         "highlights.ratio_updated",

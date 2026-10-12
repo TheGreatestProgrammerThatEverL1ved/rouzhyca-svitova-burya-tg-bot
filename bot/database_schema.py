@@ -739,4 +739,9 @@ class DatabaseNormalizer:
                 if not isinstance(description, str):
                     entry["description"] = ""
                     pending_write = True
+        if data.get("resource_caps"):
+            from .domain.campaign_modifiers import resolve_all_effective_modifiers
+            from .domain.economy import validate_cap_limits
+            validate_cap_limits(data.get("countries", {}), data["resource_caps"],
+                                resolve_all_effective_modifiers(data))
         return data, pending_write or self._forced_write, had_tradable_resources_key

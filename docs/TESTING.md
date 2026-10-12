@@ -16,6 +16,7 @@ Run from the repository root with the installed Python 3.12 environment:
 .venv/bin/python -m pytest -q tests/test_p0_safety_and_details.py
 .venv/bin/python -m pytest -q tests/test_alpha_campaign_display.py
 .venv/bin/python -m pytest -q tests/test_alpha_resource_losses.py tests/test_alpha_action_delivery.py
+.venv/bin/python -m pytest -q tests/test_resource_cap_safety.py
 .venv/bin/python -m pytest -q tests/test_decision_selection_privacy.py tests/test_application_services.py tests/test_structured_conditions.py tests/test_decision_history_moves.py
 .venv/bin/python -m pytest -q tests/test_resolution_foreign_conditions.py tests/test_resolutions.py tests/test_decision_branches.py tests/test_decision_approvals.py tests/test_decision_target_slots.py tests/test_triggers.py tests/test_trigger_sources.py
 .venv/bin/python -m pytest -q tests/test_showcase_mode.py tests/test_campaign_baselines.py
@@ -124,6 +125,17 @@ resources, caps/ratios, static modifiers, globals/localization/text keys, Decisi
 wars, Deals, trade access, Spirits (including authoring pickers), Triggers,
 scheduled effects and campaign modifiers. Direct-builder regressions complement
 the routed workflows and the existing authoring suites.
+
+`test_resource_cap_safety.py` checks finite ratios at the model, serialization,
+Database, legacy flattened, load/import and real Admin ADD/UPDATE boundaries.
+EN/UK rejection preserves retry input, cached policy, snapshots and database bytes;
+move progression still works afterward. Finite ratios with overflowing resource
+or modifier products are rejected, while zero/negative and large safe ratios keep
+their accounting semantics. Global policy and balance enforcement save once;
+later-country enforcement failure and final-save failure roll back every global
+edit route. Fixed country overrides, effective modifiers, exempt military pools,
+recovery/history coverage, reload and active Normal/Testing/Showcase isolation are
+covered without remote I/O.
 
 `test_alpha_resource_losses.py` exercises both real Galicia branches at balances
 0–3, existing immutable pending requests after reload, actual deltas, atomic
