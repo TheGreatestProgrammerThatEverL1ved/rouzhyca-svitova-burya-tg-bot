@@ -63,8 +63,9 @@ requires a current SysAdmin/session and replaces the active snapshot, not a
 filename-selected environment. It uses `event_mode="recovery"`, marks fact coverage
 incomplete and resets counter cursors/remainders. Therefore ordinary SysAdmin JSON
 upload cannot satisfy an ownership-only, unchanged-game-state import. Delete
-clears gameplay while retaining roles/settings; backup delivery failure does not
-abort deletion. Neither operation is part of this import procedure.
+clears gameplay while retaining roles/settings; deletion now aborts if its backup
+cannot be prepared or delivered (K1 correction after this audit). Neither
+operation is part of this import procedure.
 
 ## Ownership contract and CSV validation
 

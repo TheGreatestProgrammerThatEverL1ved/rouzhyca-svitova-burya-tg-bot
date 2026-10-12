@@ -238,10 +238,20 @@ async def _sysadmin_delete_database(
             caption=caption,
             parse_mode=ParseMode.HTML,
         )
-    except TelegramError:
-        logger.exception("Failed to send database backup before deletion", exc_info=True)
     except Exception:
-        logger.exception("Unexpected error sending database backup", exc_info=True)
+        logger.exception("Failed to prepare or deliver database backup before deletion", exc_info=True)
+        await query.edit_message_text(
+            translate(
+                "sysadmin_panel",
+                "database_delete_backup_failed",
+                default=(
+                    "Unable to prepare or deliver the backup. The database was not deleted. "
+                    "Please start deletion again to retry."
+                ),
+            ),
+            reply_markup=_sysadmin_panel_markup(db, translate),
+        )
+        return
 
     snapshot = db.snapshot()
     payload = _database_reset_payload(snapshot)

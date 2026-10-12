@@ -359,12 +359,15 @@ async def test_boundary_leaves_internal_notifications_and_jobs_available(routed)
 
 
 @pytest.mark.anyio
-async def test_private_backup_delivery_failure_keeps_existing_k1_behavior(routed):
-    # F3 must not change the separately tracked K1 reset-on-delivery-failure path.
-    env, app, db = routed, routed.app, routed.manager.active
+async def test_private_backup_delivery_failure_aborts_deletion(routed):
+    env, app = routed, routed.app
     await app.process_update(_update(app, callback="sysadmin:database_delete"))
     delete = next(value for value in _callbacks(env) if ":confirm:" in value)
+    before = _stored(env)
+    generation = env.manager.generation
     env.transport["send_document"].side_effect = TelegramError("offline backup failure")
     await app.process_update(_update(app, callback=delete))
     assert env.transport["send_document"].await_args.kwargs["chat_id"] == 200
-    assert db.snapshot()["countries"] == {}
+    assert _stored(env) == before
+    assert env.manager.generation == generation
+    assert "not deleted" in env.transport["edit_message_text"].await_args.kwargs["text"]

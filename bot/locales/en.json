@@ -1127,6 +1127,7 @@
     "database_delete": "🗑️ Delete database",
     "database_delete_action": "🗑️ Delete database",
     "database_delete_backup_caption": "Database backup before deletion.",
+    "database_delete_backup_failed": "Unable to prepare or deliver the backup. The database was not deleted. Please start deletion again to retry.",
     "database_delete_confirm": "⚠️ This will delete all game data. A backup will be sent before deletion. Continue?",
     "database_delete_success": "Database reset complete. Game data cleared.",
     "database_export_failed": "Unable to deliver the database export. Please try again.",

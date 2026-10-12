@@ -109,8 +109,10 @@ handler group, all six interactive entrypoints, preserved private confirmations,
 password/configuration isolation and unchanged Normal/Testing/Showcase files.
 Private EN/UK player/Admin/SysAdmin routes, database exports and their delivery
 fallback, deletion backups, inline/document log and environment views, text/import
-workflows, internal notifications and jobs remain covered. The separately tracked
-backup-delivery failure behavior is preserved, not repaired by this boundary.
+workflows, internal notifications and jobs remain covered. Deletion aborts if its
+pre-deletion backup cannot be prepared or delivered; see `test_database_delete_backup.py`
+for routed EN/UK checks in all three modes, retry/confirmation safety, unchanged
+state/files/caches/jobs on backup failure, and persistence rollback after delivery.
 
 `test_admin_selector_identity.py` reproduces the old A/K country-deletion collision
 through the real callback route and verifies rejected callbacks preserve snapshots,
