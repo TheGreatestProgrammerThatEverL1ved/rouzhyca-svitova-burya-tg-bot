@@ -24,6 +24,16 @@ preserves the previous local file. Local serialization is synchronous; remote
 network work is outside gameplay handlers. Do not remove rollback/history copies
 or move commits to workers without an ordering/concurrency design.
 
+Telegram operation is exclusively private-chat-only. `build_application` registers
+the blocking `require_private_user_chat` update handler in group `-1`, before all
+interactive handlers in group `0`. The originating message (or callback message)
+must have Telegram's private chat type and a chat ID matching the non-bot acting
+user. Group/supergroup/channel origins, inline callbacks and missing identity/chat
+context stop dispatch silently before workflow routing or runtime session refresh.
+Callback data and stored drafts never establish chat identity. Scheduled jobs,
+internal services and bot-to-user notifications do not pass through this ingress
+guard. Keep every interactive handler after the guard.
+
 ## Runtime databases and initialization
 
 `RuntimeDatabaseManager` owns Normal, lazily loaded Testing/Showcase and the active DB.

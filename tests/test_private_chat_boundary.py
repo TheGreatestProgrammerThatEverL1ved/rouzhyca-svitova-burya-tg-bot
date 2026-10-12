@@ -1,0 +1,370 @@
+"""Exercise the composed Telegram dispatcher with offline transports and storage."""
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+import importlib
+import json
+import logging
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+from telegram import Chat, Message, Update, User
+from telegram.error import TelegramError
+from telegram.ext import CallbackContext, ExtBot, TypeHandler
+
+from bot.config import BotConfig
+from bot.database import Database
+from bot.telegram import announcements, sysadmin_logs
+from bot.telegram.chat_scope import require_private_user_chat
+from bot.telegram.common import get_translator, welcome_intro_text
+
+main = importlib.import_module("bot.main")
+MODES = ("normal", "testing", "showcase")
+SHARED_TYPES = ("group", "supergroup", "channel")
+
+
+def _update(app, *, actor=200, chat_type="private", chat_id=None,
+            text=None, callback=None, document=False, field="message", is_bot=False):
+    user = {"id": actor, "first_name": "Offline actor", "is_bot": is_bot}
+    chat_id = chat_id if chat_id is not None else (actor if chat_type == "private" else -500)
+    message = {
+        "message_id": 10, "date": int((datetime.now(timezone.utc) + timedelta(seconds=5)).timestamp()),
+        "chat": {"id": chat_id, "type": chat_type}, "from": user,
+    }
+    if text is not None:
+        message["text"] = text
+        if text.startswith("/"):
+            message["entities"] = [{"type": "bot_command", "offset": 0,
+                                    "length": len(text.split()[0])}]
+    if document:
+        message["document"] = {"file_id": "offline-upload", "file_unique_id": "upload",
+                               "file_name": "database.json"}
+    if callback is not None:
+        # Callback text never provides origin identity; the message metadata does.
+        message["from"] = {"id": 999, "first_name": "Bot", "is_bot": True}
+        payload = {"callback_query": {"id": "offline-callback", "from": user,
+                   "chat_instance": "untrusted", "data": callback, "message": message}}
+    else:
+        payload = {field: message}
+    return Update.de_json({"update_id": 1, **payload}, app.bot)
+
+
+@pytest.fixture
+async def routed(tmp_path, monkeypatch):
+    # Build the real application, including its registered security boundary.
+    # Initialization, every transport operation, and remote persistence are fake.
+    config = BotConfig(bot_token="123:test", admins=[100], sysadmins=[200],
+                       enable_i18n=True, registration_password="registration-secret")
+    db = Database(path=tmp_path / "database.json", remote_mirror=None,
+                  default_language=config.default_language, enable_i18n=config.enable_i18n)
+    monkeypatch.setattr(main, "Database", lambda **kwargs: db)
+    monkeypatch.setattr(main, "_ensure_app_log_handler", lambda: None)
+    monkeypatch.setattr(main, "configure_game_logger", lambda: logging.getLogger("offline-f3"))
+
+    async def initialize(bot):
+        bot._bot_user = User(999, "Offline bot", True, username="offline_bot")
+
+    monkeypatch.setattr(ExtBot, "initialize", initialize)
+    monkeypatch.setattr(ExtBot, "shutdown", AsyncMock())
+    transport = {}
+    for method in ("send_message", "edit_message_text", "send_document",
+                   "answer_callback_query", "get_file"):
+        mock = AsyncMock()
+        transport[method] = mock
+        monkeypatch.setattr(ExtBot, method, mock)
+    _, app = main.build_application(config)
+    await app.initialize()
+
+    async def sent_message(*args, **kwargs):
+        return _update(app, actor=kwargs.get("chat_id", 200), text=kwargs.get("text", "")).message
+
+    transport["send_message"].side_effect = sent_message
+    transport["edit_message_text"].side_effect = sent_message
+    transport["send_document"].side_effect = sent_message
+    manager = app.bot_data["database_manager"]
+    for mode in MODES:
+        if manager.mode != mode:
+            manager.switch(app, mode=mode, actor_user_id=200)
+        current = manager.active
+        current.add_admin(100)
+        for actor in (11, 100, 200):
+            current.register_player(actor, name=str(actor))
+        current.set_registration_password("registration-secret")
+        current.create_country("Sentinel", {"name": "Sentinel"})
+        current.add_player_country(11, "Sentinel")
+    manager.switch(app, mode="normal", actor_user_id=200)
+    errors = []
+
+    async def error_handler(update, context):
+        errors.append(context.error)
+
+    app.remove_error_handler(main.handle_application_error)
+    app.add_error_handler(error_handler)
+    for mock in transport.values():
+        mock.reset_mock()
+    env = SimpleNamespace(app=app, manager=manager, transport=transport)
+    yield env
+    assert errors == [], errors
+    await app.shutdown()
+
+
+def _reset_transport(env):
+    for mock in env.transport.values():
+        mock.reset_mock()
+
+
+def _assert_silent(env):
+    for mock in env.transport.values():
+        mock.assert_not_awaited()
+
+
+def _stored(env):
+    return {mode: (getattr(env.manager, mode).snapshot(), getattr(env.manager, mode).path.read_bytes())
+            for mode in MODES}
+
+
+def _session(env, actor):
+    memo = {id(getattr(env.manager, mode)): getattr(env.manager, mode) for mode in MODES}
+    data = env.app.user_data.get(actor, {})
+    for state in data.values():
+        if isinstance(state, dict) and "translator" in state:
+            translate = state["translator"]
+            memo[id(translate)] = translate
+    return deepcopy(dict(data), memo)
+
+
+def _callbacks(env):
+    markup = env.transport["edit_message_text"].await_args.kwargs["reply_markup"]
+    return [button.callback_data for row in markup.inline_keyboard for button in row]
+
+
+@pytest.mark.anyio
+async def test_boundary_is_blocking_and_precedes_every_registered_workflow(routed):
+    app = routed.app
+    assert min(app.handlers) == -1
+    handler, = app.handlers[-1]
+    assert isinstance(handler, TypeHandler)
+    assert handler.type is Update and handler.callback is require_private_user_chat
+    assert handler.block
+    assert len(app.handlers[0]) == 6
+    # Even future handler groups must never receive an unsupported origin.
+    later = AsyncMock()
+    app.add_handler(TypeHandler(Update, later), group=1)
+    await app.process_update(_update(app, callback="menu:main", chat_type="group"))
+    later.assert_not_awaited()
+    _assert_silent(routed)
+    await app.process_update(_update(app, callback="menu:main"))
+    later.assert_awaited_once()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("chat_type", SHARED_TYPES)
+async def test_shared_origins_cannot_route_commands_callbacks_text_or_uploads(
+    routed, language, mode, chat_type
+):
+    env, app, manager = routed, routed.app, routed.manager
+    if manager.mode != mode:
+        manager.switch(app, mode=mode, actor_user_id=200)
+    for actor in (11, 100, 200):
+        manager.active.set_player_language(actor, language)
+    # Obtain real private deletion and move confirmations, then replay them in a
+    # shared chat. The guard must preserve these legitimate pending requests.
+    await app.process_update(_update(app, callback="sysadmin:database_delete"))
+    delete = next(value for value in _callbacks(env) if ":confirm:" in value)
+    await app.process_update(_update(app, actor=100, callback="admin:next_move:1"))
+    move = next(value for value in _callbacks(env) if ":confirm:" in value)
+    before = _stored(env)
+    generation = manager.generation
+    for actor in (11, 100, 200):
+        for command in ("/start", "/language", "/password registration-secret"):
+            _reset_transport(env)
+            await app.process_update(_update(app, actor=actor, chat_type=chat_type, text=command))
+            _assert_silent(env)
+        for callback in (
+            "menu:main", "menu:my_country", "country:buy:factories", "trade:start",
+            "r:forged:approve", "language:set:uk", "admin:panel", "admin:next_move:1", move,
+            "sysadmin:panel", "sysadmin:database", "sysadmin:database_delete", delete,
+            "sysadmin:database_upload", "sysadmin:env", "sysadmin:logs", "sysadmin:app_logs",
+            "sysadmin:change_password", "sysadmin:password_required:toggle",
+            "sysadmin:test_mode:testing", "sysadmin:showcase_mode:showcase",
+            "sysadmin:announcement:compose", "sysadmin:assign_roles",
+        ):
+            original = _session(env, actor)
+            _reset_transport(env)
+            await app.process_update(_update(app, actor=actor, chat_type=chat_type, callback=callback))
+            _assert_silent(env)
+            assert _session(env, actor) == original
+        # Simulate an already-open private text/import workflow. Untrusted text
+        # cannot change its draft, password, environment roles, or database.
+        data = app.user_data[actor]
+        data["awaiting_input"] = {"flow": "sysadmin", "handler": "registration_password"}
+        data["sysadmin_state"] = {"flow": "change_password"}
+        original = _session(env, actor)
+        _reset_transport(env)
+        await app.process_update(_update(app, actor=actor, chat_type=chat_type, text="replacement-secret"))
+        assert _session(env, actor) == original
+        _assert_silent(env)
+        data["awaiting_input"] = {"flow": "sysadmin", "handler": "database_upload"}
+        data["sysadmin_state"] = {"flow": "database_upload"}
+        original = _session(env, actor)
+        await app.process_update(_update(app, actor=actor, chat_type=chat_type, document=True))
+        assert _session(env, actor) == original
+        _assert_silent(env)
+    assert _stored(env) == before
+    assert manager.mode == mode and manager.generation == generation
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("kind", ["inline", "missing_user", "missing_chat", "mismatched_private",
+                                   "bot_sender", "shared_edit", "channel_post", "empty"])
+async def test_invalid_or_missing_origin_fails_closed(routed, kind):
+    app = routed.app
+    if kind == "empty":
+        update = Update(1)
+    elif kind == "inline":
+        update = Update.de_json({"update_id": 1, "callback_query": {
+            "id": "inline", "from": {"id": 200, "first_name": "Actor", "is_bot": False},
+            "inline_message_id": "external", "chat_instance": "untrusted", "data": "sysadmin:env",
+        }}, app.bot)
+    elif kind in {"missing_user", "missing_chat"}:
+        message = Message(10, datetime.now(timezone.utc),
+                          None if kind == "missing_chat" else Chat(200, "private"),
+                          from_user=None if kind == "missing_user" else User(200, "Actor", False),
+                          text="/start")
+        update = Update(1, message=message)
+    else:
+        kwargs = {"mismatched_private": {"chat_id": 100}, "bot_sender": {"is_bot": True},
+                  "shared_edit": {"field": "edited_message", "chat_type": "group"},
+                  "channel_post": {"field": "channel_post", "chat_type": "channel"}}[kind]
+        update = _update(app, text="/start", **kwargs)
+    before = _stored(routed)
+    await app.process_update(update)
+    _assert_silent(routed)
+    assert _stored(routed) == before
+    assert not app.user_data.get(200)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("mode", MODES)
+async def test_private_player_admin_sysadmin_and_sensitive_delivery(routed, tmp_path, monkeypatch, language, mode):
+    env, app, manager = routed, routed.app, routed.manager
+    if mode != "normal":
+        manager.switch(app, mode=mode, actor_user_id=200)
+    db = manager.active
+    for actor in (11, 100, 200):
+        db.set_player_language(actor, language)
+    other_modes = {key: value for key, value in _stored(env).items() if key != mode}
+    await app.process_update(_update(app, actor=11, text="/start"))
+    assert env.transport["send_message"].await_args.kwargs["chat_id"] == 11
+    translate = get_translator(CallbackContext(app, user_id=11), 11)
+    assert env.transport["send_message"].await_args.kwargs["text"] == welcome_intro_text(translate)
+    await app.process_update(_update(app, actor=11, callback="menu:my_country"))
+    assert "Sentinel" in env.transport["edit_message_text"].await_args.kwargs["text"]
+    await app.process_update(_update(app, actor=11, text="/language"))
+    assert env.transport["send_message"].await_args.kwargs["text"] == translate("language", "prompt")
+    await app.process_update(_update(app, actor=11, text="/language", field="edited_message"))
+    assert env.transport["send_message"].await_args.kwargs["text"] == translate("language", "prompt")
+    await app.process_update(_update(app, actor=11, callback=f"language:set:{language}"))
+    assert db.get_player_language(11) == language
+    await app.process_update(_update(app, actor=100, callback="admin:next_move:1"))
+    move = next(value for value in _callbacks(env) if ":confirm:" in value)
+    await app.process_update(_update(app, actor=100, callback=move))
+    assert db.snapshot()["global_variables"]["move_number"] == 2
+
+    _reset_transport(env)
+    await app.process_update(_update(app, callback="sysadmin:database"))
+    call = env.transport["send_document"].await_args.kwargs
+    assert call["chat_id"] == 200
+    assert call["document"].filename == ("database.json" if mode == "normal" else f"{mode}_database.json")
+    assert mode.capitalize() in call["caption"]
+    assert json.loads(call["document"].input_file_content) == db.snapshot()
+    # Delivery failure still uses the existing snapshot fallback and recipient.
+    env.transport["send_document"].side_effect = [TelegramError("offline failure"), True]
+    _reset_transport(env)
+    await app.process_update(_update(app, callback="sysadmin:database"))
+    assert env.transport["send_document"].await_count == 2
+    assert all(call.kwargs["chat_id"] == 200 for call in env.transport["send_document"].await_args_list)
+    env.transport["send_document"].side_effect = None
+
+    audit_path = tmp_path / "offline-audit.log"
+    monkeypatch.setattr(sysadmin_logs, "DEFAULT_AUDIT_LOG_PATH", audit_path)
+    monkeypatch.setattr(sysadmin_logs, "_read_application_logs", lambda: (tmp_path / "app.log", ["app-secret"]))
+    monkeypatch.setenv("ADMIN_IDS", "100")
+    monkeypatch.setenv("SYSADMIN_IDS", "200")
+    for callback, expected in (("sysadmin:env", "ADMIN_IDS=100"),
+                               ("sysadmin:app_logs", "app-secret"),
+                               ("sysadmin:logs", "audit-secret")):
+        audit_path.write_text(json.dumps({"action": "audit-secret"}) + "\n")
+        _reset_transport(env)
+        await app.process_update(_update(app, callback=callback))
+        edited = env.transport["edit_message_text"].await_args.kwargs
+        assert edited["chat_id"] == 200 and expected in edited["text"]
+        env.transport["send_document"].assert_not_awaited()
+    audit_path.write_text(json.dumps({"action": "audit-secret-" + "x" * 3600}) + "\n")
+    monkeypatch.setattr(sysadmin_logs, "_read_application_logs", lambda: (tmp_path / "app.log", ["app-secret-" + "x" * 3600]))
+    monkeypatch.setenv("PC_MODE", "environment-secret-" + "x" * 3600)
+    for callback, expected in (("sysadmin:logs", "audit-secret"), ("sysadmin:app_logs", "app-secret"),
+                               ("sysadmin:env", "environment-secret")):
+        _reset_transport(env)
+        await app.process_update(_update(app, callback=callback))
+        call = env.transport["send_document"].await_args.kwargs
+        assert call["chat_id"] == 200 and expected.encode() in call["document"].input_file_content
+
+    await app.process_update(_update(app, callback="sysadmin:database_delete"))
+    delete = next(value for value in _callbacks(env) if ":confirm:" in value)
+    snapshot = db.snapshot()
+    _reset_transport(env)
+    await app.process_update(_update(app, callback=delete))
+    backup = env.transport["send_document"].await_args.kwargs
+    assert backup["chat_id"] == 200 and json.loads(backup["document"].input_file_content) == snapshot
+    assert db.snapshot()["countries"] == {}
+    assert {key: value for key, value in _stored(env).items() if key != mode} == other_modes
+
+
+@pytest.mark.anyio
+async def test_private_password_text_and_upload_still_work(routed):
+    env, app, db = routed, routed.app, routed.manager.active
+    await app.process_update(_update(app, actor=22, text="/start"))
+    assert not db.is_player_registered(22)
+    await app.process_update(_update(app, actor=22, text="/password registration-secret"))
+    assert db.is_player_registered(22)
+    await app.process_update(_update(app, actor=23, text="/password registration-secret", field="edited_message"))
+    assert db.is_player_registered(23)
+    await app.process_update(_update(app, callback="sysadmin:change_password"))
+    await app.process_update(_update(app, text="new-private-secret"))
+    assert db.get_registration_password() == "new-private-secret"
+    await app.process_update(_update(app, callback="sysadmin:database_upload"))
+    payload = db.snapshot()
+    payload["countries"]["Sentinel"]["resources"]["money"] = 543
+    env.transport["get_file"].return_value = SimpleNamespace(
+        download_as_bytearray=AsyncMock(return_value=bytearray(json.dumps(payload).encode())))
+    await app.process_update(_update(app, document=True))
+    assert db.snapshot()["countries"]["Sentinel"]["resources"]["money"] == 543
+    assert env.transport["send_message"].await_args.kwargs["chat_id"] == 200
+
+
+@pytest.mark.anyio
+async def test_boundary_leaves_internal_notifications_and_jobs_available(routed):
+    env, app = routed, routed.app
+    context = CallbackContext(app)
+    await announcements._alert_sysadmins(context, "offline private notice")
+    assert env.transport["send_message"].await_args.kwargs["chat_id"] == 200
+    callback = AsyncMock()
+    job = app.job_queue.run_once(callback, when=60, user_id=200)
+    await job.run(app)
+    callback.assert_awaited_once()
+
+
+@pytest.mark.anyio
+async def test_private_backup_delivery_failure_keeps_existing_k1_behavior(routed):
+    # F3 must not change the separately tracked K1 reset-on-delivery-failure path.
+    env, app, db = routed, routed.app, routed.manager.active
+    await app.process_update(_update(app, callback="sysadmin:database_delete"))
+    delete = next(value for value in _callbacks(env) if ":confirm:" in value)
+    env.transport["send_document"].side_effect = TelegramError("offline backup failure")
+    await app.process_update(_update(app, callback=delete))
+    assert env.transport["send_document"].await_args.kwargs["chat_id"] == 200
+    assert db.snapshot()["countries"] == {}

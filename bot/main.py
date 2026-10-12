@@ -17,6 +17,7 @@ from telegram.ext import (
     CommandHandler,
     ContextTypes,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 
@@ -47,6 +48,7 @@ from .telegram.common import (
     welcome_intro_text as _welcome_intro_text,
 )
 from .telegram.error_alerts import handle_application_error
+from .telegram.chat_scope import require_private_user_chat
 from .telegram.sysadmin_database import handle_document_message, _sysadmin_panel_markup
 from .telegram.sysadmin_logs import _ensure_app_log_handler
 from .telegram.sysadmin_router import handle_sysadmin_actions
@@ -81,6 +83,7 @@ def build_application(
     application.bot_data["runtime_config"] = runtime
     application.bot_data["database_manager"] = RuntimeDatabaseManager(database, bootstrap_config, runtime)
     application.bot_data["game_logger"] = game_logger
+    application.add_handler(TypeHandler(Update, require_private_user_chat), group=-1)
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("language", language))
     application.add_handler(CommandHandler("password", password))

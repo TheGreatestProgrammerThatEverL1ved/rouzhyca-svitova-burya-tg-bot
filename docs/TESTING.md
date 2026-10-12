@@ -12,6 +12,7 @@ Run from the repository root with the installed Python 3.12 environment:
 
 ```bash
 .venv/bin/python -m pytest -q tests/test_admin_selector_identity.py tests/test_admin_tokens.py tests/test_main_helpers.py
+.venv/bin/python -m pytest -q tests/test_private_chat_boundary.py tests/test_admin_selector_identity.py tests/test_sandbox_role_isolation.py
 .venv/bin/python -m pytest -q tests/test_p0_safety_and_details.py
 .venv/bin/python -m pytest -q tests/test_alpha_campaign_display.py
 .venv/bin/python -m pytest -q tests/test_alpha_resource_losses.py tests/test_alpha_action_delivery.py
@@ -99,6 +100,16 @@ transport; these checks do not contact Telegram.
 `test_p0_safety_and_details.py` checks routed confirmations, Cancel/stale/repeated
 callbacks, current authority, database identity, complete detail navigation and
 mixed-language terminal outcomes including held effects and capped receipts.
+
+`test_private_chat_boundary.py` uses the composed application and real
+`Application.process_update` with fake Telegram transports and temporary databases.
+It verifies silent rejection of shared/missing/mismatched origins before any later
+handler group, all six interactive entrypoints, preserved private confirmations,
+password/configuration isolation and unchanged Normal/Testing/Showcase files.
+Private EN/UK player/Admin/SysAdmin routes, database exports and their delivery
+fallback, deletion backups, inline/document log and environment views, text/import
+workflows, internal notifications and jobs remain covered. The separately tracked
+backup-delivery failure behavior is preserved, not repaired by this boundary.
 
 `test_admin_selector_identity.py` reproduces the old A/K country-deletion collision
 through the real callback route and verifies rejected callbacks preserve snapshots,
