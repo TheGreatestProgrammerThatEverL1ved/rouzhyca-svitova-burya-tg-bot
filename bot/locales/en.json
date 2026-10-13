@@ -1288,7 +1288,7 @@
     "variable_name_required": "Please provide a variable name."
   },
   "welcome": {
-    "intro": "<b>Welcome to the Strategy Bot!</b>\nCoordinate with your allies, negotiate trades, and manage your nation.",
+    "intro": "<b>Welcome to the Svitova Burya Bot!</b>\nThis bot is created for resource management for the game.",
     "registration_hint": "To get started, please register using <code>/password &lt;your_password&gt;</code>."
   },
   "wars": {
