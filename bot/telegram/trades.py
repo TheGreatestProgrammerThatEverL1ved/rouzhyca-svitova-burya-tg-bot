@@ -8,6 +8,8 @@ import time
 from html import escape
 from secrets import token_urlsafe
 from collections import defaultdict
+from datetime import datetime, timedelta
+from math import isfinite
 from typing import Any, Dict, List, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -751,8 +753,32 @@ def reschedule_trade_timeouts(context) -> None:
     for job in context.job_queue.jobs():
         if isinstance(job.data, dict) and "trade_id" in job.data:
             job.schedule_removal()
-    for trade_id, record in manager.active.snapshot().get("trades", {}).items():
-        schedule_trade_timeout(context, trade_id, max(0, record["expires_at"] - time.time()))
+    for entry, (trade_id, record) in enumerate(
+        manager.active.snapshot().get("trades", {}).items(), start=1
+    ):
+        now = time.time()
+        queue_now = datetime.now(context.job_queue.scheduler.timezone)
+        try:
+            # The legacy parser accepts numeric strings but defaults missing expiry
+            # to now. Restoring a timer must never invent a persisted deadline.
+            if not isinstance(record, dict) or isinstance(record["expires_at"], bool):
+                raise ValueError
+            trade = trade_from_record(record)
+            if not isfinite(trade.expires_at):
+                raise ValueError
+            timeout = max(0, trade.expires_at - now)
+            # PTB converts relative seconds to a datetime before adding the job.
+            # Even finite timestamps can exceed timedelta/datetime's range.
+            queue_now + timedelta(seconds=timeout)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            # IDs, values and parser exception text can contain private data.
+            logger.warning(
+                "Skipping timeout for persisted trade entry %d: malformed record or "
+                "missing/invalid/unusable expiry deadline; record left unchanged", entry,
+            )
+            continue
+        # Queue/infrastructure failures remain visible outside record validation.
+        schedule_trade_timeout(context, trade_id, timeout)
 
 
 @serialized_database_update
