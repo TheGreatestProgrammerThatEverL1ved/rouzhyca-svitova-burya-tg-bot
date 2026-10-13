@@ -13,7 +13,7 @@ from bot.presentation import describe_country, paginate_html, paginate_markdown_
 from bot.telegram.country import _active_spirits
 from bot.utils import build_country
 from telegram_html_assertions import assert_telegram_html
-from test_production_1910 import COUNTRY, config, db
+from test_production_1910 import production_campaign_bytes, COUNTRY, config, db
 
 
 main = importlib.import_module("bot.main")

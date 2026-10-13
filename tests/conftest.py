@@ -23,3 +23,26 @@ def isolate_tests_from_developer_environment(monkeypatch: pytest.MonkeyPatch) ->
         monkeypatch.delenv(variable, raising=False)
 
     monkeypatch.setattr("bot.config.load_dotenv", lambda: False)
+
+
+@pytest.fixture(autouse=True)
+def isolate_gameplay_audit_log(tmp_path, monkeypatch):
+    from bot import logging_utils
+
+    path = tmp_path / "audit.log"
+    monkeypatch.setattr(logging_utils, "DEFAULT_AUDIT_LOG_PATH", path)
+    monkeypatch.setattr("bot.telegram.sysadmin_logs.DEFAULT_AUDIT_LOG_PATH", path)
+    logger = logging_utils.get_game_logger()
+    previous_handlers = list(logger.handlers)
+    previous_level, previous_propagate = logger.level, logger.propagate
+    for handler in previous_handlers:
+        logger.removeHandler(handler)
+    yield
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+        if handler not in previous_handlers:
+            handler.close()
+    for handler in previous_handlers:
+        logger.addHandler(handler)
+    logger.setLevel(previous_level)
+    logger.propagate = previous_propagate

@@ -29,11 +29,11 @@ def normalize(text):
     return re.sub(r'\s+', ' ', text).strip()
 
 
-def source_prose(text):
+def source_prose(text, adaptations):
     text = text.split('#### Облік у боті', 1)[0]
     text = re.sub(r'^\*\*(?:Ручна дія \(UK\)|Manual action \(EN\)):\*\* .*\n?', '', text, flags=re.M)
     text = re.sub(r'^Облік у боті: .*\n?', '', text, flags=re.M)
-    for row in ledger('1910_human_readability.csv'):
+    for row in adaptations:
         text = text.replace(row['technical_prose'], row['human_prose'])
     return text.strip()
 
@@ -43,6 +43,9 @@ def verify_full_human_text(text):
     technical = sections((CAMPAIGN / 'COUNTRIES.md').read_text())
     provenance = approved_sections()
     approved = ledger('1910_human_fidelity.csv')
+    # The same five read-only adaptations apply to every section. Read them
+    # once per verification, including each independently mutated document.
+    adaptations = ledger('1910_human_readability.csv')
     keys = [(r['country'], r['heading']) for r in approved]
     assert list(human) == list(technical) == keys
     assert keys == [(r['country'], r['heading']) for r in provenance]
@@ -51,7 +54,7 @@ def verify_full_human_text(text):
         key = row['country'], row['heading']
         # Reviewed original-source evidence remains independent of the human hashes.
         assert digest(technical[key]) == source['canonical_sha256'], key
-        prose = '' if key == INTRO else source_prose(technical[key])
+        prose = '' if key == INTRO else source_prose(technical[key], adaptations)
         assert digest(prose) == row['source_prose_sha256'], key
         assert normalize(prose) in normalize(human[key]), (key, 'lost original prose')
         assert digest(human[key]) == row['human_sha256'], (key, 'changed complete player rule')

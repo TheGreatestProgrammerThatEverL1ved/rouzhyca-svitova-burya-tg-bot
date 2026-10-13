@@ -1,0 +1,4 @@
+-r requirements.txt
+# Optional process workers; plain pytest still runs serially.
+pytest-xdist==3.8.0
+execnet==2.1.2

@@ -49,16 +49,47 @@ def config():
     return BotConfig(bot_token='offline-test', **payload())
 
 
-@pytest.fixture
-def db(tmp_path, config):
-    database = Database(path=tmp_path / 'production.json', remote_mirror=None)
+@pytest.fixture(scope='session')
+def production_campaign_bytes(tmp_path_factory):
+    # Build through the real APIs once. Share only immutable bytes; every test
+    # loads its own file, Database, lock and fresh configuration.
+    config = BotConfig(bot_token='offline-test', **payload())
+    path = tmp_path_factory.mktemp('production-template') / 'production.json'
+    database = Database(path=path, remote_mirror=None)
     assert initialise_from_config(config, database) == 'applied'
     database.add_admin(90)
     database.commit(lambda state: state['sysadmins'].append(91))
     for i, country in enumerate(NAMES, 1):
         database.register_player(i)
         database.add_player_country(i, country)
-    return database
+    return path.read_bytes()
+
+
+@pytest.fixture
+def db(tmp_path, config, production_campaign_bytes):
+    path = tmp_path / 'production.json'
+    path.write_bytes(production_campaign_bytes)
+    return Database(path=path, remote_mirror=None)
+
+
+def test_production_fixture_matches_fresh_setup_and_keeps_independent_state(
+    tmp_path, config, db, production_campaign_bytes
+):
+    fresh = Database(path=tmp_path / 'fresh.json', remote_mirror=None)
+    assert initialise_from_config(config, fresh) == 'applied'
+    fresh.add_admin(90)
+    fresh.commit(lambda state: state['sysadmins'].append(91))
+    for actor, country in enumerate(NAMES, 1):
+        fresh.register_player(actor)
+        fresh.add_player_country(actor, country)
+    assert db.snapshot() == fresh.snapshot()
+    assert db.path.read_bytes() == fresh.path.read_bytes() == production_campaign_bytes
+    db.update_global({'fixture_isolation_probe': 123})
+    other_path = tmp_path / 'other.json'
+    other_path.write_bytes(production_campaign_bytes)
+    other = Database(path=other_path, remote_mirror=None)
+    assert other.snapshot() == fresh.snapshot()
+    assert other.path.read_bytes() == production_campaign_bytes
 
 
 def decision(slug, number):

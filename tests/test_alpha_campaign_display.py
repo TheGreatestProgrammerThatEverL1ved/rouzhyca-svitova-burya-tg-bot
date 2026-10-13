@@ -27,7 +27,7 @@ from bot.telegram.approval_presentation import approval_summary
 from bot.telegram.branch_presentation import branch_summary, target_summary
 from bot.telegram.common import get_translator
 from bot.utils import build_country
-from test_production_1910 import config, db, funded, decision, COUNTRY, NAMES, payload
+from test_production_1910 import production_campaign_bytes, config, db, funded, decision, COUNTRY, NAMES, payload
 
 
 def context(db, config):

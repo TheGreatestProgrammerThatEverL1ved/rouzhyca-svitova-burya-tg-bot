@@ -16,7 +16,7 @@ from bot.telegram.resolution_notifications import notify_resolution, notificatio
 from bot.telegram.common import get_translator
 from telegram_html_assertions import assert_telegram_html
 from test_alpha_campaign_display import context, query
-from test_production_1910 import config, db, funded, COUNTRY, NAMES, decision, request, use
+from test_production_1910 import production_campaign_bytes, config, db, funded, COUNTRY, NAMES, decision, request, use
 from test_deferred_decision_association import save_trigger, action
 
 

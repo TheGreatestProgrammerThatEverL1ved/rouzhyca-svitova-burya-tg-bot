@@ -1,14 +1,63 @@
 # Testing and diagnostics
 
 All automated checks are hermetic: temporary local files, fake Telegram transports
-and fake mirrors. `tests/conftest.py` removes R2 environment variables and disables
-dotenv loading. Direct diagnostic/test helpers must explicitly use
+and fake mirrors. `tests/conftest.py` removes R2 environment variables, disables
+dotenv loading, redirects the default gameplay audit log to each test's temporary
+directory and restores its logger handlers/level afterward. Direct diagnostic/test
+helpers must explicitly use
 `Database(..., remote_mirror=None)` on isolated paths. Never point checks at the
 active Normal/Testing database or use developer credentials.
 
 ## Focused and full checks
 
 Run from the repository root with the installed Python 3.12 environment:
+
+### Daily Core, independent Edge and complete suite
+
+```bash
+.venv/bin/python -m pytest -q -m core
+.venv/bin/python -m pytest -q -m edge
+.venv/bin/python -m pytest -q
+.venv/bin/python scripts/check_test_modes.py
+```
+
+Core covers current startup/polling/webhook and restart timers, private-chat
+authorization, Admin/SysAdmin access, real 1910 uploads in all modes and EN/UK,
+country ownership, atomic persistence and fake R2 recovery/mirroring,
+Normal/Testing/Showcase switching and isolation, representative economy/trades,
+Decisions/approvals/Spirits/Triggers, and language/keyboard/presentation contracts.
+It includes representative rejection, rollback and known-bug cases. Edge keeps
+the remaining negative and failure matrices, legacy compatibility, oversized
+delivery, whole-system diagnostics and exhaustive campaign/document fidelity.
+Core is the daily feedback loop; the complete suite remains the release gate.
+
+The `core_tests` manifest in `pytest.ini` accepts a module, an unparametrized
+test node ID (all its parameter cases), or an exact parameter node ID. Explicit
+`@pytest.mark.core` / `@pytest.mark.edge` takes precedence over the manifest;
+marking a case with both is a collection error. The repository-root collection
+hook assigns every unlisted discovered test to Edge, including new parameter
+cases. No test escapes both modes. Review the appropriate Core smoke coverage when adding a feature or
+regression; a new test in an already selected module joins Core automatically.
+Exact parameter entries deliberately select representative variants and must
+stay synchronized with their IDs. The collection-only checker verifies the real
+disjoint union and rejects stale/duplicate manifest entries. Plain pytest keeps
+running everything; `-m 'core or edge'` selects the same complete suite.
+
+Core has 706 cases; Edge has 2,425. Measured Core runs take 56–58 seconds
+serially. Optional four-worker Core takes about 18 seconds; complete worker runs
+take about 102–105 seconds. Install developer-only workers to use them:
+
+```bash
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+```
+
+Plain pytest remains serial. The serial Core, Edge and complete commands require
+no worker installation. Use the fixed, validated pool instead of assuming
+arbitrary process counts are safe. Measurements, the per-module inventory, fixture costs
+and consolidation evidence are in [TEST_SUITE](TEST_SUITE.md). Use focused paths
+while editing as before:
 
 ```bash
 .venv/bin/python scripts/check_documentation.py
