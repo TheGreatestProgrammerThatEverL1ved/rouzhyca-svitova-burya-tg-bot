@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import asyncio
 import io
 import json
 import logging
@@ -11,7 +12,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
 from telegram.constants import ParseMode
-from telegram.error import TelegramError
+from telegram.error import BadRequest, NetworkError, TelegramError
 from telegram.ext import ContextTypes
 
 from ..config import BotConfig
@@ -85,13 +86,22 @@ async def handle_document_message(update: Update, context: ContextTypes.DEFAULT_
         _clear_sysadmin_state(context)
         return
     try:
-        file = await context.bot.get_file(document.file_id)
-        payload_bytes = await file.download_as_bytearray()
+        payload_bytes = await _download_database_document(context, document.file_id)
+    except Exception as exc:
+        _log_upload_failure("download", exc, committed=False)
+        await message.reply_text(translate(
+            "sysadmin_panel", "database_upload_not_applied", stage="download",
+            default="Database upload was not applied (stage: {stage}). The active database is unchanged. Check the file or logs before retrying.",
+        ))
+        await _render_sysadmin_database_upload_prompt(context, translate, state)
+        return
+    try:
         payload_text = payload_bytes.decode("utf-8")
         snapshot = json.loads(payload_text)
         if not isinstance(snapshot, dict):
             raise ValueError("Snapshot must be a JSON object")
-    except json.JSONDecodeError:
+    except ValueError as exc:
+        _log_upload_failure("parse", exc, committed=False)
         await message.reply_text(
             translate(
                 "sysadmin_panel",
@@ -101,55 +111,107 @@ async def handle_document_message(update: Update, context: ContextTypes.DEFAULT_
         )
         await _render_sysadmin_database_upload_prompt(context, translate, state)
         return
-    except ValueError:
+    except Exception as exc:
+        _log_upload_failure("parse", exc, committed=False)
         await message.reply_text(
             translate(
                 "sysadmin_panel",
-                "database_upload_invalid",
-                default="The uploaded file does not contain valid JSON.",
-            )
-        )
-        await _render_sysadmin_database_upload_prompt(context, translate, state)
-        return
-    except Exception:
-        logger.exception("Failed to parse uploaded database snapshot", exc_info=True)
-        await message.reply_text(
-            translate(
-                "sysadmin_panel",
-                "database_upload_failed",
-                default="Unable to process the uploaded database file. Please try again.",
+                "database_upload_not_applied", stage="parse",
+                default="Database upload was not applied (stage: {stage}). The active database is unchanged. Check the file or logs before retrying.",
             )
         )
         await _render_sysadmin_database_upload_prompt(context, translate, state)
         return
     try:
         db.replace_data(snapshot, event_mode="recovery")
-        _refresh_application_cache(context, config, db)
-        if manager is not None:
-            manager.replaced(context.application)
-            manager.refresh_session(context)
-            reschedule_trade_timeouts(context)
-    except Exception:
-        logger.exception("Failed to replace database from uploaded snapshot", exc_info=True)
+    except Exception as exc:
+        _log_upload_failure("replace", exc, committed=False)
         await message.reply_text(
             translate(
                 "sysadmin_panel",
-                "database_upload_failed",
-                default="Unable to process the uploaded database file. Please try again.",
+                "database_upload_not_applied", stage="replace",
+                default="Database upload was not applied (stage: {stage}). The active database is unchanged. Check the file or logs before retrying.",
             )
         )
         await _render_sysadmin_database_upload_prompt(context, translate, state)
         return
-    confirmation = translate(
-        "sysadmin_panel",
-        "database_upload_success",
-        default="Database upload applied successfully.",
-    )
+    # Local replacement is authoritative. Consume the upload before any fallible
+    # refresh or Telegram delivery, so a committed import cannot become a retry.
     _clear_sysadmin_state(context)
-    await message.reply_text(
-        confirmation,
-        reply_markup=_sysadmin_panel_markup(db, translate),
-    )
+    failed_stages = []
+    if manager is not None:
+        try:
+            manager.replaced(context.application)
+        except Exception as exc:
+            _log_upload_failure("publication", exc, committed=True)
+            failed_stages.append("publication")
+    try:
+        _refresh_application_cache(context, config, db)
+    except Exception as exc:
+        _log_upload_failure("cache", exc, committed=True)
+        failed_stages.append("cache")
+    if manager is not None:
+        try:
+            manager.refresh_session(context)
+        except Exception as exc:
+            _log_upload_failure("session", exc, committed=True)
+            failed_stages.append("session")
+        try:
+            reschedule_trade_timeouts(context)
+        except Exception as exc:
+            _log_upload_failure("timers", exc, committed=True)
+            failed_stages.append("timers")
+    if failed_stages:
+        confirmation = translate(
+            "sysadmin_panel", "database_upload_applied_warning",
+            stage=", ".join(failed_stages),
+            default="Database upload was applied and saved, but runtime refresh failed (stage: {stage}). Do not upload again. Check the logs before continuing.",
+        )
+    else:
+        confirmation = translate(
+            "sysadmin_panel", "database_upload_success",
+            default="Database upload applied successfully.",
+        )
+    try:
+        await message.reply_text(confirmation, reply_markup=_sysadmin_panel_markup(db, translate))
+    except Exception as exc:
+        _log_upload_failure("response", exc, committed=True)
+        # A keyboard/rendering failure or one failed send must not report that
+        # replacement failed. A plain status is safe even if acknowledgement was lost.
+        try:
+            await message.reply_text(confirmation)
+        except Exception as retry_exc:
+            _log_upload_failure("response", retry_exc, committed=True)
+
+
+def _log_upload_failure(stage: str, exc: Exception, *, committed: bool) -> None:
+    # Validator/transport exception messages may contain imported values, names
+    # or credentials. Log only controlled stage codes and the exception class.
+    logger.error("Database upload stage=%s committed=%s error_type=%s",
+                 stage, committed, type(exc).__name__)
+
+
+async def _download_database_document(context, file_id: str) -> bytearray:
+    # Retrieval is read-only and safe to retry. Parsing and destructive snapshot
+    # replacement stay outside the loop and execute at most once.
+    for attempt in range(3):
+        stage = "get_file"
+        try:
+            file = await context.bot.get_file(
+                file_id, read_timeout=30, connect_timeout=10, pool_timeout=10,
+            )
+            stage = "download"
+            return await file.download_as_bytearray(
+                read_timeout=30, connect_timeout=10, pool_timeout=10,
+            )
+        except BadRequest:
+            raise
+        except NetworkError as exc:
+            _log_upload_failure(stage, exc, committed=False)
+            if attempt == 2:
+                raise
+            await asyncio.sleep(0.5 * (attempt + 1))
+    raise AssertionError("Unreachable download retry state")
 
 
 async def _render_sysadmin_panel(query, translate: Translator, db: Database) -> None:

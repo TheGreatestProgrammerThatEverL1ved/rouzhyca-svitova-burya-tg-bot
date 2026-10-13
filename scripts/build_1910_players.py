@@ -21,6 +21,7 @@ from bot.domain.ownership import player_controls_country
 
 SOURCE = ROOT / "docs/Games/Third-Svitova-Burya-1910/database.json"
 DESTINATION = SOURCE.with_name("database_with_players.json")
+INITIAL_OPERATORS = [934702427, 5641868146, 1889552167]
 ASSIGNMENTS = {
     "Австро-Угорщина": (1039134643, 1061195714),
     "Бельгія": (1420378001, 2024226468),
@@ -54,6 +55,10 @@ def build_populated_database() -> dict:
 
     language = baseline["settings"]["default_language"]
     expected = deepcopy(baseline)
+    expected["admins"] = INITIAL_OPERATORS.copy()
+    expected["sysadmins"] = INITIAL_OPERATORS.copy()
+    expected["settings"]["registration_password_required"] = False
+    expected["settings"]["registration_password"] = ""
     for country, roster in ASSIGNMENTS.items():
         expected["countries"][country]["players"] = sorted(roster)
         for user_id in roster:
@@ -69,13 +74,20 @@ def build_populated_database() -> dict:
         if db.snapshot() != baseline or path.read_bytes() != source_bytes:
             raise ValueError("Baseline changes during canonical reload")
         with db.batch_update():
+            def initial_controls(data):
+                data["admins"] = INITIAL_OPERATORS.copy()
+                data["sysadmins"] = INITIAL_OPERATORS.copy()
+                data["settings"]["registration_password_required"] = False
+                data["settings"]["registration_password"] = ""
+
+            db.update(initial_controls)
             for country, roster in ASSIGNMENTS.items():
                 for user_id in roster:
                     db.register_player(user_id)
                     db.add_player_country(user_id, country)
         populated = db.snapshot()
         if populated != expected:
-            raise ValueError("Unexpected changes outside registered ownership and reverse rosters")
+            raise ValueError("Unexpected changes outside ownership and initial operator/registration controls")
         persisted = path.read_bytes()
         reloaded = Database(path=path, remote_mirror=None, default_language=language)
         if reloaded.snapshot() != populated or path.read_bytes() != persisted:
@@ -84,7 +96,7 @@ def build_populated_database() -> dict:
             for user_id in roster:
                 if not player_controls_country(reloaded.snapshot(), user_id, country):
                     raise ValueError("Registered country access failed")
-    # Keep source key order so the artifact diff contains only ownership changes.
+    # Keep source key order so the artifact diff exposes the authorized changes.
     return expected
 
 

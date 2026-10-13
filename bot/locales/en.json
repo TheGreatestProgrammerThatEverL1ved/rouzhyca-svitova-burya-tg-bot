@@ -1138,6 +1138,8 @@
     "database_upload": "⬆️ Upload database",
     "database_upload_expired": "Database upload session expired. Please reopen the SysAdmin panel.",
     "database_upload_failed": "Unable to process the uploaded database file. Please try again.",
+    "database_upload_not_applied": "Database upload was not applied (stage: {stage}). The active database is unchanged. Check the file or logs before retrying.",
+    "database_upload_applied_warning": "Database upload was applied and saved, but runtime refresh failed (stage: {stage}). Do not upload again. Check the logs before continuing.",
     "database_upload_invalid": "The uploaded file does not contain valid JSON.",
     "database_upload_prompt": "⬆️ Upload a database snapshot.\n\nSend a database JSON file as a document to replace the current data.",
     "database_upload_success": "Database upload applied successfully.",

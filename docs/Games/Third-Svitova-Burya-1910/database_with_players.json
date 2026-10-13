@@ -1172,8 +1172,16 @@
     "event_fact_id": 0,
     "trade_completion_id": 0
   },
-  "admins": [],
-  "sysadmins": [],
+  "admins": [
+    934702427,
+    5641868146,
+    1889552167
+  ],
+  "sysadmins": [
+    934702427,
+    5641868146,
+    1889552167
+  ],
   "tradable_resources": [
     "money",
     "steel",
@@ -1183,7 +1191,7 @@
   ],
   "settings": {
     "registration_password": "",
-    "registration_password_required": true,
+    "registration_password_required": false,
     "enable_i18n": true,
     "default_language": "uk",
     "pending_trade_broadcasts": []

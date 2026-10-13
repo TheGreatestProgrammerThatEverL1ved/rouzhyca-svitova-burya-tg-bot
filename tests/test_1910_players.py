@@ -11,7 +11,7 @@ from bot.config import BotConfig
 from bot.database import Database
 from bot.domain.ownership import player_controls_country
 from bot.i18n import I18nManager
-from scripts.build_1910_players import ASSIGNMENTS, DESTINATION, ROOT, SOURCE, build_populated_database
+from scripts.build_1910_players import ASSIGNMENTS, DESTINATION, INITIAL_OPERATORS, ROOT, SOURCE, build_populated_database
 from telegram_html_assertions import assert_telegram_html
 
 main = importlib.import_module("bot.main")
@@ -27,9 +27,17 @@ def test_populated_snapshot_reproduces_preserves_all_other_fields_and_reloads(tm
     assert build_populated_database() == populated == build_populated_database()
     assert artifact_bytes == (json.dumps(populated, ensure_ascii=False, indent=2) + "\n").encode()
     assert len(populated["players"]) == 33
+    assert populated["admins"] == populated["sysadmins"] == [934702427, 5641868146, 1889552167]
+    assert populated["admins"] == INITIAL_OPERATORS
+    assert populated["settings"]["registration_password_required"] is False
+    assert populated["settings"]["registration_password"] == ""
     assert sum(len(roster) for roster in ASSIGNMENTS.values()) == 33
     restored = deepcopy(populated)
     restored["players"] = {}
+    for key in ("admins", "sysadmins"):
+        restored[key] = baseline[key]
+    for key in ("registration_password", "registration_password_required"):
+        restored["settings"][key] = baseline["settings"][key]
     for country, record in restored["countries"].items():
         assert record["players"] == sorted(ASSIGNMENTS.get(country, ()))
         record["players"] = []

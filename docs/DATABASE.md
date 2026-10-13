@@ -216,22 +216,46 @@ copies the pristine campaign baseline and adds exactly the 33 supplied Telegram
 IDs and country relationships. New records are registered, omit personal names
 and usernames, and include the canonical language default (`uk`). Both canonical
 player ownership and sorted reverse country rosters are populated. All other
-fields, definitions and state values remain identical to the player-free baseline;
+campaign fields, definitions and state values remain identical to the player-free baseline;
 the two countries without supplied players keep empty rosters.
+
+This is a **complete fresh-game snapshot**, suitable for manual SysAdmin →
+Database Upload, rather than an ownership overlay for a progressed campaign.
+Its initial `admins` and `sysadmins` are both
+`[934702427, 5641868146, 1889552167]`; registration password requirement is `false`
+and password is empty. These are JSON-owned defaults that the operator can change
+through existing bot controls. The pristine `database.json` remains unchanged.
 
 Reproduce or check it offline from the repository root:
 
 ```bash
 .venv/bin/python scripts/build_1910_players.py --write
 .venv/bin/python scripts/build_1910_players.py
-.venv/bin/python -m pytest -q tests/test_1910_players.py
+.venv/bin/python -m pytest -q tests/test_1910_players.py tests/test_1910_upload.py
 ```
 
 The builder uses the existing registration/ownership APIs on temporary files with
-`remote_mirror=None`, verifies complete state preservation and reload/access,
+`remote_mirror=None`, verifies all fields except the explicitly listed ownership,
+role and registration-control changes, plus reload/access,
 and writes only the fixed separate documentation artifact when `--write` is
 specified. It never selects, initializes or replaces Normal, Testing or Showcase.
 This artifact does not authorize live import, R2 upload, deployment or merge.
+
+Upload retrieves the document with up to three attempts for transient Telegram
+network failures (30-second read, 10-second connect/pool timeouts; 0.5/1-second
+retry delays). Permanent BadRequest errors are not retried. JSON parsing and
+`replace_data(..., event_mode="recovery")` run once after download. Recovery
+changes fact coverage/counter cutovers as documented above; it does not initialize
+opening effects or replay gameplay. A failed download or replacement reports that
+the active database is unchanged; malformed JSON is rejected. These failures retain
+the upload session. After commit,
+the upload session is consumed before runtime refresh or Telegram delivery.
+Publication invalidates old sessions/caches and timer generations before its
+i18n refresh; later refresh/timer failures report **applied and saved**, with a
+do-not-upload-again instruction. Response failure attempts one plain status
+fallback; a total Telegram outage can prevent delivery even though import is saved.
+Logs include stage, committed status and exception class without exception text,
+imported values, file IDs or credentials.
 
 ## Countries and ownership
 

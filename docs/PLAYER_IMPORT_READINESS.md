@@ -8,6 +8,18 @@ operator storage policy and cutover authorization remain unverified.
 proof of an import into the active Normal database. No live procedure is implied
 by this document.
 
+The complete fresh-game `database_with_players.json` has a separate preparation
+contract: 33 registered players, initial operator roles and password-free
+registration, without campaign progression. It is suitable for manually replacing
+an entire fresh campaign through SysAdmin → Database Upload; it cannot preserve
+a progressed campaign as an assignment overlay. See [DATABASE](DATABASE.md#separate-1910-player-snapshot).
+Offline routed tests prove its import, retained operator access and local restart.
+The reported upload failure at deployed `47c994e8` on 2026-10-13 was a Telegram
+`get_file` read timeout before download/parsing/replacement. The original handler
+reproduces the generic failure with an injected `TimedOut`; retrieval now has
+bounded network retries and explicit timeouts. This evidence does not establish
+live Telegram availability or perform the operator's upload.
+
 ## Storage and lifecycle evidence
 
 All paths are repository-relative. Runtime paths resolve from the repository,

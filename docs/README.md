@@ -40,7 +40,8 @@ mechanics. The tracked [1910 baseline](Games/Third-Svitova-Burya-1910/database.j
 is generated offline from the accepted bootstrap, without players/progression.
 Testing has its own committed [player-free 1910 seed](../data/seeds/testing.json);
 Showcase has its own [fictional seed](../data/seeds/showcase.json). The separate [player-populated snapshot](Games/Third-Svitova-Burya-1910/database_with_players.json)
-adds 33 registered IDs in 16 countries without campaign progression. The three
+adds 33 registered IDs in 16 countries without campaign progression, with initial
+operator roles and password-free registration defaults. The three
 mutable runtime databases are independent and Git-ignored; see DATABASE for paths.
 The 1910 template does not authorize or automatically perform a Normal replacement.
 Live data initialization and any further Goal D work remain separately authorized.
@@ -56,7 +57,7 @@ Live data initialization and any further Goal D work remain separately authorize
 | Trades, signatures and restart expiry | [trade service](../bot/application/trades.py), [trade workflow](../bot/telegram/trades.py) | `tests/test_trade_startup.py`, `tests/test_showcase_trades.py` |
 | Admin selectors and cap edits | [admin_common.py](../bot/telegram/admin_common.py), [cap service](../bot/application/resource_caps.py) | `tests/test_admin_selector_identity.py`, `tests/test_resource_cap_safety.py` |
 | Full country-source fidelity and current inventory | [RECONCILIATION](Games/Third-Svitova-Burya-1910/RECONCILIATION.md), [bootstrap](../bot/campaign_bootstrap.py) | `tests/test_1910_documentation.py`, `tests/test_1910_human_rulebook.py`, `tests/test_production_1910.py` |
-| Player snapshot versus future live import | [DATABASE](DATABASE.md#separate-1910-player-snapshot), [PLAYER_IMPORT_READINESS](PLAYER_IMPORT_READINESS.md) | `scripts/build_1910_players.py`, `tests/test_1910_players.py` |
+| Complete player snapshot, routed upload and future live import | [DATABASE](DATABASE.md#separate-1910-player-snapshot), [PLAYER_IMPORT_READINESS](PLAYER_IMPORT_READINESS.md) | `scripts/build_1910_players.py`, `tests/test_1910_players.py`, `tests/test_1910_upload.py` |
 
 [TESTING](TESTING.md) supplies executable validation commands. The configured
 1910 inventory is **18 countries / 202 Decisions / 38 Spirits / 16 Triggers /

@@ -26,7 +26,7 @@ Run from the repository root with the installed Python 3.12 environment:
 .venv/bin/python scripts/build_1910_baseline.py
 .venv/bin/python scripts/build_testing_seed.py
 .venv/bin/python scripts/build_1910_players.py
-.venv/bin/python -m pytest -q tests/test_1910_players.py
+.venv/bin/python -m pytest -q tests/test_1910_players.py tests/test_1910_upload.py
 .venv/bin/python -m pytest -q tests/test_testing_seed.py
 .venv/bin/python -m pytest -q tests/test_1910_documentation.py tests/test_1910_human_rulebook.py
 .venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
@@ -220,6 +220,19 @@ best effort when Telegram is unavailable. Actionable notices follow all broad
 announcements, including when trade announcement persistence fails.
 
 ## Testing, Showcase and baseline acceptance
+
+`test_1910_players.py` reproduces the complete tracked player snapshot, verifies
+exact operator roles/registration controls and all 33 ownership/language records,
+and compares every unrelated field with the pristine source. `test_1910_upload.py`
+imports its actual bytes through the composed PTB dispatcher in all three modes,
+with accepted campaign configuration, fake Telegram and temporary local storage.
+It checks reverse rosters, all initial SysAdmins' routed access, password-free
+registration, both language selectors and every player's country menu,
+reload/composed restart, session/timer invalidation and absence of game effects.
+Failure injection covers the reported `get_file` TimedOut, download retry/exhaustion,
+permanent transport errors, malformed JSON/UTF-8/object shape, schema/save rejection,
+post-commit cache/publication/session/timer failures and response delivery/rendering.
+Sanitized diagnostics and consumed committed uploads prevent destructive retries.
 
 `test_testing_seed.py` checks every accepted definition/starting value, byte
 reproduction with contaminated bootstrap config, zero player/controller/role/secret

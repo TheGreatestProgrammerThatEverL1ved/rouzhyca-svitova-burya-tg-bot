@@ -169,7 +169,6 @@ class RuntimeDatabaseManager:
         # old database across publication, including its awaited notifications.
         self.active = target
         self.runtime.database = target
-        self.runtime.refresh_i18n()
         application.bot_data["db"] = target
         for key in ("resource_caps", "tradable_resources", "locale_overrides", "text_overrides", "resource_emojis"):
             application.bot_data.pop(key, None)
@@ -177,6 +176,9 @@ class RuntimeDatabaseManager:
         self.changed_at = time.time()
         for session in getattr(application, "user_data", {}).values():
             session.clear()
+        # Invalidate old identities/timers even if a presentation refresh fails
+        # after a committed replacement.
+        self.runtime.refresh_i18n()
 
     def refresh_session(self, context) -> None:
         session = getattr(context, "user_data", None)
