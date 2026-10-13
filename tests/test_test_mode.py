@@ -49,7 +49,8 @@ def _environment(tmp_path, language="en", *, accepted=False, mirror=None):
                                   "i18n": runtime.i18n, "database_manager": manager},
                                   user_data={11: {}, 91: {}})
     bot = SimpleNamespace(send_message=AsyncMock(), edit_message_text=AsyncMock())
-    job_queue = SimpleNamespace(run_once=Mock(), jobs=Mock(return_value=()))
+    job_queue = SimpleNamespace(run_once=Mock(), jobs=Mock(return_value=()),
+                                scheduler=SimpleNamespace(timezone=timezone.utc))
     contexts = {actor: SimpleNamespace(application=application, user_data=session,
                                       bot=bot, job_queue=job_queue)
                 for actor, session in application.user_data.items()}
@@ -484,7 +485,9 @@ def test_trade_timers_are_replaced_and_bound_to_active_generation(tmp_path):
     context.job_queue.jobs.return_value = (old_job, unrelated)
     manager.switch(app, testing=True, actor_user_id=91)
     # A colliding ID must acquire the Testing generation, never retain the Normal timer.
-    manager.testing.commit(lambda state: state["trades"].update({"same-id": {"expires_at": 0}}))
+    manager.testing.commit(lambda state: state["trades"].update({"same-id": {
+        "trade_id": "same-id", "from_country": "A", "to_country": "B", "expires_at": 0,
+    }}))
     trades.reschedule_trade_timeouts(context)
     old_job.schedule_removal.assert_called_once()
     unrelated.schedule_removal.assert_not_called()
