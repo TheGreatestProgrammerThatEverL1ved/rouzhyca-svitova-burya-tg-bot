@@ -100,7 +100,11 @@ def test_database_uses_injected_storage_for_restore_and_sync(tmp_path):
     database = Database(path=path, remote_mirror=storage)
     database.update_global({"tension": 2})
 
-    assert storage.downloads == [(R2_DB_KEY, path)]
+    assert len(storage.downloads) == 1
+    key, candidate = storage.downloads[0]
+    assert key == R2_DB_KEY
+    assert candidate != path and candidate.parent.parent == path.parent
+    assert not candidate.parent.exists()
     assert database.wait_for_remote(1)
     assert storage.uploads[-1][0]["global_variables"]["tension"] == 2
     assert storage.uploads[-1][1] == R2_DB_KEY

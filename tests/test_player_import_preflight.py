@@ -280,7 +280,7 @@ def fake_r2(monkeypatch):
 
 
 @pytest.mark.parametrize("remote", ["stale", "corrupt", "missing", "forbidden", "network"])
-def test_normal_startup_fake_r2_restore_has_no_freshness_or_schema_gate(tmp_path, fake_r2, remote):
+def test_normal_startup_fake_r2_validates_without_freshness_arbitration(tmp_path, fake_r2, remote):
     config, local = _normal(tmp_path)
     old = local.path.read_bytes()
     local.add_player_country(11, "Франція")
@@ -296,13 +296,9 @@ def test_normal_startup_fake_r2_restore_has_no_freshness_or_schema_gate(tmp_path
         Path(filename).write_bytes(old if remote == "stale" else b"{invalid-json")
 
     client.download_file.side_effect = download
-    if remote == "corrupt":
-        with pytest.raises(json.JSONDecodeError):
-            Database(path=local.path, remote_mirror=storage)
-        assert local.path.read_bytes() == b"{invalid-json"  # Download replaced good local bytes first.
-        return
     restored = Database(path=local.path, remote_mirror=storage)
     try:
+        assert restored.recovered_from_local is (remote == "corrupt")
         assert initialise_from_config(config, restored) == "already_applied"
         if remote == "stale":
             assert restored.path.read_bytes() == old and not restored.snapshot()["players"]

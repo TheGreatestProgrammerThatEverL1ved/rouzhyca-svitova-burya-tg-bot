@@ -20,6 +20,7 @@ Run from the repository root with the installed Python 3.12 environment:
 .venv/bin/python -m pytest -q tests/test_decision_selection_privacy.py tests/test_application_services.py tests/test_structured_conditions.py tests/test_decision_history_moves.py
 .venv/bin/python -m pytest -q tests/test_resolution_foreign_conditions.py tests/test_resolutions.py tests/test_decision_branches.py tests/test_decision_approvals.py tests/test_decision_target_slots.py tests/test_triggers.py tests/test_trigger_sources.py
 .venv/bin/python -m pytest -q tests/test_showcase_mode.py tests/test_campaign_baselines.py
+.venv/bin/python -m pytest -q tests/test_r2_recovery.py tests/test_r2_storage.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_remote_mirroring.py tests/test_campaign_bootstrap.py
 .venv/bin/python scripts/build_1910_baseline.py
 .venv/bin/python scripts/build_testing_seed.py
 .venv/bin/python -m pytest -q tests/test_testing_seed.py
@@ -80,6 +81,15 @@ assert len(loaded.campaign_bootstrap.countries) == 18
 print('Tracked JSON parses; config loads without rewriting')
 PYCODE
 ```
+
+`test_r2_recovery.py` exercises composed application startup with mocked R2
+clients and temporary databases. It covers valid/legacy restore, malformed and
+semantically rejected snapshots with valid/missing/invalid local sources, repeated
+restart, exact ownership/history/fact/receipt preservation, unchanged sandbox
+files, missing objects/network fallback, prefix/legacy keys, path aliases,
+interrupted downloads/writes, fsync/replacement failures and temporary cleanup.
+Later deliberate commits still mirror normally. These tests contact no R2 or
+Telegram services.
 
 For documentation migrations also resolve all relative Markdown links from each
 file's directory, verify named headings/anchors, search the entire tracked tree

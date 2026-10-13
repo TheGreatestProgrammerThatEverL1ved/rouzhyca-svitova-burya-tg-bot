@@ -11,7 +11,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional, Protocol
+from typing import Any, Callable, Dict, Optional, Protocol
 
 
 logger = logging.getLogger(__name__)
@@ -26,6 +26,10 @@ class RemoteMirror(Protocol):
     def download_to_file(self, key: str, path: Path) -> bool: ...
 
     def upload_file(self, path: Path, key: str) -> bool: ...
+
+
+class RemoteRestoreError(RuntimeError):
+    """An invalid remote snapshot has no verified local recovery source."""
 
 
 @dataclass
@@ -378,47 +382,94 @@ class JsonStore:
         self.path = path
         self.remote_mirror = remote_mirror
         self.remote_key = remote_key
+        self.recovered_from_local = False
         self._lock = threading.RLock()
         self._remote_worker = (
             RemoteUploadWorker(remote_mirror, remote_key) if remote_mirror else None
         )
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
-    def restore(self) -> bool:
+    def restore(self, *, validate: Optional[Callable[[Dict[str, Any]], Any]] = None) -> bool:
         if not self.remote_mirror:
             return False
+        self.recovered_from_local = False
+        self._check_restore_target()
+        # Private sibling storage avoids fixed .tmp aliases and keeps replacement
+        # on the same filesystem. Mirrors never receive the live database path.
+        with tempfile.TemporaryDirectory(dir=self.path.parent, prefix=".restore-") as directory:
+            candidate = Path(directory) / "candidate.json"
+            try:
+                restored = self.remote_mirror.download_to_file(self.remote_key, candidate)
+            except Exception as exc:
+                logger.warning("Remote restore unavailable (%s); continuing locally",
+                               type(exc).__name__)
+                return False
+            if not restored:
+                logger.info("Remote restore unavailable; continuing with local data at %s", self.path)
+                return False
+            try:
+                self._check_restore_file(candidate)
+                payload = self._read(candidate)
+                if validate is not None:
+                    validate(payload)
+            except Exception as exc:
+                # Validation errors may contain private state; log only their type.
+                logger.warning("Rejected invalid remote snapshot (%s) for key %s",
+                               type(exc).__name__, self.remote_key)
+                return self._recover_local(validate, reason="Invalid remote snapshot")
+            try:
+                self._check_restore_target()
+                with candidate.open("rb") as handle:
+                    os.fsync(handle.fileno())
+                candidate.replace(self.path)
+            except OSError as exc:
+                logger.warning("Remote snapshot installation failed (%s)",
+                               type(exc).__name__)
+                return self._recover_local(validate, reason="Remote snapshot installation failed")
+            logger.info("Restored validated JSON store from remote key %s into %s",
+                        self.remote_key, self.path)
+            return True
+
+    def _recover_local(self, validate: Optional[Callable[[Dict[str, Any]], Any]], *, reason: str) -> bool:
         try:
-            restored = self.remote_mirror.download_to_file(self.remote_key, self.path)
-            if restored:
-                logger.info(
-                    "Restored JSON store from remote key %s into %s",
-                    self.remote_key,
-                    self.path,
-                )
-            else:
-                logger.info(
-                    "Remote restore unavailable; continuing with local data at %s",
-                    self.path,
-                )
-            return restored
-        except Exception:
-            logger.exception(
-                "Remote restore failed; falling back to local data at %s",
-                self.path,
-            )
-            return False
+            self._check_restore_target()
+            local = self._read(self.path)
+            if validate is not None:
+                validate(local)
+        except Exception as exc:
+            message = f"{reason} and no valid local database; refusing startup"
+            logger.error("%s (%s)", message, type(exc).__name__)
+            raise RemoteRestoreError(message) from None
+        self.recovered_from_local = True
+        logger.warning("%s; preserving verified local database at %s", reason, self.path)
+        return False
+
+    @staticmethod
+    def _check_restore_file(path: Path) -> None:
+        if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1:
+            raise ValueError("Restore storage must be an unlinked regular file")
+
+    def _check_restore_target(self) -> None:
+        if any(path.is_symlink() for path in (self.path, *self.path.parents)):
+            raise ValueError("Restore storage must not use symlinks")
+        if self.path.exists():
+            self._check_restore_file(self.path)
+
+    @staticmethod
+    def _read(path: Path) -> Dict[str, Any]:
+        with path.open("r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+        if not isinstance(payload, dict):
+            raise ValueError("JSON store root must be an object")
+        return payload
 
     def load(self) -> Optional[Dict[str, Any]]:
         with self._lock:
             if not self.path.exists():
                 return None
-            with self.path.open("r", encoding="utf-8") as handle:
-                payload = json.load(handle)
-            if not isinstance(payload, dict):
-                raise ValueError("JSON store root must be an object")
-            return payload
+            return self._read(self.path)
 
-    def save(self, payload: Dict[str, Any]) -> None:
+    def save(self, payload: Dict[str, Any], *, mirror: bool = True) -> None:
         with self._lock:
             descriptor, temporary_name = tempfile.mkstemp(
                 dir=self.path.parent,
@@ -435,7 +486,8 @@ class JsonStore:
             except BaseException:
                 temporary_path.unlink(missing_ok=True)
                 raise
-            self._queue_mirror()
+            if mirror:
+                self._queue_mirror()
 
     def wait_for_remote(self, timeout: float) -> bool:
         if self._remote_worker is None:

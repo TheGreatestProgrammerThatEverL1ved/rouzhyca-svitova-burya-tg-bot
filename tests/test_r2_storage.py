@@ -157,3 +157,22 @@ def test_r2_forbidden_upload_falls_back_to_local_file(monkeypatch, tmp_path):
 
     assert storage.upload_file(source, "data/database.json") is False
     assert source.read_text(encoding="utf-8") == '{"committed": true}'
+
+
+def test_r2_download_does_not_follow_preexisting_fixed_temporary_symlink(monkeypatch, tmp_path):
+    storage, client = _storage(monkeypatch)
+    destination = tmp_path / "database.json"
+    victim = tmp_path / "protected.json"
+    victim.write_bytes(b"protected")
+    fixed_temporary = destination.with_suffix(".json.tmp")
+    fixed_temporary.symlink_to(victim)
+
+    def download(_bucket, _key, target):
+        Path(target).write_bytes(b'{"remote": true}')
+
+    client.download_file.side_effect = download
+    assert storage.download_to_file("data/database.json", destination)
+    assert victim.read_bytes() == b"protected"
+    assert fixed_temporary.is_symlink()
+    assert destination.read_bytes() == b'{"remote": true}'
+    assert not list(tmp_path.glob(".r2-download-*"))

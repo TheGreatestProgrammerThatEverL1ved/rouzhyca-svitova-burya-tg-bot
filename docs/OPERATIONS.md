@@ -33,8 +33,31 @@ Optional: `R2_ENDPOINT_URL`, `R2_REGION` (default `auto`), `R2_PREFIX` for deplo
 isolation. Normal database key is `data/database.json`; audit key is
 `logs/audit.log`, each beneath the prefix if supplied.
 
-Normal startup attempts remote restore if configured/object exists. Each later
-local atomic commit queues an immutable snapshot for asynchronous upload.
+Normal startup attempts remote restore if configured/object exists. It downloads
+into private temporary storage on the local filesystem and checks JSON/object
+shape plus the existing Database load normalization/validation before atomic
+replacement. Supported legacy migrations still apply; validation never executes
+gameplay effects. Prefix handling and the legacy leading-slash object-key fallback
+are retained.
+
+An invalid remote snapshot (including malformed JSON or rejected database state)
+is discarded. If the local database passes the same load validation, startup
+continues from it and preserves its bytes, including formatting. Load repairs
+remain in memory and startup skips configuration/role bootstrap writes for that
+recovery. If no valid local database exists, startup fails clearly rather than
+initializing an empty campaign. A failed atomic installation similarly requires a
+verified local fallback. Missing objects, access/network failures and disabled R2
+retain the existing local fallback and legitimate fresh initialization behavior.
+Temporary downloads are cleaned up on success, failure and handled interruption;
+linked restore targets are rejected. Forced process termination can leave an
+unused temporary directory, but cannot install partially downloaded bytes.
+
+Recovery decisions are logged without database contents. Restore and its local
+legacy migration do not upload or repair the remote database object. The next
+ordinary gameplay/admin commit still uses the existing asynchronous mirror;
+there is no new freshness arbitration or historical backup policy.
+
+Each later local atomic commit queues an immutable snapshot for asynchronous upload.
 Rapid commits coalesce to the latest pending snapshot; uploads serialize so an
 older generation cannot overwrite a newer uploaded one. Intermediate burst states
 may never upload. Dirty snapshots retry with capped backoff and bounded storage.

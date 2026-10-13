@@ -69,8 +69,10 @@ replacement also invalidates sessions and reschedules timers. General database
 **Delete** still clears game data; use the mode-specific **Reset** to restore a
 pristine campaign.
 
-No existing runtime file is copied, overwritten or migrated by this change.
-Normal R2 behavior is retained. Sandbox databases, baselines and backups always
+Sandbox creation does not copy, overwrite or migrate existing runtime files.
+Normal R2 restore validates a private candidate before replacement; invalid remote
+state requires a verified local fallback or startup fails. See
+[OPERATIONS](OPERATIONS.md) for the byte-preserving recovery policy. Sandbox databases, baselines and backups always
 use `remote_mirror=None`, so no R2 discovery, restore or worker is created for
 them. Shared audit events explicitly identify `normal`, `testing` or `showcase`;
 audit logs may still mirror to their separate existing R2 log object.

@@ -351,7 +351,7 @@ class DatabaseNormalizer:
             }
         return wars
 
-    def normalize(self, data: Dict[str, Any]) -> tuple[Dict[str, Any], bool, bool]:
+    def normalize(self, data: Dict[str, Any], *, log_warnings: bool = True) -> tuple[Dict[str, Any], bool, bool]:
         self._forced_write = False
         pending_write = False
         countries = data.get("countries")
@@ -698,8 +698,9 @@ class DatabaseNormalizer:
         )
         if ownership.changed:
             pending_write = True
-        for warning in ownership.warnings:
-            logger.warning("Ownership migration: %s", warning)
+        if log_warnings:
+            for warning in ownership.warnings:
+                logger.warning("Ownership migration: %s", warning)
         countries = data.get("countries")
         if isinstance(countries, dict):
             for entry in countries.values():

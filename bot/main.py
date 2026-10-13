@@ -66,9 +66,13 @@ def build_application(
     bootstrap_config = config.copy(deep=True)
     database = Database(default_language=config.default_language, enable_i18n=config.enable_i18n)
     runtime = RuntimeConfig(config, database, i18n_manager)
-    runtime.initialise()
-    initialise_from_config(config, database)
-    _bootstrap_roles_from_env(config, database)
+    if database.recovered_from_local:
+        # A verified local recovery source must not be rewritten by bootstrap.
+        runtime.refresh_i18n()
+    else:
+        runtime.initialise()
+        initialise_from_config(config, database)
+        _bootstrap_roles_from_env(config, database)
     application = (
         ApplicationBuilder()
         .token(config.bot_token)

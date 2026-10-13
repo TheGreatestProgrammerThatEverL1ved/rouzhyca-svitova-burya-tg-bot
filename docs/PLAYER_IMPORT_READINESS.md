@@ -27,8 +27,11 @@ Counter coverage starts complete. These inventories describe pristine sources,
 not an inspected live campaign; runtime definitions can have authorized edits.
 
 [`build_application`](../bot/main.py) creates Normal first. `Database` discovers
-R2 unless explicitly disabled, restores **before** loading/normalizing local JSON,
-then runtime settings, campaign initialization and role bootstrap run.
+R2 unless explicitly disabled. K2 now validates an isolated remote candidate
+through the existing load boundary before replacing local JSON. Invalid remote
+state requires a verified local fallback or startup fails. A verified fallback
+preserves local bytes and skips startup bootstrap writes; ordinary startup still
+initializes runtime settings, campaign definitions and roles as before.
 [`initialise_campaign`](../bot/campaign_bootstrap.py) atomically installs only
 when no receipt/campaign evidence exists: matching receipt returns
 `already_applied`; mismatched receipt or existing state prevents replacement.
@@ -160,10 +163,12 @@ and rollback also require explicit current authorization; none was executed here
    Git cannot restore private player state. Reconcile any post-import gameplay
    separately before rollback so it is not silently discarded.
 
-Pre-existing risks reproduced with a fake R2 client: an older valid object replaces
-a newer local assignment snapshot; corrupt JSON replaces the good local file
-before loading fails. Missing object, AccessDenied and transport exception retain
-the local snapshot. Local atomic save is authoritative; asynchronous uploads
+The original audit reproduced both stale remote replacement and corrupt JSON
+overwriting the good local file before load failure. K2 fixes the corruption path:
+invalid remote bytes cannot replace a verified local database, and startup fails
+if neither source is valid. Older valid remote objects still replace newer local
+assignments; freshness arbitration remains outside K2. Missing object, AccessDenied
+and transport exception retain the existing local fallback. Local atomic save is authoritative; asynchronous uploads
 serialize/coalesce/retry only within their worker. R2 is one latest object, not a
 backup catalog. External retention, host durability and current Production
 convergence remain unverified. See [OPERATIONS](OPERATIONS.md).

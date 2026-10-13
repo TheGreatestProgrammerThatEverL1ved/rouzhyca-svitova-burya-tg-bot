@@ -161,10 +161,19 @@ class Database:
             remote_mirror=self.remote_mirror,
             remote_key=remote_key,
         )
-        self._store.restore()
+        restored = self._store.restore(
+            validate=lambda data: self._normalize_loaded_data(data, log_warnings=False)
+        )
+        self.recovered_from_local = self._store.recovered_from_local
         self._data = self._load()
         if self._pending_write_after_load:
-            self._write()
+            # Corruption recovery must retain the verified local bytes. Legacy
+            # repairs remain in memory until an ordinary gameplay/admin commit.
+            if not self.recovered_from_local:
+                if restored:
+                    self._store.save(self._data, mirror=False)
+                else:
+                    self._write()
             self._pending_write_after_load = False
 
     # ------------------------------------------------------------------
@@ -181,15 +190,22 @@ class Database:
         data = self._store.load()
         if data is None:
             raise RuntimeError("JSON store disappeared while loading")
-        from .campaign_bootstrap import campaign_evidence
-        seen_campaign = bool(campaign_evidence(data))
-        data, pending_write, had_tradable_resources_key = self._normalizer.normalize(data)
-        if seen_campaign and not data.get("campaign_bootstrap_receipt") and not data.get("campaign_state_seen"):
-            data["campaign_state_seen"] = True
-            pending_write = True
+        data, pending_write, had_tradable_resources_key = self._normalize_loaded_data(data)
         self._had_tradable_resources_key = had_tradable_resources_key
         self._pending_write_after_load = pending_write
         return data
+
+    def _normalize_loaded_data(self, data: Dict[str, Any], *, log_warnings: bool = True) -> tuple[Dict[str, Any], bool, bool]:
+        """Validate and migrate decoded state in memory, without persistence/effects."""
+        from .campaign_bootstrap import campaign_evidence
+        seen_campaign = bool(campaign_evidence(data))
+        data, pending_write, had_tradable_resources_key = self._normalizer.normalize(
+            data, log_warnings=log_warnings
+        )
+        if seen_campaign and not data.get("campaign_bootstrap_receipt") and not data.get("campaign_state_seen"):
+            data["campaign_state_seen"] = True
+            pending_write = True
+        return data, pending_write, had_tradable_resources_key
 
     def _write(self) -> None:
         self._store.save(self._data)
