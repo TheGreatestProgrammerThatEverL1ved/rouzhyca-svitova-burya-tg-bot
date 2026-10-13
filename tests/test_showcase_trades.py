@@ -65,7 +65,8 @@ def showcase(tmp_path, monkeypatch, language):
         record(kwargs["text"], kwargs)
         edits.append(kwargs)
 
-    def schedule(callback, *, when, data):
+    def schedule(callback, *, when, data, job_kwargs):
+        assert job_kwargs == {"misfire_grace_time": None}
         job = SimpleNamespace(callback=callback, when=when, data=data, schedule_removal=Mock())
         jobs.append(job)
         return job

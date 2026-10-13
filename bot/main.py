@@ -104,6 +104,8 @@ def build_application(
 
 async def post_init(application) -> None:
     logger.info("Bot initialised with username %s", (await application.bot.get_me()).username)
+    # Both PTB runners invoke this hook before starting the JobQueue.
+    trade_workflow.reschedule_trade_timeouts(application.context_types.context(application))
 
 
 async def post_shutdown(application) -> None:

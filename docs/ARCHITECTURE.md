@@ -41,7 +41,13 @@ Registered updates and trade timers serialize with switches, including awaited
 notifications. Services are built per request. Publishing a DB also updates
 `RuntimeConfig.database`, refreshes i18n, clears derived caches/sessions and
 increments a generation. Old callbacks and generation-bound timers fail safely;
-active pending trades are rescheduled. Every restart selects Normal.
+active pending trades are rescheduled. Every restart selects Normal. The shared
+polling/webhook `post_init` hook restores its persisted pending trade timers using
+their original deadlines, with overdue trades queued for immediate processing.
+Scheduling only reads state; the generation-guarded timeout service removes each
+expired trade once and updates its saved notifications.
+Trade timeout jobs allow late execution so updater startup delays cannot discard
+an overdue expiry through the scheduler's default misfire grace period.
 
 Normal uses `data/database.json`, optionally restored/mirrored by R2. Testing is
 persistent local-only storage beside it, with an independent baseline and reset

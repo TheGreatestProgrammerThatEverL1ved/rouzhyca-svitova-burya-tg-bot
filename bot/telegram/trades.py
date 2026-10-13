@@ -737,7 +737,11 @@ def schedule_trade_timeout(context, trade_id: str, timeout: float) -> None:
     manager = database_manager(context)
     if manager is not None:
         data["database_generation"] = manager.generation
-    context.job_queue.run_once(trade_timeout_job, when=timeout, data=data)
+    # PTB starts its updater before the queue; expiry must survive that delay.
+    context.job_queue.run_once(
+        trade_timeout_job, when=timeout, data=data,
+        job_kwargs={"misfire_grace_time": None},
+    )
 
 
 def reschedule_trade_timeouts(context) -> None:
