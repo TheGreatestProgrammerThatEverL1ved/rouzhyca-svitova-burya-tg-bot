@@ -24,9 +24,6 @@ and manual consequences; an entry's presence does not imply that every clause is
 automatic. The bot manages resources/formalized state and reusable responses;
 humans decide combat, map, diplomacy, independence and other contextual outcomes.
 
-Goal B is the independently accepted campaign synchronization checkpoint
-(**PASS**, `ce0e81203d4f24678bc1dac2e2453c1a15e9e96b`). Goal C consolidates these
-sources and corrects presentation while preserving that implementation baseline.
 Accepted sign/cap corrections have been applied directly to the dossier. The
 complete historical prose, with later confirmed corrections, is preserved beside
 labelled current accounting notes for every Decision. Compact configured display
@@ -34,7 +31,10 @@ text is checked separately from complete rulebook content. The runtime bundle
 is an initializer, not a second editable rulebook.
 
 A validated pristine [database baseline](database.json) is now generated from the
-accepted bootstrap for future Production preparation. It preserves the current
+accepted bootstrap for future Production preparation. A separate
+[player-populated snapshot](database_with_players.json) adds 33 registered
+IDs in 16 countries; it is an offline artifact, distinct from ignored Normal state.
+The clean baseline preserves the current
 inventory, stable IDs and one-time initialization semantics, with no players,
 credentials or fabricated history. Provenance and reproducible validation are in
 [DATABASE](../../DATABASE.md); separately authorized initialization/recovery and

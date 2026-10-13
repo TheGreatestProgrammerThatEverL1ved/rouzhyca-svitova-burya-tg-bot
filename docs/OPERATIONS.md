@@ -81,7 +81,9 @@ stream with a mode tag; database isolation is not a separate audit-log policy.
 
 SysAdmin download exports the **active** DB; check the visible mode first.
 Authorized upload validates/replaces that active snapshot through existing atomic
-boundaries. Database deletion uses confirmation and backup. Preserve the full
+boundaries. Database deletion requires confirmation bound to the active database and a
+complete backup successfully prepared and delivered before clearing state. A
+backup failure aborts deletion; retry requires a new confirmation. Preserve the full
 snapshot: definitions, ownership, histories, coverage, receipts and counters are
 part of state, not disposable balances. Do not clear initialization metadata to
 force a campaign import. Recovery/import cutovers prevent repairs from becoming
@@ -121,7 +123,9 @@ See [DATABASE](DATABASE.md) for every path and
 The tracked `docs/Games/Third-Svitova-Burya-1910/database.json` was generated
 without live data; it is a pristine campaign template. It cannot recover existing
 players, histories or progress. Use a complete private live backup for that.
-This goal performs no live restoration, deployment or player import.
+Checking or generating the template performs no live restoration, deployment
+or player import. The separate `database_with_players.json` contains registered
+assignments; it also remains an offline artifact until a separately authorized cutover.
 
 For a separately authorized fresh initialization or destructive campaign restart:
 
@@ -161,6 +165,19 @@ operator exports/backups independently, verify remote convergence before planned
 restarts, and inspect both sources before recovery. A missing/unavailable R2 object
 and missing local file can lead to fresh bootstrap; that is not evidence of a
 successful live recovery.
+
+## Trade deadlines after restart
+
+Startup always selects Normal and restores pending trades from its loaded state,
+including a validated R2 restore or local fallback. The shared polling/webhook
+`post_init` hook schedules each original `expires_at` deadline; overdue offers
+are queued immediately. Delayed JobQueue startup does not discard those jobs.
+Scheduling transfers no resources and creates no gameplay facts. The normal
+serialized, generation-guarded expiry service removes each offer once and updates
+its saved notifications; stale jobs cannot expire another mode's trade.
+Testing/Showcase pending trades resume when that mode is selected. Reopening a
+sandbox does not extend its deadlines. See `tests/test_trade_startup.py` and
+`tests/test_showcase_trades.py` for hermetic startup/reload/mode coverage.
 
 ## Logs and diagnostics
 

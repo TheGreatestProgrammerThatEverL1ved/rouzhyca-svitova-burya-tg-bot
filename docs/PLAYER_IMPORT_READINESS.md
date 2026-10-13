@@ -1,10 +1,12 @@
 # Production database and player-import readiness
 
-Offline audit of `features-for-1910`, source HEAD `5f573d3`, on 2026-10-09.
-**HOLD for starting the actual CSV import.** The temporary-database checks pass;
-Production contents, current authoritative snapshot, CSV and operator cutover
-authorization are unavailable. No live Telegram/Heroku/R2 operation or player
-import was performed. Changes are limited to tests and documentation.
+This is an offline import preflight and operator procedure, updated for the
+current source artifacts and recovery boundaries. Actual Normal/R2 contents,
+operator storage policy and cutover authorization remain unverified.
+**HOLD for a live import.** A separately authorized, tracked
+[33-player snapshot](DATABASE.md#separate-1910-player-snapshot) exists; it is not
+proof of an import into the active Normal database. No live procedure is implied
+by this document.
 
 ## Storage and lifecycle evidence
 
@@ -13,14 +15,14 @@ not the launch directory. [DATABASE](DATABASE.md) describes the full schema.
 
 | Mode | Mutable, Git-ignored runtime | Version-controlled source | Inventory: countries / Decisions / Spirits / Triggers / Deals |
 | --- | --- | --- | --- |
-| Normal | `data/database.json` | `docs/Games/Third-Svitova-Burya-1910/database.json` (template) | 18 / 202 / 38 / 15 / 9 |
-| Testing | `data/testing_database.json` | `data/seeds/testing.json` | 18 / 202 / 38 / 15 / 9 |
-| Showcase | `data/showcase_database.json` | `data/seeds/showcase.json` | 6 / 18 / 7 / 10 / 12 |
+| Normal | `data/database.json` | `docs/Games/Third-Svitova-Burya-1910/database.json` (template) | 18 / 202 / 38 / 16 / 9 |
+| Testing | `data/testing_database.json` | `data/seeds/testing.json` | 18 / 202 / 38 / 16 / 9 |
+| Showcase | `data/showcase_database.json` | `data/seeds/showcase.json` | 6 / 18 / 7 / 11 / 12 |
 
 Normal actually initializes from the accepted `config.json` bootstrap, not by
 copying the tracked template. Both 1910 sources currently have SHA-256
-`7fadc075d6fd929e5042cb4f11dab9f50a21d22fe36e78982bb88791b3e52e33`
-and receipt `svitova-burya-1910:v1`; Showcase has receipt `wizarding-showcase:v1`.
+`b124805ed24cc8bddb2b8dc349634843cfc6078f6c94a1586ed6186a65020d50`
+and receipt `svitova-burya-1910:v1`; Showcase has receipt `hogwarts-showcase-v2`.
 All three sources have move 1, zero progression, no opening rewards/facts,
 players, controllers, roles, password, pending work or consumed Decisions.
 Counter coverage starts complete. These inventories describe pristine sources,
@@ -44,12 +46,12 @@ resume unchanged, including Testing when its seed is unavailable. Testing starts
 with password requirement enabled and an empty password; Showcase disables the
 requirement. An empty password alone does not enforce a registration barrier.
 Both use `remote_mirror=None`, without discovery, restore or upload workers.
-Two synthetic probes also reproduce a later credential boundary: the first
+Synthetic probes protect an existing credential boundary: the first
 unregistered `/start` in Testing can populate its empty password from shared
 bootstrap configuration or `REGISTRATION_PASSWORD`. Initial seed sanitation
 therefore does not guarantee continued credential independence. Configure and
 verify explicit Testing registration controls before using it for rehearsal;
-this pre-existing fallback behavior was not changed in the audit.
+seed sanitation does not remove this fallback.
 
 Switching is serialized with handlers/timers, changes generation, clears sessions
 and derived caches, refreshes preferences and rebinds trade timers. Restart selects
@@ -67,7 +69,7 @@ filename-selected environment. It uses `event_mode="recovery"`, marks fact cover
 incomplete and resets counter cursors/remainders. Therefore ordinary SysAdmin JSON
 upload cannot satisfy an ownership-only, unchanged-game-state import. Delete
 clears gameplay while retaining roles/settings; deletion now aborts if its backup
-cannot be prepared or delivered (K1 correction after this audit). Neither
+cannot be prepared or delivered (K1). Neither
 operation is part of this import procedure.
 
 ## Ownership contract and CSV validation
@@ -84,7 +86,8 @@ additions; it rechecks authority and calls `Database.add_player_country`.
 `replace_all`/`replace_player_countries` require an explicit complete replacement
 set. Compatibility `assign_player` replaces **all** countries with one and must
 not be called once per CSV row. `batch_update` supports one atomic batch with
-rollback. No CSV parser/import command is implemented by this audit.
+rollback. There is no general CSV import command; the fixed-assignment offline player
+snapshot builder is a separate preparation tool.
 
 | Input or invariant | Required later validation / behavior |
 | --- | --- |
@@ -173,19 +176,14 @@ serialize/coalesce/retry only within their worker. R2 is one latest object, not 
 backup catalog. External retention, host durability and current Production
 convergence remain unverified. See [OPERATIONS](OPERATIONS.md).
 
-## Validation evidence
+## Offline validation
 
-Run with Python 3.12.3, temporary DB paths, no dotenv/developer R2 credentials,
-fake Telegram and fake storage. Added
-[`test_player_import_preflight.py`](../tests/test_player_import_preflight.py)
-checks all three accepted sources, sandbox reset/backups/restart/isolation,
-synthetic many-to-many ownership, registration/menu authorization, ignored names,
-complete non-ownership comparison, batch atomic failure, preserve/recovery
-coverage differences, five remote restore outcomes and the two registration
-password fallback sources.
-
-Final focused acceptance: **374 passed in 43.65s**, including all **16** new
-preflight cases. Reproduce the selection:
+Run with Python 3.12, temporary DB paths, no dotenv/developer R2 credentials,
+fake Telegram and fake storage. `test_player_import_preflight.py` checks pristine
+sources, sandbox reset/backups/restart/isolation, many-to-many ownership,
+registration/menu access, unchanged non-ownership state, atomic failure,
+preserve/recovery coverage differences and password fallback. R2 candidate
+validation and deletion backup gates have dedicated tests in TESTING.
 
 ```bash
 .venv/bin/python -m pytest -q \
@@ -198,34 +196,17 @@ preflight cases. Reproduce the selection:
   tests/test_remote_mirroring.py tests/test_r2_storage.py
 ```
 
-Full `.venv/bin/python -m pytest -q`: **2,275 passed in 445.56s**. That run collected
-before the two final credential probes were added. Final
-`.venv/bin/python -m pytest -q tests/test_player_import_preflight.py`:
-**16 passed in 7.83s**, including both added probes; no production code changed
-between these runs. The final 374-case selection above also passed after the
-credential probes were added.
-`compileall -q bot scripts tests`, changed-document relative link resolution and
-`git diff --check`: PASS.
+Also run the baseline, Testing seed and player snapshot verifiers without
+`--write`, then full pytest and compileall as documented in [TESTING](TESTING.md).
+Source verification does not inspect live contents or certify infrastructure.
 
-Both `scripts/build_1910_baseline.py` and `scripts/build_testing_seed.py` were run
-without `--write`: PASS, identical documented checksum and 18/202/38/15/9 inventory.
-No source dataset was regenerated. The focused suites cover campaign bootstrap,
-seed validation, all six mode transitions, reset failures/path aliases, active
-import/export, ownership compatibility/concurrency, registration, stale player
-menus, local persistence failure and asynchronous R2 behavior. The full suite is
-the broader hermetic gate; it does not certify live infrastructure or real delivery.
+## Separately authorized import scope
 
-## Proposed next small goal
-
-```text
-/goal
-Import the supplied private CSV country-to-Telegram-ID assignments into the
-operator-identified current 1910 Normal snapshot. Ignore all CSV names. First
-produce a private validation/edge diff and resolve country mappings, duplicate,
-conflict and registration policies. Back up the full authoritative snapshot;
-preserve roles and all non-ownership data; verify normalization, menu access,
-atomic persistence, idempotency and rollback on copies. Perform the separately
-authorized cutover only after R2 restore/convergence controls are proven. Do not
-replace campaign definitions, initialize opening effects, commit private IDs,
-deploy or merge. Report checksums/results privately and stop for review.
-```
+Before importing any supplied assignments into an operator-identified current
+Normal snapshot, validate the exact country/ID relationships and registration
+policy on a private copy. Use the backup, state-preservation, idempotency,
+convergence and rollback gates above. The tracked player snapshot can be reviewed
+as input; it cannot replace a progressed campaign while preserving its state.
+Do not run an import, initialize opening effects, deploy or merge from this
+procedure alone. Final production preparation and cutover follow separately
+reviewed roadmap tasks.

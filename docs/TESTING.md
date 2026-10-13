@@ -11,6 +11,7 @@ active Normal/Testing database or use developer credentials.
 Run from the repository root with the installed Python 3.12 environment:
 
 ```bash
+.venv/bin/python scripts/check_documentation.py
 .venv/bin/python -m pytest -q tests/test_admin_selector_identity.py tests/test_admin_tokens.py tests/test_main_helpers.py
 .venv/bin/python -m pytest -q tests/test_private_chat_boundary.py tests/test_admin_selector_identity.py tests/test_sandbox_role_isolation.py
 .venv/bin/python -m pytest -q tests/test_p0_safety_and_details.py
@@ -20,9 +21,12 @@ Run from the repository root with the installed Python 3.12 environment:
 .venv/bin/python -m pytest -q tests/test_decision_selection_privacy.py tests/test_application_services.py tests/test_structured_conditions.py tests/test_decision_history_moves.py
 .venv/bin/python -m pytest -q tests/test_resolution_foreign_conditions.py tests/test_resolutions.py tests/test_decision_branches.py tests/test_decision_approvals.py tests/test_decision_target_slots.py tests/test_triggers.py tests/test_trigger_sources.py
 .venv/bin/python -m pytest -q tests/test_showcase_mode.py tests/test_campaign_baselines.py
+.venv/bin/python -m pytest -q tests/test_trade_startup.py tests/test_database_delete_backup.py
 .venv/bin/python -m pytest -q tests/test_r2_recovery.py tests/test_r2_storage.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_remote_mirroring.py tests/test_campaign_bootstrap.py
 .venv/bin/python scripts/build_1910_baseline.py
 .venv/bin/python scripts/build_testing_seed.py
+.venv/bin/python scripts/build_1910_players.py
+.venv/bin/python -m pytest -q tests/test_1910_players.py
 .venv/bin/python -m pytest -q tests/test_testing_seed.py
 .venv/bin/python -m pytest -q tests/test_1910_documentation.py tests/test_1910_human_rulebook.py
 .venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
@@ -36,7 +40,9 @@ Select relevant tests while editing, then run the full suite for substantial
 changes. Production source-fidelity tests protect exact configured country/Decision/
 Spirit display text, inventory/IDs and accepted behavior. The complete canonical
 dossier has a separate gate in `test_1910_documentation.py`: all 354 historical
-sections, five historical correction overlays plus two user-approved annotations after `525afc3`, 202 complete accounting bundles,
+sections, five historical correction overlays plus two user-approved annotations after `525afc3`,
+R3 eligibility/contribution timing and R5.1/R5.2 automation explanations,
+202 complete accounting bundles,
 manual instructions, both general rulebooks and campaign links/headings. The three
 `tests/fixtures/1910_*_fidelity.csv` ledgers distinguish full source prose from
 compact bot descriptions. Numeric and narrative deletion probes retain headings
@@ -91,11 +97,17 @@ interrupted downloads/writes, fsync/replacement failures and temporary cleanup.
 Later deliberate commits still mirror normally. These tests contact no R2 or
 Telegram services.
 
-For documentation migrations also resolve all relative Markdown links from each
-file's directory, verify named headings/anchors, search the entire tracked tree
+`scripts/check_documentation.py` checks internal links, heading anchors and explicit
+source/test file references in every tracked Markdown document, without loading
+configuration or runtime storage. It does not check external URLs, ignored runtime
+files, command semantics or campaign rules; use the offline artifact verifiers,
+fidelity tests and implementation review for those.
+
+For documentation changes also search the entire tracked tree
 for old paths, classify ambiguity markers and inspect stale rule values in context.
-Compare config structurally against the accepted checkpoint: only named campaign
-presentation fields may differ for text-only cleanup. Never replace a broad
+For documentation-only cleanup, verify configuration and campaign artifacts
+are unchanged; source-fidelity fixtures must also retain their reviewed content.
+Never replace a broad
 behavior gate with a grep-only check. Finish with `git diff --check`.
 
 Markdown campaign text enters `render_markdown_html` as raw Markdown. Its
@@ -111,6 +123,12 @@ transport; these checks do not contact Telegram.
 `test_p0_safety_and_details.py` checks routed confirmations, Cancel/stale/repeated
 callbacks, current authority, database identity, complete detail navigation and
 mixed-language terminal outcomes including held effects and capped receipts.
+
+`test_trade_startup.py` checks composed `post_init` registration, unchanged pending
+state/file bytes during scheduling, original/overdue deadlines, updater delays,
+exactly-once expiry, saved EN/UK notification edits, local and restored snapshots,
+reload, all three modes, overlapping IDs and stale-generation rejection. It uses
+fake Telegram/R2 transports and temporary paths.
 
 `test_private_chat_boundary.py` uses the composed application and real
 `Application.process_update` with fake Telegram transports and temporary databases.

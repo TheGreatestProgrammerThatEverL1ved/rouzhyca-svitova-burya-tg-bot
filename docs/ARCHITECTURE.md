@@ -34,6 +34,26 @@ Callback data and stored drafts never establish chat identity. Scheduled jobs,
 internal services and bot-to-user notifications do not pass through this ingress
 guard. Keep every interactive handler after the guard.
 
+## R10 correction boundaries
+
+The F1–F5 and K1/K2 corrections preserve these implemented boundaries:
+
+| Boundary | Implementation | Regression evidence |
+| --- | --- | --- |
+| Sandbox roles never change shared deployment authority | `bot/telegram/sysadmin_roles.py` | `tests/test_sandbox_role_isolation.py` |
+| Admin selectors cannot reuse an old token for another identity | `bot/telegram/admin_common.py`, `bot/telegram/admin_decisions.py` | `tests/test_admin_selector_identity.py` |
+| Interactive ingress requires the acting user's private chat | `bot/telegram/chat_scope.py`, `bot/main.py` | `tests/test_private_chat_boundary.py` |
+| Cap ratios and computed limits are safe; policy and balance enforcement commit together | `bot/domain/economy.py`, `bot/application/resource_caps.py` | `tests/test_resource_cap_safety.py` |
+| Restart restores pending trade deadlines without replaying transfers | `bot/main.py`, `bot/telegram/trades.py` | `tests/test_trade_startup.py` |
+| K1: Delete aborts unless its complete backup is prepared and delivered | `bot/telegram/sysadmin_database.py` | `tests/test_database_delete_backup.py` |
+| K2: R2 candidates validate before atomic local replacement | `bot/persistence.py`, `bot/database.py` | `tests/test_r2_recovery.py` |
+
+Selector tokens use process-wide issuance, with only current namespace mappings
+retained. Resetting a selector/panel cannot make an old token name a new object.
+Decision edit/remove choices retain the stable ID and revision, rather than using
+the display number alone. Runtime guards reject pre-startup/old-mode callbacks;
+mutation-time authority and definition checks remain required.
+
 ## Runtime databases and initialization
 
 `RuntimeDatabaseManager` owns Normal, lazily loaded Testing/Showcase and the active DB.

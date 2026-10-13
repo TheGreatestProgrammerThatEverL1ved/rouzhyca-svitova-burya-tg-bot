@@ -107,6 +107,9 @@ Run focused tests during important changes and the appropriate broader hermetic
 suite before completion. Protect material success, rejection, reload,
 compatibility, atomic failure, permission and idempotency/concurrency paths.
 Do not weaken valid tests to pass a change. Inspect the final diff for drift and
-report only validation actually run; name anything unverified. See
+report only validation actually run; name anything unverified.
+Use [the documentation index](docs/README.md) to locate implementation and
+fidelity tests; [roadmap #223](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/223)
+tracks separately authorized phases, not permission to begin them. See
 [TESTING](docs/TESTING.md) for entrypoints. Stop when the authorized goal and its
 acceptance evidence are satisfied.

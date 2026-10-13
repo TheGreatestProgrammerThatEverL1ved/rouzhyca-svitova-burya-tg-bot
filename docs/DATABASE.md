@@ -20,6 +20,9 @@ directory. Runtime sandbox paths are siblings of that Normal path.
 | `docs/Games/Third-Svitova-Burya-1910/database.json` | Reproducible clean 1910 campaign baseline | Explicitly tracked; never an automatic live backup |
 | `docs/Games/Third-Svitova-Burya-1910/database_with_players.json` | Separate 1910 snapshot with 33 registered players in 16 countries | Explicitly tracked; offline review artifact, no runtime import |
 
+Normal is the runtime mode, not evidence of a finalized Production import or
+release. Final Goal D / R12 generation and live cutover remain separate tasks.
+
 Startup always chooses Normal. Testing and Showcase load lazily; subsequent
 entry and local restart retain each database's own progress, ownership, roles,
 language preferences and overrides. Testing initializes from the validated
@@ -84,11 +87,9 @@ are described in [SHOWCASE](SHOWCASE.md).
 
 ## 1910 baseline provenance and safety
 
-No appropriate pristine Production snapshot existed in the inspected worktree:
-`data/` contained audit logs, and the existing sample/fixtures were not complete
-1910 starting state. The tracked campaign baseline was **generated**, using the
-accepted `config.json` bootstrap at source HEAD `7e66b7a`, an isolated temporary
-`Database(..., remote_mirror=None)`, and the ordinary one-time initialization
+The tracked campaign baseline is generated offline from the accepted current
+`config.json` bootstrap through an isolated temporary
+`Database(..., remote_mirror=None)` and the ordinary one-time initialization
 boundary. Generation reads no dotenv, environment credentials or live storage.
 It removes role IDs, seed players and registration credentials from the candidate.
 The `18/202/38/16/9` country/Decision/Spirit/Trigger/Deal inventory, accepted stable
@@ -115,9 +116,8 @@ and starting state are unchanged by R3. R5.1 adds the single
 `italy-futurism-deadline` opening-move Trigger and removes Decision 7’s obsolete
 manual-penalty instructions. R5.2 adds Britain Decision 2’s one-time next-move
 20 Ships → 50 Finances / permanent Skip choice, with strict payment, and removes
-its obsolete manual-exchange instructions. Generation provenance above describes
-the original template.
-`test_testing_seed.py` checks this documented checksum against the tracked file.
+its obsolete manual-exchange instructions. `test_testing_seed.py` checks this
+documented checksum against the tracked file.
 This is a reproducible campaign template, not live Production, not an automatically
 synchronized backup and not authorization to replace Normal. Production cutover,
 player import and any later final Goal D work require their separate tasks. See
@@ -163,8 +163,9 @@ ephemeral host they require private exports/backups outside that filesystem.
 `.gitignore` changes only Git's inclusion rules; it never changes runtime storage,
 loading or retention, and never deletes a file. All `data/` runtime files and
 backups are ignored except the two explicitly allowed Testing/Showcase seeds.
-JSON is private by default, with an exact allowlist for config, locales, established test fixtures,
-the sample and the three intentional campaign sources. Named backup/export folders
+JSON exports are ignored by default, with an exact allowlist for config, locales,
+established test fixtures, the sample, the three pristine campaign sources and
+the separate player snapshot. Named backup/export folders
 are ignored as well. This protects exports even if saved outside `data/`.
 Already tracked files remain tracked despite ignore rules; review the staged diff
 and `git ls-files` before every data-related commit. Never force-add live snapshots,
@@ -172,8 +173,10 @@ accounts, credentials or history. Keep real Production backups in private operat
 storage with their own retention policy, separately from this Git template.
 
 Creating an ignored runtime file locally or on a host does not publish it to
-GitHub. Only the three committed source datasets
-listed above are visible there; none is an active runtime database.
+GitHub. The three committed pristine source datasets and the separate player-populated
+artifact listed above are visible there; none is an active runtime database.
+The 33 IDs in that separately authorized artifact are intentional; do not commit
+further private player exports under that exception.
 
 ## Aggregate layout
 
@@ -463,7 +466,7 @@ Admin → Triggers → Initialize campaign explicitly opens move 1 once. Reloads
 repeated initialization must not replay it. To start fresh storage deliberately,
 stop the bot, archive the full database and use a separate empty storage location;
 first verify remote restore cannot reintroduce the old campaign. See
-[OPERATIONS](OPERATIONS.md). Goal C does not perform that operation.
+[OPERATIONS](OPERATIONS.md). Template generation never performs that operation.
 
 ## Save and reload boundaries
 

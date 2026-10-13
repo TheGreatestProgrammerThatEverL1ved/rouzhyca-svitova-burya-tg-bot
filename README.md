@@ -5,6 +5,9 @@ It tracks countries, players, production, construction, trades and formalized
 campaign effects in human-editable JSON. Commanders run diplomacy, combat and the
 map. The current campaign is **Third Svitova Burya, 1910**.
 
+All interactive commands, messages and callbacks require a private chat with
+the acting user; group, channel and inline origins are silently ignored.
+
 Players can control multiple countries, select Control Decisions, purchase
 buildings and Deals, sign trades and respond to branches or approvals. Admins
 manage countries, resources, Spirits, Triggers, schedules, modifiers and world
@@ -38,7 +41,9 @@ campaign. Use authorized bot workflows for ongoing administration. See
 [database and bootstrap safety](docs/DATABASE.md) before preparing storage.
 `example_database.json` is an existing sample campaign for isolated experiments.
 A clean [1910 campaign baseline](docs/Games/Third-Svitova-Burya-1910/database.json)
-is tracked for recovery preparation. It is never loaded into Normal automatically.
+is tracked for preparation. A separate [player-populated snapshot](docs/Games/Third-Svitova-Burya-1910/database_with_players.json)
+contains 33 registered IDs in 16 countries. Neither artifact is the active Normal
+DB or loaded into Normal automatically.
 [Testing’s player-free seed](data/seeds/testing.json) initializes a separate local
 1910 sandbox; verify it with `scripts/build_testing_seed.py`.
 [Showcase](docs/SHOWCASE.md) provides an independent fictional demonstration world.
@@ -47,6 +52,7 @@ Live initialization/replacement and player import require separate authorization
 ## Validation
 
 ```bash
+.venv/bin/python scripts/check_documentation.py
 .venv/bin/python -m pytest -q
 .venv/bin/python scripts/run_game_simulation.py
 ```

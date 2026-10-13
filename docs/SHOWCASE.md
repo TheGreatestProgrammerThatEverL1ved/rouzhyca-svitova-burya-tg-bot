@@ -277,14 +277,14 @@ its own unchanged pristine source.
 The standard-terminology refinement becomes active in an existing session only
 after an explicitly confirmed Showcase Reset with its normal pre-reset backup.
 Updating the committed seed, startup, deployment or mode switching **never replaces
-an existing Showcase session**. This change does not perform a running reset.
+an existing Showcase session**. Updating the seed does not perform a running reset.
 A new local Showcase file uses the validated seed on first entry; an existing
 file continues its prior campaign until an operator explicitly resets it.
 
 To activate this campaign on an existing session:
 
 1. Install the reviewed source through your separately authorized release process.
-   This task does not deploy it. Confirm the running code has dataset
+   Seed verification does not deploy it. Confirm the running code has dataset
    `hogwarts-showcase-v2` and the new committed seed.
 2. Switch to Showcase with the existing confirmation and verify the active mode.
    Use SysAdmin → Database export and retain the downloaded

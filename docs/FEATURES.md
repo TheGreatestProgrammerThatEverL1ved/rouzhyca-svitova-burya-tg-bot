@@ -1,18 +1,18 @@
 # Current bot capabilities
 
-The implementation baseline is **done**; Goal B is independently accepted at
-`ce0e81203d4f24678bc1dac2e2453c1a15e9e96b`. This is a capability map, not a
-production-readiness or final manual-alpha claim. The configured 1910 campaign
+This map describes implemented behavior, including the R10 corrections.
+Production readiness and hands-on Telegram alpha require separate verification.
+The configured 1910 campaign
 has 18 countries/factions, 202 Decisions, 38 Spirits, 16 Triggers and 9 Deals.
 
 | Implemented block | What operators/players can do today |
 | --- | --- |
 | Registration and ownership | Register with optional password; assign/add/replace/remove multiple countries per player; select the relevant country; multiple controllers per country |
-| Admin / SysAdmin | Grouped Admin menus for countries, economy, mechanics and world/settings actions; privileged role/settings/announcements/logs and database recovery; live authorization checks |
-| Runtime modes | SysAdmin-confirmed Normal/Testing/Showcase switches, separate persistent local sandboxes, independent pristine reset/backups, session/timer invalidation, EN/UK mode/Help and active-DB export/recovery |
+| Admin / SysAdmin | Grouped Admin menus for countries, economy, mechanics and world/settings actions; privileged role/settings/announcements/logs and database recovery; private-chat-only interaction and live authorization checks; stale selectors retain definition identity |
+| Runtime modes | SysAdmin-confirmed Normal/Testing/Showcase switches, sandbox role edits isolated from deployment authority, separate persistent local sandboxes, independent pristine reset/backups, session/timer invalidation, EN/UK mode/Help and active-DB export/recovery |
 | Showcase | Six fictional wizarding factions; pristine versioned seed with working Decisions/branches/approvals/targets, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exemptions, trade access and war/WT examples; ordinary registration/assignment |
-| Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps; separate untradable cap-exempt military pools |
-| Trades and access | Standard/silent/peace resource offers, current ownership and controller signatures, expiry/cancel/history; Admin `can_trade` blocks both sending and signing; explanatory blocked-state UI |
+| Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps with finite-ratio validation and atomic policy/balance edits; separate untradable cap-exempt military pools |
+| Trades and access | Standard/silent/peace resource offers, current ownership and controller signatures, expiry/cancel/history; pending expiry restored at restart from original deadlines; Admin `can_trade` blocks both sending and signing; explanatory blocked-state UI |
 | Deals | Fixed positive input/output bundles, quantity scaling and per-move limits (0 unlimited); regular and cap-exempt military outputs; atomic affordability/cap checks |
 | Control Decisions | Current-country selection/replacement, one normal slot per move, finite/unlimited lifetime uses, full descriptions/history; optional-field atomic Edit overview with explicit Save/discard; deletion confirmation bound to stable ID/revision and the exact reviewed definition |
 | Conditions and effects | Simple comparisons/foreign war/resource checks and structured AND/OR/NOT, history, Spirit, trade-count and war-duration predicates; ordinary/global/foreign deltas, exact assignments, exemptions, Spirit/flag effects |
@@ -29,6 +29,9 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 16 Triggers and 9 Deals.
 | Diagnostics | Deterministic whole-system CLI and confirmed isolated SysAdmin Test Performance worker, same core/digest, timings/counts and remote activity checks |
 | Campaign presentation | Semantic effects grouped by flagged/localized recipient and localized resources/globals; deferred consumed Decisions publish description and option labels without effects; terminal Decision resolutions (including Decision-sourced Triggers) publish only the chosen path and actual applied receipts to every player; ordinary Decisions retain public semantic effects; private responder detail retains effects and has safe HTML page navigation; Decisions/Spirits mark optional EN/UK manual instructions with 🟡; country view shows only nonneutral effective base × Spirit × Conditional modifiers |
 | EN/UK | Player, Admin, SysAdmin and Help localization, individual language choice and persisted defaults/overrides; callback/placeholder/size contracts |
+
+Backup-required database deletion and validated R2 restore preserve recovery
+safety; see [OPERATIONS](OPERATIONS.md).
 
 Detailed state semantics: [ARCHITECTURE](ARCHITECTURE.md) and
 [DATABASE](DATABASE.md). Human judgments and intentionally manual rewards belong

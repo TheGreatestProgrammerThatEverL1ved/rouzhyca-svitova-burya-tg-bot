@@ -39,33 +39,42 @@ Source-fidelity tests check the mirrored campaign display text and accepted
 mechanics. The tracked [1910 baseline](Games/Third-Svitova-Burya-1910/database.json)
 is generated offline from the accepted bootstrap, without players/progression.
 Testing has its own committed [player-free 1910 seed](../data/seeds/testing.json);
-Showcase has its own [fictional seed](../data/seeds/showcase.json). Their three
+Showcase has its own [fictional seed](../data/seeds/showcase.json). The separate [player-populated snapshot](Games/Third-Svitova-Burya-1910/database_with_players.json)
+adds 33 registered IDs in 16 countries without campaign progression. The three
 mutable runtime databases are independent and Git-ignored; see DATABASE for paths.
 The 1910 template does not authorize or automatically perform a Normal replacement.
 Live data initialization and any further Goal D work remain separately authorized.
 
-## Documentation migration
+## Finding implementation and verification
 
-Goal B was independently accepted (**PASS**) at
-`ce0e81203d4f24678bc1dac2e2453c1a15e9e96b`. Goal C started with clean local HEAD
-and the live remote branch both exactly at that checkpoint, with no later commits.
+| Need | Start here | Tests / supporting reference |
+| --- | --- | --- |
+| Routing, private-chat ingress and startup | [main.py](../bot/main.py), [chat_scope.py](../bot/telegram/chat_scope.py) | `tests/test_private_chat_boundary.py`, `tests/test_main_helpers.py` |
+| Active DB, switching, roles and preferences | [runtime_database.py](../bot/runtime_database.py), [runtime_config.py](../bot/runtime_config.py), [sysadmin_roles.py](../bot/telegram/sysadmin_roles.py) | `tests/test_showcase_mode.py`, `tests/test_test_mode.py`, `tests/test_sandbox_role_isolation.py` |
+| Transactions, compatibility and recovery | [database.py](../bot/database.py), [database_schema.py](../bot/database_schema.py), [persistence.py](../bot/persistence.py), [R2](../bot/storage/r2.py) | DATABASE, OPERATIONS; `tests/test_r2_recovery.py`, `tests/test_database_delete_backup.py` |
+| Decisions, approvals and moves | [application services](../bot/application), [domain rules](../bot/domain), [Telegram workflows](../bot/telegram) | ARCHITECTURE; `tests/test_decision_selection_privacy.py`, `tests/test_approval_contribution_timing.py`, `tests/test_resolution_foreign_conditions.py` |
+| Trades, signatures and restart expiry | [trade service](../bot/application/trades.py), [trade workflow](../bot/telegram/trades.py) | `tests/test_trade_startup.py`, `tests/test_showcase_trades.py` |
+| Admin selectors and cap edits | [admin_common.py](../bot/telegram/admin_common.py), [cap service](../bot/application/resource_caps.py) | `tests/test_admin_selector_identity.py`, `tests/test_resource_cap_safety.py` |
+| Full country-source fidelity and current inventory | [RECONCILIATION](Games/Third-Svitova-Burya-1910/RECONCILIATION.md), [bootstrap](../bot/campaign_bootstrap.py) | `tests/test_1910_documentation.py`, `tests/test_1910_human_rulebook.py`, `tests/test_production_1910.py` |
+| Player snapshot versus future live import | [DATABASE](DATABASE.md#separate-1910-player-snapshot), [PLAYER_IMPORT_READINESS](PLAYER_IMPORT_READINESS.md) | `scripts/build_1910_players.py`, `tests/test_1910_players.py` |
 
-All 32 existing Markdown files were inventoried before migration. Root overview
-and agent constraints were retained/reworked; the two rulebooks and dossier moved
-here; database/bootstrap and diagnostic references merged into DATABASE and
-TESTING. Current manual boundaries, corrections and deferred work moved into the
-campaign documents, FEATURES, UX_BACKLOG and AGENTS. Superseded task trees,
-audit classifications, reconciliation, source-correction ledgers and phase
-reports were removed after their durable facts were migrated. Git retains their
-provenance. Campaign text corrections are mirrored only in display fields;
-numeric definitions, IDs, revisions and runtime mechanics retain Goal B behavior.
+[TESTING](TESTING.md) supplies executable validation commands. The configured
+1910 inventory is **18 countries / 202 Decisions / 38 Spirits / 16 Triggers /
+9 Deals**; [DATABASE](DATABASE.md) distinguishes all source and runtime artifacts,
+including the separately tracked 33-player snapshot. Runtime definitions may
+have authorized edits and cannot be inferred from source inventories.
 
-Validation: the full hermetic suite passed (1,591 tests), as did focused campaign,
-bootstrap, Test Mode, architecture, i18n and callback checks. Two deterministic
-simulations and the Test Performance worker returned PASS with identical final
-state hashes and no remote I/O. All tracked JSON parsed, configuration loaded
-offline without mutation, compileall passed, and documentation links/references
-were checked. The campaign inventory remains **18/202/38/15/9**. No final production
-database was generated during that documentation migration. A later authorized
-Showcase/baseline task adds the clean tracked template described in DATABASE;
-Production cutover remains separate.
+## Work boundaries and history
+
+[Roadmap #223](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/223)
+tracks proposed phases and independent review gates. Its checklist is planning
+state; current implementation and tests establish shipped behavior. It does not
+authorize the next phase. Final production generation (R12 / Goal D), import,
+cutover, deployment and the three Step: Last mechanics require separate tasks.
+See FEATURES and UX_BACKLOG for deferred behavior, MANUAL for human procedures,
+and OPEN_QUESTIONS for unresolved rule meanings.
+
+Git retains superseded phase reports and validation results. RECONCILIATION keeps
+durable source/correction evidence, rather than historical delivery status.
+Do not use an old HEAD, test count or phase PASS as current acceptance evidence;
+run the checks relevant to the authorized change.

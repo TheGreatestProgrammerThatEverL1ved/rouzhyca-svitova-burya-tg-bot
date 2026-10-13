@@ -272,7 +272,9 @@ used their zero-floor default; 4 explicit strict and 2 explicit clamped entries
 retain their flags. The other 215 entries remain strict. No source amount changes.
 R5.1 subsequently adds two explicitly clamped mandatory deadline losses under
 `italy-futurism-deadline` (−1 factory / −15 happiness), bringing the inventory to
-298; it changes none of the preceding underflow classifications.
+298; it changes none of the preceding underflow classifications. R5.2 adds
+one explicitly strict −20-ship exchange under `britain-decision-02`, bringing
+the current total to **299** (290 unflagged, 5 strict, 4 clamped).
 
 The remaining schema does not distinguish a monetary/military penalty from a
 payment, or an acting-country consequence from a voluntary resource cost.
@@ -287,15 +289,15 @@ Exact unflagged Trigger cases outside the approved correction are
 `britain-imperial-crisis` (−75 finances/−5 happiness), and the alternatives of
 `ottomans-shackles-choice` (−50 finances or −5 happiness).
 Their source amounts are defined, but their behavior when insufficient is not
-marked in the accepted definitions. They retain existing strict behavior; this
-patch does not reinterpret their underflow convention.
+marked in the accepted definitions. They retain existing strict behavior pending
+an explicit underflow ruling.
 **Recommendation:** explicitly mark a confirmed mandatory loss with
 `clamp_at_zero: true` through the existing authoring workflow; mark costs false.
 **Status:** unresolved outside the scoped foreign happiness/support correction.
 
 ### Economic inventory and explicit payment authoring
 
-The [complete underflow inventory](UNDERFLOW_INVENTORY.csv) records all 298
+The [complete underflow inventory](UNDERFLOW_INVENTORY.csv) records all 299
 negative typed operations by stable definition ID, exact effect path, resource,
 target, requested amount, explicit flag, economic classification, execution and
 recommendation. It is evidence for this section, not an additional rule source.
