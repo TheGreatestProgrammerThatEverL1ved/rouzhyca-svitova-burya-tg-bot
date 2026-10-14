@@ -58,7 +58,7 @@ Live data initialization and any further Goal D work remain separately authorize
 | Trades, signatures and restart expiry | [trade service](../bot/application/trades.py), [trade workflow](../bot/telegram/trades.py) | `tests/test_trade_startup.py`, `tests/test_showcase_trades.py` |
 | Admin selectors and cap edits | [admin_common.py](../bot/telegram/admin_common.py), [cap service](../bot/application/resource_caps.py) | `tests/test_admin_selector_identity.py`, `tests/test_resource_cap_safety.py` |
 | Country-source review and campaign import schema | [RECONCILIATION](Games/Third-Svitova-Burya-1910/RECONCILIATION.md), [bootstrap](../bot/campaign_bootstrap.py) | `tests/test_artifact_schema.py`, `tests/test_campaign_bootstrap.py`; source/correction review remains separate |
-| Complete player snapshot, routed upload and future live import | [DATABASE](DATABASE.md#separate-1910-player-snapshot), [PLAYER_IMPORT_READINESS](PLAYER_IMPORT_READINESS.md) | `scripts/build_1910_players.py`, `tests/test_1910_players.py`, `tests/test_1910_upload.py` |
+| Complete player snapshot, routed upload and future live import | [DATABASE](DATABASE.md#separate-1910-player-snapshot), [PLAYER_IMPORT_READINESS](PLAYER_IMPORT_READINESS.md) | `scripts/build_1910_players.py`, `tests/test_player_snapshots.py`, `tests/test_database_upload.py`, `tests/test_artifact_schema.py` |
 
 [TESTING](TESTING.md) supplies executable validation commands. The configured
 1910 inventory is **18 countries / 202 Decisions / 38 Spirits / 16 Triggers /

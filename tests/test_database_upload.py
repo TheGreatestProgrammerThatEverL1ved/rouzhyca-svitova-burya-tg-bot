@@ -1,156 +1,46 @@
-"""P1: complete tracked 1910 imports through the composed offline PTB dispatcher."""
+"""SysAdmin upload transaction, recovery and delivery through real routing."""
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
-import logging
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from telegram import Update, User
+from telegram import Update
 from telegram.error import BadRequest, NetworkError, TimedOut
-from telegram.ext import CallbackContext, ExtBot
+from telegram.ext import CallbackContext
 
-from bot.config import BotConfig
 from bot.database import Database
 from bot.telegram import sysadmin_database, trades
 from bot.telegram.auth import is_sysadmin
-from scripts.build_1910_players import ASSIGNMENTS, DESTINATION, INITIAL_OPERATORS, ROOT
-from telegram_html_assertions import assert_telegram_html
+from database_upload_support import (
+    ACTOR, ADMIN, OPERATORS, OWNERS, expected_import, open_upload, prepare_modes,
+    snapshot_bytes, snapshot_config, stored, upload, upload_env,
+)
 from test_private_chat_boundary import _update
 from test_test_mode import main
 
-ACTOR = INITIAL_OPERATORS[0]
 PRIVATE = "private-upload-content-must-not-appear"
-MODES = ("normal", "testing", "showcase")
-
-
-@pytest.fixture
-async def upload_env(tmp_path, monkeypatch):
-    # Compose actual accepted config, router, runtime manager, i18n and JobQueue.
-    # No role fallback can accidentally prove the imported operators' access.
-    raw = json.loads((ROOT / "config.json").read_text())
-    raw.update(bot_token="123:offline", admins=[], sysadmins=[], registration_password=None,
-               seed_players=[])
-    config = BotConfig.parse_obj(raw)
-    path = tmp_path / "database.json"
-    discovery = Mock(side_effect=AssertionError("Remote discovery forbidden"))
-    monkeypatch.setattr("bot.database.R2Storage.from_env", discovery)
-    for key in ("ADMIN_IDS", "SYSADMIN_IDS"):
-        monkeypatch.delenv(key, raising=False)
-    monkeypatch.setattr(main, "Database", lambda **kwargs: Database(
-        path=path, remote_mirror=None, **kwargs))
-    monkeypatch.setattr(main, "_ensure_app_log_handler", lambda: None)
-    monkeypatch.setattr(main, "configure_game_logger", lambda: logging.getLogger("offline-p1"))
-
-    async def initialize(bot):
-        bot._bot_user = User(999, "Offline bot", True, username="offline_bot")
-
-    monkeypatch.setattr(ExtBot, "initialize", initialize)
-    monkeypatch.setattr(ExtBot, "shutdown", AsyncMock())
-    monkeypatch.setattr(ExtBot, "get_me", AsyncMock(return_value=User(
-        999, "Offline bot", True, username="offline_bot")))
-    transport = {}
-    for method in ("send_message", "edit_message_text", "send_document",
-                   "answer_callback_query", "get_file"):
-        transport[method] = AsyncMock()
-        monkeypatch.setattr(ExtBot, method, transport[method])
-    apps, errors = [], []
-
-    async def build():
-        db, app = main.build_application(config.copy(deep=True))
-        apps.append(app)
-        await app.initialize()
-        app.remove_error_handler(main.handle_application_error)
-
-        async def on_error(update, context):
-            errors.append(context.error)
-
-        app.add_error_handler(on_error)
-        return db, app
-
-    db, app = await build()
-
-    async def sent_message(*args, **kwargs):
-        text = kwargs.get("text", "")
-        assert_telegram_html(text, limit=4096)
-        markup = kwargs.get("reply_markup")
-        if markup:
-            for row in markup.inline_keyboard:
-                for button in row:
-                    assert len(button.callback_data.encode()) <= 64
-        return _update(app, actor=kwargs.get("chat_id", ACTOR), text=text).message
-
-    for method in ("send_message", "edit_message_text", "send_document"):
-        transport[method].side_effect = sent_message
-    db.add_sysadmin(ACTOR)
-    manager = app.bot_data["database_manager"]
-    # Both sandboxes exist before upload; each has a distinct persisted sentinel.
-    for index, mode in enumerate(("testing", "showcase"), start=1):
-        manager.switch(app, mode=mode, actor_user_id=ACTOR)
-        manager.active.set_registration_password(f"sandbox-{index}")
-    manager.switch(app, mode="normal", actor_user_id=ACTOR)
-    env = SimpleNamespace(db=db, app=app, manager=manager, transport=transport, build=build,
-                          errors=errors)
-    yield env
-    for application in apps:
-        await application.shutdown()
-    assert errors == [], errors
-    discovery.assert_not_called()
-
-
-def _expected_import():
-    expected = json.loads(DESTINATION.read_bytes())
-    # Specify the fresh snapshot's recovery delta independently of the production
-    # mutator, so replayed facts/rewards or unrelated state changes fail equality.
-    expected["event_fact_coverage"] = {
-        "status": "incomplete_before_cutover", "cutover_move": 1, "cutover_sequence": 0,
-    }
-    for progress in expected["trigger_counter_progress"].values():
-        progress["event_coverage"] = "incomplete_before_cutover"
-    return expected
-
-
-def _stored(env):
-    return {mode: (getattr(env.manager, mode).snapshot(), getattr(env.manager, mode).path.read_bytes())
-            for mode in MODES}
-
-
-async def _open(env, *, language="en"):
-    # Set the uploading operator's language only in the temporary old snapshot.
-    env.manager.active.register_player(ACTOR)
-    env.manager.active.set_player_language(ACTOR, language)
-    await env.app.process_update(_update(env.app, actor=ACTOR, callback="sysadmin:database_upload"))
-    assert env.app.user_data[ACTOR]["awaiting_input"]["handler"] == "database_upload"
-    env.download = AsyncMock(return_value=bytearray(DESTINATION.read_bytes()))
-    env.transport["get_file"].return_value = SimpleNamespace(download_as_bytearray=env.download)
-    for mock in env.transport.values():
-        mock.reset_mock()
-
-
-async def _upload(env):
-    await env.app.process_update(_update(env.app, actor=ACTOR, document=True))
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("mode", MODES)
-@pytest.mark.parametrize("language", ["en", "uk"])
-async def test_actual_snapshot_routed_import_is_complete_isolated_and_durable(upload_env, mode, language):
+@pytest.mark.parametrize("mode,language", [("normal", "en"), ("testing", "uk"), ("showcase", "en")])
+async def test_routed_import_is_complete_isolated_and_durable(upload_env, mode, language):
     env = upload_env
+    prepare_modes(env)
     if mode != "normal":
         env.manager.switch(env.app, mode=mode, actor_user_id=ACTOR)
-    await _open(env, language=language)
-    before = _stored(env)
+    await open_upload(env, language=language)
+    before = stored(env)
     db = env.manager.active
     generation = env.manager.generation
     env.app.user_data[123]["old_draft"] = {"country": "obsolete"}
     env.app.bot_data["resource_caps"] = {"stale": True}
     # A real old-generation timer must not survive an imported empty trade ledger.
     trades.schedule_trade_timeout(CallbackContext(env.app), "obsolete", 3600)
-    await _upload(env)
-    expected = _expected_import()
+    await upload(env)
+    expected = expected_import(env.payload)
     assert db.snapshot() == expected
-    assert len(expected["players"]) == 33 and len(expected["countries"]) == 18
+    assert len(expected["players"]) == 3 and set(expected["countries"]) == {"Alpha", "Beta"}
     assert env.manager.generation == generation + 1
     assert env.app.user_data[123] == {}
     assert "awaiting_input" not in env.app.user_data[ACTOR]
@@ -168,9 +58,9 @@ async def test_actual_snapshot_routed_import_is_complete_isolated_and_durable(up
         "sysadmin_panel", "database_upload_success")
     assert Database(path=db.path, remote_mirror=None).snapshot() == expected
     persisted = db.path.read_bytes()
-    await _upload(env)
+    await upload(env)
     assert db.path.read_bytes() == persisted and env.manager.generation == generation + 1
-    for actor in INITIAL_OPERATORS:
+    for actor in OPERATORS:
         assert is_sysadmin(actor, env.app.bot_data["config"], db)
         await env.app.process_update(_update(env.app, actor=actor, callback="sysadmin:panel"))
         assert "sysadmin:database_upload" in {
@@ -180,52 +70,50 @@ async def test_actual_snapshot_routed_import_is_complete_isolated_and_durable(up
 
 
 @pytest.mark.anyio
-async def test_import_registration_languages_country_access_and_real_restart(upload_env, monkeypatch):
+async def test_import_registration_preferences_and_application_restart(upload_env, monkeypatch):
     env = upload_env
-    await _open(env)
-    await _upload(env)
+    await open_upload(env)
+    await upload(env)
     db = env.manager.active
-    expected = _expected_import()
-    # Even bootstrap/env fallback passwords cannot override the imported OFF toggle.
+    expected = expected_import(env.payload)
+    # Imported OFF beats both bootstrap and environment password fallbacks.
     env.app.bot_data["config"].registration_password = "synthetic-fallback"
     monkeypatch.setenv("REGISTRATION_PASSWORD", "synthetic-env-fallback")
-    await env.app.process_update(_update(env.app, actor=123, text="/start"))
-    assert db.is_player_registered(123)
+    await env.app.process_update(_update(env.app, actor=77, text="/start"))
+    assert db.is_player_registered(77)
     assert db.get_registration_password() == "" and not db.get_registration_password_required()
-    for language in ("en", "uk"):
-        for country, roster in ASSIGNMENTS.items():
-            for actor in roster:
-                await env.app.process_update(_update(env.app, actor=actor, text="/language"))
-                await env.app.process_update(_update(env.app, actor=actor, callback=f"language:set:{language}"))
-                assert db.get_player_language(actor) == language
-                await env.app.process_update(_update(env.app, actor=actor, callback="menu:my_country"))
-                text = env.transport["edit_message_text"].await_args.kwargs["text"]
-                label = env.manager.runtime.i18n.translate("countries", country, language=language, default=country)
-                assert f"<b>{label}</b>" in text
-                assert {flow["country"] for flow in env.app.user_data[actor]["player_country_flows"].values()} == {country}
-    en_actor = next(iter(ASSIGNMENTS.values()))[0]
-    await env.app.process_update(_update(env.app, actor=en_actor, callback="language:set:en"))
+    preferences = {11: "en", 12: "uk", 22: "uk"}
+    for actor in (11, 12):
+        language = preferences[actor]
+        await env.app.process_update(_update(env.app, actor=actor, text="/language"))
+        await env.app.process_update(_update(env.app, actor=actor, callback=f"language:set:{language}"))
+        assert db.get_player_language(actor) == language
     persisted_state, persisted = db.snapshot(), db.path.read_bytes()
-    # All gameplay fields still match the fresh recovered snapshot.
     restored = deepcopy(persisted_state)
     restored["players"] = expected["players"]
-    assert restored == expected
-    restarted_db, restarted_app = await env.build()
+    assert restored == expected  # Registration/preferences cause no gameplay.
+    restart_config = snapshot_config().copy(update={
+        "admins": [], "sysadmins": [], "registration_password": None,
+    }, deep=True)
+    # An already-imported bootstrap receipt prevents startup from replacing the
+    # population, preferences or recovery counter cutover with pristine state.
+    restarted_db, restarted_app = await env.build(restart_config)
     await main.post_init(restarted_app)
     assert restarted_app.bot_data["database_manager"].mode == "normal"
     assert restarted_db.snapshot() == persisted_state and restarted_db.path.read_bytes() == persisted
-    for actor in INITIAL_OPERATORS:
+    assert restarted_db.is_player_registered(77)
+    for actor in OPERATORS:
         assert is_sysadmin(actor, restarted_app.bot_data["config"], restarted_db)
-    for roster in ASSIGNMENTS.values():
-        for actor in roster:
-            assert restarted_db.get_player_language(actor) == ("en" if actor == en_actor else "uk")
+    for actor, language in preferences.items():
+        assert restarted_db.get_player_language(actor) == language
+        assert restarted_db.get_player_countries(actor) == OWNERS[actor]
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("stage", ["get_file", "download"])
 async def test_reported_telegram_timeout_retries_only_retrieval_then_imports_once(upload_env, monkeypatch, stage, caplog):
     env = upload_env
-    await _open(env)
+    await open_upload(env)
     sleep = AsyncMock()
     monkeypatch.setattr(sysadmin_database.asyncio, "sleep", sleep)
     replace = Mock(wraps=env.db.replace_data)
@@ -233,11 +121,11 @@ async def test_reported_telegram_timeout_retries_only_retrieval_then_imports_onc
     if stage == "get_file":
         env.transport["get_file"].side_effect = [TimedOut(PRIVATE), env.transport["get_file"].return_value]
     else:
-        env.download.side_effect = [NetworkError(PRIVATE), bytearray(DESTINATION.read_bytes())]
-    await _upload(env)
+        env.download.side_effect = [NetworkError(PRIVATE), bytearray(env.payload)]
+    await upload(env)
     replace.assert_called_once()
     assert replace.call_args.kwargs == {"event_mode": "recovery"}
-    assert env.db.snapshot() == _expected_import()
+    assert env.db.snapshot() == expected_import(env.payload)
     sleep.assert_awaited_once_with(0.5)
     for call in env.transport["get_file"].await_args_list:
         assert call.kwargs == {"read_timeout": 30, "connect_timeout": 10, "pool_timeout": 10}
@@ -246,12 +134,16 @@ async def test_reported_telegram_timeout_retries_only_retrieval_then_imports_onc
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("failure", ["get_file", "download", "bad_request", "json", "utf8", "object", "schema", "save"])
-@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("language,failure", [
+    ("en", "get_file"), ("uk", "download"), ("en", "bad_request"), ("en", "json"),
+    ("uk", "utf8"), ("en", "object"), ("uk", "schema"), ("en", "save"),
+    ("uk", "json"), ("uk", "save"),
+])
 async def test_precommit_failures_keep_state_generation_and_retry_session(upload_env, monkeypatch, failure, language, caplog):
     env = upload_env
-    await _open(env, language=language)
-    before, generation = _stored(env), env.manager.generation
+    await open_upload(env, language=language)
+    before, generation = stored(env), env.manager.generation
+    original_save = env.db._store.save
     monkeypatch.setattr(sysadmin_database.asyncio, "sleep", AsyncMock())
     replace = Mock(wraps=env.db.replace_data)
     monkeypatch.setattr(env.db, "replace_data", replace)
@@ -263,13 +155,13 @@ async def test_precommit_failures_keep_state_generation_and_retry_session(upload
         env.download.return_value = {"json": bytearray(b'{invalid'), "utf8": bytearray(b'\xff'),
                                      "object": bytearray(b'[]')}[failure]
     elif failure == "schema":
-        payload = json.loads(DESTINATION.read_bytes())
+        payload = json.loads(env.payload)
         payload["world_war"] = PRIVATE
         env.download.return_value = bytearray(json.dumps(payload).encode())
     else:
         monkeypatch.setattr(env.db._store, "save", Mock(side_effect=OSError(PRIVATE)))
-    await _upload(env)
-    assert _stored(env) == before and env.manager.generation == generation
+    await upload(env)
+    assert stored(env) == before and env.manager.generation == generation
     assert env.app.user_data[ACTOR]["awaiting_input"]["handler"] == "database_upload"
     assert Database(path=env.db.path, remote_mirror=None).snapshot() == before["normal"][0]
     assert replace.call_count == (1 if failure in ("schema", "save") else 0)
@@ -280,6 +172,9 @@ async def test_precommit_failures_keep_state_generation_and_retry_session(upload
     if failure == "bad_request":
         assert env.transport["get_file"].await_count == 1
     assert PRIVATE not in caplog.text
+    logged_stage = ("replace" if failure in ("schema", "save") else
+                    "parse" if failure in ("json", "utf8", "object") else "download")
+    assert f"stage={logged_stage} committed=False" in caplog.text
     text = env.transport["send_message"].await_args.kwargs["text"]
     assert PRIVATE not in text
     translate = env.manager.runtime.i18n.get_translator(language)
@@ -288,14 +183,30 @@ async def test_precommit_failures_keep_state_generation_and_retry_session(upload
     else:
         stage = "replace" if failure in ("schema", "save") else "download"
         assert text == translate("sysadmin_panel", "database_upload_not_applied", stage=stage)
+    # Correcting the input/storage retries the same draft without reopening it.
+    env.transport["get_file"].side_effect = None
+    env.download.side_effect = None
+    env.download.return_value = bytearray(env.payload)
+    monkeypatch.setattr(env.db._store, "save", original_save)
+    attempts = replace.call_count
+    await upload(env)
+    assert replace.call_count == attempts + 1
+    assert env.db.snapshot() == expected_import(env.payload)
+    assert env.manager.generation == generation + 1
+    assert "awaiting_input" not in env.app.user_data[ACTOR]
+    persisted = env.db.path.read_bytes()
+    await upload(env)
+    assert replace.call_count == attempts + 1 and env.db.path.read_bytes() == persisted
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("stage", ["cache", "publication", "session", "timers", "response"])
-@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("language,stage", [
+    ("en", "cache"), ("uk", "cache"), ("en", "publication"), ("uk", "session"),
+    ("en", "timers"), ("en", "response"), ("uk", "response"),
+])
 async def test_postcommit_failures_are_truthful_consume_upload_and_invalidate_old_sessions(upload_env, monkeypatch, stage, language, caplog):
     env = upload_env
-    await _open(env, language=language)
+    await open_upload(env, language=language)
     generation = env.manager.generation
     env.app.user_data[123]["draft"] = "old"
     if stage == "cache":
@@ -339,9 +250,9 @@ async def test_postcommit_failures_are_truthful_consume_upload_and_invalidate_ol
             return await sent(*args, **kwargs)
 
         env.transport["send_message"].side_effect = fail_first_response
-    await _upload(env)
-    assert env.db.snapshot() == _expected_import()
-    assert Database(path=env.db.path, remote_mirror=None).snapshot() == _expected_import()
+    await upload(env)
+    assert env.db.snapshot() == expected_import(env.payload)
+    assert Database(path=env.db.path, remote_mirror=None).snapshot() == expected_import(env.payload)
     assert env.manager.generation == generation + 1 and env.app.user_data[123] == {}
     assert "awaiting_input" not in env.app.user_data[ACTOR]
     assert f"stage={stage} committed=True" in caplog.text and PRIVATE not in caplog.text
@@ -351,42 +262,50 @@ async def test_postcommit_failures_are_truthful_consume_upload_and_invalidate_ol
                      else translate("sysadmin_panel", "database_upload_applied_warning", stage=stage))
     assert text == expected_text
     persisted = env.db.path.read_bytes()
-    await _upload(env)
+    await upload(env)
     assert env.db.path.read_bytes() == persisted and env.manager.generation == generation + 1
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("failure", ["revoked", "stale", "expired"])
+@pytest.mark.parametrize("failure", ["revoked", "stale", "expired", "admin", "player", "generation"])
 async def test_upload_authority_and_generation_guards_precede_download(upload_env, failure):
     env = upload_env
-    await _open(env)
+    await open_upload(env)
     if failure == "revoked":
         env.db.remove_sysadmin(ACTOR)
     elif failure == "expired":
         env.app.user_data[ACTOR]["sysadmin_state"]["flow"] = "other"
-    update = _update(env.app, actor=ACTOR, document=True)
+    elif failure in ("admin", "player"):
+        actor = ADMIN if failure == "admin" else 11
+        env.db.register_player(actor)
+        env.app.user_data[actor].update(deepcopy(env.app.user_data[ACTOR]))
+        env.actor = actor
+        assert not is_sysadmin(actor, env.app.bot_data["config"], env.db)
+    elif failure == "generation":
+        env.manager.replaced(env.app)
+    update = _update(env.app, actor=env.actor, document=True)
     if failure == "stale":
         # Use the actual decoded Telegram message with an old timestamp.
         update = update.to_dict()
         update["message"]["date"] = int((datetime.now(timezone.utc) - timedelta(seconds=20)).timestamp())
         update = Update.de_json(update, env.app.bot)
-    before, generation = _stored(env), env.manager.generation
+    before, generation = stored(env), env.manager.generation
     await env.app.process_update(update)
     env.transport["get_file"].assert_not_awaited()
-    assert _stored(env) == before and env.manager.generation == generation
+    assert stored(env) == before and env.manager.generation == generation
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("failure", ["keyboard", "transport"])
 async def test_committed_import_survives_response_rendering_or_total_delivery_failure(upload_env, monkeypatch, failure, caplog):
     env = upload_env
-    await _open(env)
+    await open_upload(env)
     if failure == "keyboard":
         monkeypatch.setattr(sysadmin_database, "_sysadmin_panel_markup", Mock(side_effect=RuntimeError(PRIVATE)))
     else:
         env.transport["send_message"].side_effect = TimedOut(PRIVATE)
-    await _upload(env)
-    assert env.db.snapshot() == _expected_import()
+    await upload(env)
+    assert env.db.snapshot() == expected_import(env.payload)
     assert "awaiting_input" not in env.app.user_data[ACTOR]
     assert "stage=response committed=True" in caplog.text and PRIVATE not in caplog.text
     if failure == "keyboard":
@@ -394,5 +313,5 @@ async def test_committed_import_survives_response_rendering_or_total_delivery_fa
     else:
         assert env.transport["send_message"].await_count == 2
     persisted = env.db.path.read_bytes()
-    await _upload(env)
+    await upload(env)
     assert env.db.path.read_bytes() == persisted

@@ -6,7 +6,8 @@ rules, correction provenance and old commits are reviewed separately. The
 source/correction CSV ledgers remain available as evidence; no pytest test reads
 those ledgers or requires a documentation paragraph/hash/deletion probe.
 
-`pytest.ini` selects Core; the root `conftest.py` assigns every other discovered
+The C2 section below records the current suite; B1/C1 measurements remain historical
+evidence. `pytest.ini` selects Core; the root `conftest.py` assigns every other discovered
 case to Edge. Core and Edge are disjoint and together form the complete functional
 suite. Explicit markers override the manifest. New unlisted tests default to
 Edge, and `scripts/check_test_modes.py` rejects missing, duplicate or stale
@@ -30,7 +31,7 @@ not repeating a historical country's precise values and narrative.
 | Trades, completed-trade conditions, signatures, access and expiry | Trade services/dispatcher/startup/ledger suites; synthetic timed access override and connected E2E |
 | Permission, privacy, local atomic persistence, compatibility and restart | Private-chat/ownership/role suites, JsonStore/Database/R2 tests, runtime-mode tests and E2E failed-save retry |
 | EN/UK, callback/message limits, pagination and delivery | Locale/keyboard/renderer suites and real dispatcher E2E; remaining delivery regressions retained for subsequent consolidation |
-| Real deployment artifact | One real-configuration parse/pristine import/idempotency/reload smoke, plus existing routed 33-player upload and sandbox import failure coverage |
+| Real deployment artifact | Real-configuration parse/pristine import/idempotency/reload smoke and one actual populated-artifact routed upload with complete ownership, operator access and inactive-mode isolation; generic fixtures cover upload failures |
 
 The new capability layer adds a small synthetic world, fourteen transactional cases,
 three connected dispatcher cases, one artifact smoke and one focused construction-counter filter/restart case in the existing generic counter suite. The dispatcher uses the
@@ -337,7 +338,7 @@ without an immediate effect fact; both were corrected before the paired retained
 benchmark and required gates. The retry case now explicitly asserts the immediate
 single gain and fact rather than dropping the original duplicate-mutation check.
 
-The current serial inventory still prioritizes the unchanged backup suite
+The C1 serial inventory prioritized the unchanged backup suite
 (**138.756 s**), routed upload (**59.909 s**), SysAdmin diagnostics (**53.327 s**),
 Showcase localization (**50.281 s**) and trade startup (**47.853 s**); the named
 Italy deadline costs **24.874 s**. These are module phase costs, not predicted
@@ -345,3 +346,179 @@ savings. Next candidates remain the reviewed backup matrix, Italy deadline and
 repeated runtime/ingress/import setup. Their review, implementation and any dependency
 manifest fix are outside C1. No production code, rules, campaign/seed JSON,
 requirements, deployment files or live data/services changed.
+
+
+## R15-B2-C2: generic database upload and player snapshots
+
+Reviewed input: `7acba7f54ca1a49fe49d8fb003c8901f1709dab5`, after independent
+C1 acceptance. The retired test_1910_upload.py and test_1910_players.py modules
+had **9 families / 43 cases**. Their replacements are `test_database_upload.py`
+(**7 families / 31 cases**) and `test_player_snapshots.py` (**3 families / 4 cases**),
+plus **one** populated-artifact smoke in `test_artifact_schema.py`. The existing
+real-configuration smoke in that module is unchanged. This is **36 replacement
+cases**, a net reduction of seven: twelve redundant parameter instances were
+consolidated, with five added cases (three authority/generation guards, a separate
+safe-baseline-generation case and the dedicated real-artifact smoke).
+
+`database_upload_support.py` provides immutable serialized synthetic snapshots:
+two countries, three registered players, multiple controllers and countries,
+independent Admin/SysAdmin IDs, differing stored language preferences and one
+counter Trigger. Public Database/bootstrap APIs generate them. Every composed
+application and mutable database remains function-scoped and local; a session
+fixture shares only bytes. Ordinary failure cases create no sandbox seed. The
+three-mode cases open small, distinct existing sandbox files through the real
+runtime manager; the existing seed/reset suites still exercise pristine seed
+construction and its failures.
+
+The real artifact smoke invokes the unchanged populated-snapshot builder once,
+compares its complete serialized output with the tracked artifact and its safe
+ownership/role/password overlay with the pristine source, then uploads those
+actual bytes via `Application.process_update`. Complete forward/reverse records
+and ownership queries cover all 33 players and every country. All initial
+operators retain Admin/SysAdmin authority and routed SysAdmin-panel access; one
+player gets a routed country screen. Durable reload, consumed duplicate upload,
+exact inactive sandbox bytes/state, unchanged source artifacts and entire
+recovered-state equality protect against invented ownership or gameplay rewards.
+There is no 33-player menu loop. The generic upload suite also uses the real
+composed dispatcher for every success, rejection, failure and restart case.
+
+No external Python consumer imported either retired module. Their `_update`
+(real decoded Telegram Update) and `main` imports still come from the existing
+private-chat and runtime-mode support; the new helper reuses C1's Telegram
+message assertion. The manifest, executable documentation commands and current
+coverage references now name capability suites. The discovery audit and its
+per-family candidates CSV remain byte-for-byte historical evidence. Historical
+B1/C1 inventory columns are retained; `c2_*` columns own current selection and
+measurements, with zero current cases and explicit retired status for removed paths.
+
+### Coverage correspondence for all retired families
+
+Original names below refer to the two retired modules. Each distinct failure
+branch survives even when its language cross-product is reduced.
+
+| Retired family / cases | Replacement / cases and retained protection |
+| --- | --- |
+| `test_actual_snapshot_routed_import_is_complete_isolated_and_durable` / 6 | `test_routed_import_is_complete_isolated_and_durable` / 3, plus the shared real-artifact smoke: each active mode, EN/UK success, exact complete recovery state, inactive state/bytes, imported roles, runtime settings/database publication, generation, sessions, cache, real trade timer cancellation, reload and duplicate guard. |
+| `test_import_registration_languages_country_access_and_real_restart` / 1 | `test_import_registration_preferences_and_application_restart` / 1, plus ownership/menu tests and the shared artifact smoke: imported password OFF beats bootstrap/environment fallback, routed registration and both language selectors, stored preferences and relationships across actual composed restart with a matching synthetic bootstrap (receipt must prevent replay/reset), no gameplay mutation. |
+| `test_reported_telegram_timeout_retries_only_retrieval_then_imports_once` / 2 | Same family / 2: get-file TimedOut versus download NetworkError, bounded timeout arguments and retry delay, exactly one recovery replacement, sanitized stage diagnostics. |
+| `test_precommit_failures_keep_state_generation_and_retry_session` / 16 | Same family / 10: get-file/download exhaustion, terminal BadRequest, malformed JSON, invalid UTF-8, non-object JSON, schema rejection and atomic save failure; exact state/bytes/generation/reload rollback, retryable draft, EN/UK parse/save feedback and sanitized diagnostics. Every variant additionally corrects the failure, retries the same draft successfully, then proves the duplicate cannot replace again. |
+| `test_postcommit_failures_are_truthful_consume_upload_and_invalidate_old_sessions` / 10 | Same family / 7: cache, real publication refresh, session refresh, timer refresh and response delivery; EN/UK warning/success paths, durable committed equality, generation/draft invalidation, truthful stage feedback and consumed duplicate. |
+| `test_upload_authority_and_generation_guards_precede_download` / 3 | Same family / 6: persisted role revocation, stale decoded message and expired flow, plus ordinary Admin, player with copied session and changed generation; rejection precedes file retrieval and preserves exact storage. |
+| `test_committed_import_survives_response_rendering_or_total_delivery_failure` / 2 | Same family / 2: keyboard-render failure with plain fallback versus both response sends failing; durable commit, consumed upload, sanitized committed-stage log and no repeat write. |
+| `test_populated_snapshot_reproduces_preserves_all_other_fields_and_reloads` / 1 | `test_snapshot_generation_is_reproducible_sanitized_and_importable` and `test_population_is_canonical_preserves_gameplay_roles_and_reloads` / 2, plus shared artifact smoke: reproducible bytes, bootstrap input unchanged, sanitized secrets/roles/players, no opening events/rewards, unique canonical forward/reverse multi-ownership, registration/preferences, distinct Admin/SysAdmin permissions, unchanged gameplay and reload. The real builder/output/source overlay stays checked once. |
+| `test_every_populated_player_can_open_actual_country_menu` / 2 | `test_single_and_multiple_country_menus_respect_preferences_and_ownership` / 2, plus one real-artifact player screen: EN/UK single-country view, multi-country selector and selected country/session, localized Back, Telegram HTML/message/callback bounds and no storage writes; exhaustive artifact membership remains a data assertion. |
+
+### C2 measurements and validation
+
+Measured October 14, 2026 on the same Linux host, Python 3.12.3,
+pytest 9.0.2 and eight logical CPUs. Original and replacement runs use the same
+interpreter, installed dependencies and timing hook, in fresh processes and
+sequentially. No CPU benchmark runs overlap. Eight workers fit the host's
+available memory; no dependency or default-worker setting changed. Corrected
+full-suite worker pairs use a peer detached checkout at the reviewed HEAD, at
+the same directory depth as the retained checkout.
+
+| Targeted run | Modules / cases | Setup + call + teardown seconds |
+| --- | ---: | ---: |
+| Original upload | 1 / 40 | 41.321 |
+| Original players | 1 / 3 | 14.217 |
+| Original combined | **2 / 43** | **55.538** |
+| Generic upload | 1 / 31 | 5.107 |
+| Generic snapshots/menus | 1 / 4 | 0.685 |
+| New real-artifact smoke only | 1 / 1 | 3.462 |
+| Replacement combined | **3 / 36** | **9.254** |
+
+The paired targeted elapsed time is **56.10 → 9.99 seconds
+(82.2% lower)**. Setup report time is
+**24.303 → 4.854 seconds**; call time is
+**31.190 → 4.351 seconds**; teardown is
+0.045 → 0.049 seconds. Forty original `upload_env`
+setups cost **24.244 seconds** inclusive; 34 replacement setups cost
+**4.667 seconds**. Three byte-fixture setups across the consuming modules cost
+**0.125 seconds** inclusive. Fixture costs overlap setup reports; do not add them.
+The new real-artifact smoke is included in the replacement measurement; the
+unchanged configuration smoke is excluded from both targeted counts.
+
+| C2 validation / benchmark | Executed cases | Pytest elapsed seconds |
+| --- | ---: | ---: |
+| Related ownership/registration/startup/modes/R2/auth/routing | 371 | 133.57 |
+| Final supplemental startup/sandbox roles/persistence/mirroring | 56 | 17.34 |
+| Final replacement benchmark | 36 | 9.99 |
+| Core serial | 692 | 114.92 |
+| Edge serial | 2,037 | 673.93 |
+| Full serial | 2,729 | 686.86 |
+| Original full / four workers, equal-depth checkout | 2,736 | 183.81 |
+| Replacement full / four workers, equal-depth pair | 2,729 | 179.24 |
+| Original full / eight workers, equal-depth checkout | 2,736 | 152.23 |
+| Replacement full / eight workers, equal-depth pair | 2,729 | 141.39 |
+
+All runs in the table passed without skipped cases. Executed IDs prove Core and
+Edge are disjoint and their union equals full serial. Replacement four/eight
+workers execute exactly that same set; original four/eight workers execute the
+same 2,736-node baseline set. The complete set difference is exactly the 43
+retired cases and 36 replacements. Current collection is **115 modules / 1,252
+functions / 2,729 cases**, compared with **115 / 1,250 / 2,736** before C2.
+Collection integrity, compileall, documentation lint and diff checks passed.
+Final focused and required full runs used the same test/selection inputs.
+Their hashes were frozen before the broader gates; production, campaign, builder,
+dependency and discovery inputs remain unchanged. Related checks preceded the
+final receipt-aware restart refinement; focused, supplemental and all final
+full/mode gates cover that final source.
+
+An earlier nested-checkout four-worker run passed 2,736 cases in **291.56 seconds**
+and the replacement passed 2,729 in **164.13 seconds**. That comparison is excluded
+from the primary benchmark: baseline path depth was eight components versus five,
+and the 2,693 unchanged nodes also had substantially different aggregate phase
+costs (**954.018 versus 624.579 seconds**). Path-validation cost is a possible
+confound, not a demonstrated cause. The baseline was moved beside the repository
+and both worker pairs rerun at equal depth. The first nested-checkout eight-worker
+run was interrupted to make that correction; no incomplete timing is reported
+as a pass. Preliminary runs before strengthening bootstrap/restart coverage are
+also excluded from the final timing tables.
+
+The corrected four-worker reduction is **4.57 seconds (2.5%)**. Replacement
+four-worker samples still vary from 164.13 to 179.24 seconds, so this does not
+establish a stable whole-suite speed guarantee. The large focused gain is the
+bounded C2 result; do not attribute timing changes across untouched tests to it.
+Current full-serial module phase costs are **4.998 seconds** for generic upload,
+**0.515** for snapshots and **3.819** for the two artifact smokes. The backup
+matrix remains **115.779**, SysAdmin diagnostics **56.742**, trade startup
+**47.490**, private ingress **46.054**, Showcase localization **44.136** and Italy's
+deadline **29.585** seconds. These are observations, not predicted C3 savings.
+
+The inventory preserves all B1/C1 cells and appends `c2_before_cases`, current
+case/mode/status fields, separate full-serial setup/call/teardown totals and the
+paired targeted phase totals. Targeted artifact timing covers only the newly
+added smoke; its full-serial inventory covers both cases. Blank targeted cells
+mean unmeasured. Retired paths have zero C2 current cases and new paths have zero
+C2 before cases. No tests read the inventory or the discovery audit as an oracle.
+
+Reproduce final gates without the optional timing hook:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_database_upload.py tests/test_player_snapshots.py tests/test_artifact_schema.py::test_populated_artifact_routed_upload_is_complete_isolated_and_durable --durations=12
+.venv/bin/python -m pytest -q tests/test_ownership.py tests/test_registration.py tests/test_trade_startup.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_campaign_baselines.py tests/test_player_import_preflight.py tests/test_r2_recovery.py tests/test_r2_storage.py tests/test_admin_authorization_boundaries.py tests/test_player_country_flows.py tests/test_private_chat_boundary.py tests/test_player_adapters.py tests/test_artifact_schema.py
+.venv/bin/python -m pytest -q tests/test_main_helpers.py tests/test_sandbox_role_isolation.py tests/test_persistence_boundary.py tests/test_remote_mirroring.py
+.venv/bin/python -m pytest -q -m core
+.venv/bin/python -m pytest -q -m edge
+.venv/bin/python -m pytest -q --durations=12
+.venv/bin/python -m pytest -q -n 4 --dist=load --durations=12
+.venv/bin/python -m pytest -q -n 8 --dist=load --durations=12
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python -m compileall -q bot scripts tests
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+
+C3 requires separate authorization. The expensive backup matrix, generic opening
+deadline replacement for Italy futurism and repeated runtime/ingress setup remain
+recommended priorities; the updated full-serial inventory supplies their current
+costs. Other over-specific suites include Britain fleet reconstruction, alpha
+campaign display/resource losses/infrastructure/navigation, phase-8 acceptance,
+phase-6 architecture and phase-1/2 suites. Remaining country subcases in strict
+payments, contribution timing, deferred association, baselines and Showcase
+localization require their own coverage review. No C3 or R12 work began.
+No production code, campaign/seed JSON, player assignments, builders, dependency
+manifests or live data/services changed; no merge, deployment or Production import
+was performed. Stop for independent review after this bounded batch.

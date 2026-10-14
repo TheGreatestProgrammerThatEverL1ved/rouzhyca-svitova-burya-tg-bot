@@ -231,7 +231,7 @@ Reproduce or check it offline from the repository root:
 ```bash
 .venv/bin/python scripts/build_1910_players.py --write
 .venv/bin/python scripts/build_1910_players.py
-.venv/bin/python -m pytest -q tests/test_1910_players.py tests/test_1910_upload.py
+.venv/bin/python -m pytest -q tests/test_player_snapshots.py tests/test_database_upload.py tests/test_artifact_schema.py
 ```
 
 The builder uses the existing registration/ownership APIs on temporary files with

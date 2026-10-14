@@ -22,8 +22,8 @@ Run from the repository root with the installed Python 3.12 environment:
 ```
 
 Core covers current startup/polling/webhook and restart timers, private-chat
-authorization, Admin/SysAdmin access, real 1910 uploads in all modes and EN/UK,
-country ownership, atomic persistence and fake R2 recovery/mirroring,
+authorization, Admin/SysAdmin access, generic uploads in all modes and EN/UK,
+one real populated-artifact upload, country ownership, atomic persistence and fake R2 recovery/mirroring,
 Normal/Testing/Showcase switching and isolation, representative economy/trades,
 Decisions/approvals/Spirits/Triggers, and language/keyboard/presentation contracts.
 It includes representative rejection, rollback and known-bug cases. Edge keeps
@@ -76,7 +76,7 @@ while editing as before:
 .venv/bin/python scripts/build_1910_baseline.py
 .venv/bin/python scripts/build_testing_seed.py
 .venv/bin/python scripts/build_1910_players.py
-.venv/bin/python -m pytest -q tests/test_1910_players.py tests/test_1910_upload.py
+.venv/bin/python -m pytest -q tests/test_player_snapshots.py tests/test_database_upload.py tests/test_artifact_schema.py
 .venv/bin/python -m pytest -q tests/test_testing_seed.py
 .venv/bin/python -m pytest -q tests/test_artifact_schema.py tests/test_capability_workflows.py tests/test_capability_e2e.py
 .venv/bin/python -m pytest -q tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
@@ -91,9 +91,8 @@ changes. The synthetic capability and dispatcher suites test resource/building
 accounting, immutable Decisions and approvals, Spirits/Triggers, trade signatures,
 notifications, atomic failure, persistence and restart. The real-configuration
 smoke tests deployment-bundle parsing and pristine, idempotent import without
-making an individual country's rules a unit-test objective. Existing routed
-33-player upload checks retain their transport, schema, authority and isolation
-failure coverage.
+making an individual country's rules a unit-test objective. Small routed upload fixtures retain transport, schema, authority and isolation
+failure coverage; one real populated-artifact smoke verifies the complete roster.
 
 Documentation stays Markdown. Source/correction ledgers remain read-only
 provenance records; pytest does not consume them. Both complete country dossiers
@@ -266,18 +265,27 @@ announcements, including when trade announcement persistence fails.
 
 ## Testing, Showcase and baseline acceptance
 
-`test_1910_players.py` reproduces the complete tracked player snapshot, verifies
-exact operator roles/registration controls and all 33 ownership/language records,
-and compares every unrelated field with the pristine source. `test_1910_upload.py`
-imports its actual bytes through the composed PTB dispatcher in all three modes,
-with accepted campaign configuration, fake Telegram and temporary local storage.
-It checks reverse rosters, all initial SysAdmins' routed access, password-free
-registration, both language selectors and every player's country menu,
-reload/composed restart, session/timer invalidation and absence of game effects.
-Failure injection covers the reported `get_file` TimedOut, download retry/exhaustion,
-permanent transport errors, malformed JSON/UTF-8/object shape, schema/save rejection,
-post-commit cache/publication/session/timer failures and response delivery/rendering.
-Sanitized diagnostics and consumed committed uploads prevent destructive retries.
+`test_player_snapshots.py` uses a small synthetic population to verify safe,
+reproducible snapshots, canonical forward/reverse ownership, multiple controllers
+and countries, independent Admin/SysAdmin authority, preferences and reload.
+Representative single/multiple-country menus run through the real PTB dispatcher
+in EN/UK. `test_database_upload.py` uses the same small snapshots for real routed
+uploads in Normal, Testing and Showcase, exact inactive-state/byte isolation,
+password-OFF precedence, registration/preferences and application restart.
+Failures cover retrieval timeout/retry/exhaustion, permanent transport rejection,
+malformed JSON/UTF-8/non-object input, schema/save rejection, and post-commit
+cache/publication/session/timer/response failures. Pre-commit failures preserve
+state, bytes, generation and a usable retry draft; committed uploads consume the
+draft even if refresh or delivery fails. Live authority and stale sessions are
+checked before download; diagnostics exclude private exception text.
+
+`test_artifact_schema.py` retains one populated-artifact smoke that reproduces
+`database_with_players.json` with its unchanged builder and uploads the actual
+bytes through the composed dispatcher. It checks all 33 player records and every
+forward/reverse relationship directly, all initial operators' routed SysAdmin
+access, registration controls, durable reload, no game effects or unrelated
+sandbox changes, and one representative player screen. No per-player menu loop
+or live Telegram/R2 operation is required.
 
 `test_testing_seed.py` checks every accepted definition/starting value, byte
 reproduction with contaminated bootstrap config, zero player/controller/role/secret
