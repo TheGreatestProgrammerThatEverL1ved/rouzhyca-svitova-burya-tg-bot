@@ -51,7 +51,10 @@ Live initialization/replacement and player import require separate authorization
 
 ## Validation
 
+Install developer requirements for pytest and optional process workers:
+
 ```bash
+.venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python scripts/check_documentation.py
 .venv/bin/python -m pytest -q
 .venv/bin/python scripts/run_game_simulation.py

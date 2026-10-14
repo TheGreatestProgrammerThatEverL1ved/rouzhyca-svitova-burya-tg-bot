@@ -1,9 +1,6 @@
 """Alpha Patch 1: player semantics, manual boundaries and public outcomes."""
 from copy import deepcopy
 import asyncio
-import hashlib
-import json
-from pathlib import Path
 import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -27,7 +24,7 @@ from bot.telegram.approval_presentation import approval_summary
 from bot.telegram.branch_presentation import branch_summary, target_summary
 from bot.telegram.common import get_translator
 from bot.utils import build_country
-from test_production_1910 import production_campaign_bytes, config, db, funded, decision, COUNTRY, NAMES, payload
+from campaign_fixture import production_campaign_bytes, config, db, funded, decision, COUNTRY, NAMES
 
 
 def context(db, config):
@@ -231,87 +228,6 @@ def test_all_campaign_presentations_bounded_html_and_structured_followups(db, co
     for page in pages:
         assert len(page) <= 3500
         ET.fromstring('<root>'+page+'</root>')
-
-
-def mechanic_projection(bundle):
-    value = deepcopy(bundle)
-    for c in value['countries']:
-        c.pop('description', None)
-    for entries in value['control_decisions'].values():
-        for d in entries:
-            d.pop('description',None)
-            d.pop('manual_action',None)
-            if d['id']=='austria-hungary-decision-01':
-                for option in d['player_branch']['options']:
-                    option.pop('label')
-    for s in value['spirits'].values():
-        s.pop('description',None)
-        s.pop('manual_action',None)
-    return value
-
-
-def test_campaign_mechanics_exactly_match_authorized_start():
-    from test_strict_payments import PAYMENT_BALANCES, requirement
-
-    value = mechanic_projection(payload()['campaign_bootstrap'])
-    reviewed = set()
-    for entries in value['control_decisions'].values():
-        for definition in entries:
-            identity = definition['id']
-            if identity not in PAYMENT_BALANCES:
-                continue
-            target = {'fixed': COUNTRY['britain']} if identity == 'greece-decision-12' else 'acting'
-            added = [requirement(resource, amount, target)
-                     for resource, amount in PAYMENT_BALANCES[identity]]
-            if identity in {'ottomans-decision-01', 'britain-decision-03'}:
-                added = [{'any': added}]
-            assert definition['conditions'][-len(added):] == added
-            del definition['conditions'][-len(added):]
-            reviewed.add(identity)
-    assert reviewed == PAYMENT_BALANCES.keys()
-    britain = next(c for c in value['countries'] if c['name'] == COUNTRY['britain'])
-    assert (britain['resources']['money'], britain['resources']['factories']) == (150, 2)
-    belgium = next(d for d in value['control_decisions'][COUNTRY['belgium']]
-                   if d['id'] == 'belgium-decision-10')
-    assert belgium['name'] == 'Горіть у пеклі, смертливі Боші!'
-    unlock = value['trigger_definitions']['usa-trade-unlock']
-    assert unlock['source'] == {'kind': 'opening_move', 'country': COUNTRY['usa'], 'move': 4}
-    insurgents = value['spirits']['insurgents-spirit-01']
-    assert insurgents['modifiers'] == {'division_cap_multiplier': 999.0}
-    deadline = value['trigger_definitions'].pop('italy-futurism-deadline')
-    assert deadline == {
-        'id': 'italy-futurism-deadline', 'revision': 1, 'name': 'italy-futurism-deadline',
-        'enabled': True, 'source': {'kind': 'opening_move', 'country': COUNTRY['italy'], 'move': 5},
-        'conditions': [{'decision': {'country': 'acting', 'number': 7,
-                                    'definition_id': 'italy-decision-07', 'test': 'not_used'}}],
-        'action': {'kind': 'effects', 'effects': [
-            {'type': 'add_resource', 'target': 'acting', 'resource': 'factories',
-             'value': -1, 'clamp_at_zero': True},
-            {'type': 'add_resource', 'target': 'acting', 'resource': 'happiness',
-             'value': -15, 'clamp_at_zero': True}]},
-    }
-    fleet = next(d for d in value['control_decisions'][COUNTRY['britain']]
-                 if d['id'] == 'britain-decision-02')
-    assert fleet.pop('player_branch') == {'options': [
-        {'id': 'exchange', 'label': {
-            'en': 'Exchange once: 20 Ships → 50 Finances (no further batches)',
-            'uk': 'Обміняти один раз: 20 кораблів → 50 фінансів (без додаткових обмінів)'},
-         'effects': [
-             {'type': 'add_resource', 'target': 'acting', 'resource': 'ships',
-              'value': -20, 'clamp_at_zero': False},
-             {'type': 'add_resource', 'target': 'acting', 'resource': 'money', 'value': 50}]},
-        {'id': 'skip', 'label': {'en': 'Skip permanently (no exchange)',
-                                'uk': 'Пропустити назавжди (без обміну)'}, 'effects': []}]}
-    # Reverse only the exact R5.2 branch, R5.1 Trigger and R3 conditions asserted
-    # above, the four earlier confirmed fields and the user-approved Insurgents
-    # modifier in this comparison copy. Keep the complete historical fingerprint
-    # to detect unrelated definition drift.
-    insurgents['modifiers'] = {}
-    britain['resources'].update(money=125, factories=1)
-    belgium['name'] = 'Горіть у пеклі, спердливі Боші!'
-    unlock['source']['move'] = 5
-    digest = hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-    assert digest == '7b845b30c72b35f5f763ed7cfbb8f5e5638b8fcafcd65b1418b44c3567deae61'
 
 
 @pytest.mark.parametrize('language', ['en', 'uk'])

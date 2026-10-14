@@ -28,7 +28,8 @@ Normal/Testing/Showcase switching and isolation, representative economy/trades,
 Decisions/approvals/Spirits/Triggers, and language/keyboard/presentation contracts.
 It includes representative rejection, rollback and known-bug cases. Edge keeps
 the remaining negative and failure matrices, legacy compatibility, oversized
-delivery, whole-system diagnostics and exhaustive campaign/document fidelity.
+delivery and whole-system diagnostics. Pytest covers current reusable bot behavior;
+Markdown prose, historical corrections and documentation hashes are outside pytest.
 Core is the daily feedback loop; the complete suite remains the release gate.
 
 The `core_tests` manifest in `pytest.ini` accepts a module, an unparametrized
@@ -43,9 +44,9 @@ stay synchronized with their IDs. The collection-only checker verifies the real
 disjoint union and rejects stale/duplicate manifest entries. Plain pytest keeps
 running everything; `-m 'core or edge'` selects the same complete suite.
 
-Core has 706 cases; Edge has 2,425. Measured Core runs take 56–58 seconds
-serially. Optional four-worker Core takes about 18 seconds; complete worker runs
-take about 102–105 seconds. Install developer-only workers to use them:
+Current counts and measured serial/four-worker runtimes are recorded in
+[TEST_SUITE](TEST_SUITE.md). Install developer dependencies for pytest and the
+optional process pool:
 
 ```bash
 .venv/bin/python -m pip install -r requirements-dev.txt
@@ -77,36 +78,31 @@ while editing as before:
 .venv/bin/python scripts/build_1910_players.py
 .venv/bin/python -m pytest -q tests/test_1910_players.py tests/test_1910_upload.py
 .venv/bin/python -m pytest -q tests/test_testing_seed.py
-.venv/bin/python -m pytest -q tests/test_1910_documentation.py tests/test_1910_human_rulebook.py
-.venv/bin/python -m pytest -q tests/test_production_1910.py tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
+.venv/bin/python -m pytest -q tests/test_artifact_schema.py tests/test_capability_workflows.py tests/test_capability_e2e.py
+.venv/bin/python -m pytest -q tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
 .venv/bin/python -m pytest -q tests/test_phase6_architecture.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_admin_help.py tests/test_alpha_navigation.py
 .venv/bin/python -m pytest -q tests/test_game_simulation.py tests/test_modern_game_simulation.py tests/test_sysadmin_self_test.py
 .venv/bin/python -m pytest -q
 .venv/bin/python -m compileall -q bot scripts tests
 ```
 
-Select relevant tests while editing, then run the full suite for substantial
-changes. Production source-fidelity tests protect exact configured country/Decision/
-Spirit display text, inventory/IDs and accepted behavior. The complete canonical
-dossier has a separate gate in `test_1910_documentation.py`: all 354 historical
-sections, five historical correction overlays plus two user-approved annotations after `525afc3`,
-R3 eligibility/contribution timing and R5.1/R5.2 automation explanations,
-202 complete accounting bundles,
-manual instructions, both general rulebooks and campaign links/headings. The three
-`tests/fixtures/1910_*_fidelity.csv` ledgers distinguish full source prose from
-compact bot descriptions. Numeric and narrative deletion probes retain headings
-while proving that missing rules fail the content gate. Review source provenance
-before updating any ledger; path migrations must retain these assertions.
-The separate player dossier gate in `test_1910_human_rulebook.py` protects all
-354 sections of COUNTRIES_HUMAN against the complete accepted prose and reviewed
-player explanations. It checks all 202 Decision identities/limits, every starting
-balance/extra resource/fixed bound against config and baseline, Spirits, concrete
-correction outcomes, manual boundaries, unresolved links and readable navigation.
-Its 202 deletion probes retain headings; numeric regression probes reject obsolete
-rules. `1910_human_fidelity.csv` and the five exact `1910_human_readability.csv`
-adaptations require source/correction review before changes. Future accepted rules
-update both full country documents together. These checks do not independently
-adjudicate combat, map, politics or other human gameplay.
+Select relevant tests while editing, then run the complete suite for substantial
+changes. The synthetic capability and dispatcher suites test resource/building
+accounting, immutable Decisions and approvals, Spirits/Triggers, trade signatures,
+notifications, atomic failure, persistence and restart. The real-configuration
+smoke tests deployment-bundle parsing and pristine, idempotent import without
+making an individual country's rules a unit-test objective. Existing routed
+33-player upload checks retain their transport, schema, authority and isolation
+failure coverage.
+
+Documentation stays Markdown. Source/correction ledgers remain read-only
+provenance records; pytest does not consume them. Both complete country dossiers
+still need synchronized source review for accepted campaign-rule changes.
+`scripts/check_documentation.py` is optional standalone link/navigation lint,
+not part of pytest. The remaining historical test modules and their planned
+capability replacements are inventoried in TEST_SUITE for a separately reviewed
+R15-B2 task; B1 does not complete that broader consolidation.
+
 Bootstrap/Test Mode suites check
 fresh/existing state, receipts, reload, reset and isolation. Architecture tests
 protect imports/composition, routes and callback-expression inventory; i18n/Help
@@ -150,7 +146,7 @@ Telegram services.
 source/test file references in every tracked Markdown document, without loading
 configuration or runtime storage. It does not check external URLs, ignored runtime
 files, command semantics or campaign rules; use the offline artifact verifiers,
-fidelity tests and implementation review for those.
+generic schema/import tests and human source/implementation review for those.
 
 For documentation changes also search the entire tracked tree
 for old paths, classify ambiguity markers and inspect stale rule values in context.
@@ -226,7 +222,7 @@ Decision consumption, Scheduled Effects, Trigger dispatch and deferred
 country/SysAdmin approval. It covers full/exact payment, actual partial penalty
 facts, local/foreign base/extra resources, regular/exempt military pools,
 immutable accepted flags after edits/reload, R2 prerequisite retry, failed saves
-and competing terminal responses. Campaign source-fidelity tests remain separate;
+and competing terminal responses. Human source review remains separate;
 these explicit-policy cases do not settle unclassified historical effects.
 
 `test_approval_contribution_timing.py` covers foreign accept-only balance checks
@@ -285,8 +281,7 @@ Sanitized diagnostics and consumed committed uploads prevent destructive retries
 
 `test_testing_seed.py` checks every accepted definition/starting value, byte
 reproduction with contaminated bootstrap config, zero player/controller/role/secret
-state, strict schema/history/definition rejection and the documented tracked 1910
-checksum. Temporary runtime tests cover invalid/missing seeds on initialization
+state, strict schema/history/definition rejection. Temporary runtime tests cover invalid/missing seeds on initialization
 and reset, existing-session reuse without a seed, corrupt existing files, actual
 atomic replacement failures at database/baseline/backup boundaries, clean retry,
 SysAdmin retention and seed-based reset even with a tampered runtime baseline.
@@ -304,7 +299,7 @@ clean byte-reproducible 1910 generation and receipt/reload/source fidelity, plus
 real registration and fictional Decisions, choices, country/SysAdmin approvals,
 target binding, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exempt
 pools, trade signatures and war/WT/World War execution. Test actors exist only in
-temporary state. Existing production source-fidelity and Testing regressions still
+temporary state. Existing import/schema and Testing regressions still
 run in the broader suite. JSON ignore rules and docs paths are verified separately.
 
 Follow [SHOWCASE](SHOWCASE.md) for a real operator demonstration. Hermetic passing
@@ -420,5 +415,5 @@ below are existing high-level suites, run by the full hermetic test gate.
 | Ownership selectors, removed/deleted objects, country deletion, pagination | Concurrent/expired callback generations need separate interacting sessions | `test_admin_multi_country_assignment.py`, `test_player_country_flows.py`, `test_trade_multi_country.py`, `test_database.py` |
 | Peace/silent trade, cancellation/expiry, invalid offers | Mutually exclusive trade endings and timer/failure injection require separate timelines | `test_trade_creation.py`, `test_trade_access.py`, `test_application_services.py`, `test_completed_trades.py`, `test_trade_notifications.py` |
 | Formula rendering, localized text overrides, keyboard/command surface | Broad rendering and route contracts complement representative actual views; no separate game-state primitive | `test_player_adapters.py`, `test_admin_resource_adjust.py`, `test_admin_help.py`, `test_resource_formatting.py`, `test_runtime_config.py`, `test_keyboards.py`, `test_i18n_contract.py`, `test_phase6_architecture.py` |
-| Every 1910 dossier and accepted production rule | Compact generic simulation deliberately does not copy all production data | `test_production_1910.py`, `test_phase8_acceptance.py`, `test_campaign_bootstrap.py` |
+| Campaign import schema and reusable mechanics | Compact diagnostics do not verify country prose or adjudicate human rules | `test_artifact_schema.py`, `test_capability_workflows.py`, `test_capability_e2e.py`, `test_campaign_bootstrap.py` |
 | Human diplomacy/combat/fronts and deferred Russia/Serbia mechanics | No automated primitive exists or is requested; manual until Step: Last | [campaign MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md) |

@@ -137,7 +137,8 @@ For a separately authorized fresh initialization or destructive campaign restart
    recorded mode. Verify the backups can be parsed/reloaded offline. Do not commit
    them, scrub their history, or substitute the Git template for a live backup.
 3. Check the tracked template using `scripts/build_1910_baseline.py` and the
-   documented source-fidelity tests. Review roles/registration settings: the
+   documented schema/import tests and human source review. Review roles/registration
+   settings: the
    template intentionally has no IDs/passwords. Arrange operator bootstrap through
    the deployment's authorized environment; do not add IDs to the tracked file.
 4. Prepare a separate local candidate using `Database(..., remote_mirror=None)`.

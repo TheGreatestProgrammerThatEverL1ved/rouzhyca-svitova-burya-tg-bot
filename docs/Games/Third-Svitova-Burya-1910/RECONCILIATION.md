@@ -58,19 +58,13 @@ All numeric signs, recipients, conjunctions and manual boundaries are retained.
 ### Fidelity and future changes
 
 [The human section ledger](../../../tests/fixtures/1910_human_fidelity.csv)
-protects full content in every section, including added explanations, while
-requiring the reviewed original prose from the independently protected technical
-source. [The five adaptation records](../../../tests/fixtures/1910_human_readability.csv)
-name the exact old/new paragraph text and reason. The original historical,
-display and general-rulebook ledgers retain their existing roles.
-
-The fidelity tests check every Decision's identity/order/limit, all starting balances,
-extra resources and fixed bounds against config **and** baseline, all dossier
-Spirits, concrete correction outcomes and manual/unresolved boundaries. Deleting a
-rule-bearing paragraph in **each of the 202 Decisions**, or restoring any tested
-superseded numeric rule, fails with headings intact. Reader checks reject technical
-annotations and verify navigation in both directions. These are documentation
-checks; actual game behavior is covered separately by the existing hermetic suites.
+and [the five adaptation records](../../../tests/fixtures/1910_human_readability.csv)
+retain source/correction provenance, exact old/new paragraphs and review reasons.
+They are historical evidence for human source review, not executable pytest gates.
+The operator's current testing policy retires prose/hash/deletion checks from
+pytest; current bot behavior is protected by synthetic capability tests and
+routed integration workflows described in [TEST_SUITE](../../TEST_SUITE.md).
+This changes the verification policy, not any campaign rule or manual boundary.
 
 Future accepted campaign-rule changes must update **both** complete versions in
 the same change, along with reviewed fidelity evidence. This requirement is in
@@ -120,10 +114,10 @@ all other rows cover Spirits, goals, resource bounds, diplomacy and unique rules
 Whitespace-normalized hashes cover **all text**, not only headings or numbers.
 An intentional future edit requires source review before updating this ledger.
 [The separate display ledger](../../../tests/fixtures/1910_display_fidelity.csv)
-protects exact existing bot description bytes for 18 countries, 202 Decisions
-and 38 executable Spirits. These display hashes are separate from complete narrative fidelity. Accepted
-changes to definitions, eligibility and automation are protected by the current
-production and documentation tests; neither ledger authorizes a new rule.
+records the reviewed bot description bytes for 18 countries, 202 Decisions
+and 38 executable Spirits. These hashes are provenance, not current pytest
+requirements. Generic schema/runtime tests protect bot behavior; source review
+protects campaign fidelity. Neither ledger authorizes a new rule.
 
 ## Country coverage
 
@@ -249,9 +243,9 @@ is silently turned into a new automatic mechanic.
 
 ## Current verification
 
-Run the documentation/fidelity tests and the three offline artifact verifiers
-listed in [TESTING](../../TESTING.md). They check both complete dossiers, accepted
-source/correction ledgers, all 202 accounting blocks, current configuration,
-clean baseline/Testing seed and separate player-populated snapshot. Full pytest,
-compilation and source/link checks provide the broader hermetic gate. These
+Use human source/correction review for both complete dossiers and their accounting
+blocks. Run the generic schema/import tests and the offline artifact verifiers
+listed in [TESTING](../../TESTING.md) for current configuration, clean baseline/
+Testing seed and the separate player-populated snapshot. Full pytest and compilation
+provide the hermetic bot gate; optional standalone lint checks links/navigation. These
 checks do not prove live deployment, Telegram delivery or a Production cutover.

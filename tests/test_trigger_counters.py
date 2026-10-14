@@ -387,3 +387,34 @@ def test_invalid_counter_source_and_wrong_role_or_stale_edit(tmp_path):
     definition = service.save(actor_user_id=10, candidate=candidate).definition
     assert service.save(actor_user_id=10, candidate={**definition, "name": "Stale"},
                         expected_revision=0).status == "stale_revision"
+
+
+def test_construction_type_and_country_filter_keeps_remainder_across_moves_and_restart(tmp_path):
+    db = world(tmp_path)
+    db.commit(lambda state: state['countries']['A']['resources'].update(factories=3))
+    definition = counter(db, {'kind': 'construction_count', 'country': 'A',
+        'types': ['factories'], 'threshold': 2, 'repeat': 'each_threshold'})
+
+    def purchase(country, resource, quantity):
+        result = CountryService(db).purchase_building(country=country, resource=resource,
+            quantity=quantity, base_prices={resource: 10}, global_modifiers={}, modifier_key=None)
+        assert result.status == 'success'
+
+    purchase('A', 'military_factories', 2)
+    purchase('A', 'shipyards', 2)
+    purchase('B', 'factories', 2)
+    assert occurrences(db, definition) == []
+    assert db.snapshot()['trigger_counter_progress'][definition['id']]['total'] == 0
+    purchase('A', 'factories', 1)
+    assert occurrences(db, definition) == []
+    assert db.snapshot()['trigger_counter_progress'][definition['id']]['remainder'] == 1
+    MoveService(db).progress(caps={}, expected_move=1)
+    db = Database(path=db.path, remote_mirror=None)
+    purchase('A', 'factories', 5)
+    assert len(occurrences(db, definition)) == 3
+    assert db.snapshot()['trigger_counter_progress'][definition['id']]['remainder'] == 0
+    # total records threshold crossings; six purchased factories produce three.
+    assert db.snapshot()['trigger_counter_progress'][definition['id']]['total'] == 3
+    assert all(o['status'] == 'applied' for o in occurrences(db, definition))
+    accepted = db.snapshot()
+    assert Database(path=db.path, remote_mirror=None).snapshot() == accepted

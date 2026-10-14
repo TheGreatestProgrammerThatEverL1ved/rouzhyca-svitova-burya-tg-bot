@@ -430,7 +430,7 @@ def test_ineligible_decision_never_runs_a_failing_affordability_projection(tmp_p
 
 @pytest.mark.parametrize("option", ["accept", "decline"])
 def test_real_greece_12_unfunded_britain_gets_approval_opportunity(tmp_path, option):
-    from test_production_1910 import COUNTRY, NAMES, payload
+    from campaign_fixture import COUNTRY, NAMES, payload
     from bot.config import BotConfig
     from bot.database import initialise_from_config
 

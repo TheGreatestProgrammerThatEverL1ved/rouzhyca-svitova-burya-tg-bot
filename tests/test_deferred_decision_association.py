@@ -12,7 +12,7 @@ from bot.telegram import resolutions
 from telegram_html_assertions import assert_telegram_html
 from test_p0_safety_and_details import setup, query
 from test_alpha_campaign_display import context
-from test_production_1910 import production_campaign_bytes, config, db, funded, advance, decision, COUNTRY
+from campaign_fixture import production_campaign_bytes, config, db, funded, advance, decision, COUNTRY
 
 
 def action(country='A'):

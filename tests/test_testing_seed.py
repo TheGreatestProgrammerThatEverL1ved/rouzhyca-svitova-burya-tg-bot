@@ -1,8 +1,6 @@
 """Player-free committed source, runtime failures and three-database isolation."""
-import hashlib
 import json
 from pathlib import Path
-import re
 import subprocess
 from unittest.mock import Mock
 
@@ -44,16 +42,6 @@ def test_seed_reproduces_every_accepted_definition_and_starting_state(monkeypatc
     assert seed["players"] == {} and seed["admins"] == seed["sysadmins"] == []
     assert all(c["players"] == [] for c in seed["countries"].values())
     assert seed["settings"]["registration_password"] == ""
-
-
-def test_documented_checksum_matches_tracked_1910_source():
-    # Check Git's index as well as the working file; the source may never be a
-    # mutable runtime snapshot accidentally selected by the documentation.
-    tracked = subprocess.check_output(["git", "show", ":" + BASELINE.relative_to(ROOT).as_posix()], cwd=ROOT)
-    assert tracked == BASELINE.read_bytes()
-    document = (ROOT / "docs/DATABASE.md").read_text()
-    match = re.search(r"Baseline SHA-256:\s*`([0-9a-f]{64})`", document)
-    assert match and match.group(1) == hashlib.sha256(tracked).hexdigest()
 
 
 def test_seed_and_runtime_git_policies():

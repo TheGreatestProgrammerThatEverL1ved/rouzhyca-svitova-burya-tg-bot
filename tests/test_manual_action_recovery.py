@@ -16,7 +16,7 @@ from bot.player_presentation import manual_action_html, manual_marker
 from bot.telegram import admin_moves, country, decisions, resolutions
 from bot.telegram.admin_router import handle_admin_actions
 from test_alpha_campaign_display import context, query
-from test_production_1910 import payload
+from test_campaign_bootstrap import config_payload as payload
 
 
 INVALID = [
@@ -191,7 +191,7 @@ def test_invalid_authored_metadata_is_rejected_atomically(game, bad):
 
 @pytest.mark.parametrize('bad', INVALID)
 @pytest.mark.parametrize('kind', ['decision', 'spirit'])
-def test_invalid_production_bootstrap_metadata_has_zero_writes(tmp_path, monkeypatch, bad, kind):
+def test_invalid_bootstrap_metadata_has_zero_writes(tmp_path, monkeypatch, bad, kind):
     data = payload()
     bundle = data['campaign_bootstrap']
     if kind == 'decision':
@@ -199,7 +199,7 @@ def test_invalid_production_bootstrap_metadata_has_zero_writes(tmp_path, monkeyp
     else:
         record = next(iter(bundle['spirits'].values()))
     record['manual_action'] = bad
-    config = BotConfig(bot_token='offline-test', **data)
+    config = BotConfig(**data)
     db = Database(path=tmp_path / 'fresh.json', remote_mirror=None)
     db.commit(lambda state: None)
     before, disk = db.snapshot(), db.path.read_bytes()

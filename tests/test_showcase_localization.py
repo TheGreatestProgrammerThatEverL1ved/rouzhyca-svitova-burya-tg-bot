@@ -1,7 +1,6 @@
 """Harry Potter campaign fidelity and actual EN/UK Telegram presentation."""
 from copy import deepcopy
 from html import unescape
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -31,7 +30,6 @@ def _assert_resource_labels(text, language, keys):
     for key in keys:
         expected = LOCALES[language]['resources'].get(key, extra.get(key))
         assert expected in text, (key, expected, text)
-
 
 
 async def _advance_move(context, query):
@@ -654,29 +652,6 @@ def test_seed_rejects_reintroduced_standard_resource_or_building_overrides(tmp_p
     monkeypatch.setattr('bot.showcase.SHOWCASE_SEED', path)
     with pytest.raises(ValueError):
         load_showcase_seed()
-
-
-def test_terminology_refinement_preserves_entire_mechanical_dataset():
-    seed = load_showcase_seed()
-    # Fingerprint of d86357eeed92, ignoring only the removed standard aliases
-    # and description fields reviewed for resource wording in this refinement.
-    # Other EN/UK campaign prose, names and stable catalogue keys stay protected.
-    for contexts in seed['locale_overrides'].values():
-        contexts.pop('buildings', None)
-        contexts['resources'] = {key: value for key, value in contexts['resources'].items()
-                                 if key not in LOCALES['en']['resources']}
-        contexts['campaign'] = {key: value for key, value in contexts['campaign'].items()
-            if not (key.startswith(('decision:', 'spirit:')) and key.endswith('.description'))}
-    for decisions in seed['control_decisions'].values():
-        for decision in decisions:
-            del decision['description']
-    for spirit in seed['spirits'].values():
-        del spirit['description']
-    for trigger in seed['trigger_definitions'].values():
-        if trigger['action']['kind'] == 'resolution':
-            del trigger['action']['description']
-    canonical = json.dumps(seed, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
-    assert hashlib.sha256(canonical).hexdigest() == '65e9d4e000bde68c608c29c86ce7a4e6fb191d18c5e9cd8c31060ef172c296f6'
 
 
 @pytest.mark.anyio

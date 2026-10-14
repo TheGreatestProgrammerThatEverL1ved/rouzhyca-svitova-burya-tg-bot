@@ -13,7 +13,7 @@ from bot.domain.effects import EffectError
 from bot.domain.resources import total_military_strength
 from bot.telegram import decisions, resolutions
 from test_alpha_campaign_display import context, query
-from test_production_1910 import production_campaign_bytes, COUNTRY, advance, config, db, decision, reload, request, respond
+from campaign_fixture import production_campaign_bytes, COUNTRY, advance, config, db, decision, reload, request, respond
 
 BRITAIN = COUNTRY['britain']
 

@@ -35,8 +35,9 @@ Code, persisted runtime definitions and [config.json](../config.json) describe
 what the bot executes. Documentation describes intended rules and the current
 architecture; it cannot migrate a running game. Configuration supplies fresh
 campaign definitions, then persisted state owns later edits and progression.
-Source-fidelity tests check the mirrored campaign display text and accepted
-mechanics. The tracked [1910 baseline](Games/Third-Svitova-Burya-1910/database.json)
+Pytest checks reusable engine behavior and campaign import/schema safety. Markdown
+prose and source/correction ledgers are reviewed independently; they are not pytest
+requirements. The tracked [1910 baseline](Games/Third-Svitova-Burya-1910/database.json)
 is generated offline from the accepted bootstrap, without players/progression.
 Testing has its own committed [player-free 1910 seed](../data/seeds/testing.json);
 Showcase has its own [fictional seed](../data/seeds/showcase.json). The separate [player-populated snapshot](Games/Third-Svitova-Burya-1910/database_with_players.json)
@@ -56,7 +57,7 @@ Live data initialization and any further Goal D work remain separately authorize
 | Decisions, approvals and moves | [application services](../bot/application), [domain rules](../bot/domain), [Telegram workflows](../bot/telegram) | ARCHITECTURE; `tests/test_decision_selection_privacy.py`, `tests/test_approval_contribution_timing.py`, `tests/test_resolution_foreign_conditions.py` |
 | Trades, signatures and restart expiry | [trade service](../bot/application/trades.py), [trade workflow](../bot/telegram/trades.py) | `tests/test_trade_startup.py`, `tests/test_showcase_trades.py` |
 | Admin selectors and cap edits | [admin_common.py](../bot/telegram/admin_common.py), [cap service](../bot/application/resource_caps.py) | `tests/test_admin_selector_identity.py`, `tests/test_resource_cap_safety.py` |
-| Full country-source fidelity and current inventory | [RECONCILIATION](Games/Third-Svitova-Burya-1910/RECONCILIATION.md), [bootstrap](../bot/campaign_bootstrap.py) | `tests/test_1910_documentation.py`, `tests/test_1910_human_rulebook.py`, `tests/test_production_1910.py` |
+| Country-source review and campaign import schema | [RECONCILIATION](Games/Third-Svitova-Burya-1910/RECONCILIATION.md), [bootstrap](../bot/campaign_bootstrap.py) | `tests/test_artifact_schema.py`, `tests/test_campaign_bootstrap.py`; source/correction review remains separate |
 | Complete player snapshot, routed upload and future live import | [DATABASE](DATABASE.md#separate-1910-player-snapshot), [PLAYER_IMPORT_READINESS](PLAYER_IMPORT_READINESS.md) | `scripts/build_1910_players.py`, `tests/test_1910_players.py`, `tests/test_1910_upload.py` |
 
 [TESTING](TESTING.md) supplies executable validation commands. The configured

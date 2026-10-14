@@ -1,7 +1,5 @@
 """Explicit payment/penalty flags across real transactions and accepted snapshots."""
 from concurrent.futures import ThreadPoolExecutor
-import csv
-from collections import Counter
 import json
 from pathlib import Path
 from unittest.mock import Mock
@@ -43,49 +41,6 @@ PAYMENT_BALANCES = {
     "insurgents-decision-03": [("money", 100)],
     "insurgents-decision-08": [("factories", 2)],
 }
-
-
-def test_complete_underflow_inventory_matches_every_negative_operation():
-    root = Path(__file__).resolve().parents[1]
-    campaign = root / "docs/Games/Third-Svitova-Burya-1910"
-    bundle = json.loads((root / "config.json").read_text())["campaign_bootstrap"]
-
-    def negatives(value, path=()):
-        if isinstance(value, dict):
-            if value.get("type") == "add_resource" and value["value"] < 0:
-                yield "/".join(map(str, path)), value
-            for key, item in value.items():
-                yield from negatives(item, (*path, key))
-        elif isinstance(value, list):
-            for index, item in enumerate(value):
-                yield from negatives(item, (*path, index))
-
-    expected = {}
-    for country, definitions in bundle["control_decisions"].items():
-        for definition in definitions:
-            for path, effect in negatives(definition):
-                expected[definition["id"], path] = country, effect
-    for key in ("trigger_definitions", "spirits"):
-        for identity, definition in bundle[key].items():
-            country = definition["source"]["country"] if key == "trigger_definitions" else definition["country"]
-            for path, effect in negatives(definition):
-                expected[identity, path] = country, effect
-    with (campaign / "UNDERFLOW_INVENTORY.csv").open() as stream:
-        rows = list(csv.DictReader(stream))
-    assert len(rows) == len(expected)
-    assert {(r["definition_id"], r["effect_path"]) for r in rows} == expected.keys()
-    for row in rows:
-        country, effect = expected[row["definition_id"], row["effect_path"]]
-        target = effect["target"]
-        target_name = country if target == "acting" else target.get("fixed", "binding:" + target.get("binding", ""))
-        assert row["acting_country"] == country and row["target"] == target_name
-        assert row["resource"] == effect["resource"] and int(row["requested_delta"]) == effect["value"]
-        assert row["clamp_at_zero"] == (str(effect["clamp_at_zero"]).lower() if "clamp_at_zero" in effect else "absent")
-        assert row["reason"] and row["suggested_classification"]
-    assert Counter(r["economic_meaning"] for r in rows) == {
-        "source-explicit payment": 24, "explicit strict payment": 5,
-        "approved foreign political/support penalty": 59, "approved infrastructure loss": 16,
-        "explicit mandatory penalty": 4, "historical deduction; classification unresolved": 191}
 
 
 def requirement(resource, amount, country="acting"):
@@ -136,7 +91,7 @@ def test_new_bootstrap_payment_conditions_do_not_migrate_installed_definitions_o
     from copy import deepcopy
     from bot.config import BotConfig
     from bot.database import initialise_from_config
-    from test_production_1910 import NAMES, use, request, respond as production_respond, COUNTRY
+    from campaign_fixture import NAMES, use, request, respond as production_respond, COUNTRY
 
     payload = json.loads((Path(__file__).resolve().parents[1] / "config.json").read_text())
     old = deepcopy(payload)
@@ -167,42 +122,6 @@ def test_new_bootstrap_payment_conditions_do_not_migrate_installed_definitions_o
     assert production_respond(db, accepted, "accept", 6).status == "resolved"
     assert db.snapshot()["resolutions"][accepted["id"]]["source"] == accepted["source"]
     assert balance(db.snapshot(), COUNTRY["britain"], "money") == 0
-
-
-@pytest.mark.parametrize("identity", PAYMENT_BALANCES)
-def test_campaign_source_explicit_payment_conditions_and_reviewed_fidelity(identity):
-    from test_1910_documentation import approved_sections
-    from test_1910_human_rulebook import ledger
-    from campaign_documentation import accounting_context
-
-    root = Path(__file__).resolve().parents[1]
-    payload = json.loads((root / "config.json").read_text())
-    state, _ = accounting_context(payload)
-    country, definition = next((country, d) for country, ds in state["control_decisions"].items()
-                               for d in ds if d["id"] == identity)
-    target = "Великобританія" if identity == "greece-decision-12" else country
-    ref = {"fixed": target} if target != country else "acting"
-    checks = [requirement(resource, amount, ref) for resource, amount in PAYMENT_BALANCES[identity]]
-    alternative = identity in {"britain-decision-03", "ottomans-decision-01"}
-    guard = {"any": checks} if alternative else {"all": checks}
-    configured = definition["conditions"][-1:] if alternative else definition["conditions"][-len(checks):]
-    assert configured == ([guard] if alternative else checks)
-    context = EvaluationContext(country, 1)
-    for resource, amount in PAYMENT_BALANCES[identity]:
-        field = "resources" if resource in state["countries"][target]["resources"] else "extra_resources"
-        state["countries"][target][field][resource] = amount - 1
-        if resource in MILITARY_RESOURCES:
-            state["countries"][target]["cap_exempt"][resource] = 0
-    assert evaluate_tree(guard, state, context) is False
-    for resource, amount in PAYMENT_BALANCES[identity]:
-        field = "resources" if resource in state["countries"][target]["resources"] else "extra_resources"
-        state["countries"][target][field][resource] = amount
-    assert evaluate_tree(guard, state, context) is True
-    marker = "; R3 user-confirmed eligibility condition: "
-    assert {r["superseding_correction"].split(marker)[1] for r in approved_sections()
-            if marker in r["superseding_correction"]} == set(PAYMENT_BALANCES)
-    assert {r["reviewed_change"].split(marker)[1] for r in ledger("1910_human_fidelity.csv")
-            if marker in r["reviewed_change"]} == set(PAYMENT_BALANCES)
 
 
 def addition(resource, value, target="acting", **flags):

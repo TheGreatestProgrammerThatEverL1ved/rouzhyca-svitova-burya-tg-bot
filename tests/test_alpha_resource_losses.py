@@ -13,7 +13,7 @@ from bot.domain.state_changes import projection_has_negative
 from bot.domain.resources import BASE_RESOURCES
 from bot.telegram.resolutions import broadcast_control_decision_outcome
 from test_alpha_campaign_display import context
-from test_production_1910 import production_campaign_bytes, config, db, funded, COUNTRY, request, use, respond, reload
+from campaign_fixture import production_campaign_bytes, config, db, funded, COUNTRY, request, use, respond, reload
 from test_resolutions import world, _create, _respond, _stage
 
 
