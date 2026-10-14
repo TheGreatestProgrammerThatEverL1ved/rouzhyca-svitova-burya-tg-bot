@@ -57,3 +57,37 @@ def respond(db, pending, option='accept', actor=22):
         resolution_id=pending['id'], expected_revision=pending['revision'],
         stage_id=stage['id'], expected_stage_revision=pending['stage_revision'],
         option_id=option, actor_user_id=actor)
+
+
+def telegram_context(db, config):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from bot.i18n import I18nManager
+    from telegram_html_assertions import assert_telegram_message
+
+    async def send(**kwargs):
+        assert_telegram_message(**kwargs)
+
+    return SimpleNamespace(
+        application=SimpleNamespace(bot_data={
+            'db': db, 'config': config, 'i18n': I18nManager(config), 'resource_emojis': {}}),
+        user_data={}, bot=SimpleNamespace(send_message=AsyncMock(side_effect=send),
+                                         edit_message_text=AsyncMock()))
+
+
+def callback_query(actor, data='menu:my_country'):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from telegram_html_assertions import assert_telegram_message
+
+    async def edit(text, **kwargs):
+        assert_telegram_message(text, limit=3500, **kwargs)
+
+    async def answer(text='', **kwargs):
+        assert len(text) <= 200
+
+    return SimpleNamespace(
+        data=data, from_user=SimpleNamespace(id=actor), answer=AsyncMock(side_effect=answer),
+        message=SimpleNamespace(chat_id=actor, message_id=1,
+                                chat=SimpleNamespace(id=actor, type='private')),
+        edit_message_text=AsyncMock(side_effect=edit))

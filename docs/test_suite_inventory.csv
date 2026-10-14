@@ -1,119 +1,121 @@
-module,purpose,before_cases,retained_cases,core_cases,edge_cases,before_seconds_all_phases,after_seconds_all_phases
-tests/test_1910_documentation.py,"Technical dossier and rulebook source hashes, accounting bundles, deletion probes and navigation",9,0,0,0,0.225,0.000
-tests/test_1910_human_rulebook.py,"Complete player prose, data equality, all 202 deletion probes and accepted correction outcomes",265,0,0,0,6.904,0.000
-tests/test_1910_players.py,Populated artifact reproducibility/reload and every registered player country menu,3,3,1,2,12.752,13.728
-tests/test_1910_upload.py,"Real dispatcher import, all modes/languages, commit/refresh/delivery failures and authority",40,40,14,26,69.915,38.280
-tests/test_admin_authorization_boundaries.py,Player/Admin/SysAdmin access; confirmed deletion; locked roles; missing log views,5,5,5,0,0.085,0.049
-tests/test_admin_campaign_effects.py,Admin campaign effects authoring/presentation and live mutation boundaries,26,26,0,26,0.886,0.436
-tests/test_admin_campaign_modifiers.py,Admin campaign modifiers authoring/presentation and live mutation boundaries,6,6,0,6,0.224,0.104
-tests/test_admin_country_caps.py,Admin country caps authoring/presentation and live mutation boundaries,14,14,0,14,0.732,0.372
-tests/test_admin_globals.py,Admin globals authoring/presentation and live mutation boundaries,18,18,0,18,0.430,0.228
-tests/test_admin_help.py,Localized Help input grammars; callbacks; parseable examples and navigation,4,4,4,0,0.147,0.065
-tests/test_admin_i18n_default_language.py,Admin i18n default language authoring/presentation and live mutation boundaries,2,2,0,2,0.060,0.032
-tests/test_admin_modifiers.py,Admin modifiers authoring/presentation and live mutation boundaries,12,12,0,12,0.179,0.083
-tests/test_admin_multi_country_assignment.py,Admin multi country assignment authoring/presentation and live mutation boundaries,11,11,0,11,0.536,0.344
-tests/test_admin_resource_adjust.py,Admin resource adjust authoring/presentation and live mutation boundaries,8,8,0,8,0.285,0.138
-tests/test_admin_selector_identity.py,"Real selector collision, pagination/tokens, stale identity, authority and mode generations",49,49,9,40,7.912,4.026
-tests/test_admin_spirits.py,Admin spirits authoring/presentation and live mutation boundaries,13,13,0,13,2.328,1.523
-tests/test_admin_tokens.py,Process-wide monotonic selector tokens; namespace replacement and stale identities,6,6,6,0,0.018,0.008
-tests/test_admin_triggers.py,Admin triggers authoring/presentation and live mutation boundaries,29,29,0,29,2.114,1.354
-tests/test_alpha_action_delivery.py,"Complete routed moves, oversized pages, actual effect delivery and transport failures",22,22,0,22,49.441,41.019
-tests/test_alpha_campaign_display.py,Current public/private presentation and receipts; historical fixture pending B2,20,19,0,19,10.319,8.807
-tests/test_alpha_infrastructure.py,"Mandatory infrastructure loss, explicit payment, load/recovery repair, routed crash and rollback",62,62,0,62,1.396,1.446
-tests/test_alpha_navigation.py,Routed Help and navigation for current campaign workflows,2,2,0,2,0.093,0.108
-tests/test_alpha_resource_losses.py,"Actual Galicia branches, immutable pending requests, balances 0-3 and all effect paths",30,30,0,30,6.574,6.469
-tests/test_application_services.py,"Use-case commits, live checks and orchestration independent of Telegram",23,23,23,0,0.361,0.365
-tests/test_approval_contribution_timing.py,"Foreign funding at live approval, combined payments, eligibility, races and corrections",64,64,0,64,6.105,6.470
-tests/test_artifact_schema.py,Real configuration schema/pristine import/idempotent reload smoke; no country mechanics oracle,0,1,1,0,0.000,0.143
-tests/test_britain_fleet_reconstruction.py,"Accepted one-time fleet exchange, full payment and pending approval boundaries",22,22,0,22,12.785,13.800
-tests/test_campaign_baselines.py,Pristine/reproducible 1910 and fictional seed schemas plus representative generic gameplay,17,17,8,9,2.665,2.636
-tests/test_campaign_bootstrap.py,"Definition validation, install receipts, preserving existing campaigns and load compatibility",125,125,0,125,1.168,0.877
-tests/test_campaign_effects.py,Campaign effects current API/workflow and compatibility regressions,22,22,0,22,0.092,0.073
-tests/test_campaign_modifiers.py,Campaign modifiers current API/workflow and compatibility regressions,40,40,0,40,0.217,0.161
-tests/test_cap_exempt_deals.py,"Cap exempt deals accounting, validation and presentation boundaries",100,100,0,100,1.535,1.457
-tests/test_cap_exempt_queries.py,"Cap exempt queries accounting, validation and presentation boundaries",17,17,0,17,0.159,0.178
-tests/test_cap_exempt_units.py,"Cap exempt units accounting, validation and presentation boundaries",23,23,0,23,0.358,0.263
-tests/test_capability_e2e.py,Connected synthetic registration/economy/Decisions/moves/approvals/trades/notices/restart and atomic failure,0,3,3,0,0.000,1.439
-tests/test_capability_workflows.py,"Synthetic cross-service timing, bounds, immutable approval, payment, target and condition regressions",0,14,14,0,0.000,0.642
-tests/test_completed_trades.py,"Trade completed trades lifecycle, permissions, facts and presentation",11,11,11,0,0.203,0.217
-tests/test_config_admin_parsing.py,Config admin parsing current API/workflow and compatibility regressions,2,2,2,0,0.005,0.006
-tests/test_control_decision_edit_menu.py,Control decision edit menu current API/workflow and compatibility regressions,22,22,0,22,0.531,0.560
-tests/test_country_creation.py,"Modern defaults and independent templates, admin creation, reload and tracked examples",6,6,6,0,0.078,0.082
-tests/test_country_resource_caps.py,"Country resource caps accounting, validation and presentation boundaries",44,44,0,44,1.778,1.598
-tests/test_database.py,"Aggregate initialization/registration/language, cleanup and inert legacy compatibility",14,14,14,0,0.082,0.074
-tests/test_database_delete_backup.py,"Routed pre-delete delivery/backup safety, atomic replacement, retry and all modes/languages",84,84,8,76,81.388,83.095
-tests/test_decision_approvals.py,"Decision decision approvals identity, immutable requests, reload and authority",27,27,0,27,1.565,1.868
-tests/test_decision_branches.py,"Decision decision branches identity, immutable requests, reload and authority",33,33,0,33,1.184,1.308
-tests/test_decision_history_moves.py,"Decision decision history moves identity, immutable requests, reload and authority",12,12,12,0,0.207,0.267
-tests/test_decision_selection_privacy.py,Hidden foreign conditions/payments at selection and authoritative consumption,53,53,53,0,1.788,2.313
-tests/test_decision_target_slots.py,"Decision decision target slots identity, immutable requests, reload and authority",27,27,0,27,2.288,2.832
-tests/test_deferred_decision_association.py,"Decision deferred decision association identity, immutable requests, reload and authority",13,13,0,13,4.575,4.779
-tests/test_domain_rules.py,Pure economy/trade/move/condition contracts and domain I/O independence,14,14,14,0,0.198,0.226
-tests/test_event_facts.py,Event facts current API/workflow and compatibility regressions,13,13,13,0,0.280,0.265
-tests/test_fixed_deals.py,Fixed deals current API/workflow and compatibility regressions,24,24,0,24,0.505,0.440
-tests/test_france_country_rendering.py,"Actual oversized France country/selector routing, content and HTML limits",8,8,0,8,9.838,8.065
-tests/test_game_simulation.py,"Whole-game fixture trajectory, repeatability, digest, isolation and mirror discovery semantics",5,5,0,5,10.516,8.754
-tests/test_i18n.py,"I18n EN/UK, placeholder, route and Telegram presentation contracts",8,8,8,0,0.058,0.061
-tests/test_i18n_contract.py,"I18n contract EN/UK, placeholder, route and Telegram presentation contracts",7,7,7,0,1.353,1.109
-tests/test_italy_futurism_deadline.py,Accepted deadline/once-only infrastructure exchange and prospective immutable sources,26,26,0,26,24.885,25.026
-tests/test_keyboards.py,"Keyboards EN/UK, placeholder, route and Telegram presentation contracts",12,12,12,0,0.037,0.033
-tests/test_language_command.py,"Language command EN/UK, placeholder, route and Telegram presentation contracts",4,4,4,0,0.044,0.047
-tests/test_logging_utils.py,"Structured audit formatting, isolated default log, actors and fake remote handlers",9,9,1,8,0.035,0.028
-tests/test_main_helpers.py,"Routing helpers, error notification localization and application log presentation",12,12,12,0,0.065,0.049
-tests/test_main_roles_rules.py,"Config/database/environment role boundaries, globals and war labels",3,3,3,0,0.031,0.017
-tests/test_manual_action_recovery.py,Manual action recovery current API/workflow and compatibility regressions,41,41,0,41,2.144,1.555
-tests/test_modern_game_simulation.py,Broken-mechanic detection; complete digest relationships; link/path collisions; audit threading,20,20,0,20,17.733,13.740
-tests/test_ownership.py,"Canonical/legacy ownership, reverse indexes, reservations, authorized changes and concurrency",25,25,25,0,0.381,0.266
-tests/test_p0_safety_and_details.py,"Routed confirmations/current authority, complete details and mixed-language deferred outcomes",29,29,3,26,5.952,3.453
-tests/test_persistence_boundary.py,"JsonStore/normalizer independence, local atomic commit, rollback and fake mirror failures",9,9,9,0,0.108,0.053
-tests/test_phase1_gameplay.py,Routed transactional trades/purchases/moves; inert legacy fields; polling/webhook startup,10,10,2,8,0.582,0.213
-tests/test_phase1_persistence.py,Aggregate current/legacy round trips; extension preservation; injected restore and bootstrap,4,4,4,0,0.093,0.036
-tests/test_phase2_admin_authoring.py,Routed definition authoring/edit state and authorization contracts,16,16,0,16,1.019,0.472
-tests/test_phase6_architecture.py,Import/layer boundaries; composition; callback and command inventories,6,6,2,4,4.181,2.793
-tests/test_phase8_acceptance.py,Historical-named service lifecycle scenarios; synthetic narrative; B2 consolidation candidate,27,26,0,26,16.089,6.935
-tests/test_player_adapters.py,Actual composition/route contracts; live player authority and presentation adapters,10,10,0,10,1.565,0.774
-tests/test_player_country_flows.py,Player country flows current API/workflow and compatibility regressions,15,15,0,15,1.439,0.619
-tests/test_player_import_preflight.py,"Candidate snapshot startup/import prerequisites, role retention and stale-remote reproductions",16,16,0,16,16.131,8.556
-tests/test_private_chat_boundary.py,Composed dispatcher rejection of shared/missing origins; private sensitive delivery and jobs,36,36,20,16,31.652,33.636
-tests/test_production_1910.py,"Actual imported 1910 inventory/prose, corrected rules, accounting and immutable fixture isolation",113,0,0,0,61.113,0.000
-tests/test_r2_recovery.py,"Composed remote restore/recovery, corruption, migration, aliases, interruption and fallback",93,93,14,79,5.980,6.564
-tests/test_r2_storage.py,"Fake S3 clients, key/prefix handling, timeouts, interrupted downloads and destination safety",9,9,9,0,0.052,0.037
-tests/test_registration.py,Registration current API/workflow and compatibility regressions,9,9,9,0,0.155,0.108
-tests/test_remote_mirroring.py,"Nonblocking upload workers, coalescing, outages, log rotation and shutdown",11,11,3,8,0.370,0.345
-tests/test_reserved_country_name.py,Reserved country name current API/workflow and compatibility regressions,17,17,0,17,0.131,0.131
-tests/test_resolution_foreign_conditions.py,"Immutable source prerequisites revalidated at terminal effects, retry and privacy",50,50,50,0,2.718,2.898
-tests/test_resolutions.py,"Resolutions definitions, runtime lifecycle, sources and persistence",29,29,0,29,0.705,0.750
-tests/test_resource_cap_safety.py,"Finite cap validation, overflow, atomic global edits, admin retries and mode isolation",107,107,12,95,3.499,3.756
-tests/test_resource_caps.py,"Resource caps accounting, validation and presentation boundaries",5,5,0,5,0.071,0.074
-tests/test_resource_filters.py,"Resource filters accounting, validation and presentation boundaries",7,7,7,0,0.025,0.025
-tests/test_resource_formatting.py,"Resource formatting accounting, validation and presentation boundaries",13,13,13,0,0.057,0.060
-tests/test_runtime_config.py,Runtime config current API/workflow and compatibility regressions,4,4,4,0,0.071,0.064
-tests/test_sandbox_role_isolation.py,"Mode-specific roles and environment sync, live authority, rollback and bootstrap access",24,24,4,20,11.940,12.934
-tests/test_showcase_localization.py,"Native EN/UK campaign fields, immutable requests, editors and standard resource vocabulary",82,81,10,71,24.360,26.557
-tests/test_showcase_mode.py,"Three-mode transitions/preferences, export/import/reset, stale sessions, paths and serialization",54,54,17,37,14.186,12.176
-tests/test_showcase_trades.py,Showcase trades current API/workflow and compatibility regressions,16,16,0,16,14.471,12.428
-tests/test_spirit_authoring.py,"Spirit authoring definitions, runtime lifecycle, sources and persistence",4,4,0,4,0.154,0.152
-tests/test_spirits.py,"Spirits definitions, runtime lifecycle, sources and persistence",35,35,35,0,0.741,0.756
-tests/test_strict_payments.py,"Current strict/clamped payment, funding/condition, immutable request, retry and concurrency paths",92,69,11,58,5.692,5.513
-tests/test_structured_conditions.py,Structured conditions current API/workflow and compatibility regressions,28,28,28,0,0.232,0.228
-tests/test_suite_modes.py,"Actual collection policy: new tests, parameters, explicit markers and conflicting markers",2,2,2,0,1.004,1.013
-tests/test_sysadmin_operations.py,Active database exports/imports; announcement recipients and allowed environment export,5,5,0,5,0.076,0.073
-tests/test_sysadmin_self_test.py,Diagnostic worker authorization/guard; timeout/failure; responsiveness and isolation,21,21,0,21,22.833,23.383
-tests/test_telegram_markdown.py,"Telegram markdown EN/UK, placeholder, route and Telegram presentation contracts",40,40,0,40,0.963,0.872
-tests/test_test_mode.py,"Testing persistence, UI, reset, stale generations, timers, real routes and Normal isolation",18,18,16,2,10.493,11.471
-tests/test_testing_seed.py,"Player-free seed reproducibility, initialization/reset/recovery failures and isolated artifacts",47,46,0,46,15.959,15.439
-tests/test_tradable_resources.py,"Tradable resources accounting, validation and presentation boundaries",3,3,0,3,0.057,0.047
-tests/test_trade_access.py,"Trade trade access lifecycle, permissions, facts and presentation",24,24,24,0,0.958,0.852
-tests/test_trade_creation.py,"Trade trade creation lifecycle, permissions, facts and presentation",2,2,2,0,0.020,0.022
-tests/test_trade_logging.py,"Trade trade logging lifecycle, permissions, facts and presentation",1,1,0,1,0.020,0.018
-tests/test_trade_multi_country.py,"Trade trade multi country lifecycle, permissions, facts and presentation",28,28,0,28,1.236,1.162
-tests/test_trade_notifications.py,"Trade trade notifications lifecycle, permissions, facts and presentation",3,3,0,3,0.069,0.066
-tests/test_trade_startup.py,"Trade trade startup lifecycle, permissions, facts and presentation",62,62,7,55,37.071,35.608
-tests/test_trigger_counters.py,"Trigger counters definitions, runtime lifecycle, sources and persistence",23,24,0,24,0.723,0.776
-tests/test_trigger_dispatch.py,"Trigger dispatch definitions, runtime lifecycle, sources and persistence",29,29,0,29,0.885,0.885
-tests/test_trigger_sources.py,"Trigger sources definitions, runtime lifecycle, sources and persistence",40,40,0,40,1.353,1.252
-tests/test_triggers.py,"Triggers definitions, runtime lifecycle, sources and persistence",16,16,16,0,0.508,0.479
-tests/test_typed_effects.py,Typed effects current API/workflow and compatibility regressions,45,45,45,0,0.291,0.322
-tests/test_utils.py,Utils current API/workflow and compatibility regressions,7,7,0,7,0.032,0.031
-tests/test_war_occurrences.py,"War occurrences definitions, runtime lifecycle, sources and persistence",24,24,0,24,0.811,0.720
-tests/test_wt_rules.py,Wt rules current API/workflow and compatibility regressions,23,23,23,0,0.534,0.476
+module,purpose,before_cases,retained_cases,core_cases,edge_cases,before_seconds_all_phases,after_seconds_all_phases,c1_before_cases,c1_retained_cases,c1_core_cases,c1_edge_cases,c1_full_serial_seconds_all_phases,c1_targeted_before_seconds_all_phases,c1_targeted_after_seconds_all_phases
+tests/test_1910_documentation.py,"Technical dossier and rulebook source hashes, accounting bundles, deletion probes and navigation",9,0,0,0,0.225,0.000,0,0,0,0,0.000,,
+tests/test_1910_human_rulebook.py,"Complete player prose, data equality, all 202 deletion probes and accepted correction outcomes",265,0,0,0,6.904,0.000,0,0,0,0,0.000,,
+tests/test_1910_players.py,Populated artifact reproducibility/reload and every registered player country menu,3,3,1,2,12.752,13.728,3,3,1,2,19.230,,
+tests/test_1910_upload.py,"Real dispatcher import, all modes/languages, commit/refresh/delivery failures and authority",40,40,14,26,69.915,38.280,40,40,14,26,59.909,,
+tests/test_action_delivery.py,Generic actionable notices; immutable sources; recipients; numbered UTF-16 pages; retries and partial delivery,0,0,0,0,0,0,0,22,0,22,3.576,,2.139
+tests/test_admin_authorization_boundaries.py,Player/Admin/SysAdmin access; confirmed deletion; locked roles; missing log views,5,5,5,0,0.085,0.049,5,5,5,0,0.100,,
+tests/test_admin_campaign_effects.py,Admin campaign effects authoring/presentation and live mutation boundaries,26,26,0,26,0.886,0.436,26,26,0,26,1.019,,
+tests/test_admin_campaign_modifiers.py,Admin campaign modifiers authoring/presentation and live mutation boundaries,6,6,0,6,0.224,0.104,6,6,0,6,0.136,,
+tests/test_admin_country_caps.py,Admin country caps authoring/presentation and live mutation boundaries,14,14,0,14,0.732,0.372,14,14,0,14,0.674,,
+tests/test_admin_globals.py,Admin globals authoring/presentation and live mutation boundaries,18,18,0,18,0.430,0.228,18,18,0,18,0.489,,
+tests/test_admin_help.py,Localized Help input grammars; callbacks; parseable examples and navigation,4,4,4,0,0.147,0.065,4,4,4,0,0.177,,
+tests/test_admin_i18n_default_language.py,Admin i18n default language authoring/presentation and live mutation boundaries,2,2,0,2,0.060,0.032,2,2,0,2,0.066,,
+tests/test_admin_modifiers.py,Admin modifiers authoring/presentation and live mutation boundaries,12,12,0,12,0.179,0.083,12,12,0,12,0.207,,
+tests/test_admin_multi_country_assignment.py,Admin multi country assignment authoring/presentation and live mutation boundaries,11,11,0,11,0.536,0.344,11,11,0,11,0.668,,
+tests/test_admin_resource_adjust.py,Admin resource adjust authoring/presentation and live mutation boundaries,8,8,0,8,0.285,0.138,8,8,0,8,0.338,,
+tests/test_admin_selector_identity.py,"Real selector collision, pagination/tokens, stale identity, authority and mode generations",49,49,9,40,7.912,4.026,49,49,9,40,8.168,,
+tests/test_admin_spirits.py,Admin spirits authoring/presentation and live mutation boundaries,13,13,0,13,2.328,1.523,13,13,0,13,2.690,,
+tests/test_admin_tokens.py,Process-wide monotonic selector tokens; namespace replacement and stale identities,6,6,6,0,0.018,0.008,6,6,6,0,0.025,,
+tests/test_admin_triggers.py,Admin triggers authoring/presentation and live mutation boundaries,29,29,0,29,2.114,1.354,29,29,0,29,3.211,,
+tests/test_alpha_action_delivery.py,"Complete routed moves, oversized pages, actual effect delivery and transport failures",22,22,0,22,49.441,41.019,22,0,0,0,0.000,63.309,
+tests/test_alpha_campaign_display.py,Current public/private presentation and receipts; historical fixture pending B2,20,19,0,19,10.319,8.807,19,19,0,19,15.210,,
+tests/test_alpha_infrastructure.py,"Mandatory infrastructure loss, explicit payment, load/recovery repair, routed crash and rollback",62,62,0,62,1.396,1.446,62,62,0,62,2.909,,
+tests/test_alpha_navigation.py,Routed Help and navigation for current campaign workflows,2,2,0,2,0.093,0.108,2,2,0,2,0.291,,
+tests/test_alpha_resource_losses.py,"Actual Galicia branches, immutable pending requests, balances 0-3 and all effect paths",30,30,0,30,6.574,6.469,30,30,0,30,11.213,,
+tests/test_application_services.py,"Use-case commits, live checks and orchestration independent of Telegram",23,23,23,0,0.361,0.365,23,23,23,0,0.765,,
+tests/test_approval_contribution_timing.py,"Foreign funding at live approval, combined payments, eligibility, races and corrections",64,64,0,64,6.105,6.470,64,64,0,64,13.740,,
+tests/test_artifact_schema.py,Real configuration schema/pristine import/idempotent reload smoke; no country mechanics oracle,0,1,1,0,0.000,0.143,1,1,1,0,0.361,,
+tests/test_britain_fleet_reconstruction.py,"Accepted one-time fleet exchange, full payment and pending approval boundaries",22,22,0,22,12.785,13.800,22,22,0,22,22.369,,
+tests/test_campaign_baselines.py,Pristine/reproducible 1910 and fictional seed schemas plus representative generic gameplay,17,17,8,9,2.665,2.636,17,17,8,9,5.727,,
+tests/test_campaign_bootstrap.py,"Definition validation, install receipts, preserving existing campaigns and load compatibility",125,125,0,125,1.168,0.877,125,125,0,125,1.938,,
+tests/test_campaign_effects.py,Campaign effects current API/workflow and compatibility regressions,22,22,0,22,0.092,0.073,22,22,0,22,0.198,,
+tests/test_campaign_modifiers.py,Campaign modifiers current API/workflow and compatibility regressions,40,40,0,40,0.217,0.161,40,40,0,40,0.414,,
+tests/test_cap_exempt_deals.py,"Cap exempt deals accounting, validation and presentation boundaries",100,100,0,100,1.535,1.457,100,100,0,100,3.499,,
+tests/test_cap_exempt_queries.py,"Cap exempt queries accounting, validation and presentation boundaries",17,17,0,17,0.159,0.178,17,17,0,17,0.402,,
+tests/test_cap_exempt_units.py,"Cap exempt units accounting, validation and presentation boundaries",23,23,0,23,0.358,0.263,23,23,0,23,0.686,,
+tests/test_capability_e2e.py,Connected synthetic registration/economy/Decisions/moves/approvals/trades/notices/restart and atomic failure,0,3,3,0,0.000,1.439,3,3,3,0,2.916,,
+tests/test_capability_workflows.py,"Synthetic cross-service timing, bounds, immutable approval, payment, target and condition regressions",0,14,14,0,0.000,0.642,14,14,14,0,1.444,,
+tests/test_completed_trades.py,"Trade completed trades lifecycle, permissions, facts and presentation",11,11,11,0,0.203,0.217,11,11,11,0,0.482,,
+tests/test_config_admin_parsing.py,Config admin parsing current API/workflow and compatibility regressions,2,2,2,0,0.005,0.006,2,2,2,0,0.016,,
+tests/test_control_decision_edit_menu.py,Control decision edit menu current API/workflow and compatibility regressions,22,22,0,22,0.531,0.560,22,22,0,22,1.513,,
+tests/test_country_creation.py,"Modern defaults and independent templates, admin creation, reload and tracked examples",6,6,6,0,0.078,0.082,6,6,6,0,0.239,,
+tests/test_country_pagination.py,Synthetic rich Markdown tables; country/menu selector and detail paging; current ownership/session safety,0,0,0,0,0,0,0,8,0,8,1.873,,0.934
+tests/test_country_resource_caps.py,"Country resource caps accounting, validation and presentation boundaries",44,44,0,44,1.778,1.598,44,44,0,44,4.048,,
+tests/test_database.py,"Aggregate initialization/registration/language, cleanup and inert legacy compatibility",14,14,14,0,0.082,0.074,14,14,14,0,0.156,,
+tests/test_database_delete_backup.py,"Routed pre-delete delivery/backup safety, atomic replacement, retry and all modes/languages",84,84,8,76,81.388,83.095,84,84,8,76,138.756,,
+tests/test_decision_approvals.py,"Decision decision approvals identity, immutable requests, reload and authority",27,27,0,27,1.565,1.868,27,27,0,27,3.811,,
+tests/test_decision_branches.py,"Decision decision branches identity, immutable requests, reload and authority",33,33,0,33,1.184,1.308,33,33,0,33,2.830,,
+tests/test_decision_history_moves.py,"Decision decision history moves identity, immutable requests, reload and authority",12,12,12,0,0.207,0.267,12,12,12,0,0.464,,
+tests/test_decision_selection_privacy.py,Hidden foreign conditions/payments at selection and authoritative consumption,53,53,53,0,1.788,2.313,53,53,53,0,3.809,,
+tests/test_decision_target_slots.py,"Decision decision target slots identity, immutable requests, reload and authority",27,27,0,27,2.288,2.832,27,27,0,27,5.035,,
+tests/test_deferred_decision_association.py,"Decision deferred decision association identity, immutable requests, reload and authority",13,13,0,13,4.575,4.779,13,13,0,13,6.625,,
+tests/test_domain_rules.py,Pure economy/trade/move/condition contracts and domain I/O independence,14,14,14,0,0.198,0.226,14,14,14,0,0.281,,
+tests/test_event_facts.py,Event facts current API/workflow and compatibility regressions,13,13,13,0,0.280,0.265,13,13,13,0,0.431,,
+tests/test_fixed_deals.py,Fixed deals current API/workflow and compatibility regressions,24,24,0,24,0.505,0.440,24,24,0,24,0.988,,
+tests/test_france_country_rendering.py,"Actual oversized France country/selector routing, content and HTML limits",8,8,0,8,9.838,8.065,8,0,0,0,0.000,10.547,
+tests/test_game_simulation.py,"Whole-game fixture trajectory, repeatability, digest, isolation and mirror discovery semantics",5,5,0,5,10.516,8.754,5,5,0,5,11.809,,
+tests/test_i18n.py,"I18n EN/UK, placeholder, route and Telegram presentation contracts",8,8,8,0,0.058,0.061,8,8,8,0,0.055,,
+tests/test_i18n_contract.py,"I18n contract EN/UK, placeholder, route and Telegram presentation contracts",7,7,7,0,1.353,1.109,7,7,7,0,0.881,,
+tests/test_italy_futurism_deadline.py,Accepted deadline/once-only infrastructure exchange and prospective immutable sources,26,26,0,26,24.885,25.026,26,26,0,26,24.874,,
+tests/test_keyboards.py,"Keyboards EN/UK, placeholder, route and Telegram presentation contracts",12,12,12,0,0.037,0.033,12,12,12,0,0.039,,
+tests/test_language_command.py,"Language command EN/UK, placeholder, route and Telegram presentation contracts",4,4,4,0,0.044,0.047,4,4,4,0,0.062,,
+tests/test_logging_utils.py,"Structured audit formatting, isolated default log, actors and fake remote handlers",9,9,1,8,0.035,0.028,9,9,1,8,0.042,,
+tests/test_main_helpers.py,"Routing helpers, error notification localization and application log presentation",12,12,12,0,0.065,0.049,12,12,12,0,0.063,,
+tests/test_main_roles_rules.py,"Config/database/environment role boundaries, globals and war labels",3,3,3,0,0.031,0.017,3,3,3,0,0.019,,
+tests/test_manual_action_recovery.py,Manual action recovery current API/workflow and compatibility regressions,41,41,0,41,2.144,1.555,41,41,0,41,2.789,,
+tests/test_modern_game_simulation.py,Broken-mechanic detection; complete digest relationships; link/path collisions; audit threading,20,20,0,20,17.733,13.740,20,20,0,20,19.311,,
+tests/test_ownership.py,"Canonical/legacy ownership, reverse indexes, reservations, authorized changes and concurrency",25,25,25,0,0.381,0.266,25,25,25,0,0.569,,
+tests/test_p0_safety_and_details.py,"Routed confirmations/current authority, complete details and mixed-language deferred outcomes",29,29,3,26,5.952,3.453,29,29,3,26,5.770,,
+tests/test_persistence_boundary.py,"JsonStore/normalizer independence, local atomic commit, rollback and fake mirror failures",9,9,9,0,0.108,0.053,9,9,9,0,0.108,,
+tests/test_phase1_gameplay.py,Routed transactional trades/purchases/moves; inert legacy fields; polling/webhook startup,10,10,2,8,0.582,0.213,10,10,2,8,0.445,,
+tests/test_phase1_persistence.py,Aggregate current/legacy round trips; extension preservation; injected restore and bootstrap,4,4,4,0,0.093,0.036,4,4,4,0,0.076,,
+tests/test_phase2_admin_authoring.py,Routed definition authoring/edit state and authorization contracts,16,16,0,16,1.019,0.472,16,16,0,16,0.909,,
+tests/test_phase6_architecture.py,Import/layer boundaries; composition; callback and command inventories,6,6,2,4,4.181,2.793,6,6,2,4,2.334,,
+tests/test_phase8_acceptance.py,Historical-named service lifecycle scenarios; synthetic narrative; B2 consolidation candidate,27,26,0,26,16.089,6.935,26,26,0,26,12.404,,
+tests/test_player_adapters.py,Actual composition/route contracts; live player authority and presentation adapters,10,10,0,10,1.565,0.774,10,10,0,10,0.725,,
+tests/test_player_country_flows.py,Player country flows current API/workflow and compatibility regressions,15,15,0,15,1.439,0.619,15,15,0,15,1.306,,
+tests/test_player_import_preflight.py,"Candidate snapshot startup/import prerequisites, role retention and stale-remote reproductions",16,16,0,16,16.131,8.556,16,16,0,16,8.844,,
+tests/test_private_chat_boundary.py,Composed dispatcher rejection of shared/missing origins; private sensitive delivery and jobs,36,36,20,16,31.652,33.636,36,36,20,16,40.807,,
+tests/test_production_1910.py,"Actual imported 1910 inventory/prose, corrected rules, accounting and immutable fixture isolation",113,0,0,0,61.113,0.000,0,0,0,0,0.000,,
+tests/test_r2_recovery.py,"Composed remote restore/recovery, corruption, migration, aliases, interruption and fallback",93,93,14,79,5.980,6.564,93,93,14,79,9.639,,
+tests/test_r2_storage.py,"Fake S3 clients, key/prefix handling, timeouts, interrupted downloads and destination safety",9,9,9,0,0.052,0.037,9,9,9,0,0.055,,
+tests/test_registration.py,Registration current API/workflow and compatibility regressions,9,9,9,0,0.155,0.108,9,9,9,0,0.091,,
+tests/test_remote_mirroring.py,"Nonblocking upload workers, coalescing, outages, log rotation and shutdown",11,11,3,8,0.370,0.345,11,11,3,8,0.576,,
+tests/test_reserved_country_name.py,Reserved country name current API/workflow and compatibility regressions,17,17,0,17,0.131,0.131,17,17,0,17,0.359,,
+tests/test_resolution_foreign_conditions.py,"Immutable source prerequisites revalidated at terminal effects, retry and privacy",50,50,50,0,2.718,2.898,50,50,50,0,6.434,,
+tests/test_resolutions.py,"Resolutions definitions, runtime lifecycle, sources and persistence",29,29,0,29,0.705,0.750,29,29,0,29,1.647,,
+tests/test_resource_cap_safety.py,"Finite cap validation, overflow, atomic global edits, admin retries and mode isolation",107,107,12,95,3.499,3.756,107,107,12,95,7.164,,
+tests/test_resource_caps.py,"Resource caps accounting, validation and presentation boundaries",5,5,0,5,0.071,0.074,5,5,0,5,0.189,,
+tests/test_resource_filters.py,"Resource filters accounting, validation and presentation boundaries",7,7,7,0,0.025,0.025,7,7,7,0,0.076,,
+tests/test_resource_formatting.py,"Resource formatting accounting, validation and presentation boundaries",13,13,13,0,0.057,0.060,13,13,13,0,0.094,,
+tests/test_runtime_config.py,Runtime config current API/workflow and compatibility regressions,4,4,4,0,0.071,0.064,4,4,4,0,0.057,,
+tests/test_sandbox_role_isolation.py,"Mode-specific roles and environment sync, live authority, rollback and bootstrap access",24,24,4,20,11.940,12.934,24,24,4,20,15.351,,
+tests/test_showcase_localization.py,"Native EN/UK campaign fields, immutable requests, editors and standard resource vocabulary",82,81,10,71,24.360,26.557,81,81,10,71,50.281,,
+tests/test_showcase_mode.py,"Three-mode transitions/preferences, export/import/reset, stale sessions, paths and serialization",54,54,17,37,14.186,12.176,54,54,17,37,18.041,,
+tests/test_showcase_trades.py,Showcase trades current API/workflow and compatibility regressions,16,16,0,16,14.471,12.428,16,16,0,16,17.660,,
+tests/test_spirit_authoring.py,"Spirit authoring definitions, runtime lifecycle, sources and persistence",4,4,0,4,0.154,0.152,4,4,0,4,0.360,,
+tests/test_spirits.py,"Spirits definitions, runtime lifecycle, sources and persistence",35,35,35,0,0.741,0.756,35,35,35,0,1.772,,
+tests/test_strict_payments.py,"Current strict/clamped payment, funding/condition, immutable request, retry and concurrency paths",92,69,11,58,5.692,5.513,69,69,11,58,9.779,,
+tests/test_structured_conditions.py,Structured conditions current API/workflow and compatibility regressions,28,28,28,0,0.232,0.228,28,28,28,0,0.438,,
+tests/test_suite_modes.py,"Actual collection policy: new tests, parameters, explicit markers and conflicting markers",2,2,2,0,1.004,1.013,2,2,2,0,1.577,,
+tests/test_sysadmin_operations.py,Active database exports/imports; announcement recipients and allowed environment export,5,5,0,5,0.076,0.073,5,5,0,5,0.097,,
+tests/test_sysadmin_self_test.py,Diagnostic worker authorization/guard; timeout/failure; responsiveness and isolation,21,21,0,21,22.833,23.383,21,21,0,21,53.327,,
+tests/test_telegram_markdown.py,"Telegram markdown EN/UK, placeholder, route and Telegram presentation contracts",40,40,0,40,0.963,0.872,40,40,0,40,0.974,,
+tests/test_test_mode.py,"Testing persistence, UI, reset, stale generations, timers, real routes and Normal isolation",18,18,16,2,10.493,11.471,18,18,16,2,13.349,,
+tests/test_testing_seed.py,"Player-free seed reproducibility, initialization/reset/recovery failures and isolated artifacts",47,46,0,46,15.959,15.439,46,46,0,46,17.588,,
+tests/test_tradable_resources.py,"Tradable resources accounting, validation and presentation boundaries",3,3,0,3,0.057,0.047,3,3,0,3,0.119,,
+tests/test_trade_access.py,"Trade trade access lifecycle, permissions, facts and presentation",24,24,24,0,0.958,0.852,24,24,24,0,1.745,,
+tests/test_trade_creation.py,"Trade trade creation lifecycle, permissions, facts and presentation",2,2,2,0,0.020,0.022,2,2,2,0,0.050,,
+tests/test_trade_logging.py,"Trade trade logging lifecycle, permissions, facts and presentation",1,1,0,1,0.020,0.018,1,1,0,1,0.040,,
+tests/test_trade_multi_country.py,"Trade trade multi country lifecycle, permissions, facts and presentation",28,28,0,28,1.236,1.162,28,28,0,28,2.284,,
+tests/test_trade_notifications.py,"Trade trade notifications lifecycle, permissions, facts and presentation",3,3,0,3,0.069,0.066,3,3,0,3,0.152,,
+tests/test_trade_startup.py,"Trade trade startup lifecycle, permissions, facts and presentation",62,62,7,55,37.071,35.608,62,62,7,55,47.853,,
+tests/test_trigger_counters.py,"Trigger counters definitions, runtime lifecycle, sources and persistence",23,24,0,24,0.723,0.776,24,24,0,24,1.761,,
+tests/test_trigger_dispatch.py,"Trigger dispatch definitions, runtime lifecycle, sources and persistence",29,29,0,29,0.885,0.885,29,29,0,29,1.969,,
+tests/test_trigger_sources.py,"Trigger sources definitions, runtime lifecycle, sources and persistence",40,40,0,40,1.353,1.252,40,40,0,40,3.309,,
+tests/test_triggers.py,"Triggers definitions, runtime lifecycle, sources and persistence",16,16,16,0,0.508,0.479,16,16,16,0,1.290,,
+tests/test_typed_effects.py,Typed effects current API/workflow and compatibility regressions,45,45,45,0,0.291,0.322,45,45,45,0,0.712,,
+tests/test_utils.py,Utils current API/workflow and compatibility regressions,7,7,0,7,0.032,0.031,7,7,0,7,0.039,,
+tests/test_war_occurrences.py,"War occurrences definitions, runtime lifecycle, sources and persistence",24,24,0,24,0.811,0.720,24,24,0,24,2.157,,
+tests/test_wt_rules.py,Wt rules current API/workflow and compatibility regressions,23,23,23,0,0.534,0.476,23,23,23,0,1.467,,

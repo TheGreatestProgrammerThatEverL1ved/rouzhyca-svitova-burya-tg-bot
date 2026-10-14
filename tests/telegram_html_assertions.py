@@ -3,6 +3,18 @@ from html import unescape
 from html.parser import HTMLParser
 
 
+def assert_telegram_message(text: str, *, limit: int = 4096, parse_mode=None,
+                            reply_markup=None, **kwargs) -> None:
+    if parse_mode == 'HTML':
+        assert_telegram_html(text, limit=limit)
+    else:
+        assert len(text.encode('utf-16-le')) // 2 <= limit
+    if reply_markup:
+        for row in reply_markup.inline_keyboard:
+            for button in row:
+                assert len(button.callback_data.encode('utf-8')) <= 64
+
+
 def assert_telegram_html(text: str, *, limit: int = 4096) -> str:
     assert len(text.encode("utf-16-le")) // 2 <= limit
 

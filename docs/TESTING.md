@@ -66,7 +66,7 @@ while editing as before:
 .venv/bin/python -m pytest -q tests/test_private_chat_boundary.py tests/test_admin_selector_identity.py tests/test_sandbox_role_isolation.py
 .venv/bin/python -m pytest -q tests/test_p0_safety_and_details.py
 .venv/bin/python -m pytest -q tests/test_alpha_campaign_display.py
-.venv/bin/python -m pytest -q tests/test_alpha_resource_losses.py tests/test_alpha_action_delivery.py
+.venv/bin/python -m pytest -q tests/test_alpha_resource_losses.py tests/test_action_delivery.py
 .venv/bin/python -m pytest -q tests/test_resource_cap_safety.py
 .venv/bin/python -m pytest -q tests/test_decision_selection_privacy.py tests/test_application_services.py tests/test_structured_conditions.py tests/test_decision_history_moves.py
 .venv/bin/python -m pytest -q tests/test_resolution_foreign_conditions.py tests/test_resolutions.py tests/test_decision_branches.py tests/test_decision_approvals.py tests/test_decision_target_slots.py tests/test_triggers.py tests/test_trigger_sources.py
@@ -161,8 +161,8 @@ rows and emits only supported formatting. Do not pre-escape Markdown at callers.
 `paginate_html` accepts application-generated HTML and reserves space for closing
 and reopening tags within its conservative UTF-16 size bound. Country pages use
 session-bound navigation. `test_telegram_markdown.py` and
-`test_france_country_rendering.py` verify structure, escaping, content preservation,
-limits and the production France menu/selector routes with a validating fake
+`test_country_pagination.py` verify structure, escaping, content preservation,
+limits and synthetic country menu/selector routes with a validating fake
 transport; these checks do not contact Telegram.
 
 `test_p0_safety_and_details.py` checks routed confirmations, Cancel/stale/repeated
@@ -247,9 +247,9 @@ strict payment/save rollback and absence of terminal notifications. Mixed Boolea
 trees retain their full semantics; local-only prerequisites, intermediate stages,
 no-effect declines and Trigger source eligibility keep their existing scope.
 
-`test_alpha_action_delivery.py` checks original Decision/Trigger identities,
+`test_action_delivery.py` checks original Decision/Trigger identities,
 EN/UK private notices, live responders and later stages, ordering after Decisions,
-wars and trades, all 18 production country sections, oversized country sections,
+wars and trades, two synthetic country sections, oversized country sections,
 HTML/entities/emoji, numbered pages and isolated delivery failures.
 
 Move Decision delivery retains `send_html_pages` → `paginate_html` at 3500 UTF-16
