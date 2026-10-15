@@ -1359,73 +1359,159 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
     await query.answer()
 
 
+async def _show_player_removal(
+    context, db: Database, user_id: int, translate: Translator,
+    *, query=None, user_message=None,
+) -> None:
+    state = _admin_state(context)
+    player = db.snapshot().get("players", {}).get(str(user_id))
+    owned = db.get_player_countries(user_id)
+    error = None
+    if user_id <= 0 or not player or player.get("registered") is not True:
+        error = translate("admin_remove_player", "errors.invalid_player", default="Invalid player")
+    elif not owned:
+        error = translate("admin_remove_player", "no_countries", default="Player controls no countries.")
+    if error:
+        if query is not None:
+            await query.answer(error, show_alert=True)
+        else:
+            await user_message.reply_text(error)
+        return
+
+    token = secrets.token_urlsafe(6)
+    state.update({"stage": "action", "selected_player": user_id,
+                  "remove_options": tuple(owned), "remove_token": token})
+    _clear_awaiting_input(context)
+    rows = [
+        [InlineKeyboardButton(
+            translate("admin_remove_player", "remove_one_button", default="Remove {country}", country=campaign_text(country, translate)),
+            callback_data=f"admin:remove_player:one:{index}:{token}",
+        )]
+        for index, country in enumerate(owned)
+    ]
+    rows.append([InlineKeyboardButton(
+        translate("admin_remove_player", "remove_all_button", default="Remove all countries"),
+        callback_data=f"admin:remove_player:all:{token}",
+    )])
+    rows.append([InlineKeyboardButton(
+        translate("admin_remove_player", "back_button", default="⬅️ Back"),
+        callback_data=f"admin:remove_player:back:{token}",
+    )])
+    text = translate(
+        "admin_remove_player", "action_prompt", default="Remove ownership for <b>{player}</b>:",
+        player=escape(player.get("name") or str(user_id)),
+    )
+    text += "\n" + translate(
+        "admin_remove_player", "player_details",
+        default="Telegram ID: <code>{user_id}</code>\nCurrently controls: {countries}",
+        user_id=user_id, countries=escape(", ".join(campaign_text(c, translate) for c in owned)),
+    )
+    markup = InlineKeyboardMarkup(rows)
+    if query is not None:
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+    elif state.get("message_context"):
+        message_context = state["message_context"]
+        await context.bot.edit_message_text(
+            text, chat_id=message_context["chat_id"], message_id=message_context["message_id"],
+            parse_mode=ParseMode.HTML, reply_markup=markup,
+        )
+    else:
+        await user_message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+
+
+async def _apply_player_unassignment(
+    context, config: BotConfig, db: Database, user_id: int, user_message,
+) -> None:
+    state = _admin_state(context)
+    translate = _admin_translator(context)
+    actor_id = getattr(getattr(user_message, "from_user", None), "id", None)
+    if (state.get("flow") != "remove_player" or state.get("stage") != "manual"
+            or actor_id is None or not is_admin(actor_id, config, db)):
+        _clear_awaiting_input(context)
+        await user_message.reply_text(translate(
+            "admin_assign_player", "selection_expired", default="Selection expired. Start again.",
+        ))
+        return
+    await _show_player_removal(context, db, user_id, translate, user_message=user_message)
+
+
 async def _admin_remove_player(query, params: List[str], context, config: BotConfig, db: Database) -> None:
+    if not params:
+        _clear_admin_state(context)
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id)
     state["translator"] = translate
-    prompt = translate(
-        "admin_remove_player",
-        "prompt",
-        default="Select a player to unassign from their country:",
-    )
-    back_label = translate(
-        "admin_remove_player", "back_button", default="⬅️ Back"
-    )
-
-    page = 0
-    if params and params[0] == "page" and len(params) > 1:
-        try:
-            page = int(params[1])
-        except ValueError:
-            page = 0
-    if params and params[0] == "select" and len(params) > 1:
-        if state.get("flow") != "remove_player":
-            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+    expired = translate("admin_assign_player", "selection_expired", default="Selection expired. Start again.")
+    if not is_admin(query.from_user.id, config, db):
+        _clear_admin_state(context)
+        await query.answer(translate("errors", "not_admin", default="You are not an administrator."), show_alert=True)
+        return
+    back_label = translate("admin_remove_player", "back_button", default="⬅️ Back")
+    page = state.get("player_page", 0)
+    if params and params[0] == "player":
+        if (state.get("flow") != "remove_player" or len(params) < 3
+                or params[1] != state.get("player_generation")
+                or not (state.get("stage") == "player"
+                        or (state.get("stage") == "manual" and params[2] == "back"))):
+            await query.answer(expired, show_alert=True)
             return
-        try:
-            user_id = int(params[1])
-        except ValueError:
-            await query.answer(
-                translate(
-                    "admin_remove_player",
-                    "errors.invalid_player",
-                    default="Invalid player",
-                ),
-                show_alert=True,
+        action = params[2]
+        if action == "manual" and len(params) == 3:
+            header = translate(
+                "admin_remove_player", "manual_entry_header",
+                default="Enter the Telegram user ID of the player to unassign.",
             )
+            state.update({"stage": "manual", "input_header": header,
+                          "input_back_callback": f"admin:remove_player:player:{state['player_generation']}:back",
+                          "input_cancel_callback": f"admin:remove_player:cancel:{state['player_generation']}"})
+            _set_awaiting_input(context, {"flow": "admin", "handler": "remove_player_manual", "input_type": "int"})
+            await _display_input_prompt(context, state, header, query=query)
             return
-        player_info = db.snapshot().get("players", {}).get(str(user_id))
-        if not player_info or player_info.get("registered") is not True:
-            await query.answer(translate("admin_remove_player", "errors.invalid_player", default="Invalid player"), show_alert=True)
+        if action == "select" and len(params) == 4:
+            try:
+                user_id = int(params[3])
+            except ValueError:
+                await query.answer(translate("admin_remove_player", "errors.invalid_player", default="Invalid player"), show_alert=True)
+                return
+            await _show_player_removal(context, db, user_id, translate, query=query)
             return
-        owned = db.get_player_countries(user_id)
-        if not owned:
-            await query.answer(
-                translate("admin_remove_player", "no_countries", default="Player controls no countries."),
-                show_alert=True,
-            )
+        if action == "page" and len(params) == 4:
+            try:
+                page = int(params[3])
+            except ValueError:
+                await query.answer(expired, show_alert=True)
+                return
+        elif action != "back" or len(params) != 3:
+            await query.answer(expired, show_alert=True)
             return
-        state["selected_player"] = user_id
-        token = secrets.token_urlsafe(6)
-        rows = []
-        for index, country in enumerate(owned):
-            rows.append([InlineKeyboardButton(translate("admin_remove_player", "remove_one_button", default="Remove {country}", country=campaign_text(country, translate)), callback_data=f"admin:remove_player:one:{index}:{token}")])
-        rows.append([InlineKeyboardButton(translate("admin_remove_player", "remove_all_button", default="Remove all countries"), callback_data=f"admin:remove_player:all:{token}")])
-        rows.append([InlineKeyboardButton(back_label, callback_data="admin:remove_player")])
-        state["remove_options"] = tuple(owned)
-        state["remove_token"] = token
+    elif params and params[0] == "cancel":
+        if (state.get("flow") != "remove_player" or state.get("stage") != "manual"
+                or len(params) != 2 or params[1] != state.get("player_generation")):
+            await query.answer(expired, show_alert=True)
+            return
+        _clear_admin_state(context)
         await query.edit_message_text(
-            translate("admin_remove_player", "action_prompt", default="Remove ownership for <b>{player}</b>:", player=escape(player_info.get("name") or str(user_id))),
+            translate("admin_panel", "heading", default="Admin panel"),
             parse_mode=ParseMode.HTML,
-            reply_markup=InlineKeyboardMarkup(rows),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
+        return
+    elif params and params[0] == "back":
+        if (state.get("flow") != "remove_player" or state.get("stage") != "action"
+                or len(params) != 2 or params[1] != state.get("remove_token")):
+            await query.answer(expired, show_alert=True)
+            return
+    elif params and params[0] not in {"one", "all"}:
+        await query.answer(expired, show_alert=True)
         return
 
     if params and params[0] in {"one", "all"}:
         user_id = state.get("selected_player")
         token = params[2] if params[0] == "one" and len(params) > 2 else (params[1] if params[0] == "all" and len(params) > 1 else None)
-        if state.get("flow") != "remove_player" or user_id is None or token != state.get("remove_token"):
-            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+        if (state.get("flow") != "remove_player" or state.get("stage") != "action"
+                or user_id is None or token is None or token != state.get("remove_token")
+                or len(params) != (3 if params[0] == "one" else 2)):
+            await query.answer(expired, show_alert=True)
             return
         previous = db.get_player_countries(user_id)
         player = db.snapshot().get("players", {}).get(str(user_id))
@@ -1433,15 +1519,16 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
             await query.answer(translate("admin_remove_player", "errors.invalid_player", default="Invalid player"), show_alert=True)
             return
         if tuple(previous) != state.get("remove_options"):
-            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+            await query.answer(expired, show_alert=True)
             return
         if params[0] == "one":
             try:
-                country = state.get("remove_options", ())[int(params[1])]
+                index = int(params[1])
+                country = state.get("remove_options", ())[index] if index >= 0 else None
             except (IndexError, ValueError, TypeError):
                 country = None
             if not country or country not in previous:
-                await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+                await query.answer(expired, show_alert=True)
                 return
         else:
             country = None
@@ -1449,8 +1536,9 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
         result = (ownership.remove_one(actor_id=query.from_user.id, user_id=user_id, country=country)
                   if country else ownership.remove_all(actor_id=query.from_user.id, user_id=user_id))
         if result.status != "removed":
-            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+            await query.answer(expired, show_alert=True)
             return
+        state.pop("remove_token", None)
         if set(previous) != set(result.countries):
             await _refresh_player_trade_notifications(context, db, user_id)
         name = db.snapshot().get("players", {}).get(str(user_id), {}).get("name") or str(user_id)
@@ -1478,21 +1566,24 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
 
     snapshot = db.snapshot()
     players = [player for player in _sorted_players(snapshot) if player.get("countries")]
-    state.pop("selected_player", None)
-    state.pop("remove_token", None)
-    state.pop("remove_options", None)
+    _clear_awaiting_input(context)
+    for key in ("selected_player", "remove_token", "remove_options", "input_header",
+                "input_back_callback", "input_cancel_callback"):
+        state.pop(key, None)
+    state.update({"flow": "remove_player", "stage": "player", "player_page": page,
+                  "player_generation": secrets.token_urlsafe(6)})
+    _store_message_context(state, query)
     keyboard = _build_player_keyboard(
         players,
         page=page,
-        prefix="admin:remove_player",
+        prefix=f"admin:remove_player:player:{state['player_generation']}",
         back_callback="admin:panel:back",
-        include_manual=False,
+        include_manual=True,
         back_label=back_label,
         translate=translate,
     )
-    state.update({"flow": "remove_player"})
     await query.edit_message_text(
-        prompt,
+        translate("admin_remove_player", "prompt", default="Select a player to unassign from their country:"),
         parse_mode=ParseMode.HTML,
         reply_markup=keyboard,
     )

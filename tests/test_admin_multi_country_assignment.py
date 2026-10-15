@@ -81,14 +81,14 @@ async def test_button_add_replace_and_remove_one_or_all_round_trip(tmp_path):
 
     db.add_player_country(1, "A")
     await handle_admin_actions(query, "remove_player", context, config, db)
-    await handle_admin_actions(query, "remove_player:select:1", context, config, db)
+    await handle_admin_actions(query, _player_callback(query, 1), context, config, db)
     action = next(c for c in _callbacks(query) if ":one:0:" in c)
     await handle_admin_actions(query, action.removeprefix("admin:"), context, config, db)
     assert db.get_player_countries(1) == ["C"]
     assert Database(path=path, remote_mirror=None).get_player_countries(1) == ["C"]
 
     await handle_admin_actions(query, "remove_player", context, config, db)
-    await handle_admin_actions(query, "remove_player:select:1", context, config, db)
+    await handle_admin_actions(query, _player_callback(query, 1), context, config, db)
     action = next(c for c in _callbacks(query) if ":all:" in c)
     await handle_admin_actions(query, action.removeprefix("admin:"), context, config, db)
     assert db.get_player_countries(1) == []
@@ -210,10 +210,10 @@ async def test_unauthorized_manual_continuation_and_stale_remove_choice(tmp_path
     await _apply_player_assignment(context, config, db, 1, outsider)
     assert db.get_player_countries(1) == ["A"]
     await handle_admin_actions(query, "remove_player", context, config, db)
-    await handle_admin_actions(query, "remove_player:select:1", context, config, db)
+    await handle_admin_actions(query, _player_callback(query, 1), context, config, db)
     stale = next(c for c in _callbacks(query) if ":all:" in c)
     await handle_admin_actions(query, "remove_player", context, config, db)
-    await handle_admin_actions(query, "remove_player:select:1", context, config, db)
+    await handle_admin_actions(query, _player_callback(query, 1), context, config, db)
     await handle_admin_actions(query, stale.removeprefix("admin:"), context, config, db)
     assert db.get_player_countries(1) == ["A"]
 
@@ -266,7 +266,7 @@ async def test_admin_removal_refreshes_former_controller_trade_button(tmp_path):
     )
     db.upsert_trade(trade.trade_id, trade_to_record(trade))
     await handle_admin_actions(query, "remove_player", context, config, db)
-    await handle_admin_actions(query, "remove_player:select:1", context, config, db)
+    await handle_admin_actions(query, _player_callback(query, 1), context, config, db)
     action = next(c for c in _callbacks(query) if ":one:0:" in c)
     await handle_admin_actions(query, action.removeprefix("admin:"), context, config, db)
     markup = context.bot.edit_message_text.await_args.kwargs["reply_markup"]
