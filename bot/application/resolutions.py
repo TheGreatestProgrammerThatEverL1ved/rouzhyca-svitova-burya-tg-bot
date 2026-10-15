@@ -400,6 +400,10 @@ class ResolutionService:
                     result = ResolutionResult("prerequisites_unavailable", deepcopy(record))
                     raise _PrerequisitesUnavailable
             applicable = deferred.get(stage_id, []) if option_id == "accept" else []
+            # Only the chosen path establishes eligibility. Recheck earlier
+            # choices on terminal success because their effects were held.
+            applicable = applicable + [condition for chosen in selected
+                                       for condition in chosen.get("conditions", [])]
             contribution_pairs = set()
             effects_bundle = []
             for chosen_stage, chosen, effects in zip(selected_stages, selected, selected_parts):
@@ -597,6 +601,8 @@ class ResolutionService:
                         "options": [{"id": option["id"],
                                      "label": localized(option["label"], language),
                                      "result": option["result"],
+                                     **({"conditions": deepcopy(option["conditions"])}
+                                        if "conditions" in option else {}),
                                      "effects": deepcopy(option["effects"])}
                                     for option in item["options"]]}
                        for item in record["stages"]],
@@ -607,6 +613,8 @@ class ResolutionService:
                       "kind": stage["kind"], "scope": deepcopy(scope),
                       "options": [{"id": option["id"], "label": localized(option["label"], language),
                                    "result": option["result"],
+                                   **({"conditions": deepcopy(option["conditions"])}
+                                      if "conditions" in option else {}),
                                    "effects": deepcopy(option["effects"])}
                                   for option in stage["options"]]},
             "eligible_actor_ids": sorted(eligible) if record["status"] == "pending" else [],

@@ -109,15 +109,19 @@ coverage from campaign start. Byte-reproducible generation/check commands:
 
 The default command checks the tracked file. `--write` changes only that fixed
 Git artifact and refuses linked runtime destinations. Baseline SHA-256:
-`b124805ed24cc8bddb2b8dc349634843cfc6078f6c94a1586ed6186a65020d50`.
+`a8afd92812cb8ac9b0384352ec82653229896285ba3ad64fce2b29beb3bbcf87`.
 This includes the accepted Insurgents `division_cap_multiplier = 999.0` correction
 at `224c79f` and R3's 22 source-explicit payment eligibility conditions; effects
 and starting state are unchanged by R3. R5.1 adds the single
 `italy-futurism-deadline` opening-move Trigger and removes Decision 7’s obsolete
 manual-penalty instructions. R5.2 adds Britain Decision 2’s one-time next-move
 20 Ships → 50 Finances / permanent Skip choice, with strict payment, and removes
-its obsolete manual-exchange instructions. `test_testing_seed.py` checks this
-documented checksum against the tracked file.
+its obsolete manual-exchange instructions. The resource-loss review classifies
+all 299 negative typed effects, corrects confirmed forced losses and adds full
+payment prerequisites without changing source amounts, recipients or execution
+timing. `scripts/check_1910_underflow.py` verifies the inventory, four balance
+boundaries and resource receipts; `test_testing_seed.py` checks pristine source
+reproduction and isolation.
 This is a reproducible campaign template, not live Production, not an automatically
 synchronized backup and not authorization to replace Normal. Production cutover,
 player import and any later final Goal D work require their separate tasks. See
@@ -211,20 +215,29 @@ normalization is a universal repair tool.
 
 ## Separate 1910 player snapshot
 
+The resource-loss/payment correction updates only the player-free template and
+Testing seed. The separately accepted `database_with_players.json` remains frozen
+with its earlier definitions and unchanged player assignments. Its routed upload
+and reload tests verify those exact published bytes; they do not establish that
+it contains the corrected underflow rules. Regeneration of that player artifact
+and any initialized campaign update require a separate authorized task. The
+player builder's default freshness check will report a difference until then.
+
 The separately authorized [player-populated snapshot](Games/Third-Svitova-Burya-1910/database_with_players.json)
-copies the pristine campaign baseline and adds exactly the 33 supplied Telegram
+copied the then-accepted pristine campaign baseline and added exactly the 33 supplied Telegram
 IDs and country relationships. New records are registered, omit personal names
 and usernames, and include the canonical language default (`uk`). Both canonical
 player ownership and sorted reverse country rosters are populated. All other
-campaign fields, definitions and state values remain identical to the player-free baseline;
-the two countries without supplied players keep empty rosters.
+campaign fields, definitions and state values match that earlier generation source;
+the current player-free template has the separately reviewed accounting guards
+described above. The two countries without supplied players keep empty rosters.
 
 This is a **complete fresh-game snapshot**, suitable for manual SysAdmin →
 Database Upload, rather than an ownership overlay for a progressed campaign.
 Its initial `admins` and `sysadmins` are both
 `[934702427, 5641868146, 1889552167]`; registration password requirement is `false`
 and password is empty. These are JSON-owned defaults that the operator can change
-through existing bot controls. The pristine `database.json` remains unchanged.
+through existing bot controls. The player builder does not write the pristine `database.json`.
 
 Reproduce or check it offline from the repository root:
 
@@ -399,7 +412,7 @@ reload, and its terminal receipts/facts show the actual loss (1 to 0 is −1,
 requested −3). Strict costs, failed effects and sibling rewards/facts are atomic.
 Generic effects cannot change `world_war`.
 
-Payment balance requirements belong in Decision conditions; conditions do not
+Payment balance requirements belong in Decision or selected-option conditions; conditions do not
 spend resources. Only an explicitly configured effect deducts them. Preserve
 the source's stated amount, target and immediate/deferred spending time. Do not
 invent a deduction just because a balance prerequisite exists. For a typed
@@ -418,6 +431,13 @@ full stated amount, with no immediate/decline deduction in that pool. Mixed
 OR/NOT timing remains unchanged pending clarification. Matched unflagged
 contributions execute strictly through a temporary effect copy; stored effects,
 snapshots and existing explicit flags are never rewritten.
+Player-branch and Resolution options may contain an optional `conditions` list
+using the same grammar. It is checked only for the selected option, inside the
+response transaction; final success also rechecks earlier selected options whose
+effects are held. Failure checks only its own option, so decline need not afford
+an accept-only contribution. Missing fields in old snapshots stay absent. Admins
+can edit these conditions through the branch and Trigger option editors; `none`
+clears the list. Definition/source snapshots remain immutable after acceptance.
 Do not classify a deduction by its resource name or target alone.
 See the campaign [economic inventory](Games/Third-Svitova-Burya-1910/OPEN_QUESTIONS.md#economic-inventory-and-explicit-payment-authoring)
 for approved penalties and unresolved historical losses.

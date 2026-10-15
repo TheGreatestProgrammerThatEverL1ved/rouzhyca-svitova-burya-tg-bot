@@ -17,7 +17,7 @@ from ..domain.effects import EffectError
 from ..domain.ownership import player_controls_country
 from ..domain.target_slots import selected_effects, validate_selected_countries
 from ..roles import role_ids_from_state
-from ..player_presentation import player_effects_html, country_label, manual_action_html
+from ..player_presentation import player_effects_html, player_conditions_html, country_label, manual_action_html
 from .common import edit_detail_page, resource_emojis, send_html_pages, edit_html_pages, _broadcast_to_all_players
 from ..domain.resolutions import localized
 from .common import get_translator
@@ -198,6 +198,9 @@ async def show_detail(query, context, config: BotConfig, db: Database,
             label = escape(option["label"])
             effects = _present_effects(option["effects"], view, translate, snapshot, emojis)
             lines.append(f"\n<b>{label}</b>" + (f"\n{effects}" if effects else ""))
+            if option.get("conditions"):
+                lines.append(player_conditions_html(option["conditions"], view["source"]["country"],
+                                                    snapshot, translate, emojis))
             if option["result"] == "continue" and effects:
                 lines.append(translate("resolution", "deferred_effects",
                                        default="These effects apply only if the final stage succeeds."))

@@ -202,6 +202,15 @@ def player_condition_text(condition, acting, state, translate, resource_emojis=N
     return label + ' ' + tr(test, test.replace('_', ' '))
 
 
+def player_conditions_html(conditions, acting, state, translate, resource_emojis=None):
+    if not conditions:
+        return ""
+    text = "; ".join(player_condition_text(c, acting, state, translate, resource_emojis)
+                     for c in conditions)
+    return escape(translate("control_decisions", "conditions_line", default="Conditions: {conditions}",
+                            conditions=text))
+
+
 def decision_followups_html(definition, acting, state, translate, resource_emojis=None, *, language='uk'):
     lines = []
     for trigger in state.get("trigger_definitions", {}).values():
@@ -224,5 +233,7 @@ def decision_followups_html(definition, acting, state, translate, resource_emoji
             for stage in action["stages"]:
                 for option in stage["options"]:
                     lines.append(f"<b>{escape(localized(option['label'], language))}</b>")
+                    lines.append(player_conditions_html(option.get("conditions"), acting, state,
+                                                        translate, resource_emojis))
                     lines.append(player_effects_html(option["effects"], acting, state, translate, resource_emojis))
     return "\n\n".join(lines)

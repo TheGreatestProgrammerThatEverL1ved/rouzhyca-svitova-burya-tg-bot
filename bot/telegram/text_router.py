@@ -35,6 +35,7 @@ from .admin_countries import (
 from .admin_deals import (_apply_deal_bundle, _apply_deal_label, _apply_deal_max,
                           _apply_deal_price, _apply_deal_resource)
 from .admin_decision_branches import (_apply_control_decision_branch_effects,
+                                      _apply_control_decision_branch_conditions,
                                       _apply_control_decision_branch_name)
 from .admin_decision_approvals import apply_effects as _apply_control_decision_approval_effects
 from .admin_decision_slots import apply_effects as _apply_control_decision_slot_effects
@@ -267,6 +268,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "control_decision_branch_effects":
             await _apply_control_decision_branch_effects(context, db, text_value, message)
+            return
+        if handler == "control_decision_branch_conditions":
+            await _apply_control_decision_branch_conditions(context, db, text_value, message)
             return
         if handler == "control_decision_approval_effects":
             await _apply_control_decision_approval_effects(context, db, text_value, message)

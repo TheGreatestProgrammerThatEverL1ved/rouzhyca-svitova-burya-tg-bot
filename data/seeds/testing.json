@@ -955,7 +955,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -977,7 +978,8 @@
               "fixed": "Франція"
             },
             "resource": "money",
-            "value": -200
+            "value": -200,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -993,7 +995,8 @@
               "fixed": "Великобританія"
             },
             "resource": "money",
-            "value": -200
+            "value": -200,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -1009,7 +1012,8 @@
               "fixed": "США"
             },
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": true
           },
           {
             "type": "add_global",
@@ -1017,7 +1021,22 @@
             "value": 10
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          }
+        ],
         "id": "germany-decision-03",
         "revision": 1
       },
@@ -1031,7 +1050,22 @@
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 50
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте коменданту вибрану ділянку фронту, на якій захищаєтесь і використовуєте хімічну зброю. Бот списує ресурси після схвалення, а фронтові втрати обліковуються вручну.",
           "en": "Tell the Commander which front sector you defend and use chemical weapons in. The bot deducts resources after approval; losses on the front are tracked manually."
@@ -1045,7 +1079,8 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "money",
-                "value": -50
+                "value": -50,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
@@ -1080,7 +1115,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -1096,7 +1132,8 @@
               "fixed": "Франція"
             },
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -1112,7 +1149,8 @@
               "fixed": "Великобританія"
             },
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -1128,7 +1166,8 @@
               "fixed": "США"
             },
             "resource": "money",
-            "value": -200
+            "value": -200,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [
@@ -1138,6 +1177,20 @@
               "test": "total_count",
               "op": ">=",
               "value": 3
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 75
+              }
             }
           }
         ],
@@ -1183,7 +1236,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_cap_exempt",
@@ -1192,7 +1246,22 @@
             "value": 20
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          }
+        ],
         "id": "germany-decision-07",
         "revision": 1
       },
@@ -1210,7 +1279,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": false
           }
         ],
         "conditions": [
@@ -1258,6 +1328,20 @@
                 "number": 25
               }
             }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 250
+              }
+            }
           }
         ],
         "manual_action": {
@@ -1273,7 +1357,8 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "money",
-                "value": -250
+                "value": -250,
+                "clamp_at_zero": false
               }
             ],
             "decline_effects": []
@@ -1296,7 +1381,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -200
+            "value": -200,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -1308,7 +1394,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "ships",
-            "value": -20
+            "value": -20,
+            "clamp_at_zero": false
           }
         ],
         "conditions": [
@@ -1368,7 +1455,8 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "happiness",
-                "value": -10
+                "value": -10,
+                "clamp_at_zero": true
               },
               {
                 "type": "add_resource",
@@ -1496,7 +1584,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -1520,7 +1609,8 @@
               "fixed": "Великобританія"
             },
             "resource": "money",
-            "value": -125
+            "value": -125,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [
@@ -1532,6 +1622,20 @@
               "op": ">",
               "right": {
                 "number": 35
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
               }
             }
           }
@@ -1606,7 +1710,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -25
+            "value": -25,
+            "clamp_at_zero": false
           }
         ],
         "conditions": [
@@ -1774,7 +1879,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність Боснійців та Хорватів",
-            "value": -30
+            "value": -30,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -1807,7 +1913,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -1819,25 +1926,29 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність Боснійців та Хорватів",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність Чехів",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність Словаків",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність Словенців",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -1848,7 +1959,22 @@
             "value": 15
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 150
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте Адміну 4 обрані європейські країни (Османів теж можна): кожна отримує +10 щастя.",
           "en": "Tell the Admin which 4 European countries you invite (the Ottomans are allowed): each receives +10 happiness."
@@ -1870,31 +1996,36 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність австрійців",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність Боснійців та Хорватів",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність Чехів",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність Словаків",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність Словенців",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -1962,7 +2093,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність австрійців",
-            "value": -25
+            "value": -25,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -1991,10 +2123,26 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": false
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 50
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте Адміну, які дві прихильності отримують −10, а які дві — +10.",
           "en": "Tell the Admin which 2 loyalties receive −10 and which 2 receive +10."
@@ -2056,7 +2204,8 @@
                   "fixed": "Угорщина"
                 },
                 "resource": "money",
-                "value": -75
+                "value": -75,
+                "clamp_at_zero": true
               },
               {
                 "type": "add_resource",
@@ -2095,7 +2244,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -2113,10 +2263,26 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "Прихильність австрійців",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          }
+        ],
         "id": "austria-hungary-decision-11",
         "revision": 1
       }
@@ -2142,13 +2308,28 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -25
+            "value": -25,
+            "clamp_at_zero": false
           }
         ],
         "conditions": [
           {
             "war": {
               "country": "acting"
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 25
+              }
             }
           }
         ],
@@ -2196,19 +2377,22 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "divisions",
-            "value": -20
+            "value": -20,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [
@@ -2239,7 +2423,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -325
+            "value": -325,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -2254,7 +2439,22 @@
             "value": 50
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 325
+              }
+            }
+          }
+        ],
         "id": "russia-decision-04",
         "revision": 1
       },
@@ -2272,7 +2472,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -250
+            "value": -250,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -2332,7 +2533,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -2348,7 +2550,8 @@
               "fixed": "УНР"
             },
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -2364,7 +2567,8 @@
               "fixed": "Польща"
             },
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -2401,7 +2605,8 @@
               "fixed": "Австро-Угорщина"
             },
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -2417,7 +2622,8 @@
               "fixed": "УНР"
             },
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -2472,7 +2678,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -250
+            "value": -250,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -2487,7 +2694,22 @@
             "value": 10
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 250
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте Адміну відкриття Мурманська: допомога від Антанти й доступ до світової торгівлі через порт обліковуються вручну.",
           "en": "Notify the Admin of opening Murmansk: Entente aid and world trade access through the port are tracked manually."
@@ -2569,7 +2791,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -200
+            "value": -200,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -2602,19 +2825,22 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "steel",
-            "value": -40
+            "value": -40,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "divisions",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": false
           }
         ],
         "conditions": [
@@ -2629,6 +2855,34 @@
               "op": ">=",
               "right": {
                 "number": 150
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "steel"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 40
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "divisions"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 15
               }
             }
           }
@@ -2668,7 +2922,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -2676,7 +2931,8 @@
               "fixed": "Великобританія"
             },
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -2692,7 +2948,8 @@
               "fixed": "Франція"
             },
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -2758,6 +3015,22 @@
                   "value": -1,
                   "clamp_at_zero": false
                 }
+              ],
+              "conditions": [
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "factories"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 1
+                    }
+                  }
+                }
               ]
             },
             {
@@ -2773,6 +3046,22 @@
                   "resource": "military_factories",
                   "value": -1,
                   "clamp_at_zero": false
+                }
+              ],
+              "conditions": [
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "military_factories"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 1
+                    }
+                  }
                 }
               ]
             }
@@ -2791,7 +3080,36 @@
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "ships"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 20
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте коменданту обрану країну з виходом у Чорне море та стан її портів. Якщо інших портів немає, торгівля морем заборонена; протоки обліковуються вручну.",
           "en": "Report the selected Black Sea country and its ports to the Commander. With no other ports, sea trade is barred; straits access is tracked manually."
@@ -2816,13 +3134,15 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "money",
-                "value": -100
+                "value": -100,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "ships",
-                "value": -20
+                "value": -20,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
@@ -2830,7 +3150,8 @@
                   "binding": "target"
                 },
                 "resource": "money",
-                "value": -200
+                "value": -200,
+                "clamp_at_zero": true
               },
               {
                 "type": "add_resource",
@@ -2880,7 +3201,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -20
+            "value": -20,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -2924,13 +3246,15 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -2950,7 +3274,22 @@
             "value": 5
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          }
+        ],
         "id": "ottomans-decision-04",
         "revision": 1
       },
@@ -2968,13 +3307,15 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -2988,7 +3329,22 @@
             "value": 5
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 50
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте Адміну обраний народ на вашій території: він не зможе підіймати повстання чи діяти за вашими спинами. Якщо це греки, Греція отримує −15 щастя.",
           "en": "Tell the Admin which people in your territory are targeted: they cannot rise up or act behind your back. If they are Greeks, Greece receives −15 happiness."
@@ -3059,7 +3415,8 @@
                   "type": "add_resource",
                   "target": "acting",
                   "resource": "happiness",
-                  "value": -15
+                  "value": -15,
+                  "clamp_at_zero": true
                 }
               ]
             }
@@ -3082,7 +3439,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -175
+            "value": -175,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -3105,7 +3463,24 @@
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": {
+                    "fixed": "Німецька імперія"
+                  },
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 150
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Узгодьте з Адміном торговельний доступ до країн, через які проходить залізниця Багдад–Берлін.",
           "en": "Coordinate trade access to countries along the Baghdad–Berlin railway with the Admin."
@@ -3122,7 +3497,8 @@
                   "fixed": "Німецька імперія"
                 },
                 "resource": "money",
-                "value": -150
+                "value": -150,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
@@ -3193,7 +3569,8 @@
               "fixed": "Греція"
             },
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -3214,7 +3591,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -3245,7 +3623,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -3272,6 +3651,20 @@
               "id": "ottomans-spirit-01",
               "state": "inactive"
             }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 150
+              }
+            }
           }
         ],
         "id": "ottomans-decision-11",
@@ -3291,13 +3684,15 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "ships",
-            "value": -20
+            "value": -20,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -3319,7 +3714,8 @@
               "fixed": "Російська імперія"
             },
             "resource": "ships",
-            "value": -20
+            "value": -20,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -3327,10 +3723,40 @@
               "fixed": "Російська імперія"
             },
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": true
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "ships"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 20
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 50
+              }
+            }
+          }
+        ],
         "id": "ottomans-decision-12",
         "revision": 1
       }
@@ -3350,7 +3776,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -200
+            "value": -200,
+            "clamp_at_zero": false
           }
         ],
         "conditions": [
@@ -3434,7 +3861,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -3692,7 +4120,22 @@
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 75
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте коменданту, що протоки в Чорне море відкриті, для перевірки перед схваленням.",
           "en": "Tell the Commander the Black Sea straits are open, for verification before approval."
@@ -3722,7 +4165,8 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "money",
-                "value": -75
+                "value": -75,
+                "clamp_at_zero": false
               }
             ],
             "decline_effects": []
@@ -3757,16 +4201,47 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "divisions",
-            "value": -20
+            "value": -20,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "ships",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": false
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "divisions"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 20
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "ships"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 10
+              }
+            }
+          }
+        ],
         "id": "france-decision-11",
         "revision": 1
       },
@@ -3780,7 +4255,22 @@
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 200
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Узгодьте з комендантом можливість видобутку руди на сході країни перед схваленням.",
           "en": "Verify with the Commander that ore extraction in the east is possible before approval."
@@ -3800,7 +4290,8 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "money",
-                "value": -200
+                "value": -200,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
@@ -3825,7 +4316,22 @@
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 200
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте коменданту, що ворог на підступах до Парижа; узгодьте перекидання військ до Марни.",
           "en": "Report that the enemy is approaching Paris to the Commander; coordinate troop transfer to the Marne."
@@ -3839,7 +4345,8 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "money",
-                "value": -200
+                "value": -200,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
@@ -3874,7 +4381,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -3937,6 +4445,22 @@
                   "target": "acting",
                   "resource": "money",
                   "value": 50
+                }
+              ],
+              "conditions": [
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "ships"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 20
+                    }
+                  }
                 }
               ]
             },
@@ -4024,12 +4548,29 @@
                   "type": "add_resource",
                   "target": "acting",
                   "resource": "money",
-                  "value": -100
+                  "value": -100,
+                  "clamp_at_zero": false
                 },
                 {
                   "type": "add_global",
                   "name": "tension",
                   "value": -10
+                }
+              ],
+              "conditions": [
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "money"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 100
+                    }
+                  }
                 }
               ]
             },
@@ -4044,12 +4585,29 @@
                   "type": "add_resource",
                   "target": "acting",
                   "resource": "ships",
-                  "value": -30
+                  "value": -30,
+                  "clamp_at_zero": false
                 },
                 {
                   "type": "add_global",
                   "name": "tension",
                   "value": -10
+                }
+              ],
+              "conditions": [
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "ships"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 30
+                    }
+                  }
                 }
               ]
             },
@@ -4064,12 +4622,29 @@
                   "type": "add_resource",
                   "target": "acting",
                   "resource": "divisions",
-                  "value": -30
+                  "value": -30,
+                  "clamp_at_zero": false
                 },
                 {
                   "type": "add_global",
                   "name": "tension",
                   "value": -10
+                }
+              ],
+              "conditions": [
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "divisions"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 30
+                    }
+                  }
                 }
               ]
             }
@@ -4151,13 +4726,15 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "money",
-                "value": -100
+                "value": -100,
+                "clamp_at_zero": true
               },
               {
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "imperial_influence",
-                "value": -10
+                "value": -10,
+                "clamp_at_zero": true
               }
             ]
           }
@@ -4185,7 +4762,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "imperial_influence",
-            "value": -30
+            "value": -30,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -4239,7 +4817,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -400
+            "value": -400,
+            "clamp_at_zero": false
           }
         ],
         "conditions": [
@@ -4374,7 +4953,24 @@
                   "type": "add_resource",
                   "target": "acting",
                   "resource": "money",
-                  "value": -300
+                  "value": -300,
+                  "clamp_at_zero": false
+                }
+              ],
+              "conditions": [
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "money"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 300
+                    }
+                  }
                 }
               ]
             },
@@ -4389,7 +4985,24 @@
                   "type": "add_resource",
                   "target": "acting",
                   "resource": "money",
-                  "value": -400
+                  "value": -400,
+                  "clamp_at_zero": false
+                }
+              ],
+              "conditions": [
+                {
+                  "compare": {
+                    "left": {
+                      "resource": {
+                        "country": "acting",
+                        "name": "money"
+                      }
+                    },
+                    "op": ">=",
+                    "right": {
+                      "number": 400
+                    }
+                  }
                 }
               ]
             }
@@ -4420,13 +5033,15 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "imperial_influence",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": false
           }
         ],
         "conditions": [
@@ -4480,10 +5095,26 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "ships",
-            "value": -80
+            "value": -80,
+            "clamp_at_zero": false
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "ships"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 80
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте Адміну обрану країну: вона не може торгувати морем і отримує −15 щастя, −150 фінансів та −1 фабрику.",
           "en": "Tell the Admin the selected country: it cannot trade by sea and receives −15 happiness, −150 finances and −1 factory."
@@ -4690,7 +5321,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_global",
@@ -4806,7 +5438,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": false
           },
           {
             "type": "add_global",
@@ -4857,7 +5490,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           },
           {
             "type": "add_global",
@@ -4883,13 +5517,15 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -4898,7 +5534,22 @@
             "value": 50
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          }
+        ],
         "id": "usa-decision-10",
         "revision": 1
       }
@@ -4918,7 +5569,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -4939,7 +5591,22 @@
             "value": 10
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 150
+              }
+            }
+          }
+        ],
         "id": "bulgaria-decision-01",
         "revision": 1
       },
@@ -4957,7 +5624,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -4966,7 +5634,22 @@
             "value": 5
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 75
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте Адміну обрану країну-сусіда: вона отримує −15 щастя, −125 фінансів і −1 військовий завод.",
           "en": "Tell the Admin which neighbouring country receives −15 happiness, −125 finances and −1 military factory."
@@ -4988,7 +5671,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -30
+            "value": -30,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -5032,7 +5716,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -125
+            "value": -125,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -5051,6 +5736,20 @@
             "not": {
               "war": {
                 "country": "acting"
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 125
               }
             }
           }
@@ -5072,7 +5771,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -5089,7 +5789,22 @@
             "value": -10
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 75
+              }
+            }
+          }
+        ],
         "id": "bulgaria-decision-05",
         "revision": 1
       },
@@ -5107,7 +5822,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -5155,7 +5871,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -5303,7 +6020,8 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "happiness",
-                "value": -15
+                "value": -15,
+                "clamp_at_zero": true
               },
               {
                 "type": "add_resource",
@@ -5354,7 +6072,8 @@
               "fixed": "Сербія"
             },
             "resource": "divisions",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [
@@ -5404,7 +6123,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -5663,7 +6383,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -200
+            "value": -200,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -5686,6 +6407,20 @@
               "op": "<",
               "right": {
                 "number": 40
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 200
               }
             }
           }
@@ -5711,7 +6446,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": false
           }
         ],
         "conditions": [
@@ -5762,7 +6498,8 @@
               "binding": "target"
             },
             "resource": "ships",
-            "value": -25
+            "value": -25,
+            "clamp_at_zero": true
           }
         ],
         "id": "romania-decision-10",
@@ -5841,7 +6578,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "divisions",
-            "value": -40
+            "value": -40,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -5868,7 +6606,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -5892,7 +6631,8 @@
               "fixed": "Австро-Угорщина"
             },
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": true
           },
           {
             "type": "add_global",
@@ -5935,7 +6675,8 @@
               "fixed": "Австро-Угорщина"
             },
             "resource": "money",
-            "value": -200
+            "value": -200,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -6094,7 +6835,40 @@
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": {
+                    "fixed": "Російська імперія"
+                  },
+                  "name": "divisions"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 50
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": {
+                    "fixed": "Російська імперія"
+                  },
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 50
+              }
+            }
+          }
+        ],
         "approval_stages": [
           {
             "id": "approve",
@@ -6107,7 +6881,8 @@
                   "fixed": "Російська імперія"
                 },
                 "resource": "divisions",
-                "value": -50
+                "value": -50,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
@@ -6115,7 +6890,8 @@
                   "fixed": "Російська імперія"
                 },
                 "resource": "money",
-                "value": -50
+                "value": -50,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
@@ -6218,7 +6994,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           }
         ],
         "conditions": [
@@ -6284,7 +7061,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -6293,7 +7071,22 @@
             "value": 20
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          }
+        ],
         "id": "greece-decision-02",
         "revision": 1
       },
@@ -6311,7 +7104,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -6320,7 +7114,22 @@
             "value": 2
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 75
+              }
+            }
+          }
+        ],
         "id": "greece-decision-03",
         "revision": 1
       },
@@ -6350,7 +7159,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -6367,7 +7177,24 @@
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": {
+                    "fixed": "Франція"
+                  },
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          }
+        ],
         "approval_stages": [
           {
             "id": "approve",
@@ -6380,7 +7207,8 @@
                   "fixed": "Франція"
                 },
                 "resource": "money",
-                "value": -100
+                "value": -100,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
@@ -6415,7 +7243,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -6479,16 +7308,33 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 150
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте Командувача: протягом 2 ходів базова ефективність військ в атаці — 150%, в обороні — 25%. Облік бойової ефективності ручний.",
           "en": "Tell the Commander: for 2 moves, base troop efficiency is 150% on attack and 25% on defence. Combat efficiency is tracked manually."
@@ -6510,7 +7356,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [
@@ -6575,7 +7422,8 @@
               "fixed": "Османська імперія"
             },
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": true
           },
           {
             "type": "add_global",
@@ -6601,13 +7449,15 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "divisions",
-            "value": -45
+            "value": -45,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "ships",
-            "value": -25
+            "value": -25,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -6625,6 +7475,34 @@
               "op": ">",
               "right": {
                 "number": 3
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "divisions"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 45
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "ships"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 25
               }
             }
           }
@@ -6646,7 +7524,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [
@@ -6709,7 +7588,8 @@
                   "fixed": "Великобританія"
                 },
                 "resource": "money",
-                "value": -150
+                "value": -150,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
@@ -6818,10 +7698,26 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -200
+            "value": -200,
+            "clamp_at_zero": false
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 200
+              }
+            }
+          }
+        ],
         "id": "belgium-decision-03",
         "revision": 1
       },
@@ -6839,7 +7735,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -6855,6 +7752,20 @@
               "number": 3,
               "definition_id": "belgium-decision-03",
               "test": "used"
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 150
+              }
             }
           }
         ],
@@ -6881,7 +7792,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [
@@ -6995,7 +7907,8 @@
                   "type": "add_resource",
                   "target": "acting",
                   "resource": "happiness",
-                  "value": -15
+                  "value": -15,
+                  "clamp_at_zero": true
                 },
                 {
                   "type": "add_resource",
@@ -7026,7 +7939,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -25
+            "value": -25,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -7038,7 +7952,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -7068,6 +7983,20 @@
               "op": ">",
               "right": {
                 "number": 25
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 50
               }
             }
           }
@@ -7158,7 +8087,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_global",
@@ -7203,13 +8133,15 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -5
+            "value": -5,
+            "clamp_at_zero": true
           },
           {
             "type": "add_global",
@@ -7217,7 +8149,22 @@
             "value": -5
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 75
+              }
+            }
+          }
+        ],
         "id": "belgium-decision-14",
         "revision": 1
       }
@@ -7251,7 +8198,8 @@
               "fixed": "Австро-Угорщина"
             },
             "resource": "money",
-            "value": -125
+            "value": -125,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -7286,7 +8234,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -7302,7 +8251,8 @@
               "fixed": "Російська імперія"
             },
             "resource": "money",
-            "value": -125
+            "value": -125,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -7349,7 +8299,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -7406,7 +8357,22 @@
             "value": -10
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          }
+        ],
         "id": "unr-decision-04",
         "revision": 1
       },
@@ -7610,7 +8576,8 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "happiness",
-                "value": -25
+                "value": -25,
+                "clamp_at_zero": true
               },
               {
                 "type": "add_resource",
@@ -7671,7 +8638,8 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "happiness",
-                "value": -15
+                "value": -15,
+                "clamp_at_zero": true
               }
             ],
             "decline_effects": []
@@ -7694,7 +8662,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "political_power",
-            "value": -5
+            "value": -5,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -7798,7 +8767,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -50
+            "value": -50,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -7846,10 +8816,26 @@
               "fixed": "Австро-Угорщина"
             },
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": true
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 50
+              }
+            }
+          }
+        ],
         "id": "hungary-decision-01",
         "revision": 1
       },
@@ -7867,7 +8853,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -7946,7 +8933,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -8175,13 +9163,15 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -8192,7 +9182,22 @@
             "value": 5
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте Адміну обраний народ Австро-Угорщини, який отримує +15 прихильності.",
           "en": "Tell the Admin which people in Austria-Hungary receive +15 loyalty."
@@ -8222,7 +9227,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -8268,7 +9274,8 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "elite_support",
-                "value": -2
+                "value": -2,
+                "clamp_at_zero": true
               },
               {
                 "type": "add_resource",
@@ -8276,7 +9283,8 @@
                   "binding": "occupier"
                 },
                 "resource": "divisions",
-                "value": -20
+                "value": -20,
+                "clamp_at_zero": true
               },
               {
                 "type": "add_resource",
@@ -8307,7 +9315,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "elite_support",
-            "value": -4
+            "value": -4,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -8337,6 +9346,22 @@
                 "fixed": "Австро-Угорщина"
               }
             }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": {
+                    "fixed": "Австро-Угорщина"
+                  },
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
           }
         ],
         "approval_stages": [
@@ -8363,7 +9388,8 @@
                   "fixed": "Австро-Угорщина"
                 },
                 "resource": "money",
-                "value": -100
+                "value": -100,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
@@ -8519,7 +9545,24 @@
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": {
+                    "fixed": "Австро-Угорщина"
+                  },
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 50
+              }
+            }
+          }
+        ],
         "approval_stages": [
           {
             "id": "approve",
@@ -8532,7 +9575,8 @@
                   "fixed": "Австро-Угорщина"
                 },
                 "resource": "money",
-                "value": -50
+                "value": -50,
+                "clamp_at_zero": false
               },
               {
                 "type": "add_resource",
@@ -8571,7 +9615,24 @@
         "global_changes": {},
         "country_resource_changes": {},
         "effects": [],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": {
+                    "fixed": "УНР"
+                  },
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 50
+              }
+            }
+          }
+        ],
         "approval_stages": [
           {
             "id": "approve",
@@ -8616,7 +9677,8 @@
                   "fixed": "УНР"
                 },
                 "resource": "money",
-                "value": -50
+                "value": -50,
+                "clamp_at_zero": false
               }
             ],
             "decline_effects": []
@@ -8710,7 +9772,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -8737,7 +9800,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_global",
@@ -8825,7 +9889,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -125
+            "value": -125,
+            "clamp_at_zero": false
           },
           {
             "type": "add_global",
@@ -8833,7 +9898,22 @@
             "value": -3
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 125
+              }
+            }
+          }
+        ],
         "id": "italy-decision-04",
         "revision": 1
       },
@@ -8857,7 +9937,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -8923,7 +10004,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_global",
@@ -9012,7 +10094,8 @@
                 "type": "add_resource",
                 "target": "acting",
                 "resource": "happiness",
-                "value": -10
+                "value": -10,
+                "clamp_at_zero": true
               },
               {
                 "type": "add_resource",
@@ -9063,7 +10146,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           },
           {
             "type": "add_global",
@@ -9152,10 +10236,26 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": false
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 75
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте коменданту, якщо відправляєте наданих добровольців на фронт в обрану країну.",
           "en": "Tell the Commander if you deploy the granted volunteers to the front in a chosen country."
@@ -9177,7 +10277,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -9212,7 +10313,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
@@ -9227,7 +10329,22 @@
             "value": 20
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 150
+              }
+            }
+          }
+        ],
         "id": "portugal-decision-01",
         "revision": 1
       },
@@ -9247,7 +10364,8 @@
               "fixed": "Німецька імперія"
             },
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -9255,7 +10373,8 @@
               "fixed": "Німецька імперія"
             },
             "resource": "ships",
-            "value": -30
+            "value": -30,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -9282,13 +10401,15 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -150
+            "value": -150,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -9297,7 +10418,22 @@
             "value": 25
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 150
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте Адміну обрану колонію для розміщення наданих солдатів.",
           "en": "Tell the Admin which colony receives the granted soldiers."
@@ -9319,7 +10455,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -20
+            "value": -20,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -9364,10 +10501,26 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          }
+        ],
         "manual_action": {
           "uk": "Повідомте Адміну обрану країну, яка отримує +20 заліза.",
           "en": "Tell the Admin which country receives +20 steel."
@@ -9389,7 +10542,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_global",
@@ -9402,6 +10556,20 @@
             "not": {
               "war": {
                 "country": "acting"
+              }
+            }
+          },
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
               }
             }
           }
@@ -9431,7 +10599,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -20
+            "value": -20,
+            "clamp_at_zero": true
           }
         ],
         "conditions": [],
@@ -9510,7 +10679,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           }
         ],
         "conditions": [
@@ -9546,7 +10716,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -25
+            "value": -25,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -9579,13 +10750,15 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -100
+            "value": -100,
+            "clamp_at_zero": false
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -9594,7 +10767,22 @@
             "value": 25
           }
         ],
-        "conditions": [],
+        "conditions": [
+          {
+            "compare": {
+              "left": {
+                "resource": {
+                  "country": "acting",
+                  "name": "money"
+                }
+              },
+              "op": ">=",
+              "right": {
+                "number": 100
+              }
+            }
+          }
+        ],
         "id": "insurgents-decision-05",
         "revision": 1
       },
@@ -9612,7 +10800,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "divisions",
-            "value": -25
+            "value": -25,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
@@ -9740,7 +10929,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "divisions",
-            "value": -30
+            "value": -30,
+            "clamp_at_zero": true
           }
         ]
       },
@@ -9775,7 +10965,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "divisions",
-            "value": -15
+            "value": -15,
+            "clamp_at_zero": true
           }
         ]
       }
@@ -9947,13 +11138,15 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "money",
-            "value": -75
+            "value": -75,
+            "clamp_at_zero": true
           },
           {
             "type": "add_resource",
             "target": "acting",
             "resource": "happiness",
-            "value": -5
+            "value": -5,
+            "clamp_at_zero": true
           }
         ]
       }
@@ -10082,7 +11275,8 @@
             "type": "add_resource",
             "target": "acting",
             "resource": "divisions",
-            "value": -10
+            "value": -10,
+            "clamp_at_zero": true
           }
         ]
       }
@@ -10144,7 +11338,8 @@
                     "type": "add_resource",
                     "target": "acting",
                     "resource": "money",
-                    "value": -50
+                    "value": -50,
+                    "clamp_at_zero": true
                   }
                 ]
               },
@@ -10160,7 +11355,8 @@
                     "type": "add_resource",
                     "target": "acting",
                     "resource": "happiness",
-                    "value": -5
+                    "value": -5,
+                    "clamp_at_zero": true
                   }
                 ]
               }
@@ -10249,7 +11445,25 @@
                   "uk": "Погодитися"
                 },
                 "result": "continue",
-                "effects": []
+                "effects": [],
+                "conditions": [
+                  {
+                    "compare": {
+                      "left": {
+                        "resource": {
+                          "country": {
+                            "fixed": "Франція"
+                          },
+                          "name": "money"
+                        }
+                      },
+                      "op": ">=",
+                      "right": {
+                        "number": 200
+                      }
+                    }
+                  }
+                ]
               },
               {
                 "id": "no",
@@ -10284,7 +11498,8 @@
                       "fixed": "Франція"
                     },
                     "resource": "money",
-                    "value": -200
+                    "value": -200,
+                    "clamp_at_zero": false
                   },
                   {
                     "type": "add_resource",
@@ -10300,7 +11515,8 @@
                       "fixed": "Великобританія"
                     },
                     "resource": "money",
-                    "value": -200
+                    "value": -200,
+                    "clamp_at_zero": false
                   },
                   {
                     "type": "add_resource",
@@ -10313,6 +11529,24 @@
                   {
                     "type": "deactivate_spirit",
                     "spirit_id": "ottomans-spirit-01"
+                  }
+                ],
+                "conditions": [
+                  {
+                    "compare": {
+                      "left": {
+                        "resource": {
+                          "country": {
+                            "fixed": "Великобританія"
+                          },
+                          "name": "money"
+                        }
+                      },
+                      "op": ">=",
+                      "right": {
+                        "number": 200
+                      }
+                    }
                   }
                 ]
               },

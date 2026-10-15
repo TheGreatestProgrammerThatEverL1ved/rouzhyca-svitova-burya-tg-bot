@@ -84,9 +84,9 @@ def test_callback_data_expression_inventory():
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
     # Includes shared mode controls, database deletion and removal-screen Back tokens.
-    # Routed mode and manual-unassignment tests cover these controls in EN and UK.
-    assert len(expressions) == 377
-    assert fingerprint == "f038df2e5a8a233df14a193fc5d22a4acb520824ac624406e5963b2fde275e31"
+    # Routed mode, manual-unassignment and option-condition editor tests cover these controls in EN and UK.
+    assert len(expressions) == 378
+    assert fingerprint == "4eacba83c2555db5426435afa1e6b12acad7cd525d0cc36f3e6d8b129ca5cb41"
 
 
 def test_domain_and_application_remain_telegram_independent():

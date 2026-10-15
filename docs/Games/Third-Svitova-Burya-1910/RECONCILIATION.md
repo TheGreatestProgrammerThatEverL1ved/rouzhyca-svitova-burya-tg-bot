@@ -196,7 +196,7 @@ accepted modifier, identities, balances and engine behavior.
 | Resolved source meaning | Approved behavior / implementation reference |
 | --- | --- |
 | [Insurgent army](OPEN_QUESTIONS.md#insurgents--unlimited-army-versus-configured-regular-pool) | `config.json` → active `insurgents-spirit-01`: `division_cap_multiplier = 999.0`, ordinary steel ×999 cap (0 →0; 1 →999; 30 →29,970). Original 60 soldiers remain regular and tradeable, including Decision/gameplay gains; steel remains tradeable; exemption pools unchanged. Normal modifier resolution removes the multiplier on deactivation. Military-factory prohibition remains manual. |
-| [Romania 10](OPEN_QUESTIONS.md#romania-decision-10--stolen-ships-and-recipient) | `romania-decision-10` already implements the approved destructive raid: −50 finances to Romania, one foreign target loses 25 ships on deferred confirmation, no Romanian gain. Condition, target workflow, timing, payment and ship-underflow semantics unchanged. |
+| [Romania 10](OPEN_QUESTIONS.md#romania-decision-10--stolen-ships-and-recipient) | `romania-decision-10` already implements the approved destructive raid: −50 finances to Romania, one foreign target loses 25 ships on deferred confirmation, no Romanian gain. Condition, target workflow, timing and payment unchanged; the later underflow review explicitly floors imposed target ship losses. |
 
 Focused production tests exercise actual Next Move caps, regular gains/trading,
 steel loss, all other countries, Spirit deactivation/reload, and Romanian balances
@@ -229,7 +229,7 @@ mechanics correction needs a separate authorized task.
 | [Greece split](OPEN_QUESTIONS.md#greece--національний-розкол-removal-timing) | “after third inclusive” removal timing; human |
 | [USA goal](OPEN_QUESTIONS.md#usa--national-goal-boolean-grouping) | Money/WT/army/happiness Boolean grouping unspecified; human scoring |
 | [France colonies](OPEN_QUESTIONS.md#france--імперія-кохання-colony-control-threshold) | Exact 50% boundary and partial/whole colony loss unclear; manual reward |
-| [Other underflow](OPEN_QUESTIONS.md#underflow-convention-for-other-unflagged-losses) | Unflagged penalties vs costs, including five named Trigger cases; retain strict policy |
+| [Other underflow](OPEN_QUESTIONS.md#underflow-convention-for-other-unflagged-losses) | Forced-loss convention and named Trigger penalties resolved; 26 specific deductions retain their behavior pending source clarification (see the complete inventory) |
 | [Compound contributions](OPEN_QUESTIONS.md#compound-foreign-contribution-timing) | OR/NOT payment expressions do not establish an independent contribution gate; retain consumption/terminal timing until ruled on |
 
 Material differences also include intentionally manual automatic-looking rules:

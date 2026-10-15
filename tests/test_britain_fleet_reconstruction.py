@@ -127,8 +127,7 @@ def test_shortage_rolls_back_entire_request_then_later_funding_succeeds(db, regu
     db = reload(db)
     record = request(db, 'britain', 2)
     before, disk = db.snapshot(), db.path.read_bytes()
-    with pytest.raises(EffectError, match='negative resource'):
-        respond(db, record, 'exchange', 6)
+    assert respond(db, record, 'exchange', 6).status == 'prerequisites_unavailable'
     assert db.snapshot() == before and db.path.read_bytes() == disk
     assert not facts(db, record)
     advance(db, 4)
@@ -263,7 +262,8 @@ def test_player_preview_request_shortage_and_terminal_callback(db, config, langu
     before, disk = db.snapshot(), db.path.read_bytes()
     asyncio.run(resolutions.handle_actions(q, parts, ctx, config, db))
     feedback = q.answer.await_args.args[0]
-    assert ('remains pending' if language == 'en' else 'очікуваним') in feedback
+    assert feedback == ctx.application.bot_data['i18n'].translate(
+        'resolution', 'prerequisites_unavailable', language=language)
     assert len(feedback) <= 200 and q.answer.await_args.kwargs['show_alert']
     assert db.snapshot() == before and db.path.read_bytes() == disk
     assert not ctx.bot.send_message.await_args_list

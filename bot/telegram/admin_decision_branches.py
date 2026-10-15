@@ -10,7 +10,7 @@ from telegram.constants import ParseMode
 
 from .admin_common import (_admin_state, _clear_awaiting_input,
                            _display_input_prompt, _store_message_context)
-from .admin_primitives import parse_branch_effects, spirit_names
+from .admin_primitives import parse_branch_effects, parse_conditions, spirit_names
 from .branch_presentation import branch_summary
 from .common import _set_awaiting_input
 from .admin_decision_editor import editor_back, editor_cancel
@@ -58,6 +58,9 @@ async def _render_control_decision_branch(context, state, db, *, query=None, use
                                name=option["label"].get(language) or option["label"]["en"]),
                 callback_data=f"admin:control_decisions:branch:bind:{option['id']}")])
     for option in options:
+        rows.append([InlineKeyboardButton(
+            text=f"{translate('triggers', 'edit_conditions')} · {option['label'].get(language) or option['label']['en']}",
+            callback_data=f"admin:control_decisions:branch:conditions:{option['id']}")])
         rows.append([InlineKeyboardButton(
             translate("spirits", "effect_activate"),
             callback_data=f"admin:control_decisions:branch:sp:{option['id']}:activate"),
@@ -151,12 +154,22 @@ async def _handle_control_decision_branch(query, params, context, db, state) -> 
                                       "input_type": "string"})
         await _display_input_prompt(context, state, header, query=query)
         return
-    elif action in {"edit", "remove"} and len(params) > 1:
+    elif action in {"edit", "remove", "conditions"} and len(params) > 1:
         option_id = params[1]
         option = next((item for item in options if item["id"] == option_id), None)
         if option is None:
             await query.answer(translate("resolution", "stale_option",
                                          default="Option no longer exists."), show_alert=True)
+            return
+        if action == "conditions":
+            state["branch_option_id"] = option_id
+            header = translate("triggers", "prompt_conditions")
+            state.update(input_header=header,
+                         input_back_callback="admin:control_decisions:branch:list",
+                         input_cancel_callback=editor_cancel(state))
+            _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_branch_conditions",
+                                          "input_type": "string"})
+            await _display_input_prompt(context, state, header, query=query)
             return
         if action == "remove":
             branch_options = pending["player_branch"]["options"]
@@ -227,6 +240,22 @@ async def _apply_control_decision_branch_effects(context, db, value, user_messag
         _clear_awaiting_input(context)
         return
     option["effects"] = effects
+    state.pop("branch_option_id", None)
+    _clear_awaiting_input(context)
+    await _render_control_decision_branch(context, state, db, user_message=user_message)
+
+
+async def _apply_control_decision_branch_conditions(context, db, value, user_message=None) -> None:
+    state = _admin_state(context)
+    try:
+        conditions = parse_conditions(value)
+    except ValueError as exc:
+        await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+        return
+    option = next((item for item in _draft_options(state["pending_decision"])
+                   if item["id"] == state.get("branch_option_id")), None)
+    if option is not None:
+        option["conditions"] = conditions
     state.pop("branch_option_id", None)
     _clear_awaiting_input(context)
     await _render_control_decision_branch(context, state, db, user_message=user_message)
