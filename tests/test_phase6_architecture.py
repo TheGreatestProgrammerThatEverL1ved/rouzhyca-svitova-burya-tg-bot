@@ -83,10 +83,10 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes shared three-mode controls/Help and token-bound database deletion.
-    # Routed mode tests validate every emitted switch/confirmation in EN and UK.
+    # Includes shared mode controls, database deletion and removal-screen Back tokens.
+    # Routed mode and manual-unassignment tests cover these controls in EN and UK.
     assert len(expressions) == 377
-    assert fingerprint == "3bf027d4e80add31562b87a12227156f003abd00e53d1f58cbace5477aaadd6a"
+    assert fingerprint == "f038df2e5a8a233df14a193fc5d22a4acb520824ac624406e5963b2fde275e31"
 
 
 def test_domain_and_application_remain_telegram_independent():

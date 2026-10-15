@@ -664,6 +664,8 @@
     "prompt": "Select a country to remove (players and trades linked to it will also be removed):"
   },
   "admin_remove_player": {
+    "manual_entry_header": "Enter the Telegram user ID of the player to unassign.",
+    "player_details": "Telegram ID: <code>{user_id}</code>\nCurrently controls: {countries}",
     "back_button": "⬅️ Back",
     "errors.invalid_player": "Invalid player",
     "prompt": "Select a player to unassign from their country:",

@@ -29,6 +29,7 @@ from .admin_campaign_modifiers import (
 from .admin_countries import (
     _apply_admin_promotion, _apply_country_description, _apply_disabled_resources,
     _apply_extra_resources, _apply_national_goal, _apply_player_assignment,
+    _apply_player_unassignment,
     _apply_resource_adjustment, _handle_custom_country_input,
 )
 from .admin_deals import (_apply_deal_bundle, _apply_deal_label, _apply_deal_max,
@@ -362,6 +363,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "add_player_manual":
             await _apply_player_assignment(context, config, db, int(parsed_value), message)
+            return
+        if handler == "remove_player_manual":
+            await _apply_player_unassignment(context, config, db, int(parsed_value), message)
             return
         if handler == "add_admin_manual":
             await _apply_admin_promotion(

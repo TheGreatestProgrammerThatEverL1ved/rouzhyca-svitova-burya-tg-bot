@@ -664,6 +664,8 @@
     "prompt": "Оберіть країну для видалення (пов'язані з нею гравці та угоди також будуть видалені):"
   },
   "admin_remove_player": {
+    "manual_entry_header": "Введіть Telegram ID гравця, якого потрібно відкріпити від країн.",
+    "player_details": "Telegram ID: <code>{user_id}</code>\nЗараз керує: {countries}",
     "back_button": "⬅️ Назад",
     "errors.invalid_player": "Некоректний гравець",
     "prompt": "Оберіть гравця, якого відкріпити від країни:",
