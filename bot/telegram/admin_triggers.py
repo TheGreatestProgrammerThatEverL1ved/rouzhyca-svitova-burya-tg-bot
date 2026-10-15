@@ -168,6 +168,9 @@ def _action_details(action, state, db):
                           _result(state, option["result"]),
                           render_effects_html(option["effects"], state["translator"],
                                               spirit_names(db.snapshot()))])
+            if option.get("conditions"):
+                lines.append(render_conditions_html(option["conditions"], state["translator"],
+                                                    spirit_names(db.snapshot())))
     if action.get("target_slots"):
         lines.append(_tr(state, "source_detail", source=_safe(json.dumps(action["target_slots"], ensure_ascii=False))))
     return lines
@@ -504,6 +507,10 @@ async def _option(query, context, db, state, index, option_id):
                                  spirit_names(db.snapshot()))]
     rows = [[(_tr(state, "edit_option_label"), "input:option_label"),
              (_tr(state, "edit_effects"), "input:option_effects")]]
+    if option.get("conditions"):
+        lines.append(render_conditions_html(option["conditions"], state["translator"],
+                                            spirit_names(db.snapshot())))
+    rows.append([(_tr(state, "edit_conditions"), "input:option_conditions")])
     rows.append([(state["translator"]("spirits", "effect_activate"), "sp:o:activate"),
                  (state["translator"]("spirits", "effect_deactivate"), "sp:o:deactivate")])
     if state["trigger_draft"]["action"].get("target_slots"):
@@ -575,6 +582,7 @@ async def _prompt(query, context, state, field):
         "conditions": "prompt_conditions",
         "effects": "prompt_effects", "title": "prompt_title", "description": "prompt_description",
         "option_label": "prompt_option_label", "option_effects": "prompt_option_effects",
+        "option_conditions": "prompt_conditions",
         "bound_value": "prompt_bound_value"}.items()}
     if field not in labels:
         await _alert(query, _tr(state, "unknown_field"))
@@ -590,7 +598,7 @@ async def apply_trigger_input(context, db, value, message):
     draft = state.get("trigger_draft")
     awaiting = context.user_data.get("awaiting_input", {})
     field = awaiting.get("field")
-    if not isinstance(draft, dict) or field not in {"name", "delay", "source", "conditions", "effects", "title", "description", "option_label", "option_effects", "bound_value"}:
+    if not isinstance(draft, dict) or field not in {"name", "delay", "source", "conditions", "effects", "title", "description", "option_label", "option_effects", "option_conditions", "bound_value"}:
         _clear_awaiting_input(context)
         error = _tr(state, "editor_expired")
         await message.reply_text(error)
@@ -627,10 +635,13 @@ async def apply_trigger_input(context, db, value, message):
                 option["label"] = localized
             else:
                 draft["action"][field] = localized
-        elif field == "option_effects":
+        elif field in {"option_effects", "option_conditions"}:
             index, option_id = state["trigger_option"]
             option = next(o for o in draft["action"]["stages"][index]["options"] if o["id"] == option_id)
-            option["effects"] = parse_branch_effects(value, allow_country_bindings=bool(draft["action"].get("target_slots")))
+            if field == "option_conditions":
+                option["conditions"] = parse_conditions(value)
+            else:
+                option["effects"] = parse_branch_effects(value, allow_country_bindings=bool(draft["action"].get("target_slots")))
         else:
             bound = state["trigger_bound"]
             index, option_id = state["trigger_option"]

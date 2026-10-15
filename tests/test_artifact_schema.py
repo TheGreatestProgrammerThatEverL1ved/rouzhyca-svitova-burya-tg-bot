@@ -20,6 +20,24 @@ from test_private_chat_boundary import _update
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def assert_additive_accounting_guards(accepted, current):
+    """Fresh guards may be added without rewriting the frozen source contract."""
+    if isinstance(accepted, dict):
+        assert accepted.keys() <= current.keys()
+        assert current.keys() - accepted.keys() <= {'conditions', 'clamp_at_zero'}
+        for key, value in accepted.items():
+            if key == 'conditions':
+                assert current[key][:len(value)] == value
+            else:
+                assert_additive_accounting_guards(value, current[key])
+    elif isinstance(accepted, list):
+        assert len(accepted) == len(current)
+        for old, new in zip(accepted, current):
+            assert_additive_accounting_guards(old, new)
+    else:
+        assert accepted == current
+
+
 def test_real_configuration_import_is_pristine_idempotent_and_durable(tmp_path, monkeypatch):
     path = tmp_path / 'config.json'
     path.write_bytes((ROOT / 'config.json').read_bytes())
@@ -50,11 +68,12 @@ async def test_populated_artifact_routed_upload_is_complete_isolated_and_durable
     env = upload_env
     source_bytes, artifact_bytes = SOURCE.read_bytes(), DESTINATION.read_bytes()
     baseline, artifact = json.loads(source_bytes), json.loads(artifact_bytes)
-    # Exercise the unchanged real builder once; repeatability has small-fixture
-    # coverage, while this smoke pins its supported tracked output and safe overlay.
-    assert build_populated_database() == artifact
+    # Fresh template corrections do not authorize regenerating the separately
+    # accepted player snapshot. Verify the current builder's complete safe
+    # overlay, then import the frozen artifact exactly as published below.
+    generated = build_populated_database()
     assert artifact_bytes == (json.dumps(artifact, ensure_ascii=False, indent=2) + "\n").encode()
-    restored = deepcopy(artifact)
+    restored = deepcopy(generated)
     for field in ("players", "admins", "sysadmins"):
         restored[field] = baseline[field]
     for field in ("registration_password", "registration_password_required"):
@@ -62,6 +81,16 @@ async def test_populated_artifact_routed_upload_is_complete_isolated_and_durable
     for record in restored["countries"].values():
         record["players"] = []
     assert restored == baseline
+    for field in ("players", "admins", "sysadmins"):
+        assert generated[field] == artifact[field]
+    assert generated["settings"] == artifact["settings"]
+    assert generated["countries"] == artifact["countries"]
+    # Only authored campaign definitions may differ between these revisions;
+    # all starting state, ownership, receipts and empty histories still agree.
+    for field in baseline.keys() - {"control_decisions", "trigger_definitions"}:
+        assert generated[field] == artifact[field]
+    for field in ('control_decisions', 'trigger_definitions'):
+        assert_additive_accounting_guards(artifact[field], generated[field])
 
     env.actor = INITIAL_OPERATORS[0]
     env.db.add_sysadmin(env.actor)

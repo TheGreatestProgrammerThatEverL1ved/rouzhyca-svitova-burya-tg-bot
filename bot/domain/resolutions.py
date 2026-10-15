@@ -8,6 +8,7 @@ from typing import Any, Mapping
 
 from .effects import normalize_effects
 from .target_slots import normalize_target_slots
+from .structured_conditions import normalize_conditions
 
 
 class ResolutionError(ValueError):
@@ -130,7 +131,9 @@ def normalize_resolution(raw: Any) -> dict[str, Any]:
         normalized_options: list[dict[str, Any]] = []
         option_ids: set[str] = set()
         for option in options:
-            if not isinstance(option, Mapping) or set(option) != {"id", "label", "result", "effects"}:
+            required_option = {"id", "label", "result", "effects"}
+            if (not isinstance(option, Mapping) or not required_option <= set(option)
+                    or set(option) - required_option - {"conditions"}):
                 raise ResolutionError("invalid option fields")
             option_id = _name(option["id"], "option id")
             if option_id in option_ids:
@@ -143,10 +146,14 @@ def normalize_resolution(raw: Any) -> dict[str, Any]:
                 raise ResolutionError("final stage cannot continue")
             try:
                 effects = normalize_effects(option["effects"])
+                option_conditions = (normalize_conditions(option["conditions"])
+                                     if "conditions" in option else None)
             except ValueError as exc:
                 raise ResolutionError(str(exc)) from exc
             normalized_options.append({"id": option_id, "label": _text(option["label"], "option label"),
                                        "result": result, "effects": effects})
+            if option_conditions is not None:
+                normalized_options[-1]["conditions"] = option_conditions
         normalized_stages.append({"id": stage_id, "kind": kind, "scope": normalized_scope,
                                   "options": normalized_options})
     current_stage = raw["current_stage"]

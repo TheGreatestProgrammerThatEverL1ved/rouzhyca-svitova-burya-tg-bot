@@ -17,6 +17,21 @@ Decision/Trigger/Resolution result so you apply only the manual remainder once.
 Use ordinary authorized Admin operations for outcomes; recovery/import is not
 normal gameplay and must not award event-counter gains.
 
+## Resource losses and payments
+
+Confirmed forced consequences resolve even when a balance is insufficient; each
+resource floors at zero. Do not retry or manually duplicate an already recorded
+penalty. This includes rejection losses and choosing one unavoidable recurring
+loss. Confirmed payments, investments, exchanges and required force commitments
+need the full amount. Conditions only check eligibility; effects deduct resources.
+Foreign accept-only contributions are checked when that country accepts, then
+again before final application. Decline never requires its accept-only payment.
+The [reviewed inventory](UNDERFLOW_INVENTORY.csv) covers all 299 negative typed
+operations: 183 consequences, 90 payments/commitments, 26 unresolved deductions.
+The unresolved entries keep their prior behavior; the source-specific questions
+are in [OPEN_QUESTIONS](OPEN_QUESTIONS.md#underflow-convention-for-other-unflagged-losses).
+These fresh definitions do not migrate initialized campaigns or accepted requests.
+
 ## Combat
 
 Commanders determine battle outcome, tactics, troop effectiveness, attack/defence
@@ -175,7 +190,7 @@ or migrated for these corrections.
 Romania Decision 10 (`romania-decision-10`) is a destructive raid: Romania pays
 50 finances and chooses one foreign country; the deferred effect removes 25 ships
 from that target and gives Romania none. Preserve the existing condition, timing,
-selection and payment rules; this confirmation changes no ship-underflow policy.
+selection and payment rules. The reviewed forced-loss convention explicitly floors the target ship loss at zero.
 
 Fresh 1910 bootstrap and the pristine tracked baseline include the approved
 Insurgents multiplier. Bootstrap does not migrate initialized campaigns. If an

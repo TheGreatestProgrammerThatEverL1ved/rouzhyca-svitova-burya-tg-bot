@@ -80,7 +80,8 @@ def test_canonical_definition_and_decision_contract():
     assert decision["effects"] == [
         {"type": "add_resource", "target": "acting", "resource": "money", "value": 100},
         {"type": "add_resource", "target": "acting", "resource": "military_factories", "value": 1},
-        {"type": "add_resource", "target": "acting", "resource": "happiness", "value": -10},
+        {"type": "add_resource", "target": "acting", "resource": "happiness", "value": -10,
+         "clamp_at_zero": True},
         {"type": "add_global", "name": "tension", "value": 6},
     ]
 
@@ -165,21 +166,38 @@ def test_consumed_in_each_allowed_move_keeps_rewards_history_and_avoids_penalty(
     assert resources(db)["happiness"] == before["happiness"] - 10
 
 
-def test_selected_but_unaffordable_at_consumption_still_receives_deadline_penalty(db):
+@pytest.mark.parametrize("strict_override", [False, True])
+def test_low_happiness_consumption_and_explicit_strict_override_keep_deadline_contract(db, strict_override):
+    if strict_override:
+        # A locally authored strict exception must still reject the whole use;
+        # selection alone cannot satisfy the stable-ID deadline condition.
+        decision = db.list_control_decisions(ITALY)[6]
+        decision["effects"][2]["clamp_at_zero"] = False
+        db.upsert_control_decision(ITALY, decision, expected_revision=decision["revision"])
     advance(db, 4)
     assert DecisionWarService(db).select_decision(country=ITALY, number=7).status == "saved"
     db.commit(lambda state: state["countries"][ITALY]["resources"].update(happiness=0))
     before = resources(db)
     result = advance(db, 5)[0]
-    assert result.failed_decisions[ITALY]["number"] == 7
-    assert ITALY not in result.applied_decision_uses
-    assert not uses(db.snapshot(), country=ITALY, definition_id=DECISION)
+    if strict_override:
+        assert result.failed_decisions[ITALY]["number"] == 7
+        assert ITALY not in result.applied_decision_uses
+        assert not uses(db.snapshot(), country=ITALY, definition_id=DECISION)
+    else:
+        assert ITALY not in result.failed_decisions
+        assert result.applied_decision_uses[ITALY]["definition_id"] == DECISION
+        assert len(uses(db.snapshot(), country=ITALY, definition_id=DECISION)) == 1
+        loss, = [f for f in db.snapshot()["event_facts"].values()
+                 if f["source"]["kind"] == "decision_used" and f["country"] == ITALY
+                 and f["payload"].get("resource") == "happiness"]
+        assert loss["payload"]["requested_delta"] == -10
+        assert loss["payload"]["applied_delta"] == 0
     assert not db.snapshot()["control_decision_choices"]
-    assert occurrences(db)[0]["status"] == "applied"
-    assert resources(db)["factories"] == before["factories"] - 1
+    assert occurrences(db)[0]["status"] == ("applied" if strict_override else "skipped")
+    assert resources(db)["factories"] == before["factories"] - int(strict_override)
     assert resources(db)["happiness"] == 0
-    assert resources(db)["military_factories"] == before["military_factories"]
-    assert db.snapshot()["global_variables"]["tension"] == 0
+    assert resources(db)["military_factories"] == before["military_factories"] + int(not strict_override)
+    assert db.snapshot()["global_variables"]["tension"] == (0 if strict_override else 6)
 
 
 def test_decision_window_closes_at_move_five(db):

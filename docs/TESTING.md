@@ -67,6 +67,7 @@ while editing as before:
 .venv/bin/python -m pytest -q tests/test_p0_safety_and_details.py
 .venv/bin/python -m pytest -q tests/test_alpha_campaign_display.py
 .venv/bin/python -m pytest -q tests/test_alpha_resource_losses.py tests/test_action_delivery.py
+.venv/bin/python -m pytest -q tests/test_payment_option_conditions.py tests/test_strict_payments.py tests/test_approval_contribution_timing.py
 .venv/bin/python -m pytest -q tests/test_resource_cap_safety.py
 .venv/bin/python -m pytest -q tests/test_decision_selection_privacy.py tests/test_application_services.py tests/test_structured_conditions.py tests/test_decision_history_moves.py
 .venv/bin/python -m pytest -q tests/test_resolution_foreign_conditions.py tests/test_resolutions.py tests/test_decision_branches.py tests/test_decision_approvals.py tests/test_decision_target_slots.py tests/test_triggers.py tests/test_trigger_sources.py
@@ -74,6 +75,7 @@ while editing as before:
 .venv/bin/python -m pytest -q tests/test_trade_startup.py tests/test_database_delete_backup.py
 .venv/bin/python -m pytest -q tests/test_r2_recovery.py tests/test_r2_storage.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_remote_mirroring.py tests/test_campaign_bootstrap.py
 .venv/bin/python scripts/build_1910_baseline.py
+.venv/bin/python scripts/check_1910_underflow.py
 .venv/bin/python scripts/build_testing_seed.py
 .venv/bin/python scripts/build_1910_players.py
 .venv/bin/python -m pytest -q tests/test_player_snapshots.py tests/test_database_upload.py tests/test_artifact_schema.py

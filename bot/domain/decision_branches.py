@@ -5,6 +5,7 @@ from copy import deepcopy
 from typing import Any, Mapping
 
 from .effects import normalize_effects
+from .structured_conditions import normalize_conditions
 
 
 def normalize_player_branch_effects(raw: Any, *, allow_country_bindings: bool = False) -> list[dict[str, Any]]:
@@ -35,7 +36,9 @@ def normalize_player_branch(raw: Any, *, allow_country_bindings: bool = False) -
     ids = set()
     total_effects = 0
     for option in options:
-        if not isinstance(option, Mapping) or set(option) != {"id", "label", "effects"}:
+        required = {"id", "label", "effects"}
+        if (not isinstance(option, Mapping) or not required <= set(option)
+                or set(option) - required - {"conditions"}):
             raise ValueError("invalid player branch option")
         option_id = option["id"]
         if (not isinstance(option_id, str) or not 1 <= len(option_id) <= 12
@@ -56,4 +59,6 @@ def normalize_player_branch(raw: Any, *, allow_country_bindings: bool = False) -
             raise ValueError("player branch supports at most 20 effects total")
         normalized.append({"id": option_id, "label": dict(label),
                            "effects": effects})
+        if "conditions" in option:
+            normalized[-1]["conditions"] = normalize_conditions(option["conditions"])
     return {"options": deepcopy(normalized)}

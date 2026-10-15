@@ -6,8 +6,8 @@ from typing import Any
 
 from ..domain.decision_branches import normalize_player_branch
 from ..domain.resolutions import localized
-from .admin_primitives import render_effects_html
-from ..player_presentation import player_effects_html
+from .admin_primitives import render_effects_html, render_conditions_html
+from ..player_presentation import player_effects_html, player_conditions_html
 
 
 def branch_summary(branch: Any, language: str, translate, *, allow_country_bindings: bool = False,
@@ -28,6 +28,9 @@ def branch_summary(branch: Any, language: str, translate, *, allow_country_bindi
         effects = (player_effects_html(option["effects"], acting, state, translate, resource_emojis)
                    if state is not None else render_effects_html(option["effects"], translate, spirit_names))
         lines.append(f"<b>{label}</b>" + (f"\n{effects}" if effects else ""))
+        if option.get("conditions"):
+            lines.append(player_conditions_html(option["conditions"], acting, state, translate, resource_emojis)
+                         if state is not None else render_conditions_html(option["conditions"], translate, spirit_names))
     return "\n".join(lines)
 
 
