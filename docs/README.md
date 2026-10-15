@@ -1,0 +1,82 @@
+# Documentation and sources of truth
+
+## Repository engineering
+
+[AGENTS.md](../AGENTS.md) defines engineering constraints. The current system is
+explained by [ARCHITECTURE](ARCHITECTURE.md), [FEATURES](FEATURES.md),
+[DATABASE](DATABASE.md) and [TESTING](TESTING.md). [OPERATIONS](OPERATIONS.md)
+covers hosting/recovery; [SHOWCASE](SHOWCASE.md) describes the fictional demo; [UX_BACKLOG](UX_BACKLOG.md) lists remaining usability
+work, not implemented behavior. [The root README](../README.md) is the setup and
+project overview.
+
+## Campaign
+
+[Third Svitova Burya — 1910](Games/Third-Svitova-Burya-1910/README.md) has one
+canonical home:
+
+| Document | Authority |
+| --- | --- |
+| [RULES_UK](Games/Third-Svitova-Burya-1910/RULES_UK.md) | Authoritative Ukrainian general game rules |
+| [RULES_EN](Games/Third-Svitova-Burya-1910/RULES_EN.md) | Faithful English equivalent of the same rules |
+| [COUNTRIES_HUMAN](Games/Third-Svitova-Burya-1910/COUNTRIES_HUMAN.md) | Complete Ukrainian country rulebook for players and human game administrators |
+| [COUNTRIES](Games/Third-Svitova-Burya-1910/COUNTRIES.md) | Complete technical country reference for agents and administrators, including accounting and manual boundaries |
+| [MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md) | Current human/operator responsibilities and automation boundary |
+| [OPEN_QUESTIONS](Games/Third-Svitova-Burya-1910/OPEN_QUESTIONS.md) | Sole list of unresolved campaign-rule meanings; recommendations are not rulings |
+
+Both country documents describe the same accepted rules. Future accepted campaign-rule
+changes must update **both COUNTRIES_HUMAN.md and COUNTRIES.md** in the same change,
+with reviewed fidelity evidence and the relevant config/baseline checks.
+The dossiers' explicit country exceptions supplement the general rules. Do not
+silently resolve contradictions or treat human-only rules as automation requests.
+
+## Machine data
+
+Code, persisted runtime definitions and [config.json](../config.json) describe
+what the bot executes. Documentation describes intended rules and the current
+architecture; it cannot migrate a running game. Configuration supplies fresh
+campaign definitions, then persisted state owns later edits and progression.
+Pytest checks reusable engine behavior and campaign import/schema safety. Markdown
+prose and source/correction ledgers are reviewed independently; they are not pytest
+requirements. The tracked [1910 baseline](Games/Third-Svitova-Burya-1910/database.json)
+is generated offline from the accepted bootstrap, without players/progression.
+Testing has its own committed [player-free 1910 seed](../data/seeds/testing.json);
+Showcase has its own [fictional seed](../data/seeds/showcase.json). The separate [player-populated snapshot](Games/Third-Svitova-Burya-1910/database_with_players.json)
+adds 33 registered IDs in 16 countries without campaign progression, with initial
+operator roles and password-free registration defaults. The three
+mutable runtime databases are independent and Git-ignored; see DATABASE for paths.
+The 1910 template does not authorize or automatically perform a Normal replacement.
+Live data initialization and any further Goal D work remain separately authorized.
+
+## Finding implementation and verification
+
+| Need | Start here | Tests / supporting reference |
+| --- | --- | --- |
+| Routing, private-chat ingress and startup | [main.py](../bot/main.py), [chat_scope.py](../bot/telegram/chat_scope.py) | `tests/test_private_chat_boundary.py`, `tests/test_main_helpers.py` |
+| Active DB, switching, roles and preferences | [runtime_database.py](../bot/runtime_database.py), [runtime_config.py](../bot/runtime_config.py), [sysadmin_roles.py](../bot/telegram/sysadmin_roles.py) | `tests/test_showcase_mode.py`, `tests/test_test_mode.py`, `tests/test_sandbox_role_isolation.py` |
+| Transactions, compatibility and recovery | [database.py](../bot/database.py), [database_schema.py](../bot/database_schema.py), [persistence.py](../bot/persistence.py), [R2](../bot/storage/r2.py) | DATABASE, OPERATIONS; `tests/test_r2_recovery.py`, `tests/test_database_delete_backup.py` |
+| Decisions, approvals and moves | [application services](../bot/application), [domain rules](../bot/domain), [Telegram workflows](../bot/telegram) | ARCHITECTURE; `tests/test_decision_selection_privacy.py`, `tests/test_approval_contribution_timing.py`, `tests/test_resolution_foreign_conditions.py` |
+| Trades, signatures and restart expiry | [trade service](../bot/application/trades.py), [trade workflow](../bot/telegram/trades.py) | `tests/test_trade_startup.py`, `tests/test_showcase_trades.py` |
+| Admin selectors and cap edits | [admin_common.py](../bot/telegram/admin_common.py), [cap service](../bot/application/resource_caps.py) | `tests/test_admin_selector_identity.py`, `tests/test_resource_cap_safety.py` |
+| Country-source review and campaign import schema | [RECONCILIATION](Games/Third-Svitova-Burya-1910/RECONCILIATION.md), [bootstrap](../bot/campaign_bootstrap.py) | `tests/test_artifact_schema.py`, `tests/test_campaign_bootstrap.py`; source/correction review remains separate |
+| Complete player snapshot, routed upload and future live import | [DATABASE](DATABASE.md#separate-1910-player-snapshot), [PLAYER_IMPORT_READINESS](PLAYER_IMPORT_READINESS.md) | `scripts/build_1910_players.py`, `tests/test_player_snapshots.py`, `tests/test_database_upload.py`, `tests/test_artifact_schema.py` |
+
+[TESTING](TESTING.md) supplies executable validation commands. The configured
+1910 inventory is **18 countries / 202 Decisions / 38 Spirits / 16 Triggers /
+9 Deals**; [DATABASE](DATABASE.md) distinguishes all source and runtime artifacts,
+including the separately tracked 33-player snapshot. Runtime definitions may
+have authorized edits and cannot be inferred from source inventories.
+
+## Work boundaries and history
+
+[Roadmap #223](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/223)
+tracks proposed phases and independent review gates. Its checklist is planning
+state; current implementation and tests establish shipped behavior. It does not
+authorize the next phase. Final production generation (R12 / Goal D), import,
+cutover, deployment and the three Step: Last mechanics require separate tasks.
+See FEATURES and UX_BACKLOG for deferred behavior, MANUAL for human procedures,
+and OPEN_QUESTIONS for unresolved rule meanings.
+
+Git retains superseded phase reports and validation results. RECONCILIATION keeps
+durable source/correction evidence, rather than historical delivery status.
+Do not use an old HEAD, test count or phase PASS as current acceptance evidence;
+run the checks relevant to the authorized change.

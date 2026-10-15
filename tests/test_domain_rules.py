@@ -60,16 +60,6 @@ def test_trade_executes_configured_custom_resources_in_extra_storage():
     assert "uranium" not in state["countries"]["B"]["resources"]
 
 
-def test_decisions_cover_local_foreign_global_and_war_conditions():
-    state = {"countries": {"A": _country("A", money=10), "B": _country("B", money=20)},
-             "global_variables": {"tension": 2},
-             "wars": {"A:B": {"countries": ["A", "B"], "ended_at": None}}}
-    decision = {"conditions": ["at war with b", "money >= 10", "B.money > A.money", "global.tension == 2"]}
-    assert country_at_war(state, "a", "B")
-    assert conditions_pass(decision, state, "A")
-    assert condition_failures({"conditions": ["B.money < A.money"]}, state, "A") == (False, True)
-
-
 def test_condition_primitives_normalize_and_resolve_supported_operands():
     state = {
         "countries": {
@@ -125,6 +115,13 @@ def test_condition_evaluation_preserves_local_foreign_and_war_classification():
     ):
         assert condition_passes(condition, state, "A")
 
+    assert country_at_war(state, "a", "B")
+    assert conditions_pass({"conditions": [
+        "at war with b", "money >= 10", "B.money > A.money", "global.tension == 2",
+    ]}, state, "A")
+    assert condition_failures(
+        {"conditions": ["B.money < A.money"]}, state, "A"
+    ) == (False, True)
     assert not condition_passes("at war with C", state, "A")
     assert not condition_passes("not a supported condition", state, "A")
     assert condition_failures(
@@ -292,3 +289,19 @@ def test_domain_modules_do_not_depend_on_adapters_or_infrastructure():
             elif isinstance(node, ast.ImportFrom) and node.module:
                 imported.add(node.module)
     assert not {name for name in imported if any(name == item or name.startswith(f"{item}.") for item in forbidden)}
+
+
+def test_cached_condition_spelling_keeps_live_values_and_alias_order():
+    from bot.domain.state_changes import condition_passes
+    state = {"countries": {"A": {"resources": {"money": 5},
+                                  "extra_resources": {"Heavy Industry": 2}}},
+             "global_variables": {"tension": 4}}
+    condition = "heavy-industry == 2"
+    assert condition_passes(condition, state, "A")
+    state["countries"]["A"]["extra_resources"]["Heavy Industry"] = 3
+    assert not condition_passes(condition, state, "A")
+    state["countries"]["A"]["extra_resources"] = {"heavy_industry": 2, "Heavy Industry": 3}
+    assert condition_passes(condition, state, "A")
+    assert condition_passes("global.tension == 4", state, "A")
+    state["global_variables"]["tension"] = 5
+    assert not condition_passes("global.tension == 4", state, "A")

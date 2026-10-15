@@ -1,6 +1,8 @@
 """Utilities for structured audit logging of gameplay events."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 import logging
 import time
@@ -20,6 +22,30 @@ from .storage.r2 import R2Storage
 GAME_LOGGER_NAME = "bot.gameplay"
 DEFAULT_AUDIT_LOG_PATH = Path("data") / "audit.log"
 R2_AUDIT_LOG_KEY = "logs/audit.log"
+_DIAGNOSTIC_AUDIT = ContextVar("isolated_diagnostic_audit", default=False)
+_DATABASE_AUDIT_MODE = ContextVar("database_audit_mode", default="normal")
+
+
+@contextmanager
+def database_audit_mode(mode: str):
+    token = _DATABASE_AUDIT_MODE.set(mode)
+    try:
+        yield
+    finally:
+        _DATABASE_AUDIT_MODE.reset(token)
+
+
+@contextmanager
+def isolated_diagnostic_audit():
+    """Keep synthetic game events out of live audit files and their R2 mirror.
+
+    Context-local suppression preserves audit delivery for concurrent live work.
+    """
+    token = _DIAGNOSTIC_AUDIT.set(True)
+    try:
+        yield
+    finally:
+        _DIAGNOSTIC_AUDIT.reset(token)
 
 
 class StructuredAuditFormatter(logging.Formatter):
@@ -227,6 +253,9 @@ def log_game_event(
 ) -> None:
     """Emit a structured audit event describing a gameplay mutation."""
 
+    if _DIAGNOSTIC_AUDIT.get():
+        return
+
     payload: Dict[str, Any] = {
         "action": action,
         "timestamp": _isoformat(timestamp),
@@ -241,6 +270,7 @@ def log_game_event(
         payload["resources_after"] = _normalise_mapping(resources_after)
     if metadata:
         payload["metadata"] = _normalise_mapping(metadata)
+    payload.setdefault("metadata", {})["database_mode"] = _DATABASE_AUDIT_MODE.get()
 
     (logger or get_game_logger()).info(action, extra={"event": payload})
 

@@ -1,12 +1,15 @@
 """Admin country, player, and country-resource management workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 import ast
 from html import escape
 import logging
 import math
 import operator
 import re
+import secrets
 import time
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
@@ -14,12 +17,11 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
-from ..config import BotConfig
+from ..application import OwnershipService
+from ..application.admin_resources import AdminResourceService
+from ..config import BotConfig, CountryConfig
 from ..database import Database, country_record_from_template
-from ..domain.campaign_modifiers import (
-    resolve_all_effective_modifiers,
-    resolve_effective_modifiers,
-)
+from ..domain.wt_rules import global_values
 from ..domain.expressions import (
     evaluate_condition as domain_evaluate_condition,
     evaluate_numeric as domain_evaluate_numeric,
@@ -30,14 +32,18 @@ from ..i18n import Translator
 from ..keyboards import admin_panel_keyboard
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import BASE_RESOURCES
+from ..domain.resources import (
+    MILITARY_RESOURCES, ResourceBalanceError, cap_exempt_balance,
+    regular_balance, total_military_strength, is_reserved_pool_name,
+)
+from ..domain.wars import is_reserved_country_name
 from ..presentation import describe_country
 from ..resource_filters import (
     all_resource_names as _all_resource_names,
     resource_list_for_country,
-    resource_storage_for_country,
     shared_base_resources as _shared_base_resources,
 )
-from ..utils import build_country, enforce_caps, format_resource_label
+from ..utils import build_country, format_resource_label, trade_from_record
 from .admin_common import (
     _admin_state,
     _admin_translator,
@@ -79,6 +85,7 @@ from .common import (
     get_translator as _get_translator,
 )
 from .sysadmin_roles import _sync_role_environment
+from .trades import update_trade_notifications
 
 
 logger = logging.getLogger(__name__)
@@ -164,6 +171,12 @@ async def _handle_custom_country_input(
 
     stage = state.get("custom_stage")
     if stage == "name":
+        if is_reserved_country_name(text):
+            await message.reply_text(translate(
+                "admin_create_country", "message_name_reserved",
+                default="Non-player country is reserved for war participation. Choose another country name.",
+            ))
+            return
         snapshot = db.snapshot()
         if text in snapshot.get("countries", {}):
             await message.reply_text(
@@ -234,6 +247,23 @@ async def _handle_custom_country_input(
             )
             return
 
+        if is_reserved_country_name(name):
+            state["custom_stage"] = "name"
+            state["custom_data"] = {}
+            await _update_custom_country_message(
+                context, state,
+                translate("admin_create_country", "prompt_name", default=(
+                    "✏️ <b>Custom country creation</b>\n\n"
+                    "Send the name for the new country as a text message."
+                )),
+                reply_markup=_custom_country_creation_keyboard(translate),
+            )
+            await message.reply_text(translate(
+                "admin_create_country", "message_name_reserved",
+                default="Non-player country is reserved for war participation. Choose another country name.",
+            ))
+            return
+
         flag_value = text
         snapshot = db.snapshot()
         if name in snapshot.get("countries", {}):
@@ -264,17 +294,10 @@ async def _handle_custom_country_input(
             )
             return
 
-        country_data = {
-            "name": name,
-            "flag": flag_value,
-            "resources": dict(config.default_country),
-            "description": "",
-            "extra_resources": {},
-            "disabled_resources": [],
-            "modifiers": config.default_modifiers.dict(),
-            "national_goal": "",
-            "players": [],
-        }
+        country_data = country_record_from_template(
+            CountryConfig(name=name, flag=flag_value, resources=config.default_country),
+            config.default_modifiers,
+        )
         actor = actor_from_user(getattr(message, "from_user", None), role="admin")
         timestamp = time.time()
         db.create_country(name, country_data)
@@ -311,7 +334,8 @@ async def _handle_custom_country_input(
                 _admin_translator(
                     context,
                     update.effective_user.id if update and update.effective_user else None,
-                )
+                ),
+                move_number=int(db.snapshot()["global_variables"]["move_number"]),
             ),
         )
         await message.reply_text(
@@ -403,13 +427,13 @@ def _extra_resource_prompt(
             "admin_extra_resources",
             "input_header",
             default=default_prompt,
-            country=escape(country),
+            country=escape(campaign_text(country, translate)),
             extras=extras_text,
             disabled=disabled_text,
             active=active_text,
         )
     return default_prompt.format(
-        country=escape(country),
+        country=escape(campaign_text(country, translate)),
         extras=extras_text,
         disabled=disabled_text,
         active=active_text,
@@ -436,10 +460,10 @@ def _extra_resources_menu_text(
             "admin_extra_resources",
             "menu_header",
             default=default_prompt,
-            country=escape(country),
+            country=escape(campaign_text(country, translate)),
             extras=extras_text,
         )
-    return default_prompt.format(country=escape(country), extras=extras_text)
+    return default_prompt.format(country=escape(campaign_text(country, translate)), extras=extras_text)
 
 
 def _extra_resources_menu_keyboard(
@@ -507,12 +531,12 @@ def _disabled_resource_prompt(
             "admin_disabled_resources",
             "input_header",
             default=default_prompt,
-            country=escape(country),
+            country=escape(campaign_text(country, translate)),
             disabled=disabled_text,
             active=active_text,
         )
     return default_prompt.format(
-        country=escape(country),
+        country=escape(campaign_text(country, translate)),
         disabled=disabled_text,
         active=active_text,
     )
@@ -599,7 +623,7 @@ async def _render_disabled_resource_selector(
             "Active resources: {active}.\n\n"
             "Tap a resource to toggle its disabled state."
         ),
-        country=escape(str(country)),
+        country=escape(campaign_text(str(country), translate)),
         disabled=disabled_text,
         active=active_text,
     )
@@ -655,6 +679,12 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
                 show_alert=True,
             )
             return
+        if is_reserved_country_name(template.name):
+            await query.answer(translate(
+                "admin_create_country", "message_name_reserved",
+                default="Non-player country is reserved for war participation. Choose another country name.",
+            ), show_alert=True)
+            return
         snapshot = db.snapshot()
         if country_name in snapshot.get("countries", {}):
             await query.answer(
@@ -689,7 +719,7 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
                 country=escape(template.name),
             ),
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
         return
 
@@ -701,17 +731,10 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
         while candidate in snapshot.get("countries", {}):
             counter += 1
             candidate = f"{base_name} {counter}"
-        country_data = {
-            "name": candidate,
-            "flag": "🏳️",
-            "resources": dict(config.default_country),
-            "description": "",
-            "extra_resources": {},
-            "disabled_resources": [],
-            "modifiers": config.default_modifiers.dict(),
-            "national_goal": "",
-            "players": [],
-        }
+        country_data = country_record_from_template(
+            CountryConfig(name=candidate, flag="🏳️", resources=config.default_country),
+            config.default_modifiers,
+        )
         actor = actor_from_user(query.from_user, role="admin")
         timestamp = time.time()
         db.create_country(candidate, country_data)
@@ -737,7 +760,7 @@ async def _admin_create_country(query, params: List[str], context, config: BotCo
                 country=escape(candidate),
             ),
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
         return
 
@@ -874,12 +897,31 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
         timestamp = time.time()
         snapshot = db.snapshot()
         country_info = snapshot.get("countries", {}).get(country_name, {})
+        previous_ownership = {
+            str(player_id): list(snapshot.get("players", {}).get(str(player_id), {}).get("countries", []))
+            for player_id in country_info.get("players", [])
+        } if isinstance(country_info, dict) else {}
         resources_before = (
             dict(country_info.get("resources", {}))
             if isinstance(country_info, dict)
             else {}
         )
-        db.delete_country(country_name)
+        ownership = OwnershipService(
+            db, can_manage=lambda actor_id: is_admin(actor_id, config, db)
+        )
+        result = ownership.delete_country(
+            actor_id=query.from_user.id, country=country_name
+        )
+        if result.status != "deleted":
+            await query.answer(
+                translate(
+                    "admin_panel",
+                    "country_unavailable",
+                    default="Country not available",
+                ),
+                show_alert=True,
+            )
+            return
         log_game_event(
             "admin_country_remove",
             actor=actor,
@@ -888,6 +930,11 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
             resources_after={},
             metadata={
                 "players_removed": country_info.get("players", []) if isinstance(country_info, dict) else [],
+                "previous_countries_by_player": previous_ownership,
+                "new_countries_by_player": {
+                    player_id: [owned for owned in countries if owned != country_name]
+                    for player_id, countries in previous_ownership.items()
+                },
                 "handler": "_admin_remove_country",
             },
             timestamp=timestamp,
@@ -899,10 +946,10 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
                 "admin_remove_country",
                 "confirmation",
                 default="Country <b>{country}</b> removed.",
-                country=escape(country_name),
+                country=escape(campaign_text(country_name, translate)),
             ),
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
         return
 
@@ -918,7 +965,7 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
     def label_builder(info: Dict) -> Tuple[str, str]:
         name = info.get("name") or next(iter(info.get("players", [])), "Unnamed")
         flag = info.get("flag", "🏳️")
-        return f"{flag} {name}", name
+        return f"{flag} {campaign_text(name, translate)}", name
 
     keyboard = _build_list_keyboard(
         context,
@@ -948,6 +995,58 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
     )
 
 
+def _assignment_action_keyboard(translate: Translator, token: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(translate("admin_assign_player", "add_button", default="➕ Add country"), callback_data=f"admin:add_player:action:add:{token}")],
+        [InlineKeyboardButton(translate("admin_assign_player", "replace_button", default="🔁 Replace all countries"), callback_data=f"admin:add_player:action:replace:{token}")],
+        [InlineKeyboardButton(translate("general", "back", default="⬅️ Back"), callback_data=f"admin:add_player:action:back:{token}")],
+    ])
+
+
+async def _refresh_player_trade_notifications(context, db: Database, user_id: int) -> None:
+    for record in db.snapshot().get("trades", {}).values():
+        trade = trade_from_record(record)
+        if any(user_id in side for side in trade.signatures.values()):
+            await update_trade_notifications(context, trade)
+
+
+async def _perform_player_assignment(
+    context, config, db, user_id, country, mode, actor_user, *, allow_unknown=False
+):
+    snapshot = db.snapshot()
+    player = snapshot.get("players", {}).get(str(user_id))
+    if country not in snapshot.get("countries", {}):
+        return None
+    if not allow_unknown and (not player or player.get("registered") is not True):
+        return None
+    previous = db.get_player_countries(user_id)
+    try:
+        chat = await context.bot.get_chat(user_id)
+        name = chat.full_name
+    except Exception:
+        name = (player or {}).get("name") or str(user_id)
+    service = OwnershipService(db, can_manage=lambda candidate: is_admin(candidate, config, db))
+    if mode == "add":
+        result = service.assign_one(actor_id=actor_user.id, user_id=user_id, country=country, name=name)
+    else:
+        result = service.replace_all(actor_id=actor_user.id, user_id=user_id, countries=[country], name=name)
+    if result.status not in {"assigned", "replaced"}:
+        return None
+    if set(previous) != set(result.countries):
+        await _refresh_player_trade_notifications(context, db, user_id)
+    log_game_event(
+        "admin_player_assignment", actor=actor_from_user(actor_user, role="admin"),
+        target_country=country, resources_before={}, resources_after={},
+        metadata={"player_id": user_id, "player_name": name, "mode": mode,
+                  "previous_country": previous[0] if len(previous) == 1 else None,
+                  "previous_countries": previous, "new_countries": list(result.countries),
+                  "new_country": result.countries[0] if len(result.countries) == 1 else None,
+                  "handler": "_perform_player_assignment"},
+        timestamp=time.time(), logger=game_logger,
+    )
+    return name, result
+
+
 async def _admin_add_player(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id)
@@ -974,11 +1073,18 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             back_callback="admin:panel:back",
             prompt=country_prompt,
             back_label=back_label,
+            token_prefix=secrets.token_urlsafe(4),
         )
         return
 
     stage = params[0]
+    if state.get("flow") != "add_player" and stage != "country":
+        await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+        return
     if stage == "country":
+        if state.get("flow") != "add_player" or (state.get("stage") != "country" and not (state.get("stage") == "player" and len(params) > 1 and params[1] == "back")):
+            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+            return
         if len(params) > 1 and params[1] == "page" and len(params) > 2:
             try:
                 page = int(params[2])
@@ -995,6 +1101,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 back_callback="admin:panel:back",
                 prompt=country_prompt,
                 back_label=back_label,
+                token_prefix=secrets.token_urlsafe(4),
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
@@ -1018,6 +1125,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                     "stage": "player",
                     "country": country,
                     "player_page": 0,
+                    "player_generation": secrets.token_urlsafe(5),
                 }
             )
             state["translator"] = translate
@@ -1027,13 +1135,13 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 "admin_assign_player",
                 "assign_player_prompt",
                 default="Assign a player to <b>{country}</b>:",
-                country=escape(country),
+                country=escape(campaign_text(country, translate)),
             )
             keyboard = _build_player_keyboard(
                 players,
                 page=0,
-                prefix="admin:add_player:player",
-                back_callback="admin:add_player:country:back",
+                prefix=f"admin:add_player:player:{state['player_generation']}",
+                back_callback=f"admin:add_player:country:back:{state['player_generation']}",
                 include_manual=True,
                 manual_label=translate(
                     "admin_assign_player",
@@ -1050,8 +1158,12 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             )
             return
         if len(params) > 1 and params[1] == "back":
+            if len(params) < 3 or params[2] != state.get("player_generation"):
+                await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+                return
             state.pop("country", None)
             state.pop("player_page", None)
+            state.pop("player_generation", None)
             state["stage"] = "country"
             page = state.get("country_page", 0)
             await _show_country_list(
@@ -1063,6 +1175,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 back_callback="admin:panel:back",
                 prompt=country_prompt,
                 back_label=back_label,
+                token_prefix=secrets.token_urlsafe(4),
             )
             return
 
@@ -1070,6 +1183,13 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
         return
 
     if stage == "player":
+        if len(params) < 2 or params[1] != state.get("player_generation"):
+            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+            return
+        params = [stage, *params[2:]]
+        if state.get("stage") != "player" and not (state.get("stage") == "manual" and len(params) > 1 and params[1] == "back"):
+            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+            return
         country = state.get("country")
         if not country:
             await query.answer(
@@ -1093,13 +1213,13 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 "admin_assign_player",
                 "assign_player_prompt",
                 default="Assign a player to <b>{country}</b>:",
-                country=escape(country),
+                country=escape(campaign_text(country, translate)),
             )
             keyboard = _build_player_keyboard(
                 players,
                 page=page,
-                prefix="admin:add_player:player",
-                back_callback="admin:add_player:country:back",
+                prefix=f"admin:add_player:player:{state['player_generation']}",
+                back_callback=f"admin:add_player:country:back:{state['player_generation']}",
                 include_manual=True,
                 manual_label=translate(
                     "admin_assign_player",
@@ -1130,76 +1250,95 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 return
             snapshot = db.snapshot()
             player_info = snapshot.get("players", {}).get(str(user_id))
-            if player_info and player_info.get("country") == country:
+            if not player_info or player_info.get("registered") is not True:
                 await query.answer(
                     translate(
                         "admin_assign_player",
-                        "already_assigned_alert",
-                        default="Player is already assigned to this country.",
+                        "invalid_player_alert",
+                        default="Invalid player",
                     ),
                     show_alert=True,
                 )
                 return
-            try:
-                chat = await context.bot.get_chat(user_id)
-                name = chat.full_name
-            except Exception:
-                name = (player_info or {}).get("name") or str(user_id)
-            db.assign_player(user_id, country, name=name)
-            _clear_admin_state(context)
+            state.update({"stage": "action", "selected_player": user_id, "manual_entry": False,
+                          "assignment_token": secrets.token_urlsafe(6)})
             await query.edit_message_text(
-                translate(
-                    "admin_panel",
-                    "player_assigned",
-                    default="Player <b>{player}</b> assigned to <b>{country}</b>.",
-                    player=escape(name),
-                    country=escape(country),
-                ),
+                translate("admin_assign_player", "action_prompt", default="Choose how to assign <b>{player}</b> to <b>{country}</b>.", player=escape(player_info.get("name") or str(user_id)), country=escape(campaign_text(country, translate))),
                 parse_mode=ParseMode.HTML,
-                reply_markup=admin_panel_keyboard(translate),
+                reply_markup=_assignment_action_keyboard(translate, state["assignment_token"]),
             )
+            return
+        if len(params) > 1 and params[1] in {"add", "replace"}:
+            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
             return
         if len(params) > 1 and params[1] == "manual":
             header = translate(
-                "admin_assign_player",
-                "manual_entry_header",
+                "admin_assign_player", "manual_entry_header",
                 default="Enter the Telegram user ID to assign to <b>{country}</b>.",
-                country=escape(country),
+                country=escape(campaign_text(country, translate)),
             )
-            state.update(
-                {
-                    "stage": "manual",
-                    "input_header": header,
-                    "input_back_callback": "admin:add_player:player:back",
-                    "input_cancel_callback": "admin:panel:back",
-                }
-            )
-            state["translator"] = translate
-            _set_awaiting_input(
-                context,
-                {
-                    "flow": "admin",
-                    "handler": "add_player_manual",
-                    "input_type": "int",
-                },
-            )
+            state.update({"stage": "manual", "selected_player": None,
+                          "manual_entry": True,
+                          "input_header": header,
+                          "input_back_callback": f"admin:add_player:player:{state['player_generation']}:back",
+                          "input_cancel_callback": "admin:panel:back"})
+            _set_awaiting_input(context, {"flow": "admin", "handler": "add_player_manual", "input_type": "int"})
             await _display_input_prompt(context, state, header, query=query)
             return
         if len(params) > 1 and params[1] == "back":
             _clear_awaiting_input(context)
             state.pop("country", None)
             state.pop("player_page", None)
+            state.pop("player_generation", None)
             state["stage"] = "country"
             page = state.get("country_page", 0)
             await _show_country_list(
+                query, context, db, page=page, prefix="admin:add_player:country",
+                back_callback="admin:panel:back", prompt=country_prompt, back_label=back_label,
+                token_prefix=secrets.token_urlsafe(4),
+            )
+            return
+
+    if stage == "action":
+        if state.get("stage") != "action" or not state.get("country") or not state.get("selected_player") or len(params) < 3 or params[2] != state.get("assignment_token"):
+            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+            return
+        if len(params) > 1 and params[1] in {"add", "replace"}:
+            user_id = state["selected_player"]
+            result = await _perform_player_assignment(
+                context, config, db, user_id, state["country"], params[1],
+                query.from_user, allow_unknown=state.get("manual_entry") is True,
+            )
+            if result is None:
+                await query.answer(translate("admin_assign_player", "country_unavailable_alert", default="Country not available"), show_alert=True)
+                return
+            name, ownership_result = result
+            country = state["country"]
+            _clear_admin_state(context)
+            confirmation = translate(
+                    "admin_panel",
+                    "player_assigned",
+                    default="Player <b>{player}</b> assigned to <b>{country}</b>.",
+                    player=escape(name),
+                    country=escape(campaign_text(country, translate)),
+                )
+            confirmation += "\n" + translate(
+                "admin_assign_player", "current_countries",
+                default="Now controls: {countries}",
+                countries=escape(", ".join(campaign_text(c, translate) for c in ownership_result.countries)),
+            )
+            await query.edit_message_text(
+                confirmation,
+                parse_mode=ParseMode.HTML,
+                reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
+            )
+            return
+        if len(params) > 1 and params[1] == "back":
+            state["stage"] = "player"
+            await _admin_add_player(
                 query,
-                context,
-                db,
-                page=page,
-                prefix="admin:add_player:country",
-                back_callback="admin:panel:back",
-                prompt=country_prompt,
-                back_label=back_label,
+                ["player", state["player_generation"], "page", str(state.get("player_page", 0))],
+                context, config, db,
             )
             return
 
@@ -1211,7 +1350,7 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 "admin_assign_player",
                 "manual_entry_header",
                 default="Enter the Telegram user ID to assign to <b>{country}</b>.",
-                country=escape(str(country)),
+                country=escape(campaign_text(str(country), translate)),
             )
             state["input_header"] = header
         await _display_input_prompt(context, state, header, query=query)
@@ -1240,6 +1379,9 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
         except ValueError:
             page = 0
     if params and params[0] == "select" and len(params) > 1:
+        if state.get("flow") != "remove_player":
+            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+            return
         try:
             user_id = int(params[1])
         except ValueError:
@@ -1252,29 +1394,93 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
                 show_alert=True,
             )
             return
-        snapshot = db.snapshot()
-        player_info = snapshot.get("players", {}).get(str(user_id), {})
-        name = player_info.get("name") or str(user_id)
-        country = player_info.get("country") or translate(
-            "admin_countries_table", "unknown_country", default="Unknown"
-        )
-        db.unassign_player(user_id)
-        _clear_admin_state(context)
+        player_info = db.snapshot().get("players", {}).get(str(user_id))
+        if not player_info or player_info.get("registered") is not True:
+            await query.answer(translate("admin_remove_player", "errors.invalid_player", default="Invalid player"), show_alert=True)
+            return
+        owned = db.get_player_countries(user_id)
+        if not owned:
+            await query.answer(
+                translate("admin_remove_player", "no_countries", default="Player controls no countries."),
+                show_alert=True,
+            )
+            return
+        state["selected_player"] = user_id
+        token = secrets.token_urlsafe(6)
+        rows = []
+        for index, country in enumerate(owned):
+            rows.append([InlineKeyboardButton(translate("admin_remove_player", "remove_one_button", default="Remove {country}", country=campaign_text(country, translate)), callback_data=f"admin:remove_player:one:{index}:{token}")])
+        rows.append([InlineKeyboardButton(translate("admin_remove_player", "remove_all_button", default="Remove all countries"), callback_data=f"admin:remove_player:all:{token}")])
+        rows.append([InlineKeyboardButton(back_label, callback_data="admin:remove_player")])
+        state["remove_options"] = tuple(owned)
+        state["remove_token"] = token
         await query.edit_message_text(
-            translate(
-                "admin_panel",
-                "player_unassigned",
-                default="Player <b>{player}</b> unassigned from <b>{country}</b>.",
-                player=escape(str(name)),
-                country=escape(str(country)),
-            ),
+            translate("admin_remove_player", "action_prompt", default="Remove ownership for <b>{player}</b>:", player=escape(player_info.get("name") or str(user_id))),
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=InlineKeyboardMarkup(rows),
+        )
+        return
+
+    if params and params[0] in {"one", "all"}:
+        user_id = state.get("selected_player")
+        token = params[2] if params[0] == "one" and len(params) > 2 else (params[1] if params[0] == "all" and len(params) > 1 else None)
+        if state.get("flow") != "remove_player" or user_id is None or token != state.get("remove_token"):
+            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+            return
+        previous = db.get_player_countries(user_id)
+        player = db.snapshot().get("players", {}).get(str(user_id))
+        if not player or player.get("registered") is not True:
+            await query.answer(translate("admin_remove_player", "errors.invalid_player", default="Invalid player"), show_alert=True)
+            return
+        if tuple(previous) != state.get("remove_options"):
+            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+            return
+        if params[0] == "one":
+            try:
+                country = state.get("remove_options", ())[int(params[1])]
+            except (IndexError, ValueError, TypeError):
+                country = None
+            if not country or country not in previous:
+                await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+                return
+        else:
+            country = None
+        ownership = OwnershipService(db, can_manage=lambda actor_id: is_admin(actor_id, config, db))
+        result = (ownership.remove_one(actor_id=query.from_user.id, user_id=user_id, country=country)
+                  if country else ownership.remove_all(actor_id=query.from_user.id, user_id=user_id))
+        if result.status != "removed":
+            await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
+            return
+        if set(previous) != set(result.countries):
+            await _refresh_player_trade_notifications(context, db, user_id)
+        name = db.snapshot().get("players", {}).get(str(user_id), {}).get("name") or str(user_id)
+        log_game_event("admin_player_unassignment", actor=actor_from_user(query.from_user, role="admin"),
+                       target_country=country, resources_before={}, resources_after={},
+                       metadata={"player_id": user_id, "mode": "one" if country else "all",
+                                 "previous_countries": previous, "new_countries": list(result.countries),
+                                 "handler": "_admin_remove_player"}, timestamp=time.time(), logger=game_logger)
+        _clear_admin_state(context)
+        confirmation = translate(
+            "admin_panel", "player_unassigned",
+            default="Player <b>{player}</b> unassigned from <b>{country}</b>.",
+            player=escape(str(name)), country=escape(campaign_text(country, translate) if country else ", ".join(campaign_text(c, translate) for c in previous)),
+        )
+        confirmation += "\n" + translate(
+            "admin_assign_player", "current_countries",
+            default="Now controls: {countries}",
+            countries=escape(", ".join(campaign_text(c, translate) for c in result.countries)) or translate("general", "none", default="None"),
+        )
+        await query.edit_message_text(
+            confirmation,
+            parse_mode=ParseMode.HTML, reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
         return
 
     snapshot = db.snapshot()
-    players = _sorted_players(snapshot)
+    players = [player for player in _sorted_players(snapshot) if player.get("countries")]
+    state.pop("selected_player", None)
+    state.pop("remove_token", None)
+    state.pop("remove_options", None)
     keyboard = _build_player_keyboard(
         players,
         page=page,
@@ -1421,7 +1627,7 @@ async def _admin_resource_adjust(
                 "prompt_resource_single",
                 default="Select a resource (base or extra) to {verb} for <b>{country}</b>:",
                 verb=verb,
-                country=escape(country),
+                country=escape(campaign_text(country, translate)),
             )
             await _show_resource_list(
                 query,
@@ -1432,6 +1638,8 @@ async def _admin_resource_adjust(
                 prompt=prompt,
                 page=0,
                 translate=translate,
+                exempt_resources=["divisions", "ships"],
+                help_callback="admin:resource_adjust:help",
             )
             return
         if len(params) > 1 and params[1] == "back":
@@ -1480,7 +1688,7 @@ async def _admin_resource_adjust(
                         "Select a resource (base or extra) to {verb} for <b>{country}</b>:"
                     ),
                     verb=verb,
-                    country=escape(country_name or ""),
+                    country=escape(campaign_text(country_name or "", translate)),
                 )
                 if scope == "single"
                 else translate(
@@ -1501,6 +1709,8 @@ async def _admin_resource_adjust(
                 prompt=prompt,
                 page=page,
                 translate=translate,
+                exempt_resources=["divisions", "ships"] if scope == "single" else None,
+                help_callback="admin:resource_adjust:help",
             )
             return
         if len(params) > 1 and params[1] == "select" and len(params) > 2:
@@ -1518,7 +1728,13 @@ async def _admin_resource_adjust(
                     show_alert=True,
                 )
                 return
-            state.update({"resource": resource, "stage": "amount"})
+            pool = "cap_exempt" if isinstance(resource, dict) and resource.get("pool") == "cap_exempt" else "regular"
+            resource = resource["resource"] if pool == "cap_exempt" else resource
+            if pool == "cap_exempt" and (scope != "single" or resource not in MILITARY_RESOURCES):
+                await query.answer(translate("admin_resource_adjust", "resource_unavailable",
+                                             default="Resource not available."), show_alert=True)
+                return
+            state.update({"resource": resource, "pool": pool, "stage": "amount"})
             country_name = state.get("country")
             header = (
                 translate(
@@ -1529,7 +1745,7 @@ async def _admin_resource_adjust(
                         " Extras are managed per country."
                     ),
                     verb=verb,
-                    country=escape(country_name or ""),
+                    country=escape(campaign_text(country_name or "", translate)),
                     resource=escape(resource),
                 )
                 if scope == "single"
@@ -1544,6 +1760,20 @@ async def _admin_resource_adjust(
                     resource=escape(resource),
                 )
             )
+            if pool == "cap_exempt":
+                current = db.snapshot().get("countries", {}).get(country_name, {})
+                header = translate(
+                    "admin_resource_adjust", "prompt_cap_exempt_input",
+                    default=("Cap-exempt {resource} for <b>{country}</b>: {exempt} exempt, "
+                             "{regular} regular, {total} total. Send an amount to {verb}, "
+                             "or <code>=N</code> to set the exempt pool exactly."),
+                    resource=escape(format_resource_label(resource, _resource_emojis(context),
+                                                          translator=translate)),
+                    country=escape(campaign_text(country_name or "", translate)),
+                    exempt=cap_exempt_balance(current, resource),
+                    regular=regular_balance(current, resource),
+                    total=total_military_strength(current, resource), verb=verb,
+                )
             state.update(
                 {
                     "input_header": header,
@@ -1551,7 +1781,7 @@ async def _admin_resource_adjust(
                     "input_cancel_callback": "admin:panel:back",
                 }
             )
-            input_type = "int" if scope == "single" else "string"
+            input_type = "int" if scope == "single" and pool != "cap_exempt" else "string"
             _set_awaiting_input(
                 context,
                 {
@@ -1577,7 +1807,7 @@ async def _admin_resource_adjust(
                         "Select a resource (base or extra) to {verb} for <b>{country}</b>:"
                     ),
                     verb=verb,
-                    country=escape(country_name or ""),
+                    country=escape(campaign_text(country_name or "", translate)),
                 )
                 if scope == "single"
                 else translate(
@@ -1591,6 +1821,7 @@ async def _admin_resource_adjust(
             )
             page = state.get("resource_page", 0)
             state.pop("resource", None)
+            state.pop("pool", None)
             state["stage"] = "resource"
             _clear_awaiting_input(context)
             await _show_resource_list(
@@ -1602,6 +1833,8 @@ async def _admin_resource_adjust(
                 prompt=prompt,
                 page=page,
                 translate=translate,
+                exempt_resources=["divisions", "ships"] if scope == "single" else None,
+                help_callback="admin:resource_adjust:help",
             )
             return
         return
@@ -1895,7 +2128,7 @@ async def _admin_extra_resources(query, params: List[str], context, config: BotC
             return
         if substage == "global":
             snapshot = db.snapshot()
-            globals_list = sorted(snapshot.get("global_variables", {}).keys())
+            globals_list = sorted(global_values(snapshot).keys())
             if len(params) > 2 and params[2] == "page" and len(params) > 3:
                 try:
                     page = int(params[3])
@@ -2244,7 +2477,7 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
                     "admin_disabled_resources",
                     "update_success",
                     default="Disabled resources for <b>{country}</b> updated: {disabled}.",
-                    country=escape(country),
+                    country=escape(campaign_text(country, translate)),
                     disabled=disabled_text,
                 ),
                 show_alert=True,
@@ -2371,11 +2604,22 @@ async def _admin_countries_table(
         )
         flag = info.get("flag", "🏳️")
         resources = info.get("resources", {})
-        lines.append(f"{flag} <b>{name}</b>")
-        summary_parts = [
-            f"{escape(format_resource_label(res, emoji_map, translator=translator))}: {resources.get(res, 0)}"
-            for res in resources
-        ]
+        lines.append(f"{flag} <b>{escape(campaign_text(name, translator))}</b>")
+        summary_parts = []
+        for res in resources:
+            amount = resources.get(res, 0)
+            if res in MILITARY_RESOURCES:
+                exempt = cap_exempt_balance(info, res)
+                if exempt:
+                    breakdown = translator(
+                        "country", "military_pool_breakdown",
+                        default="{regular} regular + {exempt} cap-exempt",
+                        regular=amount, exempt=exempt,
+                    )
+                    amount = f"{amount + exempt} ({breakdown})"
+            summary_parts.append(
+                f"{escape(format_resource_label(res, emoji_map, translator=translator))}: {amount}"
+            )
         lines.append(" • ".join(summary_parts))
         disabled = set(info.get("disabled_resources", []))
         extra = {
@@ -2410,6 +2654,7 @@ async def _admin_countries_table(
             name,
             translator,
             country_flags=war_flags,
+            current_move=int(snapshot["global_variables"]["move_number"]),
         )
         if active_wars:
             lines.append(
@@ -2526,7 +2771,7 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
             admin_translate = _admin_translator(context, query.from_user.id)
             description = describe_country(
                 country,
-                snapshot.get("global_variables", {}),
+                global_values(snapshot),
                 resource_emojis=_resource_emojis(context),
                 translator=admin_translate,
             )
@@ -2539,6 +2784,7 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                     for name, info in snapshot.get("countries", {}).items()
                     if isinstance(info, dict)
                 },
+                current_move=int(snapshot["global_variables"]["move_number"]),
             )
             if war_lines:
                 wars_heading = admin_translate(
@@ -2669,7 +2915,7 @@ async def _render_national_goal_detail(
         "country", "national_goal_heading", default="National Goal"
     )
     none_label = translate("general", "none", default="None")
-    goal_value = record.get("national_goal") or ""
+    goal_value = campaign_text(record.get("national_goal") or "", translate)
     goal_text = _render_stored_text(goal_value) if goal_value else none_label
     detail_text = translate(
         "admin_national_goal",
@@ -2678,7 +2924,7 @@ async def _render_national_goal_detail(
             "{flag} <b>{country}</b>\n\n<b>{goal_heading}</b>: {goal}"
         ),
         flag=escape(flag),
-        country=escape(country),
+        country=escape(campaign_text(country, translate)),
         goal_heading=goal_heading,
         goal=goal_text,
     )
@@ -2748,7 +2994,7 @@ async def _render_country_description_detail(
         "country", "description_heading", default="Description"
     )
     none_label = translate("general", "none", default="None")
-    description_value = record.get("description") or ""
+    description_value = campaign_text(record.get("description") or "", translate)
     description_text = (
         _render_stored_text(description_value, allow_markdown=True)
         if description_value
@@ -2761,7 +3007,7 @@ async def _render_country_description_detail(
             "{flag} <b>{country}</b>\n\n<b>{description_heading}</b>:\n{description}"
         ),
         flag=escape(flag),
-        country=escape(country),
+        country=escape(campaign_text(country, translate)),
         description_heading=description_heading,
         description=description_text,
     )
@@ -2907,7 +3153,7 @@ async def _admin_national_goal(
             .get("national_goal", "")
         )
         current_display = (
-            escape(current_goal)
+            escape(campaign_text(current_goal, translate))
             if current_goal
             else translate("general", "none", default="None")
         )
@@ -2918,7 +3164,7 @@ async def _admin_national_goal(
                 "Enter a national goal for <b>{country}</b> (current: {current}).\n"
                 "Send an empty message to clear the goal."
             ),
-            country=escape(country_name),
+            country=escape(campaign_text(country_name, translate)),
             current=current_display,
         )
         state.update(
@@ -3039,7 +3285,7 @@ async def _admin_country_description(
             .get("description", "")
         )
         current_display = (
-            escape(current_description)
+            escape(campaign_text(current_description, translate))
             if current_description
             else translate("general", "none", default="None")
         )
@@ -3050,7 +3296,7 @@ async def _admin_country_description(
                 "Enter a description for <b>{country}</b> (current: {current}).\n"
                 "Send an empty message to clear the description."
             ),
-            country=escape(country_name),
+            country=escape(campaign_text(country_name, translate)),
             current=current_display,
         )
         state.update(
@@ -3280,7 +3526,7 @@ async def _apply_national_goal(context, db: Database, goal_text: str, user_messa
         "admin_national_goal",
         "updated",
         default="National goal updated for <b>{country}</b>. Current goal: {goal}.",
-        country=escape(country),
+        country=escape(campaign_text(country, translate)),
         goal=goal_display,
     )
     if user_message is not None:
@@ -3349,7 +3595,7 @@ async def _apply_country_description(
         default=(
             "Description updated for <b>{country}</b>. Current description: {description}."
         ),
-        country=escape(country),
+        country=escape(campaign_text(country, translate)),
         description=description_display,
     )
     if user_message is not None:
@@ -3383,7 +3629,7 @@ def _resource_expression_identifiers(
     resource_names = set(BASE_RESOURCES)
     resource_names.update(_all_resource_names(snapshot))
     numeric_globals: Dict[str, float] = {}
-    for name, value in snapshot.get("global_variables", {}).items():
+    for name, value in global_values(snapshot).items():
         if name in resource_names:
             continue
         numeric_value = _coerce_expression_number(value)
@@ -3415,6 +3661,8 @@ def _resource_expression_variables(
         if name in resources_map or name in extra_resources_map:
             continue
         variables[name] = value
+    for name in MILITARY_RESOURCES:
+        variables[name] = float(total_military_strength(country_data, name))
     return variables
 
 
@@ -3657,6 +3905,7 @@ async def _apply_resource_adjustment(
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
     resource = state.get("resource")
+    pool = state.get("pool", "regular")
     scope = state.get("scope")
     mode = state.get("mode")
     if not resource or not scope or not mode:
@@ -3665,11 +3914,19 @@ async def _apply_resource_adjustment(
     condition_text: Optional[str] = None
     condition_expr: Optional[Tuple[str, Any]] = None
     delta: Optional[int] = None
+    set_amount: Optional[int] = None
     if scope == "single":
         amount_value: Optional[int] = None
         if isinstance(amount, str):
             try:
-                amount_value = int(amount)
+                raw_amount = amount.strip()
+                if pool == "cap_exempt" and raw_amount.startswith("="):
+                    set_amount = int(raw_amount[1:])
+                    if set_amount < 0:
+                        raise ValueError
+                    amount_value = set_amount
+                else:
+                    amount_value = int(raw_amount)
             except ValueError:
                 if user_message is not None:
                     await user_message.reply_text(
@@ -3694,7 +3951,7 @@ async def _apply_resource_adjustment(
             amount_value = amount
         magnitude = abs(amount_value)
         delta = magnitude if mode == "give" else -magnitude
-        if delta == 0:
+        if delta == 0 and set_amount is None:
             if user_message is not None:
                 await user_message.reply_text(
                     translate(
@@ -3803,48 +4060,48 @@ async def _apply_resource_adjustment(
         if not country:
             return
 
-        def mutator(data: Dict[str, Dict]) -> None:
-            country_data = data.get("countries", {}).get(country)
-            if not country_data:
-                return
-            resources = resource_storage_for_country(country_data, resource)
-            try:
-                before_value = int(resources.get(resource, 0))
-            except (TypeError, ValueError):
-                before_value = 0
-            resources[resource] = before_value + delta
-            if caps_active:
-                payload = dict(country_data)
-                payload.setdefault("name", country)
-                country_obj = build_country(payload)
-                enforce_caps(
-                    country_obj,
-                    caps,
-                    resolve_effective_modifiers(data, country),
-                )
-                country_data.setdefault("resources", {}).update(country_obj.resources)
-            try:
-                after_value = int(resources.get(resource, 0))
-            except (TypeError, ValueError):
-                after_value = before_value + delta
-            changes[country] = (before_value, after_value)
-
-        db.update(mutator)
+        try:
+            changes = AdminResourceService(db).adjust_single(
+                country=country, resource=resource, delta=delta, pool=pool,
+                set_amount=set_amount, caps=caps if caps_active else None,
+                actor_id=getattr(getattr(user_message, "from_user", None), "id", None),
+            )
+        except ResourceBalanceError:
+            if user_message is not None:
+                await user_message.reply_text(translate(
+                    "admin_resource_adjust", "insufficient_total",
+                    default="The country does not have enough units in that pool."))
+            return
         action_key = "action_added" if delta > 0 else "action_removed"
         action_text = translate(
             "admin_resource_adjust",
             action_key,
             default="added to" if delta > 0 else "removed from",
         )
-        result_text = translate(
-            "admin_resource_adjust",
-            "result_single",
-            default="{amount} {resource} {action} <b>{country}</b>.",
-            amount=abs(delta),
-            resource=escape(resource),
-            action=action_text,
-            country=escape(country),
-        )
+        if set_amount is not None:
+            result_text = translate(
+                "admin_resource_adjust", "result_exempt_set",
+                default="Set cap-exempt {resource} to {amount} for <b>{country}</b>.",
+                resource=escape(format_resource_label(resource, _resource_emojis(context),
+                                                      translator=translate)),
+                amount=set_amount, country=escape(campaign_text(country, translate)),
+            )
+        else:
+            display_resource = (
+                translate("admin_resource_adjust", "cap_exempt_label",
+                          default="Cap-exempt {resource}",
+                          resource=format_resource_label(resource, _resource_emojis(context),
+                                                         translator=translate))
+                if pool == "cap_exempt" else resource
+            )
+            result_text = translate(
+                "admin_resource_adjust", "result_single",
+                default="{amount} {resource} {action} <b>{country}</b>.",
+                amount=abs(delta),
+                resource=escape(display_resource),
+                action=action_text,
+                country=escape(campaign_text(country, translate)),
+            )
     else:
         skip_disabled = state.get("skip_disabled", True)
         if resource not in BASE_RESOURCES:
@@ -4019,72 +4276,30 @@ async def _apply_resource_adjustment(
                     return
                 condition_used = True
 
-            def mutator(data: Dict[str, Dict]) -> None:
-                nonlocal applied, total_countries
-                adjusted_countries: List[str] = []
-                before_values: Dict[str, int] = {}
-                intended_deltas: Dict[str, int] = {}
-                for country_name, country_data in data.get("countries", {}).items():
-                    if not expression_used:
-                        total_countries += 1
-                    disabled = set(country_data.get("disabled_resources", []))
-                    if skip_disabled and resource in disabled:
-                        continue
-                    if condition_expr and not expression_used:
-                        variables = _resource_expression_variables(
-                            country_data,
-                            allowed_identifiers or set(),
-                            global_values or {},
-                        )
-                        if not _evaluate_condition_expression(
-                            condition_expr, variables
-                        ):
-                            continue
-                    country_delta = delta
-                    if expression_used:
-                        country_delta = expression_deltas.get(country_name)
-                    if not country_delta:
-                        continue
-                    resources = country_data.setdefault("resources", {})
-                    try:
-                        before_value = int(resources.get(resource, 0))
-                    except (TypeError, ValueError):
-                        before_value = 0
-                    resources[resource] = before_value + country_delta
-                    before_values[country_name] = before_value
-                    intended_deltas[country_name] = country_delta
-                    adjusted_countries.append(country_name)
-                    applied += 1
+            def eligible(_country_name, country_data):
+                if not condition_expr or expression_used:
+                    return True
+                variables = _resource_expression_variables(
+                    country_data, allowed_identifiers or set(), global_values or {}
+                )
+                return _evaluate_condition_expression(condition_expr, variables)
 
-                if caps_active:
-                    effective_by_country = resolve_all_effective_modifiers(data)
-                    for country_name in adjusted_countries:
-                        country_data = data["countries"][country_name]
-                        payload = dict(country_data)
-                        payload.setdefault("name", country_name)
-                        country_obj = build_country(payload)
-                        enforce_caps(
-                            country_obj,
-                            caps,
-                            effective_by_country.get(country_name, {}),
-                        )
-                        country_data.setdefault("resources", {}).update(
-                            country_obj.resources
-                        )
-
-                for country_name in adjusted_countries:
-                    resources = data["countries"][country_name].setdefault(
-                        "resources", {}
-                    )
-                    before_value = before_values[country_name]
-                    try:
-                        after_value = int(resources.get(resource, 0))
-                    except (TypeError, ValueError):
-                        after_value = before_value + intended_deltas[country_name]
-                    if before_value != after_value:
-                        changes[country_name] = (before_value, after_value)
-
-            db.update(mutator)
+            try:
+                changes, applied, counted = AdminResourceService(db).adjust_many(
+                    resource=resource, delta=delta,
+                    expression_deltas=expression_deltas if expression_used else None,
+                    skip_disabled=skip_disabled, eligible=eligible,
+                    caps=caps if caps_active else None,
+                    actor_id=getattr(getattr(user_message, "from_user", None), "id", None),
+                    count_countries=not expression_used,
+                )
+                total_countries += counted
+            except ResourceBalanceError:
+                if user_message is not None:
+                    await user_message.reply_text(translate(
+                        "admin_resource_adjust", "insufficient_total",
+                        default="A country does not have enough units for this adjustment."))
+                return
 
             if expression_used and applied == 0:
                 result_text = translate(
@@ -4184,14 +4399,19 @@ async def _apply_resource_adjustment(
             if not player_ids:
                 continue
             delta_display = f"{after_value - before_value:+d}"
-            escaped_country = escape(country_name)
             for player_id in player_ids:
                 player_translator = _get_translator(context, player_id)
+                escaped_country = escape(campaign_text(country_name, player_translator))
                 resource_label = format_resource_label(
                     resource,
                     emoji_map,
                     translator=player_translator,
                 )
+                if pool == "cap_exempt":
+                    resource_label = player_translator(
+                        "admin_resource_adjust", "cap_exempt_label",
+                        default="Cap-exempt {resource}", resource=resource_label,
+                    )
                 message_text = player_translator(
                     "admin_resource_adjust",
                     "notification_player",
@@ -4229,6 +4449,7 @@ async def _apply_resource_adjustment(
                 "delta": delta_value,
                 "skip_disabled": state.get("skip_disabled", False),
                 "handler": "_apply_resource_adjustment",
+                "pool": pool,
             }
             if expression is not None:
                 metadata["expression"] = expression
@@ -4248,7 +4469,7 @@ async def _apply_resource_adjustment(
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
     elif user_message is not None:
         await user_message.reply_text(result_text, parse_mode=ParseMode.HTML)
@@ -4339,6 +4560,12 @@ async def _apply_extra_resources(
             )
             return
         resource_name = parts[0].strip().lower().replace(" ", "_")
+        if is_reserved_pool_name(resource_name):
+            if user_message is not None:
+                await user_message.reply_text(translate(
+                    "admin_extra_resources", "reserved_pool",
+                    default="Cap-exempt units must be managed through the military pool controls."))
+            return
         try:
             amount = int(parts[1])
         except ValueError:
@@ -4364,27 +4591,10 @@ async def _apply_extra_resources(
             return
         updates.append((resource_name, amount))
 
-    def mutator(data: Dict[str, Dict]) -> None:
-        country_data = data.get("countries", {}).get(country)
-        if not country_data:
-            return
-        extras = country_data.setdefault("extra_resources", {})
-        for resource_name, amount in updates:
-            if amount <= 0:
-                extras.pop(resource_name, None)
-            else:
-                extras[resource_name] = int(amount)
-        cleaned: Dict[str, int] = {}
-        for key, value in extras.items():
-            try:
-                amount_int = int(value)
-            except (TypeError, ValueError):
-                continue
-            if amount_int > 0:
-                cleaned[key] = amount_int
-        country_data["extra_resources"] = cleaned
-
-    db.update(mutator)
+    AdminResourceService(db).set_extra_resources(
+        country=country, updates=updates,
+        actor_id=getattr(getattr(user_message, "from_user", None), "id", None),
+    )
     snapshot = db.snapshot()
     info = snapshot.get("countries", {}).get(country)
     if not info:
@@ -4412,7 +4622,7 @@ async def _apply_extra_resources(
                 "admin_extra_resources",
                 "update_success",
                 default="Extra resources for <b>{country}</b> updated. Current extras: {extras}.",
-                country=escape(country),
+                country=escape(campaign_text(country, translate)),
                 extras=extras_text,
             ),
             parse_mode=ParseMode.HTML,
@@ -4591,7 +4801,7 @@ async def _apply_disabled_resources(
                 "admin_disabled_resources",
                 "update_success",
                 default="Disabled resources for <b>{country}</b> updated: {disabled}.",
-                country=escape(country),
+                country=escape(campaign_text(country, translate)),
                 disabled=disabled_text,
             ),
             parse_mode=ParseMode.HTML,
@@ -4622,66 +4832,43 @@ async def _apply_player_assignment(
     state = _admin_state(context)
     country = state.get("country")
     translate = _admin_translator(context)
-    if not country:
+    actor_id = getattr(getattr(user_message, "from_user", None), "id", None)
+    if state.get("flow") != "add_player" or state.get("stage") != "manual" or not country or actor_id is None or not is_admin(actor_id, config, db):
         if user_message is not None:
             await user_message.reply_text(
                 translate(
                     "admin_assign_player",
-                    "select_country_before_assign",
-                    default="Select a country before assigning a player.",
+                    "selection_expired",
+                    default="Selection expired. Start again.",
                 )
             )
         return
-    actor = actor_from_user(getattr(user_message, "from_user", None), role="admin")
-    timestamp = time.time()
-    snapshot_before = db.snapshot()
-    previous_entry = snapshot_before.get("players", {}).get(str(user_id), {})
-    previous_country = previous_entry.get("country")
-    try:
-        chat = await context.bot.get_chat(user_id)
-        name = chat.full_name
-    except Exception:
-        snapshot = db.snapshot()
-        player_info = snapshot.get("players", {}).get(str(user_id))
-        name = (player_info or {}).get("name") or str(user_id)
-    db.assign_player(user_id, country, name=name)
-    snapshot_after = db.snapshot()
-    new_entry = snapshot_after.get("players", {}).get(str(user_id), {})
-    log_game_event(
-        "admin_player_assignment",
-        actor=actor,
-        target_country=country,
-        resources_before={},
-        resources_after={},
-        metadata={
-            "player_id": user_id,
-            "player_name": name,
-            "previous_country": previous_country,
-            "new_country": new_entry.get("country"),
-            "handler": "_apply_player_assignment",
-        },
-        timestamp=timestamp,
-        logger=game_logger,
-    )
+    player = db.snapshot().get("players", {}).get(str(user_id))
+    if country not in db.snapshot().get("countries", {}):
+        await user_message.reply_text(
+            translate("admin_assign_player", "country_unavailable_alert", default="Country not available")
+        )
+        return
+    state.update({"stage": "action", "selected_player": user_id,
+                  "manual_entry": True, "assignment_token": secrets.token_urlsafe(6)})
+    _clear_awaiting_input(context)
     message_context = state.get("message_context")
     text = translate(
-        "admin_panel",
-        "player_assigned",
-        default="Player <b>{player}</b> assigned to <b>{country}</b>.",
-        player=escape(name),
-        country=escape(country),
+        "admin_assign_player", "action_prompt",
+        default="Choose how to assign <b>{player}</b> to <b>{country}</b>.",
+        player=escape((player or {}).get("name") or str(user_id)),
+        country=escape(campaign_text(country, translate)),
     )
-    _clear_admin_state(context)
     if message_context:
         await context.bot.edit_message_text(
             text,
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=_assignment_action_keyboard(translate, state["assignment_token"]),
         )
     elif user_message is not None:
-        await user_message.reply_text(text, parse_mode=ParseMode.HTML)
+        await user_message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=_assignment_action_keyboard(translate, state["assignment_token"]))
 
 
 async def _apply_admin_promotion(
@@ -4796,7 +4983,7 @@ async def _apply_admin_promotion(
         await query.edit_message_text(
             text,
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
         _clear_admin_state(context)
         return
@@ -4810,7 +4997,7 @@ async def _apply_admin_promotion(
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
     elif message is not None:
         await message.reply_text(text, parse_mode=ParseMode.HTML)

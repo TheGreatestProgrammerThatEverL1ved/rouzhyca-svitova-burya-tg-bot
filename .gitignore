@@ -5,5 +5,32 @@ __pycache__/
 *.log
 .DS_Store
 local
-data/**
+data/*.log*
 .idea/**
+.codex/**
+# Mutable runtime state, exports and backups are never source artifacts.
+data/**
+!data/seeds/
+data/seeds/**
+**/testing_backups/
+**/showcase_backups/
+**/exports/
+**/backups/
+**/*_database.json
+**/*_baseline.json
+**/database.json
+# JSON exports are private by default; source JSON has an explicit allowlist.
+*.json
+!/config.json
+!/example_database.json
+!bot/locales/en.json
+!bot/locales/uk.json
+!bot/locales/international.json
+!tests/data/e2e_game_initial.json
+!tests/fixtures/campaign_bootstrap.json
+!tests/fixtures/database_current.json
+!tests/fixtures/database_legacy.json
+!data/seeds/testing.json
+!data/seeds/showcase.json
+!docs/Games/Third-Svitova-Burya-1910/database.json
+!docs/Games/Third-Svitova-Burya-1910/database_with_players.json

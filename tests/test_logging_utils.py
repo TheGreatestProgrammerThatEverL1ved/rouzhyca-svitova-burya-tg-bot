@@ -12,6 +12,16 @@ if str(PROJECT_ROOT) not in sys.path:
 from bot import logging_utils
 
 
+def test_default_gameplay_logger_writes_only_to_the_isolated_test_path(tmp_path):
+    logger = logging_utils.configure_game_logger()
+    handler = next(handler for handler in logger.handlers
+                   if isinstance(handler, logging_utils.RotatingFileHandler))
+    assert handler.baseFilename == str(tmp_path / "audit.log")
+    logging_utils.log_game_event("isolated-test", logger=logger)
+    payload = json.loads((tmp_path / "audit.log").read_text())
+    assert payload["action"] == "isolated-test"
+
+
 def test_structured_audit_formatter_renders_stable_json():
     formatter = logging_utils.StructuredAuditFormatter()
     record = logging.LogRecord(
@@ -163,7 +173,7 @@ def test_log_game_event_populates_extra_fields():
         "target_country": "Alpha",
         "resources_before": {"gold": 1},
         "resources_after": {"gold": 2},
-        "metadata": {"note": "ok"},
+        "metadata": {"note": "ok", "database_mode": "normal"},
     }
 
 

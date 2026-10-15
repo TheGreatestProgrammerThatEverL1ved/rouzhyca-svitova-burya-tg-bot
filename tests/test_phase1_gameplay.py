@@ -6,6 +6,8 @@ import pytest
 
 from bot.config import BotConfig
 from bot.database import Database
+from bot.application import DecisionWarService
+from bot.domain.decision_history import count as decision_use_count
 from bot.domain.state_changes import condition_failures, conditions_pass, country_at_war
 from bot.i18n import I18nManager
 from bot.models import Trade
@@ -69,8 +71,8 @@ async def test_trade_execution_transfers_atomically_then_broadcasts_to_history(
     tmp_path, monkeypatch
 ):
     database = Database(path=tmp_path / "database.json")
-    database.create_country("A", _country("A", money=100, players=[1]))
-    database.create_country("B", _country("B", money=20, players=[2], resources={"oil": 10}))
+    database.create_country("A", _country("A", money=100))
+    database.create_country("B", _country("B", money=20, resources={"oil": 10}))
     database.register_player(1, name="A Player")
     database.register_player(2, name="B Player")
     database.assign_player(1, "A")
@@ -103,23 +105,30 @@ async def test_trade_execution_transfers_atomically_then_broadcasts_to_history(
     assert snapshot["countries"]["B"]["resources"]["oil"] == 6
     assert "7" not in snapshot["trades"]
     assert snapshot["settings"]["pending_trade_broadcasts"][0]["trade_id"] == "7"
+    assert snapshot["completed_trades"]["7"]["offer_from"] == {"money": 30}
+    assert snapshot["completed_trades"]["7"]["provenance"] == "committed"
 
+    database = Database(path=database.path, remote_mirror=None)
+    context = _context(config, database)
     await trade_workflow.broadcast_standard_trades(context, database, snapshot)
     archived = database.snapshot()
     assert archived["settings"]["pending_trade_broadcasts"] == []
     assert archived["trade_history"][0]["trade_id"] == "7"
     assert archived["trade_history"][0]["broadcasted_at"] is not None
+    await trade_workflow.broadcast_standard_trades(context, database, snapshot)
+    assert len(database.snapshot()["trade_history"]) == 1
+    assert database.snapshot()["completed_trades"] == snapshot["completed_trades"]
 
 
 @pytest.mark.anyio("asyncio")
 async def test_trade_execution_transfers_configured_custom_resource(tmp_path, monkeypatch):
     database = Database(path=tmp_path / "database.json")
-    origin = _country("A", players=[1])
+    origin = _country("A")
     origin["extra_resources"]["uranium"] = 7
     database.create_country("A", origin)
-    database.create_country("B", _country("B", players=[2]))
+    database.create_country("B", _country("B"))
     database.set_resource_cap("uranium", {"max": 3})
-    trade = Trade("8", "A", "B", {"uranium": 4}, {}, {}, 1.0, 2.0)
+    trade = Trade("8", "A", "B", {"uranium": 4}, {}, {"A": {1: True}, "B": {2: True}}, 1.0, 2.0)
     database.upsert_trade(trade.trade_id, trade_to_record(trade))
     config = _config(tradable_resources=["uranium"])
     context = _context(config, database)
@@ -139,7 +148,7 @@ async def test_trade_notification_failure_does_not_revert_committed_state(tmp_pa
     database = Database(path=tmp_path / "database.json")
     database.create_country("A", _country("A", money=20))
     database.create_country("B", _country("B"))
-    trade = Trade("9", "A", "B", {"money": 5}, {}, {}, 1.0, 2.0)
+    trade = Trade("9", "A", "B", {"money": 5}, {}, {"A": {1: True}, "B": {2: True}}, 1.0, 2.0)
     database.upsert_trade(trade.trade_id, trade_to_record(trade))
     context = _context(_config(), database)
     monkeypatch.setattr(
@@ -163,7 +172,7 @@ async def test_building_and_deal_purchases_update_balances_and_move_limit(
 ):
     database = Database(path=tmp_path / "database.json")
     deal = {"id": "steel-sale", "label": "Steel sale", "resource": "steel", "price_per_unit": 100, "max_per_move": 3}
-    database.create_country("A", _country("A", money=1000, players=[1], deals=[deal]))
+    database.create_country("A", _country("A", money=1000, deals=[deal]))
     database.register_player(1, name="Player")
     database.assign_player(1, "A")
     config = _config()
@@ -177,7 +186,8 @@ async def test_building_and_deal_purchases_update_balances_and_move_limit(
     monkeypatch.setattr(country_workflow, "show_country_view", AsyncMock())
 
     await country_workflow._handle_country_purchase(
-        query, "factories", context, config, database
+        query, "factories", context, config, database,
+        country_name="A",
     )
     await country_workflow._process_country_deal_purchase(
         context,
@@ -277,7 +287,7 @@ async def test_move_ignores_legacy_campaign_fields_and_keeps_core_order(
     save = Mock(wraps=database._store.save)
     monkeypatch.setattr(database._store, "save", save)
 
-    await admin_moves.perform_next_move(context, config, database)
+    await admin_moves.perform_next_move(context, config, database, expected_move=1)
 
     assert save.call_count == 1
     snapshot = database.snapshot()
@@ -285,12 +295,95 @@ async def test_move_ignores_legacy_campaign_fields_and_keeps_core_order(
     assert snapshot["global_variables"]["tension"] == 2
     assert snapshot["global_variables"]["move_number"] == 2
     assert snapshot["control_decision_choices"] == {}
-    assert snapshot["control_decision_history"]["A"][1] == 1
+    assert decision_use_count(snapshot, "A", 1) == 1
     assert snapshot["rules"]["broadcast_standard_trades"]["enabled"] is False
     assert snapshot["passive_effects"][0]["per_building"] == {"factories": 2.0}
     await broadcasts["move decisions"](123)
-    assert "обрала рішення #1 Stimulus" in context.bot.send_message.await_args.kwargs["text"]
+    assert "#1 Stimulus" in context.bot.send_message.await_args.kwargs["text"]
     broadcast_trades.assert_awaited_once()
+
+
+@pytest.mark.anyio("asyncio")
+async def test_typed_only_decision_broadcast_and_audit_keep_exact_zero(tmp_path, monkeypatch):
+    database = Database(path=tmp_path / "database.json", remote_mirror=None)
+    database.create_country("A", _country("A", money=10))
+    effects = [{"type": "set_resource", "target": "acting", "resource": "money", "value": 0}]
+    database.upsert_control_decision("A", {"number": 1, "name": "Reset", "effects": effects})
+    assert DecisionWarService(database).select_decision(country="A", number=1).status == "saved"
+    config = _config(default_language="en")
+    context = _context(config, database)
+    broadcasts = {}
+
+    async def capture_broadcast(_context, _database, sender, *, label):
+        broadcasts[label] = sender
+
+    monkeypatch.setattr(admin_moves, "_broadcast_to_all_players", capture_broadcast)
+    monkeypatch.setattr(trade_workflow, "broadcast_standard_trades", AsyncMock())
+    audit = Mock()
+    monkeypatch.setattr(admin_moves, "game_logger", audit)
+
+    await admin_moves.perform_next_move(context, config, database, expected_move=1)
+    await broadcasts["move decisions"](123)
+
+    assert database.snapshot()["countries"]["A"]["resources"]["money"] == 0
+    message = context.bot.send_message.await_args.kwargs["text"]
+    assert "Money set to 0" in message
+    assert "#1 Reset: None" not in message
+    assert "{'type'" not in message
+    applied = audit.info.call_args.kwargs["extra"]["event"]["metadata"]["applied_decision"]
+    assert applied["effects"] == effects
+    assert applied["resource_changes"] == {}
+
+
+@pytest.mark.anyio("asyncio")
+async def test_mixed_decision_broadcast_includes_legacy_foreign_and_global_effects(
+    tmp_path, monkeypatch
+):
+    database = Database(path=tmp_path / "database.json", remote_mirror=None)
+    database.create_country("A", _country("A", money=10))
+    database.create_country("B", _country("B", money=9))
+    database.update(lambda state: state["global_variables"].update(tension=1))
+    effects = [
+        {"type": "add_resource", "target": "acting", "resource": "money", "value": 5},
+        {"type": "set_resource", "target": {"fixed": "B"}, "resource": "money", "value": 0},
+        {"type": "add_global", "name": "tension", "value": 3},
+    ]
+    database.upsert_control_decision("A", {
+        "number": 1, "name": "Combined", "resource_changes": {"steel": 2},
+        "effects": effects,
+    })
+    assert DecisionWarService(database).select_decision(country="A", number=1).status == "saved"
+    config = _config(default_language="en")
+    context = _context(config, database)
+    broadcasts = {}
+
+    async def capture_broadcast(_context, _database, sender, *, label):
+        broadcasts[label] = sender
+
+    monkeypatch.setattr(admin_moves, "_broadcast_to_all_players", capture_broadcast)
+    monkeypatch.setattr(trade_workflow, "broadcast_standard_trades", AsyncMock())
+    audit = Mock()
+    monkeypatch.setattr(admin_moves, "game_logger", audit)
+
+    await admin_moves.perform_next_move(context, config, database, expected_move=1)
+    await broadcasts["move decisions"](123)
+
+    snapshot = database.snapshot()
+    assert snapshot["countries"]["A"]["resources"]["steel"] == 2
+    assert snapshot["countries"]["A"]["resources"]["money"] == 15
+    assert snapshot["countries"]["B"]["resources"]["money"] == 0
+    assert snapshot["global_variables"]["tension"] == 4
+    message = context.bot.send_message.await_args.kwargs["text"]
+    assert "Steel +2" in message
+    assert "Money +5" in message
+    assert "Money set to 0" in message
+    assert "Tension +3" in message
+    assert "{'type'" not in message
+    applied = next(call.kwargs["extra"]["event"]["metadata"]["applied_decision"]
+                   for call in audit.info.call_args_list
+                   if "applied_decision" in call.kwargs["extra"]["event"]["metadata"])
+    assert applied["resource_changes"] == {"steel": 2}
+    assert applied["effects"] == effects
 
 
 def test_decision_conditions_wars_and_role_sources_are_characterized(tmp_path):

@@ -6,6 +6,7 @@ from telegram.ext import ContextTypes
 
 from ..config import BotConfig
 from ..database import Database
+from ..runtime_database import database_manager, serialized_database_update
 from . import player_router
 from .admin_common import (
     _admin_translator, _clear_admin_state, _clear_awaiting_input,
@@ -30,30 +31,47 @@ from .admin_countries import (
     _apply_extra_resources, _apply_national_goal, _apply_player_assignment,
     _apply_resource_adjustment, _handle_custom_country_input,
 )
-from .admin_deals import _apply_deal_label, _apply_deal_max, _apply_deal_price, _apply_deal_resource
+from .admin_deals import (_apply_deal_bundle, _apply_deal_label, _apply_deal_max,
+                          _apply_deal_price, _apply_deal_resource)
+from .admin_decision_branches import (_apply_control_decision_branch_effects,
+                                      _apply_control_decision_branch_name)
+from .admin_decision_approvals import apply_effects as _apply_control_decision_approval_effects
+from .admin_decision_slots import apply_effects as _apply_control_decision_slot_effects
+from .admin_decision_bound_effects import apply_value as _apply_control_decision_bound_value
 from .admin_decisions import (
     _apply_control_decision_change_value, _apply_control_decision_changes,
     _apply_control_decision_conditions, _apply_control_decision_description,
-    _apply_control_decision_name, _apply_control_decision_uses,
+    _apply_control_decision_manual_action,
+    _apply_control_decision_exact, _apply_control_decision_name, _apply_control_decision_uses,
+    _apply_war_id_end,
 )
 from .admin_localization import (
     _apply_edit_text_add_category, _apply_edit_text_add_key,
     _apply_edit_text_add_value, _apply_edit_text_update,
     _apply_locale_override_name, _apply_registration_password,
 )
+from .admin_country_caps import apply_country_cap_input
 from .admin_economy import (
     _apply_modifier_update, _apply_resource_cap_add, _apply_resource_cap_bound,
     _apply_resource_cap_ratio_add, _apply_resource_cap_ratio_update,
 )
 from .admin_settings import _apply_global_variable_value, _handle_global_variable_name_input
+from .admin_triggers import apply_trigger_input
+from .admin_spirits import apply_spirit_input
 from .announcements import _apply_sysadmin_announcement
 from .auth import is_admin, is_sysadmin
 from .common import get_translator as _get_translator
 from .sysadmin_roles import _render_role_assignment, _update_role_membership
 
 
+@serialized_database_update
 async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_user is None or update.message is None:
+        return
+
+    manager = database_manager(context)
+    if manager is not None and not manager.message_is_current(update.message):
+        await update.message.reply_text(_get_translator(context, update.effective_user.id)("test_mode", "stale_message"))
         return
 
     config: BotConfig = context.application.bot_data["config"]
@@ -78,7 +96,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         panel_state = _panel_state(context, state_key)
         panel_translate = translator_factory(context, user_id)
         panel_state["translator"] = panel_translate
-        if flow == "admin" and not is_admin(update.effective_user.id, config, db):
+        if flow == "admin" and not (is_admin(update.effective_user.id, config, db)
+                                     or (awaiting.get("handler") == "war_id_end"
+                                         and is_sysadmin(update.effective_user.id, config, db))):
             await message.reply_text(
                 panel_translate(
                     "errors",
@@ -101,7 +121,10 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             _clear_awaiting_input(context)
             return
 
-        text_value = _message_text_with_entities(message).strip()
+        raw_text = _message_text_with_entities(message)
+        text_value = (raw_text if awaiting.get("handler") == "spirit_input"
+                      and panel_state.get("spirit_input") in {"description", "append"}
+                      else raw_text.strip())
         input_type = awaiting.get("input_type", "string")
         parsed_value = text_value
         error_prompt = awaiting.get("error_message")
@@ -160,11 +183,20 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 return
 
         handler = awaiting.get("handler")
+        if handler == "trigger_input":
+            await apply_trigger_input(context, db, text_value, message)
+            return
+        if handler == "spirit_input":
+            await apply_spirit_input(context, db, text_value, message)
+            return
         if handler == "resource_adjust":
             if input_type == "string":
                 await _apply_resource_adjustment(context, config, db, text_value, message)
             else:
                 await _apply_resource_adjustment(context, config, db, int(parsed_value), message)
+            return
+        if handler == "country_resource_cap_input":
+            await apply_country_cap_input(context, config, db, parsed_value, user_id, message)
             return
         if handler == "resource_caps_add":
             await _apply_resource_cap_add(context, config, db, text_value, message)
@@ -193,6 +225,9 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         if handler == "deal_label":
             await _apply_deal_label(context, db, text_value, message)
             return
+        if handler == "deal_bundle":
+            await _apply_deal_bundle(context, db, text_value, message)
+            return
         if handler == "deal_resource":
             await _apply_deal_resource(context, db, text_value, message)
             return
@@ -205,6 +240,12 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         if handler == "control_decision_name":
             await _apply_control_decision_name(context, db, text_value, message)
             return
+        if handler == "war_id_end":
+            await _apply_war_id_end(context, db, text_value, message)
+            return
+        if handler == "control_decision_manual_action":
+            await _apply_control_decision_manual_action(context, db, text_value, message)
+            return
         if handler == "control_decision_description":
             await _apply_control_decision_description(context, db, text_value, message)
             return
@@ -216,6 +257,24 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "control_decision_conditions":
             await _apply_control_decision_conditions(context, db, text_value, message)
+            return
+        if handler == "control_decision_exact":
+            await _apply_control_decision_exact(context, db, text_value, message)
+            return
+        if handler == "control_decision_branch_name":
+            await _apply_control_decision_branch_name(context, db, text_value, message)
+            return
+        if handler == "control_decision_branch_effects":
+            await _apply_control_decision_branch_effects(context, db, text_value, message)
+            return
+        if handler == "control_decision_approval_effects":
+            await _apply_control_decision_approval_effects(context, db, text_value, message)
+            return
+        if handler == "control_decision_slot_effects":
+            await _apply_control_decision_slot_effects(context, db, text_value, message)
+            return
+        if handler == "control_decision_bound_value":
+            await _apply_control_decision_bound_value(context, db, int(parsed_value), message)
             return
         if handler == "control_decision_uses":
             await _apply_control_decision_uses(context, db, int(parsed_value), message)

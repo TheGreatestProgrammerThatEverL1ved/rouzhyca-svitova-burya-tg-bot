@@ -17,6 +17,7 @@ from telegram.ext import (
     CommandHandler,
     ContextTypes,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 
@@ -27,7 +28,11 @@ from .keyboards import admin_panel_keyboard, main_menu, trades_menu
 from .logging_utils import configure_game_logger, shutdown_game_logger
 from .persistence import DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS
 from .runtime_config import RuntimeConfig
+from .runtime_database import (
+    RuntimeDatabaseManager, database_manager, serialized_database_update,
+)
 from .telegram import country as country_workflow
+from .telegram import resolutions as resolution_workflow
 from .telegram import registration as registration_workflow
 from .telegram import trades as trade_workflow
 from .telegram.admin_router import handle_admin_actions
@@ -43,6 +48,7 @@ from .telegram.common import (
     welcome_intro_text as _welcome_intro_text,
 )
 from .telegram.error_alerts import handle_application_error
+from .telegram.chat_scope import require_private_user_chat
 from .telegram.sysadmin_database import handle_document_message, _sysadmin_panel_markup
 from .telegram.sysadmin_logs import _ensure_app_log_handler
 from .telegram.sysadmin_router import handle_sysadmin_actions
@@ -57,11 +63,16 @@ def build_application(
     _ensure_app_log_handler()
     game_logger = configure_game_logger()
     i18n_manager = I18nManager(config)
-    database = Database(default_language=config.default_language)
+    bootstrap_config = config.copy(deep=True)
+    database = Database(default_language=config.default_language, enable_i18n=config.enable_i18n)
     runtime = RuntimeConfig(config, database, i18n_manager)
-    runtime.initialise()
-    initialise_from_config(config, database)
-    _bootstrap_roles_from_env(config, database)
+    if database.recovered_from_local:
+        # A verified local recovery source must not be rewritten by bootstrap.
+        runtime.refresh_i18n()
+    else:
+        runtime.initialise()
+        initialise_from_config(config, database)
+        _bootstrap_roles_from_env(config, database)
     application = (
         ApplicationBuilder()
         .token(config.bot_token)
@@ -74,7 +85,9 @@ def build_application(
     application.bot_data["db"] = database
     application.bot_data["i18n"] = i18n_manager
     application.bot_data["runtime_config"] = runtime
+    application.bot_data["database_manager"] = RuntimeDatabaseManager(database, bootstrap_config, runtime)
     application.bot_data["game_logger"] = game_logger
+    application.add_handler(TypeHandler(Update, require_private_user_chat), group=-1)
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("language", language))
     application.add_handler(CommandHandler("password", password))
@@ -91,16 +104,19 @@ def build_application(
 
 async def post_init(application) -> None:
     logger.info("Bot initialised with username %s", (await application.bot.get_me()).username)
+    # Both PTB runners invoke this hook before starting the JobQueue.
+    trade_workflow.reschedule_trade_timeouts(application.context_types.context(application))
 
 
 async def post_shutdown(application) -> None:
     database = application.bot_data.get("db")
     game_logger = application.bot_data.get("game_logger")
     drains = []
-    if database is not None:
-        drains.append(
-            database.shutdown_remote(DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS)
-        )
+    manager = application.bot_data.get("database_manager")
+    databases = [manager.normal, manager.testing, manager.showcase] if isinstance(manager, RuntimeDatabaseManager) else [database]
+    for item in databases:
+        if item is not None:
+            drains.append(item.shutdown_remote(DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS))
     if isinstance(game_logger, logging.Logger):
         drains.append(
             shutdown_game_logger(
@@ -114,18 +130,22 @@ async def post_shutdown(application) -> None:
         )
 
 
+@serialized_database_update
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await registration_workflow.start(update, context)
 
 
+@serialized_database_update
 async def language(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await registration_workflow.language_command(update, context)
 
 
+@serialized_database_update
 async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await registration_workflow.password(update, context)
 
 
+@serialized_database_update
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if not query:
@@ -135,6 +155,14 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     config: BotConfig = context.application.bot_data["config"]
     db: Database = context.application.bot_data["db"]
     user_id = query.from_user.id
+    manager = database_manager(context)
+    navigation = data.startswith("menu:") or data in {"admin:panel", "admin:panel:back", "sysadmin:panel"}
+    if manager is not None:
+        if not navigation and not manager.message_is_current(query.message):
+            translate = _get_translator(context, user_id)
+            await query.answer(translate("test_mode", "stale_message"), show_alert=True)
+            await handle_menu_actions(query, "main", context, config, db)
+            return
 
     if data.startswith("menu:"):
         await handle_menu_actions(query, data.split(":", 1)[1], context, config, db)
@@ -148,6 +176,12 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             config,
             db,
             menu_handler=handle_menu_actions,
+        )
+        return
+
+    if data.startswith("r:"):
+        await resolution_workflow.handle_actions(
+            query, data.split(":")[1:], context, config, db
         )
         return
 
@@ -225,7 +259,7 @@ async def handle_menu_actions(
             return
         await query.edit_message_text(
             translate("menu", "admin_panel", default="🛠️ Admin Panel"),
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
             parse_mode=ParseMode.HTML,
         )
         return

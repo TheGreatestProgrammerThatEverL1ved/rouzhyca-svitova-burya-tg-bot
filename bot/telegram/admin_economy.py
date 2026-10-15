@@ -1,7 +1,8 @@
 """Admin resource-cap and country-modifier workflows."""
 from __future__ import annotations
 
-from copy import deepcopy
+from ..campaign_localization import campaign_text
+
 from html import escape
 import re
 from typing import Any, Dict, List, Mapping, Optional
@@ -9,17 +10,19 @@ from typing import Any, Dict, List, Mapping, Optional
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
-from ..config import BotConfig, SUPPORTED_MODIFIER_KEYS
+from ..config import BotConfig, SUPPORTED_MODIFIER_KEYS, resource_caps_to_dict
+from ..application.resource_caps import GlobalResourceCapService
+from ..domain.economy import ResourceCapValueError, finite_cap_ratio
+from ..runtime_config import runtime_config
 from ..database import Database
 from ..domain.campaign_modifiers import (
     MODIFIER_ALIASES,
     canonical_modifier_key as _canonical_modifier_key,
-    resolve_all_effective_modifiers,
 )
 from ..i18n import Translator
 from ..keyboards import admin_panel_keyboard
 from ..presentation import modifier_label
-from ..utils import build_country, enforce_caps, format_resource_label
+from ..utils import format_resource_label
 from .admin_common import (
     _admin_state,
     _admin_translator,
@@ -37,7 +40,6 @@ from .admin_entities import _resource_emojis, _show_country_list
 from .admin_help import render_admin_help
 from .common import (
     _paginate,
-    _runtime_resource_caps,
     _set_awaiting_input,
 )
 from .runtime_cache import _refresh_resource_caps_cache
@@ -61,21 +63,27 @@ def _modifier_value(
 
 
 def _apply_caps_to_all_countries(db: Database, caps: Mapping[str, Any]) -> None:
-    if not caps:
-        return
+    from ..application.admin_resources import AdminResourceService
+    AdminResourceService(db).enforce_new_caps(caps)
 
-    def mutator(data: Dict[str, Any]) -> None:
-        evaluation_state = deepcopy(data)
-        effective_by_country = resolve_all_effective_modifiers(evaluation_state)
-        for name, info in data.get("countries", {}).items():
-            payload = dict(info)
-            payload.setdefault("name", name)
-            country = build_country(payload)
-            enforce_caps(country, caps, effective_by_country.get(name, {}))
-            info.setdefault("resources", {})
-            info["resources"].update(country.resources)
 
-    db.update(mutator)
+def _edit_global_cap(context, config: BotConfig, db: Database,
+                     resource: str, cap: dict[str, Any] | None) -> bool:
+    fallback = resource_caps_to_dict(config.resource_caps) if runtime_config(context) else {}
+    changed = GlobalResourceCapService(db).edit(
+        resource=resource, cap=cap, fallback_caps=fallback)
+    _refresh_resource_caps_cache(context, db)
+    return changed
+
+
+async def _cap_input_error(context, state, translate, user_message) -> None:
+    if user_message is not None:
+        await user_message.reply_text(translate(
+            "admin_resource_caps", "ratio.finite_required",
+            default="Use a finite ratio whose limit can be calculated for every country."),
+            parse_mode=ParseMode.HTML)
+    await _display_input_prompt(context, state, state.get("input_header") or translate(
+        "admin_resource_caps", "ratio.input_prompt", default="Enter the ratio"))
 
 
 def _format_ratio_value(value: Any) -> str:
@@ -318,6 +326,10 @@ def _resource_caps_list_keyboard(
                 )
             ]
         )
+    rows.append([InlineKeyboardButton(
+        text=translate("admin_resource_caps", "country_button", default="🌐 Country limits"),
+        callback_data="admin:resource_caps:country",
+    )])
     rows.append(
         [
             InlineKeyboardButton(
@@ -856,7 +868,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                     "admin_modifiers",
                     "prompt_modifier",
                     default="Select a modifier for <b>{country}</b>:",
-                    country=escape(str(country)),
+                    country=escape(campaign_text(str(country), translate)),
                 ),
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
@@ -910,7 +922,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                     "admin_modifiers",
                     "prompt_modifier",
                     default="Select a modifier for <b>{country}</b>:",
-                    country=escape(str(country)),
+                    country=escape(campaign_text(str(country), translate)),
                 ),
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
@@ -943,7 +955,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                 "input_header_value",
                 default="Set the value for <b>{modifier}</b> in <b>{country}</b> (current: {current}).",
                 modifier=escape(str(modifier)),
-                country=escape(str(country)),
+                country=escape(campaign_text(str(country), translate)),
                 current=escape(_format_global_variable_value(current_value)),
             )
             state.update(
@@ -981,7 +993,7 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
                     "admin_modifiers",
                     "prompt_modifier",
                     default="Select a modifier for <b>{country}</b>:",
-                    country=escape(str(country)),
+                    country=escape(campaign_text(str(country), translate)),
                 ),
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
@@ -1004,6 +1016,10 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
 async def _admin_resource_caps(
     query, params: List[str], context, config: BotConfig, db: Database
 ) -> None:
+    if params and params[0] == "country":
+        from .admin_country_caps import handle_country_caps
+        await handle_country_caps(query, params[1:], context, config, db)
+        return
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id if query else None)
     state["translator"] = translate
@@ -1014,6 +1030,8 @@ async def _admin_resource_caps(
     emoji_map = _resource_emojis(context)
 
     if not params:
+        _clear_awaiting_input(context)
+        state.pop("country_cap_tokens", None)
         state["stage"] = "list"
         state.pop("resource", None)
         state.pop("ratio_base", None)
@@ -1106,16 +1124,13 @@ async def _admin_resource_caps(
         return
 
     if command == "delete":
-        if not db.delete_resource_cap(resource):
+        if not _edit_global_cap(context, config, db, resource, None):
             await query.answer(
                 tr("alerts.already_removed", "Resource cap already removed"),
                 show_alert=True,
             )
             await _render_resource_caps_menu(context, state, db, query=query)
             return
-        _refresh_resource_caps_cache(context, db)
-        caps_snapshot = _runtime_resource_caps(context, config, db)
-        _apply_caps_to_all_countries(db, caps_snapshot)
         highlight = (
             tr(
                 "highlights.cap_removed",
@@ -1177,10 +1192,7 @@ async def _admin_resource_caps(
         updated.pop(key, None)
         if "per_resource" in updated and not updated["per_resource"]:
             updated.pop("per_resource")
-        db.set_resource_cap(resource, updated)
-        _refresh_resource_caps_cache(context, db)
-        caps_snapshot = _runtime_resource_caps(context, config, db)
-        _apply_caps_to_all_countries(db, caps_snapshot)
+        _edit_global_cap(context, config, db, resource, updated)
         action = "Minimum" if command == "clear_min" else "Maximum"
         highlight = tr(
             "highlights.minimum_cleared"
@@ -1268,10 +1280,7 @@ async def _admin_resource_caps(
                 updated["per_resource"] = ratios
             else:
                 updated.pop("per_resource", None)
-            db.set_resource_cap(resource, updated)
-            _refresh_resource_caps_cache(context, db)
-            caps_snapshot = _runtime_resource_caps(context, config, db)
-            _apply_caps_to_all_countries(db, caps_snapshot)
+            _edit_global_cap(context, config, db, resource, updated)
             state["stage"] = "detail"
             state.pop("ratio_base", None)
             highlight = (
@@ -1380,10 +1389,7 @@ async def _apply_resource_cap_add(
         await _render_resource_cap_detail(context, state, db, normalized, highlight=highlight)
         return
 
-    db.set_resource_cap(normalized, {})
-    _refresh_resource_caps_cache(context, db)
-    caps_snapshot = _runtime_resource_caps(context, config, db)
-    _apply_caps_to_all_countries(db, caps_snapshot)
+    _edit_global_cap(context, config, db, normalized, {})
     _clear_awaiting_input(context)
     state["resource"] = normalized
     state["stage"] = "detail"
@@ -1429,10 +1435,7 @@ async def _apply_resource_cap_bound(
     entry = caps.get(resource)
     updated = dict(entry) if isinstance(entry, dict) else {}
     updated[field] = int(value)
-    db.set_resource_cap(resource, updated)
-    _refresh_resource_caps_cache(context, db)
-    caps_snapshot = _runtime_resource_caps(context, config, db)
-    _apply_caps_to_all_countries(db, caps_snapshot)
+    _edit_global_cap(context, config, db, resource, updated)
     _clear_awaiting_input(context)
     value_display = escape(str(int(value)))
     highlight = translate(
@@ -1534,13 +1537,19 @@ async def _apply_resource_cap_ratio_add(
     caps = db.get_resource_caps()
     entry = caps.get(resource)
     ratios = dict(entry.get("per_resource", {})) if isinstance(entry, dict) else {}
+    try:
+        ratio_value = finite_cap_ratio(ratio_value)
+    except ResourceCapValueError:
+        await _cap_input_error(context, state, translate, user_message)
+        return
     ratios[base_token] = ratio_value
     updated = dict(entry) if isinstance(entry, dict) else {}
     updated["per_resource"] = ratios
-    db.set_resource_cap(resource, updated)
-    _refresh_resource_caps_cache(context, db)
-    caps_snapshot = _runtime_resource_caps(context, config, db)
-    _apply_caps_to_all_countries(db, caps_snapshot)
+    try:
+        _edit_global_cap(context, config, db, resource, updated)
+    except ResourceCapValueError:
+        await _cap_input_error(context, state, translate, user_message)
+        return
     _clear_awaiting_input(context)
     emoji_map = _resource_emojis(context)
     highlight = tr(
@@ -1580,13 +1589,19 @@ async def _apply_resource_cap_ratio_update(
     caps = db.get_resource_caps()
     entry = caps.get(resource)
     ratios = dict(entry.get("per_resource", {})) if isinstance(entry, dict) else {}
-    ratios[base_resource] = float(value)
+    try:
+        value = finite_cap_ratio(value)
+    except ResourceCapValueError:
+        await _cap_input_error(context, state, translate, user_message)
+        return
+    ratios[base_resource] = value
     updated = dict(entry) if isinstance(entry, dict) else {}
     updated["per_resource"] = ratios
-    db.set_resource_cap(resource, updated)
-    _refresh_resource_caps_cache(context, db)
-    caps_snapshot = _runtime_resource_caps(context, config, db)
-    _apply_caps_to_all_countries(db, caps_snapshot)
+    try:
+        _edit_global_cap(context, config, db, resource, updated)
+    except ResourceCapValueError:
+        await _cap_input_error(context, state, translate, user_message)
+        return
     _clear_awaiting_input(context)
     highlight = tr(
         "highlights.ratio_updated",
@@ -1633,7 +1648,7 @@ async def _apply_modifier_update(
         "update_confirmation",
         default="Modifier <b>{modifier}</b> for <b>{country}</b> set to <b>{value}</b>.",
         modifier=escape(canonical_modifier),
-        country=escape(str(country)),
+        country=escape(campaign_text(str(country), translate)),
         value=escape(value_display),
     )
     _clear_admin_state(context)
@@ -1643,7 +1658,7 @@ async def _apply_modifier_update(
             chat_id=message_context["chat_id"],
             message_id=message_context["message_id"],
             parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
         )
     elif user_message is not None:
         await user_message.reply_text(text, parse_mode=ParseMode.HTML)

@@ -1,17 +1,22 @@
 """Player control-decision selection and navigation workflow."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 from typing import Any, Dict, List
-
-from telegram.constants import ParseMode
 
 from ..application import DecisionWarService
 from ..config import BotConfig
 from ..database import Database
 from ..domain.state_changes import condition_failures, projection_has_negative
+from ..domain.ownership import player_controls_country
 from ..keyboards import control_decision_player_keyboard
-from ..utils import player_country
+from ..player_presentation import (decision_effects_html, player_condition_text, country_label,
+                                   manual_action_html, manual_marker, decision_followups_html)
+from .common import edit_html_pages
+from .branch_presentation import branch_summary, target_summary
+from .approval_presentation import approval_summary
 from .common import (
     _control_decision_is_available,
     _control_decision_max_uses,
@@ -19,43 +24,35 @@ from .common import (
     _control_decision_usage_counts,
     _control_decision_uses_remaining,
     _current_move_number,
-    _format_control_decision_condition,
-    _format_decision_changes,
     _normalise_condition_entries,
-    _normalise_country_resource_changes,
     _paginate,
-    _render_stored_text,
     get_translator as _get_translator,
     resource_emojis as _resource_emojis,
 )
 
 async def show_country_decisions(
     query, context, config: BotConfig, db: Database, page: int = 0, *,
-    country_view,
+    country_view, country_name: str, flow_token: str,
 ) -> None:
     translate = _get_translator(context, query.from_user.id)
     snapshot = db.snapshot()
-    country_name = player_country(snapshot, query.from_user.id)
-    if not country_name:
+    if not player_controls_country(snapshot, query.from_user.id, country_name):
         await query.answer(
             translate(
-                "errors",
-                "no_country_assignment",
-                default="You are not assigned to any country yet.",
+                "country_view", "stale_flow",
+                default="This country screen has expired. Open My Country again.",
             ),
             show_alert=True,
         )
-        await country_view(query, context, config, db)
         return
 
     decisions = db.list_control_decisions(country_name)
     visible_decisions, total_pages, current_page = _paginate(
-        decisions, page, per_page=5
+        decisions, page, per_page=1 if any(len(d.get("description", "")) > 500 for d in decisions) else 5
     )
     emoji_map = _resource_emojis(context)
     current_move = _current_move_number(snapshot)
-    history_entry = snapshot.get("control_decision_history", {}).get(country_name, {})
-    usage_counts = _control_decision_usage_counts(history_entry)
+    usage_counts = _control_decision_usage_counts(snapshot, country_name, decisions)
     selection = snapshot.get("control_decision_choices", {}).get(country_name)
     selected_number = None
     if selection and int(selection.get("move", 0)) == current_move:
@@ -77,10 +74,10 @@ async def show_country_decisions(
     else:
         for entry in visible_decisions:
             number = entry.get("number")
-            local_failed, foreign_failed = condition_failures(
-                entry, snapshot, country_name
+            local_failed, _ = condition_failures(
+                entry, snapshot, country_name, selection=True
             )
-            resource_failed = projection_has_negative(snapshot, country_name, entry)
+            resource_failed = projection_has_negative(snapshot, country_name, entry, selection=True)
             available = _control_decision_is_available(entry, usage_counts)
             selectable = not local_failed and not resource_failed and available
             if entry.get("enabled", True) is False:
@@ -95,8 +92,8 @@ async def show_country_decisions(
             entry_with_status = dict(entry)
             entry_with_status["_player_status"] = status
             decisions_with_status.append(entry_with_status)
-            name = escape(str(entry.get("name", number)))
-            description = _render_stored_text(entry.get("description", ""))
+            name = escape(campaign_text(str(entry.get("name", number)), translate))
+            description = escape(campaign_text(entry.get("description", ""), translate))
             remaining = _control_decision_uses_remaining(entry, usage_counts)
             if remaining is None:
                 uses_text = translate(
@@ -151,7 +148,7 @@ async def show_country_decisions(
             conditions = _normalise_condition_entries(entry.get("conditions"))
             if conditions:
                 condition_labels = [
-                    _format_control_decision_condition(condition, translate)
+                    player_condition_text(condition, country_name, snapshot, translate, emoji_map)
                     for condition in conditions
                 ]
                 conditions_text = escape(", ".join(condition_labels))
@@ -167,26 +164,38 @@ async def show_country_decisions(
                     "conditions_none",
                     default="None",
                 )
-            changes_text = escape(
-                _format_decision_changes(
-                    entry.get("resource_changes", {}),
-                    entry.get("global_changes", {}),
-                    _normalise_country_resource_changes(
-                        entry.get("country_resource_changes")
-                    ),
-                    emoji_map,
-                    translate,
-                )
-            )
+            language = db.get_player_language(query.from_user.id)
+            typed_text = decision_effects_html(entry, country_name, snapshot, translate, emoji_map)
+            branch_text = branch_summary(entry.get("player_branch"), language, translate,
+                                         allow_country_bindings=bool(entry.get("target_slots")),
+                                         acting=country_name, state=snapshot, resource_emojis=emoji_map)
+            approval_text = approval_summary(entry.get("approval_stages"), translate,
+                                             allow_country_bindings=bool(entry.get("target_slots")),
+                                             acting=country_name, state=snapshot, resource_emojis=emoji_map)
+            targets = target_summary(entry, country_name, snapshot, translate, emoji_map)
+            followups = decision_followups_html(entry, country_name, snapshot, translate, emoji_map, language=language)
+            manual_text = manual_action_html(entry, language, translate)
+            changes_line = ""
+            if branch_text or approval_text:
+                immediate = translate("resolution", "immediate_heading", default="Immediate when consumed:")
+                changes_line = f"\n<b>{escape(immediate)}</b>"
+                if not typed_text:
+                    typed_text = escape(translate("resolution", "no_effects", default="No numeric effects."))
             lines.append(
-                f"{status_icon} <b>#{number}</b> {name}\n{description}{reason_line}\n{conditions_line}\n<code>{changes_text}</code>"
+                f"{status_icon}{manual_marker(entry)} <b>#{number}</b> {name}\n{description}{reason_line}\n{conditions_line}{changes_line}"
+                + (f"\n{typed_text}" if typed_text else "")
+                + (f"\n\n{manual_text}" if manual_text else "")
+                + (f"\n{branch_text}" if branch_text else "")
+                + (f"\n{approval_text}" if approval_text else "")
+                + (f"\n{followups}" if followups else "")
+                + (f"\n{targets}" if targets else "")
             )
 
     header = translate(
         "control_decisions",
         "player_header",
         default="Control decisions for <b>{country}</b> (move {move}).",
-        country=escape(country_name),
+        country=escape(country_label(country_name, snapshot, translate)),
         move=current_move,
     )
     legend = translate(
@@ -206,10 +215,10 @@ async def show_country_decisions(
         translate=translate,
         page=current_page,
         total_pages=total_pages,
+        flow_token=flow_token,
     )
-    await query.edit_message_text(
+    await edit_html_pages(query, context,
         text,
-        parse_mode=ParseMode.HTML,
         reply_markup=keyboard,
     )
 
@@ -222,21 +231,18 @@ async def select_country_decision(
     db: Database,
     page: int = 0,
     *,
-    country_view,
+    country_view, country_name: str, flow_token: str,
 ) -> None:
     translate = _get_translator(context, query.from_user.id)
     snapshot = db.snapshot()
-    country_name = player_country(snapshot, query.from_user.id)
-    if not country_name:
+    if not player_controls_country(snapshot, query.from_user.id, country_name):
         await query.answer(
             translate(
-                "errors",
-                "no_country_assignment",
-                default="You are not assigned to any country yet.",
+                "country_view", "stale_flow",
+                default="This country screen has expired. Open My Country again.",
             ),
             show_alert=True,
         )
-        await country_view(query, context, config, db)
         return
 
     try:
@@ -252,21 +258,14 @@ async def select_country_decision(
         )
         return
 
-    current_move = _current_move_number(snapshot)
-    selection = snapshot.get("control_decision_choices", {}).get(country_name)
-    selected_move = None
-    selected_number = None
-    if selection:
-        try:
-            selected_move = int(selection.get("move", 0))
-        except (TypeError, ValueError):
-            selected_move = None
-        try:
-            selected_number = int(selection.get("number"))
-        except (TypeError, ValueError):
-            selected_number = None
-    if selected_move == current_move and selected_number == number:
-        DecisionWarService(db).select_decision(country=country_name, number=None)
+    result = DecisionWarService(db).toggle_decision_for_player(
+        actor_user_id=query.from_user.id, country=country_name, number=number
+    )
+    if result.status == "unauthorized":
+        await query.answer(translate("country_view", "stale_flow",
+            default="This country screen has expired. Open My Country again."), show_alert=True)
+        return
+    if result.status == "cleared":
         await query.answer(
             translate(
                 "control_decisions",
@@ -281,9 +280,10 @@ async def select_country_decision(
             db,
             page=page,
             country_view=country_view,
+            country_name=country_name,
+            flow_token=flow_token,
         )
         return
-    result = DecisionWarService(db).select_decision(country=country_name, number=number)
     if result.status == "already_used":
         await query.answer(
             translate(
@@ -335,4 +335,6 @@ async def select_country_decision(
         db,
         page=page,
         country_view=country_view,
+        country_name=country_name,
+        flow_token=flow_token,
     )

@@ -1,26 +1,36 @@
 """Admin move progression and its Telegram broadcasts."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
+from html import escape
 import logging
 import time
+from uuid import uuid4
 from typing import Any, Dict
 
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
 
 from ..application import MoveService
-from ..config import BotConfig
+from ..application.moves import StaleMoveError
+from ..domain.resolutions import localized
+from .admin_common import _admin_state
+from ..config import BotConfig, resource_caps_to_dict
 from ..database import Database
 from ..keyboards import main_menu
 from ..logging_utils import get_game_logger, log_game_event, system_actor
 from . import trades as trade_workflow
 from .admin_entities import _resource_emojis
+from ..player_presentation import country_label, decision_effects_html, manual_action_html, decision_followups_html
+from .branch_presentation import branch_summary, target_summary
+from .approval_presentation import approval_summary
+from .common import send_html_pages
+from .resolution_notifications import notify_resolution
 from .auth import is_admin, is_sysadmin
 from .common import (
     _broadcast_to_all_players,
     _current_move_number,
-    _format_decision_changes,
-    _normalise_country_resource_changes,
-    _runtime_resource_caps,
     format_war_status_lines as _format_war_status_lines,
     get_translator as _get_translator,
     welcome_intro_text as _welcome_intro_text,
@@ -31,8 +41,56 @@ logger = logging.getLogger(__name__)
 game_logger = get_game_logger()
 
 
-async def _admin_next_move(query, context, config: BotConfig, db: Database) -> None:
-    await perform_next_move(context, config, db)
+async def _admin_next_move(query, params, context, config: BotConfig, db: Database) -> None:
+    translate = _get_translator(context, query.from_user.id)
+    confirming = len(params) == 3 and params[0] == "confirm"
+    move_text = params[1] if confirming else params[0] if len(params) == 1 else ""
+    expected_move = int(move_text) if move_text.isdigit() else None
+    snapshot = db.snapshot()
+    if expected_move is None or expected_move != _current_move_number(snapshot):
+        await query.answer(translate("admin", "next_move_stale", default="This move has already advanced. Open Admin Panel again."), show_alert=True)
+        return
+    if not (is_admin(query.from_user.id, config, db) or is_sysadmin(query.from_user.id, config, db)):
+        await query.answer(translate("admin_panel", "not_admin"), show_alert=True)
+        return
+    state = _admin_state(context)
+    if not confirming:
+        token = uuid4().hex[:12]
+        state["move_confirmation"] = {"token": token, "db": db, "move": expected_move}
+        countries = snapshot.get("countries", {})
+        choices = snapshot.get("control_decision_choices", {})
+        selected = sum(1 for name in countries if choices.get(name, {}).get("move") == expected_move)
+        pending = [record for record in snapshot.get("resolutions", {}).values()
+                   if record.get("status") == "pending"]
+        counts = {kind: sum(record["stages"][record["current_stage"]]["kind"] == kind
+                            for record in pending)
+                  for kind in ("choice", "country_approval", "admin_approval")}
+        occurrences = sum(record.get("status") == "pending"
+                          for record in snapshot.get("trigger_occurrences", {}).values())
+        await query.edit_message_text(translate("admin", "next_move_confirmation",
+            move=expected_move, next_move=expected_move + 1, selected=selected,
+            unselected=len(countries) - selected, choices=counts["choice"],
+            approvals=counts["country_approval"] + counts["admin_approval"],
+            occurrences=occurrences), parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton(translate("admin", "confirm_next_move"),
+                    callback_data=f"admin:next_move:confirm:{expected_move}:{token}")],
+                [InlineKeyboardButton(translate("general", "back"), callback_data="admin:panel")]]))
+        return
+    confirmation = state.pop("move_confirmation", None)
+    if (not confirmation or confirmation["token"] != params[2]
+            or confirmation["db"] is not db or confirmation["move"] != expected_move):
+        await query.answer(translate("admin", "next_move_stale"), show_alert=True)
+        return
+    try:
+        await perform_next_move(context, config, db, expected_move=expected_move,
+                                actor_user_id=query.from_user.id)
+    except PermissionError:
+        await query.answer(translate("admin_panel", "not_admin"), show_alert=True)
+        return
+    except StaleMoveError:
+        await query.answer(translate("admin", "next_move_stale"), show_alert=True)
+        return
     message = query.message
     chat_id = message.chat_id if message else query.from_user.id
     translate = _get_translator(context, query.from_user.id)
@@ -62,35 +120,32 @@ async def _admin_next_move(query, context, config: BotConfig, db: Database) -> N
     )
 
 
-async def perform_next_move(context, config: BotConfig, db: Database) -> None:
+async def perform_next_move(context, config: BotConfig, db: Database, *, expected_move: int,
+                            actor_user_id: int | None = None) -> None:
     timestamp = time.time()
     actor = system_actor("next_move")
-    before_snapshot = db.snapshot()
     tracked_resources = {"money", "divisions", "ships"}
-    before_states: Dict[str, Dict[str, int]] = {}
-    for name, info in before_snapshot.get("countries", {}).items():
-        resources = info.get("resources", {}) if isinstance(info, dict) else {}
-        before_states[name] = {
-            key: int(resources.get(key, 0)) for key in tracked_resources
-        }
 
     applied_decisions: Dict[str, Dict[str, Any]] = {}
     failed_decisions: Dict[str, Dict[str, Any]] = {}
 
-    caps = _runtime_resource_caps(context, config, db)
-    move_result = MoveService(db).progress(caps=caps)
+    caps = resource_caps_to_dict(config.resource_caps)
+    move_result = MoveService(db).progress(caps=caps, expected_move=expected_move,
+                                           actor_user_id=actor_user_id, config=config)
     applied_decisions = move_result.applied_decisions
     failed_decisions = move_result.failed_decisions
 
-    final_snapshot = db.snapshot()
+    final_snapshot = move_result.state
     for name, info in final_snapshot.get("countries", {}).items():
         resources = info.get("resources", {}) if isinstance(info, dict) else {}
         after_values = {key: int(resources.get(key, 0)) for key in tracked_resources}
-        before_values = before_states.get(name, {key: 0 for key in tracked_resources})
+        before_values = move_result.before_resources.get(name, {key: 0 for key in tracked_resources})
         metadata = {"handler": "perform_next_move"}
         if name in applied_decisions:
             metadata["applied_decision"] = applied_decisions[name]
-        if before_values != after_values or name in applied_decisions:
+        if failed_decisions.get(name, {}).get("reason") in {"invalid_branch", "trigger_scheduling_unavailable"}:
+            metadata["failed_decision"] = failed_decisions[name]
+        if before_values != after_values or name in applied_decisions or "failed_decision" in metadata:
             log_game_event(
                 "next_move_production",
                 actor=actor,
@@ -116,20 +171,38 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
         )
         lines = [header]
         for country_name in sorted(countries.keys()):
-            info = countries.get(country_name, {}) if isinstance(countries, dict) else {}
-            flag = info.get("flag", "🏳️") if isinstance(info, dict) else "🏳️"
-            country_label = f"{flag} {country_name}".strip()
+            country_display = country_label(country_name, final_snapshot, translator)
             failed_decision = failed_decisions.get(country_name)
             decision = applied_decisions.get(country_name)
             if failed_decision:
-                line = translator(
-                    "move_broadcast",
-                    "control_decision_failed",
-                    default=(
-                        "Country ({country}) control decision failed due to unmet foreign conditions"
-                    ),
-                    country=country_label,
-                )
+                if failed_decision.get("reason") == "invalid_branch":
+                    if failed_decision.get("approval_definition"):
+                        line = translator(
+                            "move_broadcast", "decision_approval_invalid",
+                            default="Country ({country}) could not consume its Control Decision because an approval is misconfigured; contact an Admin.",
+                            country=escape(country_display),
+                        )
+                    else:
+                        line = translator(
+                            "move_broadcast", "decision_branch_invalid",
+                            default="Country ({country}) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.",
+                            country=escape(country_display),
+                        )
+                elif failed_decision.get("reason") == "trigger_scheduling_unavailable":
+                    line = translator(
+                        "move_broadcast", "decision_trigger_unavailable",
+                        default="Country ({country}) could not consume its Control Decision because delayed follow-ups cannot be saved; contact an Admin.",
+                        country=escape(country_display),
+                    )
+                else:
+                    line = translator(
+                        "move_broadcast",
+                        "control_decision_failed",
+                        default=(
+                            "Country ({country}) control decision failed due to unmet foreign conditions"
+                        ),
+                        country=escape(country_display),
+                    )
                 lines.append(line)
                 continue
             if not decision:
@@ -137,37 +210,63 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
                     "move_broadcast",
                     "no_decision",
                     default="Country ({country}) didn't perform any control decision this move",
-                    country=country_label,
+                    country=escape(country_display),
                 )
                 lines.append(line)
                 continue
             decision_number = decision.get("number")
-            decision_name = decision.get("name") or ""
-            changes = _format_decision_changes(
-                decision.get("resource_changes", {}),
-                decision.get("global_changes", {}),
-                _normalise_country_resource_changes(
-                    decision.get("country_resource_changes")
-                ),
-                resource_emojis,
-                translator,
-            )
-            decision_label = f"#{decision_number}" if decision_number is not None else "#?"
-            name_suffix = f" {decision_name}".rstrip()
-            lines.append(
-                translator(
-                    "move_broadcast",
-                    "decision_selected",
-                    default=(
-                        "Country ({country}) selected decision "
-                        "{decision}: {changes}"
-                    ),
-                    country=country_label,
-                    decision=f"{decision_label}{name_suffix}",
-                    changes=changes,
-                ).strip()
-            )
-        await context.bot.send_message(chat_id=player_id, text="\n".join(lines))
+            decision_name = campaign_text(decision.get("name") or "", translator)
+            title = f"#{decision_number} {decision_name}"
+            lines.append(f"\n<b>{escape(country_display)} · {escape(title)}</b>")
+            if decision.get("description"):
+                lines.append(escape(campaign_text(decision["description"], translator)))
+            # The immutable request is also the source for equivalent deferred choices.
+            request = next((record for record in final_snapshot.get("resolutions", {}).values()
+                            if record["source"]["kind"] == "control_decision"
+                            and record["source"]["country"] == country_name
+                            and record["source"]["move"] == move_number
+                            and record["source"]["definition"].get("id") == decision.get("id")), None)
+            deferred_stages = list(request["stages"]) if request else []
+            use = move_result.applied_decision_uses[country_name]
+            # Move-created occurrences include non-Decision sources. Only the
+            # immutable receipt of this exact consumption may supply its options.
+            for occurrence_id in move_result.created_trigger_ids:
+                occurrence = final_snapshot.get("trigger_occurrences", {}).get(occurrence_id)
+                source = occurrence["source"] if occurrence else {}
+                if (occurrence and occurrence["action"]["kind"] == "resolution"
+                        and source.get("kind") == "decision_used"
+                        and source.get("country") == use["country"]
+                        and source.get("decision_id") == use["definition_id"]
+                        and source.get("decision_revision") == use["revision"]
+                        and source.get("use_id") == use["id"]
+                        and source.get("use_move") == use["source_move"]):
+                    deferred_stages.extend(occurrence["action"]["stages"])
+            if deferred_stages:
+                lines.append(escape(translator("campaign_display", "public_options")))
+                for stage in deferred_stages:
+                    for option in stage["options"]:
+                        lines.append("• " + escape(localized(option["label"], db.get_player_language(player_id))))
+                continue
+            changes = decision_effects_html(decision, country_name, final_snapshot, translator, resource_emojis)
+            lines.append(escape(translator("resolution", "immediate_heading", default="Immediate when consumed:")))
+            lines.append(changes or escape(translator("resolution", "no_effects", default="No numeric effects.")))
+            language = db.get_player_language(player_id)
+            for summary in (
+                manual_action_html(decision, language, translator),
+                target_summary(decision, country_name, final_snapshot, translator, resource_emojis),
+                decision_followups_html(decision, country_name, final_snapshot, translator, resource_emojis, language=language),
+                branch_summary(decision.get("player_branch"), language, translator,
+                    allow_country_bindings=bool(decision.get("target_slots")), acting=country_name,
+                    state=final_snapshot, resource_emojis=resource_emojis),
+                approval_summary(decision.get("approval_stages"), translator,
+                    allow_country_bindings=bool(decision.get("target_slots")), acting=country_name,
+                    state=final_snapshot, resource_emojis=resource_emojis),
+            ):
+                if summary:
+                    lines.append(summary)
+        await send_html_pages(context, player_id, "\n\n".join(lines), retry_transient=True,
+            page_heading=lambda current, total: translator("move_broadcast", "page_heading",
+                move=move_number, current=current, total=total))
 
     await _broadcast_to_all_players(
         context,
@@ -185,7 +284,8 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
         async def send_war_status(player_id: int) -> None:
             translator = _get_translator(context, player_id)
             war_lines = _format_war_status_lines(
-                war_entries, countries, translator
+                war_entries, countries, translator,
+                current_move=int(final_snapshot["global_variables"]["move_number"]),
             )
             if not war_lines:
                 return
@@ -204,4 +304,8 @@ async def perform_next_move(context, config: BotConfig, db: Database) -> None:
             label="war status",
         )
 
-    await trade_workflow.broadcast_standard_trades(context, db, final_snapshot)
+    try:
+        await trade_workflow.broadcast_standard_trades(context, db, final_snapshot)
+    finally:
+        for resolution_id in move_result.created_resolution_ids:
+            await notify_resolution(context, config, db, resolution_id)

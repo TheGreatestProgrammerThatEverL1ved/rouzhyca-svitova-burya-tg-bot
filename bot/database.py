@@ -9,20 +9,46 @@ from contextlib import contextmanager
 from copy import deepcopy
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Mapping, Optional
 
 
 from .config import (
     BotConfig,
     CountryConfig,
     CountryModifiers,
+    PlayerSeed,
     parse_resource_caps,
+    normalize_country_resource_caps,
     resource_cap_to_dict,
     resource_caps_to_dict,
 )
 from .database_schema import DatabaseNormalizer
 from .domain.campaign_effects import normalize_scheduled_effect
 from .domain.campaign_modifiers import normalize_campaign_modifier
+from .domain.deals import normalize_deal
+from .domain.ownership import (
+    add_country as add_player_country_edge,
+    is_registered_player,
+    player_countries,
+    rebuild_reverse_index,
+    remove_country as remove_player_country_edge,
+    remove_country_from_all,
+    replace_countries,
+    singular_player_country,
+)
+from .domain.decisions import normalize_decision
+from .domain.decision_history import count as decision_use_count, history as decision_history
+from .domain.event_facts import mark_recovery_cutover
+from .domain.resources import (
+    normalize_cap_exempt, repair_infrastructure, validate_infrastructure,
+    validate_reserved_resource_names,
+)
+from .domain.country_flags import trade_access
+from .domain.wt_rules import (DEFAULT_THRESHOLDS, apply_wt_transition,
+                              validate_receipts, validate_thresholds)
+from .domain.wars import (active_war, end_war as end_war_in_state,
+                          require_playable_country_name,
+                          start_war as start_war_in_state)
 from .storage import R2Storage
 from .persistence import (
     DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS,
@@ -46,7 +72,11 @@ DEFAULT_DB: Dict[str, Any] = {
     "players": {},
     "trades": {},
     "global_variables": {"tension": 0, "move_number": 1},
-    "sequence": {"trade_id": 1},
+    "world_war": 0,
+    "wt_thresholds": DEFAULT_THRESHOLDS,
+    "wt_threshold_receipts": {},
+    "sequence": {"trade_id": 1, "war_id": 0, "event_fact_id": 0,
+                 "trade_completion_id": 0},
     "admins": [],
     "sysadmins": [],
     "tradable_resources": [],
@@ -58,13 +88,26 @@ DEFAULT_DB: Dict[str, Any] = {
         "pending_trade_broadcasts": [],
     },
     "trade_history": [],
+    "completed_trades": {},
+    "completed_trade_coverage": {"status": "complete_from_start", "cutover_at": None},
+    "event_facts": {},
+    "spirit_timer_anchors": {},
+    "event_fact_coverage": {"status": "complete_from_start", "cutover_move": None,
+                            "cutover_sequence": None},
     "resource_caps": {},
     "control_decisions": {},
     "control_decision_choices": {},
-    "control_decision_history": {},
+    "control_decision_history": {"legacy_counts": {}, "uses": []},
+    "resolutions": {},
+    "trigger_definitions": {},
+    "trigger_occurrences": {},
+    "trigger_counter_progress": {},
     "scheduled_campaign_effects": [],
     "campaign_modifiers": [],
+    "spirits": {},
+    "retired_spirit_ids": [],
     "wars": {},
+    "long_war_penalty_receipts": {},
     "text_overrides": {},
     "locale_overrides": {},
 }
@@ -76,6 +119,10 @@ class ControlDecisionChoiceResult(Enum):
     ALREADY_USED = "already_used"
 
 
+class SeedPlayerOwnershipConflictError(ValueError):
+    """Configured seed ownership conflicts with an unregistered reservation."""
+
+
 class Database:
     """Aggregate game-state operations backed by a normalized atomic JSON store."""
 
@@ -84,7 +131,9 @@ class Database:
         path: Optional[Path] = None,
         *,
         default_language: str = "en",
+        enable_i18n: bool = False,
         remote_mirror: Optional[RemoteMirror] | object = _AUTO_REMOTE_MIRROR,
+        remote_key: str = R2_DB_KEY,
     ) -> None:
         self.path = path or DATA_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -95,6 +144,7 @@ class Database:
         self._pending_batch_write = False
         self._batch_original_data: Optional[Dict[str, Any]] = None
         self.default_language = (default_language or "en").strip() or "en"
+        self._bootstrap_enable_i18n = bool(enable_i18n)
         self._normalizer = DatabaseNormalizer(
             DEFAULT_DB,
             default_language=self.default_language,
@@ -109,12 +159,21 @@ class Database:
         self._store = JsonStore(
             self.path,
             remote_mirror=self.remote_mirror,
-            remote_key=R2_DB_KEY,
+            remote_key=remote_key,
         )
-        self._store.restore()
+        restored = self._store.restore(
+            validate=lambda data: self._normalize_loaded_data(data, log_warnings=False)
+        )
+        self.recovered_from_local = self._store.recovered_from_local
         self._data = self._load()
         if self._pending_write_after_load:
-            self._write()
+            # Corruption recovery must retain the verified local bytes. Legacy
+            # repairs remain in memory until an ordinary gameplay/admin commit.
+            if not self.recovered_from_local:
+                if restored:
+                    self._store.save(self._data, mirror=False)
+                else:
+                    self._write()
             self._pending_write_after_load = False
 
     # ------------------------------------------------------------------
@@ -126,15 +185,27 @@ class Database:
             payload = deepcopy(DEFAULT_DB)
             settings = payload.setdefault("settings", {})
             settings["default_language"] = self.default_language
-            settings["enable_i18n"] = DEFAULT_DB["settings"].get("enable_i18n", False)
+            settings["enable_i18n"] = self._bootstrap_enable_i18n
             return payload
         data = self._store.load()
         if data is None:
             raise RuntimeError("JSON store disappeared while loading")
-        data, pending_write, had_tradable_resources_key = self._normalizer.normalize(data)
+        data, pending_write, had_tradable_resources_key = self._normalize_loaded_data(data)
         self._had_tradable_resources_key = had_tradable_resources_key
         self._pending_write_after_load = pending_write
         return data
+
+    def _normalize_loaded_data(self, data: Dict[str, Any], *, log_warnings: bool = True) -> tuple[Dict[str, Any], bool, bool]:
+        """Validate and migrate decoded state in memory, without persistence/effects."""
+        from .campaign_bootstrap import campaign_evidence
+        seen_campaign = bool(campaign_evidence(data))
+        data, pending_write, had_tradable_resources_key = self._normalizer.normalize(
+            data, log_warnings=log_warnings
+        )
+        if seen_campaign and not data.get("campaign_bootstrap_receipt") and not data.get("campaign_state_seen"):
+            data["campaign_state_seen"] = True
+            pending_write = True
+        return data, pending_write, had_tradable_resources_key
 
     def _write(self) -> None:
         self._store.save(self._data)
@@ -154,13 +225,22 @@ class Database:
     ) -> bool:
         return self._store.shutdown_remote(timeout)
 
-    def replace_data(self, snapshot: Dict[str, Any]) -> Dict[str, Any]:
+    def replace_data(self, snapshot: Dict[str, Any], *, event_mode: str = "preserve") -> Dict[str, Any]:
+        """Replace a snapshot; recovery imports explicitly start a new fact cutover."""
         if not isinstance(snapshot, dict):
             raise ValueError("Database snapshot must be a JSON object")
+        if event_mode not in {"preserve", "recovery"}:
+            raise ValueError("invalid event mode")
         data = deepcopy(DEFAULT_DB)
         for key, value in snapshot.items():
-            data[key] = value
+            data[key] = deepcopy(value)
+        for key in ("completed_trades", "completed_trade_coverage",
+                    "event_facts", "event_fact_coverage", "spirit_timer_anchors"):
+            if key not in snapshot:
+                data.pop(key)
         normalised, _, had_tradable_resources_key = self._normalizer.normalize(data)
+        if event_mode == "recovery":
+            mark_recovery_cutover(normalised)
         with self._lock:
             previous_data = self._data
             previous_had_key = self._had_tradable_resources_key
@@ -180,6 +260,49 @@ class Database:
             previous_data = self._data
             next_data = deepcopy(previous_data)
             mutator(next_data)
+            caps_changed = next_data.get("resource_caps") != previous_data.get("resource_caps")
+            if caps_changed:
+                next_data["resource_caps"] = resource_caps_to_dict(
+                    parse_resource_caps(next_data.get("resource_caps")))
+            from .campaign_bootstrap import campaign_evidence
+            if (not next_data.get("campaign_bootstrap_receipt")
+                    and not next_data.get("campaign_state_seen")
+                    and (campaign_evidence(previous_data) or campaign_evidence(next_data))):
+                next_data["campaign_state_seen"] = True
+            if next_data.get("world_war") not in (0, 1) or type(next_data["world_war"]) is not int:
+                raise ValueError("world_war must be 0 or 1")
+            definitions = validate_thresholds(next_data.get("wt_thresholds"))
+            validate_receipts(next_data.get("wt_threshold_receipts"), definitions)
+            before_wt = previous_data.get("global_variables", {}).get("tension")
+            after_wt = next_data.get("global_variables", {}).get("tension")
+            if type(before_wt) is int and type(after_wt) is int and after_wt > before_wt:
+                apply_wt_transition(next_data, before_wt, after_wt)
+            from .application.triggers import dispatch_committed_sources
+            transition_refs = next_data.pop("_trigger_source_refs", [])
+            progress = next_data.pop("_trigger_dispatch_progress", None)
+            prior_for_dispatch = (previous_data if progress is None else {
+                "sequence": {"event_fact_id": progress["event_fact_id"]},
+                "wt_threshold_receipts": {key: {} for key in progress["wt_threshold_receipts"]},
+            })
+            dispatch_committed_sources(next_data, prior_for_dispatch, transition_refs)
+            validate_receipts(next_data.get("wt_threshold_receipts"), definitions)
+            for name, country in next_data.get("countries", {}).items():
+                require_playable_country_name(name)
+                if isinstance(country, dict):
+                    require_playable_country_name(country.get("name"))
+                    if "resource_caps" in country:
+                        country["resource_caps"] = normalize_country_resource_caps(
+                            country, next_data.get("resource_caps", {}))
+                    validate_reserved_resource_names(country)
+                    validate_infrastructure(country)
+                    country["cap_exempt"] = normalize_cap_exempt(country.get("cap_exempt", {}))
+                    country["can_trade"] = trade_access(country)
+            if caps_changed:
+                from .domain.campaign_modifiers import resolve_all_effective_modifiers
+                from .domain.economy import validate_cap_limits
+                validate_cap_limits(next_data.get("countries", {}),
+                                    next_data["resource_caps"],
+                                    resolve_all_effective_modifiers(next_data))
             self._data = next_data
             if defer_sync or self._batch_depth > 0:
                 self._pending_batch_write = True
@@ -482,16 +605,25 @@ class Database:
         payload["id"] = uuid.uuid4().hex
         return self.upsert_scheduled_effect(payload)
 
-    def upsert_scheduled_effect(self, effect: Dict[str, Any]) -> Dict[str, Any]:
+    def upsert_scheduled_effect(
+        self, effect: Dict[str, Any], *, expected_revision: Optional[int] = None
+    ) -> Dict[str, Any]:
         payload = normalize_scheduled_effect(effect)
 
         def mutator(data: Dict[str, Any]) -> None:
             effects = data.setdefault("scheduled_campaign_effects", [])
             for index, current in enumerate(effects):
                 if current.get("id") == payload["id"]:
+                    if (expected_revision is not None
+                            and int(current.get("revision", 1)) != expected_revision):
+                        raise ValueError("scheduled effect was changed by another Admin")
+                    payload["revision"] = int(current.get("revision", 1)) + 1
                     effects[index] = payload
                     break
             else:
+                if expected_revision not in (None, 0):
+                    raise ValueError("scheduled effect no longer exists")
+                payload["revision"] = 1
                 effects.append(payload)
 
         self.update(mutator)
@@ -504,7 +636,9 @@ class Database:
         if current is None:
             return None
         current["enabled"] = bool(enabled)
-        return self.upsert_scheduled_effect(current)
+        return self.upsert_scheduled_effect(
+            current, expected_revision=current.get("revision", 1)
+        )
 
     def delete_scheduled_effect(self, effect_id: str) -> bool:
         requested = str(effect_id or "").strip()
@@ -547,16 +681,25 @@ class Database:
         payload["id"] = uuid.uuid4().hex
         return self.upsert_campaign_modifier(payload)
 
-    def upsert_campaign_modifier(self, modifier: Dict[str, Any]) -> Dict[str, Any]:
+    def upsert_campaign_modifier(
+        self, modifier: Dict[str, Any], *, expected_revision: Optional[int] = None
+    ) -> Dict[str, Any]:
         payload = normalize_campaign_modifier(modifier)
 
         def mutator(data: Dict[str, Any]) -> None:
             modifiers = data.setdefault("campaign_modifiers", [])
             for index, current in enumerate(modifiers):
                 if current.get("id") == payload["id"]:
+                    if (expected_revision is not None
+                            and int(current.get("revision", 1)) != expected_revision):
+                        raise ValueError("campaign modifier was changed by another Admin")
+                    payload["revision"] = int(current.get("revision", 1)) + 1
                     modifiers[index] = payload
                     break
             else:
+                if expected_revision not in (None, 0):
+                    raise ValueError("campaign modifier no longer exists")
+                payload["revision"] = 1
                 modifiers.append(payload)
 
         self.update(mutator)
@@ -569,7 +712,9 @@ class Database:
         if current is None:
             return None
         current["enabled"] = bool(enabled)
-        return self.upsert_campaign_modifier(current)
+        return self.upsert_campaign_modifier(
+            current, expected_revision=current.get("revision", 1)
+        )
 
     def delete_campaign_modifier(self, modifier_id: str) -> bool:
         requested = str(modifier_id or "").strip()
@@ -593,119 +738,30 @@ class Database:
             return deepcopy(sorted(decisions, key=lambda item: item.get("number", 0)))
 
     def next_control_decision_number(self, country: str) -> int:
-        decisions = self.list_control_decisions(country)
-        if not decisions:
-            return 1
-        return int(max(int(entry.get("number", 0)) for entry in decisions) + 1)
+        with self._lock:
+            decisions = self._data.setdefault("control_decisions", {}).get(country, [])
+            record = decision_history(self._data)
+            numbers = [int(entry.get("number", 0)) for entry in decisions]
+            numbers.extend(record["legacy_counts"].get(country, {}))
+            numbers.extend(use["number"] for use in record["uses"] if use["country"] == country)
+            return max(numbers, default=0) + 1
 
-    def upsert_control_decision(self, country: str, decision: Dict[str, Any]) -> Dict[str, Any]:
+    def upsert_control_decision(
+        self, country: str, decision: Dict[str, Any],
+        *, expected_revision: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        supplied = dict(decision)
         try:
             number = int(decision.get("number"))
         except (TypeError, ValueError) as exc:
             raise ValueError("decision number must be an integer") from exc
-        name = str(decision.get("name", "")).strip()
-        description = str(decision.get("description", "")).strip()
-        changes_raw = decision.get("resource_changes", {})
-        if not isinstance(changes_raw, dict):
-            raise ValueError("resource_changes must be a mapping")
-        changes: Dict[str, int] = {}
-        for resource, delta in changes_raw.items():
-            if resource is None:
-                continue
-            key = str(resource).strip()
-            if not key:
-                continue
-            try:
-                changes[key] = int(delta)
-            except (TypeError, ValueError) as exc:
-                raise ValueError("resource change values must be integers") from exc
-        global_raw = decision.get("global_changes", {})
-        if not isinstance(global_raw, dict):
-            raise ValueError("global_changes must be a mapping")
-        global_changes: Dict[str, int] = {}
-        for variable, delta in global_raw.items():
-            if variable is None:
-                continue
-            key = str(variable).strip()
-            if not key:
-                continue
-            try:
-                global_changes[key] = int(delta)
-            except (TypeError, ValueError) as exc:
-                raise ValueError("global change values must be integers") from exc
-        country_changes_raw = decision.get("country_resource_changes", {})
-        if isinstance(country_changes_raw, list):
-            country_changes_entries = country_changes_raw
-        elif isinstance(country_changes_raw, dict):
-            country_changes_entries = [
-                {"country": country_name, "resources": resources}
-                for country_name, resources in country_changes_raw.items()
-            ]
-        else:
-            raise ValueError("country_resource_changes must be a mapping or list")
-        country_resource_changes: Dict[str, Dict[str, int]] = {}
-        for entry in country_changes_entries:
-            if not isinstance(entry, dict):
-                continue
-            country_name = str(entry.get("country", "")).strip()
-            if not country_name:
-                continue
-            resources = entry.get("resources")
-            if isinstance(resources, dict):
-                resource_items = resources.items()
-            else:
-                resource = entry.get("resource")
-                delta = entry.get("delta")
-                resource_items = [(resource, delta)]
-            for resource, delta in resource_items:
-                if resource is None:
-                    continue
-                resource_key = str(resource).strip()
-                if not resource_key:
-                    continue
-                try:
-                    country_resource_changes.setdefault(country_name, {})[resource_key] = int(delta)
-                except (TypeError, ValueError) as exc:
-                    raise ValueError(
-                        "country resource change values must be integers"
-                    ) from exc
-        conditions: List[str] = []
-        raw_conditions = decision.get("conditions")
-        if isinstance(raw_conditions, str):
-            condition_text = raw_conditions.strip()
-            if condition_text:
-                conditions.append(condition_text)
-        elif isinstance(raw_conditions, list):
-            for condition in raw_conditions:
-                if condition is None:
-                    continue
-                condition_text = str(condition).strip()
-                if condition_text:
-                    conditions.append(condition_text)
-        enabled = bool(decision.get("enabled", True))
-        if "max_uses" in decision:
-            max_uses_raw = decision.get("max_uses")
-        elif "one_time" in decision:
-            max_uses_raw = 1 if bool(decision.get("one_time", False)) else 0
-        else:
-            max_uses_raw = 1
-        try:
-            max_uses = int(max_uses_raw)
-        except (TypeError, ValueError) as exc:
-            raise ValueError("max_uses must be an integer") from exc
-        if max_uses < 0:
-            max_uses = 0
-        payload = {
-            "number": number,
-            "name": name,
-            "description": description,
-            "enabled": enabled,
-            "max_uses": max_uses,
-            "resource_changes": changes,
-            "global_changes": global_changes,
-            "country_resource_changes": country_resource_changes,
-            "conditions": conditions,
-        }
+        existing = next((entry for entry in self.list_control_decisions(country)
+                         if int(entry.get("number", -1)) == number), None)
+        if existing is not None:
+            decision = {**existing, **supplied}
+            if "one_time" in supplied and "max_uses" not in supplied:
+                decision.pop("max_uses", None)
+        payload = normalize_decision(decision, countries=self.snapshot().get("countries", {}))
 
         def mutator(data: Dict[str, Any]) -> None:
             entries = data.setdefault("control_decisions", {}).setdefault(country, [])
@@ -716,10 +772,21 @@ class Database:
                 except (TypeError, ValueError):
                     entry_number = None
                 if entry_number == number:
+                    if (expected_revision is not None
+                            and int(entry.get("revision", 1)) != expected_revision):
+                        raise ValueError("control decision was changed by another Admin")
+                    if decision.get("id") and decision["id"] != entry.get("id"):
+                        raise ValueError("control decision identity changed")
+                    payload["id"] = entry.get("id") or f"legacy:{country}:{number}"
+                    payload["revision"] = int(entry.get("revision", 1)) + 1
                     entries[idx] = payload
                     replaced = True
                     break
             if not replaced:
+                if expected_revision not in (None, 0):
+                    raise ValueError("control decision no longer exists")
+                payload["id"] = uuid.uuid4().hex
+                payload["revision"] = 1
                 entries.append(payload)
             entries.sort(key=lambda item: item.get("number", 0))
 
@@ -764,29 +831,11 @@ class Database:
                 return ControlDecisionChoiceResult.NOT_FOUND
             if entry.get("enabled", True) is False:
                 return ControlDecisionChoiceResult.NOT_FOUND
-            history = self._data.setdefault("control_decision_history", {})
-            raw_counts = history.get(country, {})
-            counts: Dict[int, int] = {}
-            if isinstance(raw_counts, dict):
-                for key, value in raw_counts.items():
-                    try:
-                        count_number = int(key)
-                        count_value = int(value)
-                    except (TypeError, ValueError):
-                        continue
-                    counts[count_number] = count_value
-            elif isinstance(raw_counts, list):
-                for value in raw_counts:
-                    try:
-                        count_number = int(value)
-                    except (TypeError, ValueError):
-                        continue
-                    counts[count_number] = counts.get(count_number, 0) + 1
             try:
                 max_uses = int(entry.get("max_uses", 1))
             except (TypeError, ValueError):
                 max_uses = 1
-            if max_uses > 0 and counts.get(int(number), 0) >= max_uses:
+            if max_uses > 0 and decision_use_count(self._data, country, int(number), definition_id=entry.get("id") or f"legacy:{country}:{number}") >= max_uses:
                 return ControlDecisionChoiceResult.ALREADY_USED
 
             def mutator(data: Dict[str, Any]) -> None:
@@ -848,14 +897,21 @@ class Database:
             return wars
 
     def get_war(self, country_a: str, country_b: str) -> Optional[Dict[str, Any]]:
-        key = self._war_key(country_a, country_b)
         with self._lock:
-            entry = self._data.setdefault("wars", {}).get(key)
-            return deepcopy(entry) if entry else None
+            selected = active_war(self._data, country_a, country_b)
+            if selected:
+                return deepcopy(selected[1])
+            pair = sorted((country_a.strip(), country_b.strip()))
+            ended = [entry for entry in self._data.setdefault("wars", {}).values()
+                     if entry.get("countries") == pair]
+            return deepcopy(ended[-1]) if ended else None
 
     def get_war_by_key(self, key: str) -> Optional[Dict[str, Any]]:
         with self._lock:
             entry = self._data.setdefault("wars", {}).get(key)
+            if entry is None:
+                entry = next((war for war in self._data["wars"].values()
+                              if war.get("id") == key), None)
             return deepcopy(entry) if entry else None
 
     def start_war(
@@ -866,31 +922,14 @@ class Database:
         started_by: Optional[int] = None,
         start_decisions: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
-        key = self._war_key(country_a, country_b)
         timestamp = time.time()
         result: Dict[str, Any] = {}
 
         def mutator(data: Dict[str, Any]) -> None:
-            wars = data.setdefault("wars", {})
-            existing = wars.get(key)
-            if existing and existing.get("ended_at") is None:
-                result.update(deepcopy(existing))
-                result.setdefault("key", key)
-                return
-            entry = {
-                "countries": sorted([str(country_a), str(country_b)]),
-                "started_at": timestamp,
-                "ended_at": None,
-                "started_by": int(started_by) if started_by is not None else None,
-                "ended_by": None,
-                "start_decisions": self._clean_decision_markers(start_decisions),
-                "end_decisions": {},
-                "end_reason": None,
-                "end_metadata": {},
-            }
-            wars[key] = entry
-            result.update(deepcopy(entry))
-            result["key"] = key
+            result.update(start_war_in_state(
+                data, country_a, country_b, timestamp=timestamp,
+                actor_id=int(started_by) if started_by is not None else None,
+                markers=self._clean_decision_markers(start_decisions)))
 
         self.update(mutator)
         return result
@@ -904,45 +943,46 @@ class Database:
         end_decisions: Optional[Dict[str, Dict[str, Any]]] = None,
         reason: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
+        occurrence_id: Optional[str] = None,
         defer_sync: bool = False,
     ) -> Optional[Dict[str, Any]]:
-        key = self._war_key(country_a, country_b)
         timestamp = time.time()
         result: Dict[str, Any] = {}
 
         def mutator(data: Dict[str, Any]) -> None:
-            wars = data.setdefault("wars", {})
-            entry = wars.get(key)
-            if not entry:
-                return
-            if entry.get("ended_at") is None:
-                entry["ended_at"] = timestamp
-            entry["ended_by"] = int(ended_by) if ended_by is not None else entry.get(
-                "ended_by"
-            )
-            entry["end_decisions"] = self._clean_decision_markers(end_decisions)
-            entry["end_reason"] = reason or entry.get("end_reason")
-            if metadata is not None:
-                entry["end_metadata"] = dict(metadata)
-            result.update(deepcopy(entry))
-            result.setdefault("key", key)
+            ended = end_war_in_state(
+                data, timestamp=timestamp,
+                war_key=occurrence_id,
+                country_a=country_a, country_b=country_b,
+                actor_id=int(ended_by) if ended_by is not None else None,
+                markers=self._clean_decision_markers(end_decisions),
+                reason=reason, metadata=metadata)
+            if ended:
+                result.update(ended)
 
         self.update(mutator, defer_sync=defer_sync)
         return result or None
 
     # Country helpers --------------------------------------------------
     def create_country(self, name: str, country: Dict[str, Any]) -> None:
+        require_playable_country_name(name)
+        require_playable_country_name(country.get("name"))
+
         def mutator(data: Dict[str, Any]) -> None:
-            data["countries"][name] = country
+            record = fresh_country_record(country)
+            record.setdefault("name", name)
+            if record.get("players") not in (None, []):
+                raise ValueError("country players are derived from player ownership")
+            record["players"] = []
+            data["countries"][name] = record
+            rebuild_reverse_index(data)
 
         self.update(mutator)
 
     def delete_country(self, name: str) -> None:
         def mutator(data: Dict[str, Any]) -> None:
+            remove_country_from_all(data, name)
             data["countries"].pop(name, None)
-            for info in data.get("players", {}).values():
-                if info.get("country") == name:
-                    info["country"] = None
             # Remove trades referencing the country
             to_purge = [
                 tid
@@ -964,64 +1004,65 @@ class Database:
         self.update(mutator)
 
     def assign_player(self, user_id: int, country: str, name: Optional[str] = None) -> None:
+        """Compatibility operation: replace all ownership with one country."""
+
+        self.replace_player_countries(user_id, [country], name=name)
+
+    def add_player_country(
+        self, user_id: int, country: str, name: Optional[str] = None
+    ) -> None:
         def mutator(data: Dict[str, Any]) -> None:
-            # Ensure 'players' key exists
-            if "players" not in data:
-                data["players"] = {}
-            info = data["players"].setdefault(str(user_id), {"user_id": user_id})
-            previous_country = info.get("country")
-            if previous_country and previous_country in data["countries"]:
-                players = data["countries"][previous_country].setdefault("players", [])
-                if user_id in players:
-                    data["countries"][previous_country]["players"] = [
-                        pid for pid in players if pid != user_id
-                    ]
-            info["country"] = country
-            if name:
-                info["name"] = name
+            add_player_country_edge(data, user_id, country, name=name)
+            info = data["players"][str(user_id)]
             info.setdefault("language", self.default_language)
-            if country in data["countries"]:
-                players = set(data["countries"][country].setdefault("players", []))
-                players.add(user_id)
-                data["countries"][country]["players"] = sorted(players)
+
+        self.update(mutator)
+
+    def remove_player_country(self, user_id: int, country: str) -> None:
+        def mutator(data: Dict[str, Any]) -> None:
+            remove_player_country_edge(data, user_id, country)
+
+        self.update(mutator)
+
+    def replace_player_countries(
+        self,
+        user_id: int,
+        countries: Iterable[str],
+        name: Optional[str] = None,
+    ) -> None:
+        requested = tuple(countries)
+
+        def mutator(data: Dict[str, Any]) -> None:
+            replace_countries(data, user_id, requested, name=name)
+            info = data["players"][str(user_id)]
+            info.setdefault("language", self.default_language)
 
         self.update(mutator)
 
     def register_player(self, user_id: int, name: Optional[str] = None) -> None:
         def mutator(data: Dict[str, Any]) -> None:
             players = data.setdefault("players", {})
-            info = players.setdefault(str(user_id), {"user_id": user_id})
+            info = players.setdefault(
+                str(user_id),
+                {"user_id": user_id, "countries": [], "registered": True},
+            )
             info["user_id"] = user_id
-            countries = data.get("countries", {}) if isinstance(data.get("countries"), dict) else {}
-            matched_country: Optional[str] = None
-            for country_name in sorted(countries):
-                country_info = countries.get(country_name)
-                if not isinstance(country_info, dict):
-                    continue
-                players_list = country_info.get("players", [])
-                if isinstance(players_list, list) and user_id in players_list:
-                    matched_country = country_name
-                    break
-            if matched_country:
-                info["country"] = matched_country
+            info.setdefault("countries", [])
+            info.pop("country", None)
+            info["registered"] = True
             if name:
                 info["name"] = name
             info.setdefault("language", self.default_language)
+            rebuild_reverse_index(data)
 
         self.update(mutator)
 
     def unassign_player(self, user_id: int) -> None:
         def mutator(data: Dict[str, Any]) -> None:
-            info = data["players"].get(str(user_id))
-            if not info:
+            players = data.get("players", {})
+            if not isinstance(players, dict) or str(user_id) not in players:
                 return
-            country = info.get("country")
-            if country and country in data["countries"]:
-                players = data["countries"][country].setdefault("players", [])
-                if user_id in players:
-                    players = [pid for pid in players if pid != user_id]
-                    data["countries"][country]["players"] = players
-            info["country"] = None
+            replace_countries(data, user_id, [])
 
         self.update(mutator)
 
@@ -1068,18 +1109,47 @@ class Database:
 
     def list_players_for_country(self, country: str) -> List[int]:
         snapshot = self.snapshot()
-        country_info = snapshot.get("countries", {}).get(country)
-        if not country_info:
-            return []
-        return list(country_info.get("players", []))
+        return sorted(
+            int(user_id)
+            for user_id in snapshot.get("players", {})
+            if country in player_countries(snapshot, int(user_id))
+        )
 
-    def update_global(self, updates: Dict[str, Any]) -> None:
+    def get_player_countries(self, user_id: int) -> List[str]:
+        return list(player_countries(self.snapshot(), user_id))
+
+    def get_player_country(self, user_id: int) -> Optional[str]:
+        """Compatibility query: return a country only for exactly one owned country."""
+
+        return singular_player_country(self.snapshot(), user_id)
+
+    def is_player_registered(self, user_id: int) -> bool:
+        return is_registered_player(self.snapshot(), user_id)
+
+    def update_global(self, updates: Dict[str, Any], *, cause_id: str | None = None) -> None:
+        if "move_number" in updates:
+            raise ValueError("move_number requires MoveService.progress")
+        if "world_war" in updates:
+            raise ValueError("world_war requires the Admin control")
+        if "tension" in updates and type(updates["tension"]) is not int:
+            raise ValueError("World Tension must be an integer")
         def mutator(data: Dict[str, Any]) -> None:
+            before = data.setdefault("global_variables", {}).get("tension")
             data.setdefault("global_variables", {}).update(updates)
+            after = data["global_variables"].get("tension")
+            if ("tension" in updates and type(before) is int and type(after) is int
+                    and after > before):
+                apply_wt_transition(data, before, after, cause_id=cause_id)
 
         self.update(mutator)
 
     def delete_global(self, name: str) -> None:
+        if name == "move_number":
+            raise ValueError("move_number requires MoveService.progress")
+        if name == "tension":
+            raise ValueError("World Tension cannot be deleted")
+        if name == "world_war":
+            raise ValueError("World War cannot be deleted; set it to 0")
         def mutator(data: Dict[str, Any]) -> None:
             variables = data.setdefault("global_variables", {})
             variables.pop(name, None)
@@ -1183,6 +1253,29 @@ class Database:
         return bool(self._had_tradable_resources_key)
 
 
+def fresh_country_record(country: Mapping[str, Any]) -> Dict[str, Any]:
+    """Complete new records without migrating existing campaigns or adding events."""
+    from .domain.resources import BASE_RESOURCES
+
+    record = deepcopy(dict(country))
+    record["resources"] = {
+        **dict.fromkeys(BASE_RESOURCES, 0), **record.get("resources", {}),
+    }
+    modifiers = record.get("modifiers", {})
+    if "factory_production" not in modifiers and "income_multiplier" in modifiers:
+        modifiers = {**modifiers, "factory_production": modifiers["income_multiplier"]}
+    record["modifiers"] = {**CountryModifiers().dict(), **modifiers}
+    record["cap_exempt"] = normalize_cap_exempt(record.get("cap_exempt", {}))
+    for key, default in (
+        ("flag", "🏳️"), ("can_trade", True), ("resource_caps", {}),
+        ("extra_resources", {}), ("disabled_resources", []), ("deals", []),
+        ("description", ""), ("national_goal", ""), ("players", []),
+    ):
+        record.setdefault(key, default)
+    repair_infrastructure(record)
+    return record
+
+
 def country_record_from_template(
     template: CountryConfig, default_modifiers: CountryModifiers
 ) -> Dict[str, Any]:
@@ -1194,18 +1287,21 @@ def country_record_from_template(
         if template.modifiers is not None
         else default_modifiers.dict()
     )
-    return {
+    return fresh_country_record({
         "name": template.name,
         "flag": template.flag,
         "resources": dict(template_data.get("resources", {})),
+        "cap_exempt": normalize_cap_exempt(template.cap_exempt),
+        "can_trade": template.can_trade,
+        "resource_caps": resource_caps_to_dict(template.resource_caps),
         "description": template_data.get("description", ""),
         "extra_resources": dict(template_data.get("extra_resources", {})),
         "disabled_resources": list(template_data.get("disabled_resources", [])),
-        "deals": [dict(entry) for entry in template_data.get("deals", [])],
+        "deals": [normalize_deal(entry) for entry in template_data.get("deals", [])],
         "modifiers": modifiers,
         "national_goal": template_data.get("national_goal", ""),
         "players": [],
-    }
+    })
 
 
 def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> bool:
@@ -1217,8 +1313,11 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
     seeded_globals = seed_meta.get("global_variables", {})
     default_globals = DEFAULT_DB.get("global_variables", {})
     settings = snapshot.get("settings", {})
-    seeded_settings = seed_meta.get("settings", {})
-    default_settings = DEFAULT_DB.get("settings", {})
+
+    for player_seed in config.seed_players:
+        entry = players.get(str(player_seed.user_id))
+        if entry is not None:
+            _validate_seed_player_reservation(entry, player_seed)
 
     for name in config.seed_countries:
         if name not in templates:
@@ -1230,14 +1329,10 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
         entry = players.get(str(player_seed.user_id))
         if entry is None:
             return True
+        if entry.get("registered") is not True:
+            return True
         if player_seed.name and not entry.get("name"):
             return True
-        if player_seed.country:
-            if not entry.get("country"):
-                return True
-            country_entry = countries.get(player_seed.country)
-            if country_entry and player_seed.user_id not in country_entry.get("players", []):
-                return True
 
     for key, value in config.seed_global_variables.items():
         current = globals_data.get(key)
@@ -1263,8 +1358,46 @@ def _requires_initialisation(snapshot: Dict[str, Any], config: BotConfig) -> boo
     return False
 
 
-def initialise_from_config(config: BotConfig, database: Database) -> None:
-    """Populate *database* with seed data defined in *config*."""
+def _validate_seed_player_reservation(
+    entry: Dict[str, Any], player_seed: PlayerSeed
+) -> None:
+    if entry.get("registered") is not False:
+        return
+    seeded_countries = set(player_seed.countries)
+    if not seeded_countries:
+        return
+    reserved_countries = set(entry.get("countries", []))
+    if reserved_countries != seeded_countries:
+        raise SeedPlayerOwnershipConflictError(
+            f"Seed player {player_seed.user_id} ownership {sorted(seeded_countries)!r} "
+            f"conflicts with reserved ownership {sorted(reserved_countries)!r}"
+        )
+
+
+def initialise_from_config(config: BotConfig, database: Database) -> Optional[str]:
+    """Apply opt-in campaign bootstrap, otherwise preserve legacy optional seeding."""
+
+    if config.campaign_bootstrap is not None:
+        from .campaign_bootstrap import initialise_campaign
+        return initialise_campaign(config, database)
+
+    for template in config.countries:
+        require_playable_country_name(template.name)
+    for name in config.seed_countries:
+        require_playable_country_name(name)
+    for player_seed in config.seed_players:
+        for name in player_seed.countries:
+            require_playable_country_name(name)
+
+    has_seeds = bool(
+        config.seed_countries
+        or config.seed_players
+        or config.seed_global_variables
+        or (config.registration_password or "").strip()
+    )
+    requires_initialisation = has_seeds and _requires_initialisation(
+        database.snapshot(), config
+    )
 
     if config.resource_caps:
         config_caps = resource_caps_to_dict(config.resource_caps)
@@ -1312,17 +1445,7 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
 
             database.update(caps_mutator)
 
-    has_seeds = bool(
-        config.seed_countries
-        or config.seed_players
-        or config.seed_global_variables
-        or (config.registration_password or "").strip()
-    )
-    if not has_seeds:
-        return
-
-    snapshot = database.snapshot()
-    if not _requires_initialisation(snapshot, config):
+    if not requires_initialisation:
         return
 
     templates = {template.name: template for template in config.countries}
@@ -1342,32 +1465,46 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
                 )
 
         for player_seed in config.seed_players:
+            key = str(player_seed.user_id)
+            is_new = key not in players
             entry = players.setdefault(
-                str(player_seed.user_id), {"user_id": player_seed.user_id}
+                key,
+                {
+                    "user_id": player_seed.user_id,
+                    "countries": [],
+                    "registered": True,
+                    "language": database.default_language,
+                },
             )
             if player_seed.name and not entry.get("name"):
                 entry["name"] = player_seed.name
-            if player_seed.country:
-                if not entry.get("country"):
-                    entry["country"] = player_seed.country
-                country_entry = countries.get(player_seed.country)
-                if country_entry is None:
-                    template = templates.get(player_seed.country)
-                    if template is None:
-                        logger.warning(
-                            "Player seed %s references unknown country '%s'",
-                            player_seed.user_id,
-                            player_seed.country,
+            if is_new:
+                seeded_countries: List[str] = []
+                for player_country in player_seed.countries:
+                    country_entry = countries.get(player_country)
+                    if country_entry is None:
+                        template = templates.get(player_country)
+                        if template is None:
+                            logger.warning(
+                                "Player seed %s references unknown country '%s'",
+                                player_seed.user_id,
+                                player_country,
+                            )
+                            continue
+                        country_entry = country_record_from_template(
+                            template, config.default_modifiers
                         )
-                        continue
-                    country_entry = country_record_from_template(
-                        template, config.default_modifiers
-                    )
-                    countries[player_seed.country] = country_entry
-                players_list = set(country_entry.setdefault("players", []))
-                if player_seed.user_id not in players_list:
-                    players_list.add(player_seed.user_id)
-                    country_entry["players"] = sorted(players_list)
+                        countries[player_country] = country_entry
+                    seeded_countries.append(player_country)
+                entry["countries"] = sorted(set(seeded_countries))
+            else:
+                _validate_seed_player_reservation(entry, player_seed)
+            entry.pop("country", None)
+            entry.setdefault("countries", [])
+            entry["registered"] = True
+            entry.setdefault("language", database.default_language)
+
+        rebuild_reverse_index(data)
 
         globals_data = data.setdefault("global_variables", {})
         seed_meta = data.setdefault("seed_metadata", {})
@@ -1395,4 +1532,11 @@ def initialise_from_config(config: BotConfig, database: Database) -> None:
     database.update(mutator)
 
 
-__all__ = ["Database", "DATA_PATH", "country_record_from_template", "initialise_from_config"]
+__all__ = [
+    "Database",
+    "DATA_PATH",
+    "SeedPlayerOwnershipConflictError",
+    "country_record_from_template",
+    "fresh_country_record",
+    "initialise_from_config",
+]

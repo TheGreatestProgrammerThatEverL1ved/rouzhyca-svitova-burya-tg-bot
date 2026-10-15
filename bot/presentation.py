@@ -1,15 +1,17 @@
 """Localized HTML and text presentation for bot models."""
 from __future__ import annotations
 
-from html import escape
+from .campaign_localization import campaign_text
+
+from html import escape, unescape
 import re
 from typing import Dict, List, Optional
-
-from markdown import markdown as render_markdown
 
 from .domain.campaign_modifiers import MODIFIER_ALIASES, SUPPORTED_MODIFIER_KEYS
 from .i18n import I18nManager, Translator
 from .models import Country, Trade
+from .telegram_markdown import render_markdown_html
+from .player_presentation import manual_marker, country_label, global_label
 from .utils import _format_trade_block, _resolved_resource_emojis, format_resource_label
 
 
@@ -25,21 +27,71 @@ MODIFIER_LABELS = {
     },
     "shipyard_cost_multiplier": {"label": "Shipyard cost multiplier"},
 }
-def render_markdown_html(text: str) -> str:
-    if not text:
-        return ""
-    html = render_markdown(text, extensions=["extra"], output_format="xhtml")
-    html = html.replace("<strong>", "<b>").replace("</strong>", "</b>")
-    html = html.replace("<em>", "<i>").replace("</em>", "</i>")
-    html = html.replace("<pre><code>", "<pre>").replace("</code></pre>", "</pre>")
-    html = re.sub(r"<h[1-6]>(.*?)</h[1-6]>", r"<b>\1</b>", html, flags=re.DOTALL)
-    html = re.sub(r"</?(ul|ol)>", "", html)
-    html = html.replace("<li>", "• ").replace("</li>", "\n")
-    html = html.replace("</p>\n<p>", "\n\n").replace("</p><p>", "\n\n")
-    html = html.replace("<p>", "").replace("</p>", "")
-    html = html.replace("<br />", "\n").replace("<br/>", "\n").replace("<br>", "\n")
-    html = re.sub(r"\n{3,}", "\n\n", html)
-    return html.strip()
+
+
+def paginate_markdown_html(description: str) -> list[str]:
+    """Render untrusted Markdown as bounded, balanced Telegram HTML pages."""
+    if not description:
+        return [""]
+    rendered = render_markdown_html(description)
+    return paginate_html(rendered, limit=1800)
+
+
+def paginate_html(rendered: str, *, limit: int = 3500) -> list[str]:
+    """Split application-generated HTML, reserving space for reopened tags.
+
+    Count UTF-16 units conservatively, including markup, so astral characters
+    and the tags added at page boundaries cannot exceed Telegram's limit.
+    """
+    if not 32 <= limit <= 4096:
+        raise ValueError("HTML page limit must be between 32 and 4096")
+
+    def size(value: str) -> int:
+        return len(value.encode("utf-16-le")) // 2
+
+    def plain_pages() -> list[str]:
+        plain = unescape(re.sub(r"<[^>]*>", "", rendered))
+        pages, page, used = [], "", 0
+        for character in plain:
+            token = escape(character, quote=False)
+            if used + size(token) > limit:
+                pages.append(page)
+                page, used = "", 0
+            page += token
+            used += size(token)
+        return pages + ([page] if page else []) or [""]
+
+    tokens = re.findall(r"<[^>]*>|&(?:#[0-9]+|#x[0-9a-fA-F]+|[A-Za-z]+);|.",
+                        rendered, flags=re.DOTALL)
+    pages = []
+    current = ""
+    used = 0
+    open_tags: list[tuple[str, str]] = []
+    for token in tokens:
+        next_tags = list(open_tags)
+        tag = re.match(r"<(/?)([A-Za-z][A-Za-z0-9]*)\b", token)
+        if tag:
+            name = tag.group(2).lower()
+            if tag.group(1):
+                if next_tags and next_tags[-1][0] == name:
+                    next_tags.pop()
+            elif not token.endswith("/>") and name not in {"br", "hr"}:
+                next_tags.append((name, token))
+        closing = "".join(f"</{name}>" for name, _ in reversed(next_tags))
+        if used + size(token) + size(closing) > limit:
+            pages.append(current + "".join(f"</{name}>" for name, _ in reversed(open_tags)))
+            current = "".join(opening for _, opening in open_tags)
+            used = size(current)
+        if used + size(token) + size(closing) > limit:
+            # An exceptionally long link or deeply nested formatting envelope
+            # cannot fit; retain all visible text in escaped, bounded pages.
+            return plain_pages()
+        current += token
+        used += size(token)
+        open_tags = next_tags
+    if current:
+        pages.append(current)
+    return pages or [""]
 
 
 def modifier_label(modifier: str, translator: Optional[Translator] = None) -> str:
@@ -67,6 +119,7 @@ def describe_country(
     translator: Optional[Translator] = None,
     i18n: Optional[I18nManager] = None,
     language: Optional[str] = None,
+    effective_modifiers: Optional[Dict[str, float]] = None,
 ) -> str:
     if translator is None and i18n is not None:
         translator = i18n.get_translator(language)
@@ -78,56 +131,62 @@ def describe_country(
                 return value
         return default
 
-    def global_label(key: str) -> str:
-        default = key.replace("_", " ").title()
-        if translator:
-            value = translator("global_variables", key)
-            if value != key:
-                return value
-        return default
-
     none_label = label("general", "none", "None")
-    goal_text = escape(country.national_goal) if country.national_goal else none_label
-    description_value = country.description.strip()
+    goal_text = escape(campaign_text(country.national_goal, translator)) if country.national_goal else none_label
+    description_value = campaign_text(country.description, translator).strip()
     description_text = render_markdown_html(description_value) if description_value else none_label
-    resource_lines = [
-        f"{escape(format_resource_label(key, resource_emojis, translator=translator))}: {value}"
-        for key, value in country.all_resources().items()
-    ]
+    resource_lines = []
+    for key, value in country.all_resources().items():
+        if key in {"divisions", "ships"}:
+            exempt = country.cap_exempt.get(key, 0)
+            if exempt:
+                pool_text = label("country", "military_pool_breakdown",
+                                  "{regular} regular + {exempt} cap-exempt")
+                value = f"{value + exempt} ({pool_text.format(regular=value, exempt=exempt)})"
+        resource_lines.append(
+            f"{escape(format_resource_label(key, resource_emojis, translator=translator))}: {value}"
+        )
     disabled_entries = [
         f"{escape(format_resource_label(name, resource_emojis, translator=translator))} (<code>{escape(name)}</code>)"
         for name in sorted(country.disabled_resources)
     ]
     disabled_text = ", ".join(disabled_entries) if disabled_entries else none_label
-    static_modifiers = {}
-    for key in SUPPORTED_MODIFIER_KEYS:
-        if key in country.modifiers:
-            static_modifiers[key] = country.modifiers[key]
-        elif (
-            key == "factory_production"
-            and "income_multiplier" in country.modifiers
-        ):
-            static_modifiers[key] = country.modifiers["income_multiplier"]
-    modifiers = (
-        "\n".join(
-            f"<b>{modifier_label(key, translator)}</b>: x{value}"
-            for key, value in static_modifiers.items()
-        )
-        or none_label
+    values = effective_modifiers if effective_modifiers is not None else {
+        key: country.modifiers.get(key, country.modifiers.get("income_multiplier", 1)
+                                   if key == "factory_production" else 1)
+        for key in SUPPORTED_MODIFIER_KEYS
+    }
+    modifiers = "\n".join(
+        f"<b>{escape(modifier_label(key, translator))}</b>: ×{value:g}"
+        for key, value in values.items() if value != 1
     )
+    modifier_section = (f"<b>{label('country', 'modifiers_heading', 'Modifiers')}</b>:\n{modifiers}\n\n"
+                        if modifiers else "")
     globals_text = "\n".join(
-        f"{escape(global_label(key))}: {value}" for key, value in global_vars.items()
+        f"{escape(global_label(key, translator) if translator else key.replace('_', ' ').title())}: {value}"
+        for key, value in global_vars.items()
     )
+    spirits_text = ""
+    if country.active_spirits:
+        visible = country.active_spirits[:3]
+        names = "\n".join(f"• {escape(campaign_text(spirit.name, translator)[:30])}{manual_marker({'manual_action': spirit.manual_action})}" for spirit in visible)
+        if len(country.active_spirits) > len(visible):
+            names += f"\n• +{len(country.active_spirits) - len(visible)}"
+        spirits_text = (f"\n\n<b>{escape(label('country_view', 'spirits_heading', 'National Spirits'))}</b>:\n"
+                        f"{names}")
     return (
-        f"{country.flag} <b>{country.name}</b>\n\n"
+        f"{escape(country.flag)} <b>{escape(country_label(country.name, {}, translator, flag=False) if translator else country.name)}</b>\n\n"
         f"<b>{label('country', 'national_goal_heading', 'National Goal')}</b>: {goal_text}\n\n"
         f"<b>{label('country', 'description_heading', 'Description')}</b>:\n{description_text}\n\n"
+        f"<b>{label('country', 'trade_access', 'Trade access')}</b>: "
+        f"{label('country', 'trade_allowed' if country.can_trade else 'trade_blocked', 'Allowed' if country.can_trade else 'Blocked')}\n\n"
         f"<b>{label('country', 'resources_heading', 'Resources')}</b>:\n"
         + "\n".join(resource_lines)
         + "\n\n"
         f"<b>{label('country', 'disabled_resources_heading', 'Disabled Resources')}</b>: {disabled_text}\n\n"
-        f"<b>{label('country', 'modifiers_heading', 'Modifiers')}</b>:\n{modifiers}\n\n"
+        f"{modifier_section}"
         f"<b>{label('country', 'global_variables_heading', 'Global Variables')}</b>:\n{globals_text}"
+        f"{spirits_text}"
     )
 
 
@@ -172,9 +231,9 @@ def format_trade_summary(
         "countries_line",
         "{from_flag} {from_country} ⇄ {to_flag} {to_country}",
         from_flag=country_flags.get(trade.from_country, "🏳️"),
-        from_country=trade.from_country,
+        from_country=campaign_text(trade.from_country, translator),
         to_flag=country_flags.get(trade.to_country, "🏳️"),
-        to_country=trade.to_country,
+        to_country=campaign_text(trade.to_country, translator),
     )
     header = f"{trade_title}\n{countries_line}\n{type_line}"
     offer_sections = [
@@ -202,7 +261,7 @@ def format_trade_summary(
         ]
         if not entries:
             entries.append(no_players_label)
-        signature_lines.append(f"{country_flags.get(country, '🏳️')} {country}: " + ", ".join(entries))
+        signature_lines.append(f"{country_flags.get(country, '🏳️')} {campaign_text(country, translator)}: " + ", ".join(entries))
 
     body = "\n\n".join(offer_sections)
     signature_text = "\n".join(signature_lines)

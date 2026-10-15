@@ -9,9 +9,11 @@ from telegram.constants import ParseMode
 
 from ..config import BotConfig
 from ..database import Database
+from ..domain.wt_rules import global_values
 from ..i18n import Translator
 from ..models import DEFAULT_TRADABLE_RESOURCES
 from ..utils import format_resource_label
+from ..player_presentation import global_label
 from .admin_common import (
     _admin_state,
     _admin_translator,
@@ -42,6 +44,8 @@ def _build_global_variable_keyboard(
     _reset_keyboard_tokens(state, namespace)
     if values:
         for name in sorted(values.keys()):
+            if name == "move_number":
+                continue
             value = values[name]
             display = _format_global_variable_value(value, translate)
             token = _register_keyboard_token(state, namespace, name, prefix="g")
@@ -50,7 +54,7 @@ def _build_global_variable_keyboard(
                     "admin_globals",
                     "variable_button",
                     default=f"{name} ({display})",
-                    name=name,
+                    name=global_label(name, translate),
                     value=display,
                 )
                 if translate
@@ -110,12 +114,12 @@ def _global_variable_overview(
             translate(
                 "admin_globals",
                 "highlight",
-                default=f"<i>{escape(name)}</i> set to {value_html}.",
-                name=escape(name),
+                default=f"<i>{escape(global_label(name, translate) if translate else name)}</i> set to {value_html}.",
+                name=escape(global_label(name, translate) if translate else name),
                 value=value_html,
             )
             if translate
-            else f"<i>{escape(name)}</i> set to {value_html}."
+            else f"<i>{escape(global_label(name, translate) if translate else name)}</i> set to {value_html}."
         )
         lines.append(highlight_line)
         lines.append("")
@@ -128,12 +132,12 @@ def _global_variable_overview(
                 translate(
                     "admin_globals",
                     "variable_entry",
-                    default=f"• <code>{escape(name)}</code>: {value_html}",
-                    name=escape(name),
+                    default=f"• <code>{escape(global_label(name, translate) if translate else name)}</code>: {value_html}",
+                    name=escape(global_label(name, translate) if translate else name),
                     value=value_html,
                 )
                 if translate
-                else f"• <code>{escape(name)}</code>: {value_html}"
+                else f"• <code>{escape(global_label(name, translate) if translate else name)}</code>: {value_html}"
             )
             lines.append(entry)
     else:
@@ -319,7 +323,7 @@ async def _render_global_variable_menu(
     highlight: Optional[Tuple[str, Any]] = None,
 ) -> None:
     snapshot = db.snapshot()
-    values = snapshot.get("global_variables", {})
+    values = global_values(snapshot)
     translate = state.get("translator")
     if translate is None:
         user_id = state.get("user_id")
@@ -468,6 +472,11 @@ async def _admin_global_variables(
     if params[0] == "select" and len(params) > 1:
         token = params[1]
         variable = _resolve_keyboard_token(context, "admin:globals:select", token)
+        if variable == "move_number":
+            await query.answer(translate("admin_globals", "protected_move_number",
+                                         default="Use Admin Next Move to advance the move number."),
+                               show_alert=True)
+            return
         if not variable:
             await query.answer(
                 translate(
@@ -479,7 +488,7 @@ async def _admin_global_variables(
             )
             return
         snapshot = db.snapshot()
-        values = snapshot.get("global_variables", {})
+        values = global_values(snapshot)
         current_value = values.get(variable)
         if current_value is not None:
             display_value = _format_global_variable_value(current_value, translate)
@@ -488,18 +497,18 @@ async def _admin_global_variables(
                 "admin_globals",
                 "set_value_existing",
                 default=(
-                    f"Set the value for <b>{escape(variable)}</b> "
+                    f"Set the value for <b>{escape(global_label(variable, translate))}</b> "
                     f"(current: {value_html})."
                 ),
-                name=escape(variable),
+                name=escape(global_label(variable, translate)),
                 value=value_html,
             )
         else:
             header = translate(
                 "admin_globals",
                 "set_value_new",
-                default=f"Set the value for new variable <b>{escape(variable)}</b>.",
-                name=escape(variable),
+                default=f"Set the value for new variable <b>{escape(global_label(variable, translate))}</b>.",
+                name=escape(global_label(variable, translate)),
             )
         state.update(
             {
@@ -606,6 +615,11 @@ async def _admin_global_variables(
 
     if params[0] == "value":
         variable = state.get("variable")
+        if variable == "move_number":
+            await query.answer(translate("admin_globals", "protected_move_number",
+                                         default="Use Admin Next Move to advance the move number."),
+                               show_alert=True)
+            return
         if not variable:
             await query.answer(
                 translate(
@@ -656,7 +670,19 @@ async def _admin_global_variables(
     if params[0] == "delete":
         variable = state.get("variable")
         if variable:
-            db.delete_global(variable)
+            if variable == "move_number":
+                await query.answer(translate("admin_globals", "protected_move_number",
+                                             default="Use Admin Next Move to advance the move number."),
+                                   show_alert=True)
+                return
+            try:
+                db.delete_global(variable)
+            except ValueError:
+                await query.answer(translate("admin_globals",
+                                             "protected_world_war" if variable == "world_war" else "protected_tension",
+                                             default="This variable cannot be deleted."),
+                                   show_alert=True)
+                return
             highlight = (variable, translate("general", "none", default="None"))
             state.pop("variable", None)
             state.pop("input_header", None)
@@ -702,6 +728,11 @@ async def _handle_global_variable_name_input(
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
     name = name_text.strip()
+    if name == "move_number":
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_globals", "protected_move_number",
+                                                    default="Use Admin Next Move to advance the move number."))
+        return
     if not name:
         if user_message is not None:
             await user_message.reply_text(
@@ -726,7 +757,7 @@ async def _handle_global_variable_name_input(
         return
 
     snapshot = db.snapshot()
-    current_value = snapshot.get("global_variables", {}).get(name)
+    current_value = global_values(snapshot).get(name)
     if current_value is not None:
         display_value = _format_global_variable_value(current_value, translate)
         value_html = f"<code>{escape(display_value)}</code>"
@@ -734,17 +765,17 @@ async def _handle_global_variable_name_input(
             "admin_globals",
             "set_value_existing",
             default=(
-                f"Set the value for <b>{escape(name)}</b> (current: {value_html})."
+                f"Set the value for <b>{escape(global_label(name, translate) if translate else name)}</b> (current: {value_html})."
             ),
-            name=escape(name),
+            name=escape(global_label(name, translate) if translate else name),
             value=value_html,
         )
     else:
         header = translate(
             "admin_globals",
             "set_value_new",
-            default=f"Set the value for new variable <b>{escape(name)}</b>.",
-            name=escape(name),
+            default=f"Set the value for new variable <b>{escape(global_label(name, translate) if translate else name)}</b>.",
+            name=escape(global_label(name, translate) if translate else name),
         )
     state.update(
         {
@@ -784,6 +815,15 @@ async def _apply_global_variable_value(
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
     variable = state.get("variable")
+    if variable == "move_number":
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_globals", "protected_move_number",
+                                                    default="Use Admin Next Move to advance the move number."))
+        state.update({"flow": "global_variables", "stage": "list"})
+        state.pop("variable", None)
+        _clear_awaiting_input(context)
+        await _render_global_variable_menu(context, state, db)
+        return
     if not variable:
         if user_message is not None:
             await user_message.reply_text(
@@ -798,7 +838,7 @@ async def _apply_global_variable_value(
         return
 
     snapshot = db.snapshot()
-    was_existing = variable in snapshot.get("global_variables", {})
+    was_existing = variable in global_values(snapshot)
     if not value_text.strip():
         if user_message is not None:
             await user_message.reply_text(
@@ -823,7 +863,25 @@ async def _apply_global_variable_value(
         return
 
     parsed_value = _parse_global_value(value_text)
-    db.update_global({variable: parsed_value})
+    if variable == "tension" and type(parsed_value) is not int:
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_globals", "integer_tension",
+                                                    default="World Tension must be an integer."))
+        return
+    from ..application.admin_globals import AdminGlobalService
+    if variable == "world_war" and (type(parsed_value) is not int or parsed_value not in (0, 1)):
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_globals", "binary_world_war",
+                                                    default="World War must be 0 or 1."))
+        return
+    try:
+        AdminGlobalService(db, config=context.application.bot_data.get("config")).set_value(
+            variable, parsed_value,
+            actor_id=getattr(getattr(user_message, "from_user", None), "id", None))
+    except (PermissionError, ValueError):
+        if user_message is not None:
+            await user_message.reply_text(translate("admin_globals", "selection_expired"))
+        return
     highlight = (variable, parsed_value)
     display_value = _format_global_variable_value(parsed_value, translate)
     value_html = f"<code>{escape(display_value)}</code>"
@@ -831,9 +889,9 @@ async def _apply_global_variable_value(
         "admin_globals",
         "value_updated",
         default=(
-            f"Global variable <b>{escape(variable)}</b> set to {value_html}."
+            f"Global variable <b>{escape(global_label(variable, translate))}</b> set to {value_html}."
         ),
-        name=escape(variable),
+        name=escape(global_label(variable, translate)),
         value=value_html,
     )
     if user_message is not None:
@@ -880,7 +938,7 @@ async def _apply_global_variable_value(
                 "admin_globals",
                 "set_localized_prompt",
                 default="Set a localized name for <b>{name}</b>?",
-                name=escape(variable),
+                name=escape(global_label(variable, translate)),
             ),
             parse_mode=ParseMode.HTML,
             reply_markup=localize_keyboard,

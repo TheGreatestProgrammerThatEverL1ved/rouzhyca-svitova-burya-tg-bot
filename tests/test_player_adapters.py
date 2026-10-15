@@ -146,7 +146,7 @@ async def test_player_decision_selection_and_clearing_through_adapter(tmp_path):
         {
             "name": "Alpha",
             "flag": "🏳️",
-            "players": [1],
+                "players": [],
             "resources": {"money": 10},
             "extra_resources": {},
             "disabled_resources": [],
@@ -174,6 +174,8 @@ async def test_player_decision_selection_and_clearing_through_adapter(tmp_path):
         config,
         db,
         country_view=country_view,
+        country_name="Alpha",
+        flow_token="test-flow",
     )
     assert db.snapshot()["control_decision_choices"]["Alpha"]["number"] == 1
 
@@ -184,6 +186,8 @@ async def test_player_decision_selection_and_clearing_through_adapter(tmp_path):
         config,
         db,
         country_view=country_view,
+        country_name="Alpha",
+        flow_token="test-flow",
     )
     assert "Alpha" not in db.snapshot().get("control_decision_choices", {})
 
@@ -198,7 +202,7 @@ async def test_trade_draft_signing_execution_expiry_and_navigation(tmp_path, mon
             {
                 "name": name,
                 "flag": "🏳️",
-                "players": [player_id],
+                "players": [],
                 "resources": {"money": money},
                 "extra_resources": {},
                 "disabled_resources": [],
@@ -222,7 +226,11 @@ async def test_trade_draft_signing_execution_expiry_and_navigation(tmp_path, mon
 
     origin_query = query()
     await trades.handle_trade_actions(
-        origin_query, ["target", "Bravo"], context, config, db
+        origin_query, ["start"], context, config, db
+    )
+    target_callback = origin_query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard[0][0].callback_data
+    await trades.handle_trade_actions(
+        origin_query, target_callback.split(":")[1:], context, config, db
     )
     await trades.handle_trade_actions(
         origin_query, ["resource", "from", "money"], context, config, db
@@ -249,9 +257,9 @@ async def test_trade_draft_signing_execution_expiry_and_navigation(tmp_path, mon
 
     first_query = query(1)
     second_query = query(2)
-    await trades.toggle_trade_signature(first_query, context, config, db, trade_id)
+    await trades.set_trade_signature(first_query, context, config, db, trade_id, signed=True)
     assert db.snapshot()["trades"][trade_id]["signatures"]["Alpha"]["1"] is True
-    await trades.toggle_trade_signature(second_query, context, config, db, trade_id)
+    await trades.set_trade_signature(second_query, context, config, db, trade_id, signed=True)
     assert trade_id not in db.snapshot()["trades"]
     assert db.snapshot()["countries"]["Alpha"]["resources"]["money"] == 6
     assert db.snapshot()["countries"]["Bravo"]["resources"]["money"] == 4
@@ -266,6 +274,7 @@ async def test_trade_draft_signing_execution_expiry_and_navigation(tmp_path, mon
     )
     expiring.notifications.append({"chat_id": 1, "message_id": 999})
     db.upsert_trade(expiring.trade_id, trades.trade_to_record(expiring))
+    db.commit(lambda state: state["trades"][expiring.trade_id].update(expires_at=0))
     edits_before_expiry = context.bot.edit_message_text.await_count
     timeout_context = SimpleNamespace(
         application=context.application,

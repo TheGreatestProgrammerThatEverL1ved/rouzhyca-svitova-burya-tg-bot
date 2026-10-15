@@ -129,10 +129,16 @@ def test_trade_from_record_full_and_partial() -> None:
     assert before <= trade_partial.expires_at <= after
 
 
-def test_player_country_found_and_not_found() -> None:
-    helper = getattr(utils_module, "player_country")
+def test_player_countries_found_and_not_found() -> None:
+    helper = getattr(utils_module, "player_countries")
 
-    snapshot = {"players": {"1": {"country": "Arcadia"}}}
-    assert helper(snapshot, 1) == "Arcadia"
-    assert helper(snapshot, 2) is None
-    assert helper({}, 1) is None
+    snapshot = {
+        "players": {
+            "1": {"countries": ["Arcadia"], "registered": True}
+        }
+    }
+    assert helper(snapshot, 1) == ("Arcadia",)
+    snapshot["players"]["1"]["countries"] = ["Arcadia", "Borealis"]
+    assert helper(snapshot, 1) == ("Arcadia", "Borealis")
+    assert helper(snapshot, 2) == ()
+    assert helper({}, 1) == ()

@@ -347,6 +347,19 @@ def test_apply_resource_adjustment_notifies_single_country(tmp_path):
     assert event["target_country"] == country_name
     assert event["resources_after"]["money"] == 15
     assert event["metadata"]["resource"] == "money"
+    facts = list(db.snapshot()["event_facts"].values())
+    assert len(facts) == 1
+    assert facts[0]["source"]["kind"] == "admin_resource"
+    assert facts[0]["move"] == 1
+    assert facts[0]["payload"]["requested_delta"] == facts[0]["payload"]["applied_delta"] == 5
+
+    context.bot.send_message = AsyncMock(side_effect=OSError("transport failed"))
+    state = admin_common._admin_state(context)
+    state.update({"resource": "money", "scope": "single", "mode": "give",
+                  "country": country_name})
+    asyncio.run(admin_countries._apply_resource_adjustment(context, config, db, 1))
+    assert db.snapshot()["countries"][country_name]["resources"]["money"] == 16
+    assert len(db.snapshot()["event_facts"]) == 2
 
 
 def test_admin_resource_adjust_caps_keep_extras_separate(tmp_path):
@@ -375,6 +388,26 @@ def test_admin_resource_adjust_caps_keep_extras_separate(tmp_path):
     assert "steel" in country["resources"]
     assert "money" not in country["extra_resources"]
     assert "steel" not in country["extra_resources"]
+
+
+def test_extra_resource_editor_uses_source_aware_application_write(tmp_path):
+    config = _config()
+    db = main.Database(path=tmp_path / "db.json")
+    _seed_country(db, config, extra_resources={"gems": 2})
+    context = _context(config)
+    admin_common._admin_state(context)["country"] = "Testland"
+
+    asyncio.run(admin_countries._apply_extra_resources(
+        context, config, db, "gems 5, uranium 3, gems 4"))
+
+    assert db.snapshot()["countries"]["Testland"]["extra_resources"] == {
+        "gems": 4, "uranium": 3}
+    facts = list(db.snapshot()["event_facts"].values())
+    assert len(facts) == 2
+    assert len({fact["cause_id"] for fact in facts}) == 1
+    assert {(fact["payload"]["resource"], fact["payload"]["requested_delta"])
+            for fact in facts} == {("gems", 2), ("uranium", 3)}
+    assert not any(fact["kind"] == "construction_completed" for fact in facts)
 
 
 def test_apply_resource_adjustment_notifies_global_players(tmp_path):
@@ -428,6 +461,11 @@ def test_apply_resource_adjustment_notifies_global_players(tmp_path):
     for event in events:
         assert event["metadata"]["resource"] == "steel"
         assert event["resources_after"]["steel"] == 3
+    facts = list(db.snapshot()["event_facts"].values())
+    assert len(facts) == 2
+    assert {fact["country"] for fact in facts} == {first_country, second_country}
+    assert len({fact["cause_id"] for fact in facts}) == 1
+    assert all(fact["payload"]["requested_delta"] == -2 for fact in facts)
 
 
 def test_global_adjustment_uses_one_post_adjustment_cap_snapshot(tmp_path):

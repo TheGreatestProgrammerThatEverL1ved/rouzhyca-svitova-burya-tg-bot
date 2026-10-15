@@ -1,4 +1,5 @@
 import importlib
+import json
 import os
 import sys
 from pathlib import Path
@@ -21,6 +22,8 @@ telegram_common = importlib.import_module("bot.telegram.common")
 
 Database = database_module.Database
 BotConfig = config_module.BotConfig
+CountryConfig = config_module.CountryConfig
+PlayerSeed = config_module.PlayerSeed
 I18nManager = i18n_module.I18nManager
 
 
@@ -162,6 +165,67 @@ async def test_password_registers_on_correct_token(db, config, translate):
     assert player and player.get("user_id") == update.effective_user.id
     expected = translate("registration", "success")
     assert expected in message.replies[-1]["text"]
+
+
+@pytest.mark.anyio("asyncio")
+async def test_reverse_only_reservation_still_requires_password(tmp_path, config):
+    path = tmp_path / "database.json"
+    path.write_text(
+        json.dumps(
+            {
+                "countries": {"Reserved": {"name": "Reserved", "players": [1]}},
+                "players": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    database = Database(path=path, remote_mirror=None)
+    message = DummyMessage()
+    update = _make_update(message=message)
+    context = _make_context(config, database)
+
+    await main.start(update, context)  # type: ignore[attr-defined]
+
+    assert database.is_player_registered(1) is False
+    assert "/password" in message.replies[-1]["text"]
+
+    context.args = ["Secret"]
+    await main.password(update, context)  # type: ignore[attr-defined]
+
+    assert database.is_player_registered(1) is True
+    assert database.get_player_countries(1) == ["Reserved"]
+
+
+@pytest.mark.anyio("asyncio")
+async def test_configured_seed_reservation_opens_registered_start_flow(tmp_path):
+    path = tmp_path / "database.json"
+    path.write_text(
+        json.dumps(
+            {
+                "countries": {"Reserved": {"name": "Reserved", "players": [1]}},
+                "players": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    database = Database(path=path, remote_mirror=None)
+    config = BotConfig(
+        bot_token="token",
+        registration_password="Secret",
+        countries=[CountryConfig(name="Reserved", flag="", resources={})],
+        seed_players=[PlayerSeed(user_id=1, name="Seeded", country="Reserved")],
+    )
+    database_module.initialise_from_config(config, database)
+    message = DummyMessage()
+    update = _make_update(message=message)
+    context = _make_context(config, database)
+
+    await main.start(update, context)  # type: ignore[attr-defined]
+
+    assert database.is_player_registered(1) is True
+    assert database.get_player_countries(1) == ["Reserved"]
+    assert "/password" not in message.replies[-1]["text"]
+    assert message.replies[-1]["kwargs"].get("reply_markup") is not None
 
 
 @pytest.mark.anyio("asyncio")

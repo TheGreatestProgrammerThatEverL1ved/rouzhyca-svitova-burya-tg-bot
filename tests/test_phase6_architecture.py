@@ -68,7 +68,7 @@ def test_main_and_diagnostics_import_without_a_composition_cycle():
     assert completed.returncode == 0, completed.stderr
 
 
-def test_callback_data_expression_inventory_is_unchanged():
+def test_callback_data_expression_inventory():
     expressions = []
     for path in sorted(BOT_ROOT.rglob("*.py")):
         tree = _python_tree(path)
@@ -83,8 +83,10 @@ def test_callback_data_expression_inventory_is_unchanged():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    assert len(expressions) == 271
-    assert fingerprint == "c5a9ea211906c1501425186b92973716e8bc5000c5ea296fb19a86f3fe58ad15"
+    # Includes shared three-mode controls/Help and token-bound database deletion.
+    # Routed mode tests validate every emitted switch/confirmation in EN and UK.
+    assert len(expressions) == 377
+    assert fingerprint == "3bf027d4e80add31562b87a12227156f003abd00e53d1f58cbace5477aaadd6a"
 
 
 def test_domain_and_application_remain_telegram_independent():
@@ -141,11 +143,11 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
         "campaign_effects", "campaign_modifiers", "check_country",
         "control_decisions", "countries_table",
         "country_description", "create_country", "deals", "disabled_resources",
-        "edit_texts", "extra_resources", "give_all", "give_resources", "globals",
+        "edit_texts", "extra_resources", "give_all", "give_resources", "globals", "group",
         "i18n", "modifiers", "national_goal", "next_move", "noop", "panel",
         "remove_country", "remove_player", "resource_adjust", "resource_caps",
-        "take_all", "take_resources",
-        "tradable_resources", "wars",
+        "take_all", "take_resources", "wt_rules",
+            "tradable_resources", "trade_access", "triggers", "spirits", "spirit_pick", "wars",
     }
 
     sysadmin_commands = _routed_commands(
@@ -154,5 +156,5 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
     assert sysadmin_commands == {
         "", "announcement", "app_logs", "assign_roles", "change_password",
         "database", "database_delete", "database_upload", "env", "i18n",
-        "logs", "panel", "password_required", "self_test",
+        "logs", "panel", "password_required", "self_test", "test_mode", "showcase_mode",
     }

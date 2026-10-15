@@ -33,7 +33,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from bot.application.countries import CountryService
 from bot.application.moves import MoveService
 from bot.application.trades import TradeService
-from bot.database import DEFAULT_DB, Database
+from bot.database import DEFAULT_DB, Database, fresh_country_record
 from bot.domain.campaign_effects import apply_scheduled_effects
 from bot.domain.campaign_modifiers import (
     SUPPORTED_MODIFIER_KEYS,
@@ -152,14 +152,16 @@ def build_scenario(name: str, country_count: int, player_count: int) -> Scenario
         country = country_names[index % country_count]
         players_by_country[country].append(player_id)
         state["players"][str(player_id)] = {
-            "country": country,
+            "user_id": player_id,
+            "countries": [country],
+            "registered": True,
             "name": f"Player {index:02d}",
             "language": "uk" if index % 2 == 0 else "en",
         }
 
     for index, country in enumerate(country_names):
         next_country = country_names[(index + 1) % country_count]
-        state["countries"][country] = {
+        state["countries"][country] = fresh_country_record({
             "name": country,
             "flag": "🏳️",
             "resources": {
@@ -192,15 +194,17 @@ def build_scenario(name: str, country_count: int, player_count: int) -> Scenario
                 {
                     "id": "oil-contract",
                     "label": "Oil contract",
-                    "resource": "oil",
-                    "price_per_unit": 12,
+                    "inputs": {"money": 12},
+                    "outputs": {"oil": 1},
+                    "revision": 1,
                     "max_per_move": 30,
                 },
                 {
                     "id": "uranium-contract",
                     "label": "Uranium contract",
-                    "resource": "uranium",
-                    "price_per_unit": 45,
+                    "inputs": {"money": 45},
+                    "outputs": {"uranium": 1},
+                    "revision": 1,
                     "max_per_move": 5,
                 },
             ],
@@ -209,7 +213,7 @@ def build_scenario(name: str, country_count: int, player_count: int) -> Scenario
                 f"**{country}** is an industrial state with a mixed economy.\n\n"
                 "- Maintain resource reserves\n- Support coalition partners"
             ),
-        }
+        })
         state["control_decisions"][country] = [
             {
                 "number": 1,
@@ -343,9 +347,12 @@ def build_scenario(name: str, country_count: int, player_count: int) -> Scenario
     for index in range(war_count):
         country_a = country_names[index]
         country_b = country_names[-(index + 1)]
-        key = "|".join(sorted((country_a, country_b)))
+        key = f"war {index}"
         state["wars"][key] = {
+            "id": key,
             "countries": sorted((country_a, country_b)),
+            "started_move": 3,
+            "ended_move": 5 if index % 4 == 0 else None,
             "started_at": 1_700_000_000.0 + index,
             "ended_at": None if index % 4 else 1_700_000_500.0 + index,
             "started_by": 900_001,
@@ -355,6 +362,7 @@ def build_scenario(name: str, country_count: int, player_count: int) -> Scenario
             "end_reason": "moderated" if index % 4 == 0 else None,
             "end_metadata": {},
         }
+    state["sequence"]["war_id"] = war_count
 
     return Scenario(
         name=name,
@@ -513,7 +521,8 @@ def benchmark_scenario(scenario: Scenario, directory: Path, quick: bool) -> list
             scenario.name,
             "move_service_progress_commit",
             lambda: _database_from_state(database_path, state),
-            lambda prepared: MoveService(prepared).progress(caps=CAPS),
+            lambda prepared: MoveService(prepared).progress(
+                caps=CAPS, expected_move=state["global_variables"]["move_number"]),
             warmups=medium_warmups,
             iterations=io_iterations,
         ),
@@ -701,7 +710,8 @@ def persistence_counts(state: dict[str, Any], directory: Path) -> dict[str, dict
     names = list(state["countries"])
     trade = _trade_for_state(state)
     operations: dict[str, Callable[[Database], Any]] = {
-        "move_service_progress": lambda database: MoveService(database).progress(caps=CAPS),
+        "move_service_progress": lambda database: MoveService(database).progress(
+            caps=CAPS, expected_move=state["global_variables"]["move_number"]),
         "global_resource_adjustment": _global_adjustment,
         "trade_execute": lambda database: TradeService(database).execute(trade, caps=CAPS),
         "building_purchase": lambda database: CountryService(database).purchase_building(

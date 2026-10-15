@@ -17,6 +17,7 @@ PRODUCTION_PATHS = (
     PROJECT_ROOT / "bot" / "main.py",
     PROJECT_ROOT / "bot" / "keyboards.py",
     PROJECT_ROOT / "bot" / "presentation.py",
+    PROJECT_ROOT / "bot" / "player_presentation.py",
     PROJECT_ROOT / "bot" / "utils.py",
     *sorted((PROJECT_ROOT / "bot" / "telegram").glob("*.py")),
 )
@@ -35,13 +36,18 @@ TRANSLATOR_CALL_NAMES = {
 FIXED_WRAPPER_CONTEXTS = {
     "admin_campaign_effects.py": "campaign_effects",
     "admin_campaign_modifiers.py": "campaign_modifiers",
+    "admin_triggers.py": "triggers",
+    "admin_spirits.py": "spirits",
 }
 IGNORED_DYNAMIC_WRAPPERS = {
+    ("bot/player_presentation.py", "tr"),
     ("bot/keyboards.py", "_resolve_text"),
     ("bot/presentation.py", "label"),
     ("bot/presentation.py", "translate"),
     ("bot/telegram/admin_campaign_effects.py", "_tr"),
     ("bot/telegram/admin_campaign_modifiers.py", "_tr"),
+    ("bot/telegram/admin_triggers.py", "_tr"),
+    ("bot/telegram/admin_spirits.py", "_tr"),
     ("bot/telegram/admin_countries.py", "_translate"),
     ("bot/telegram/common.py", "translate"),
     ("bot/telegram/trades.py", "_resolve"),
@@ -50,6 +56,89 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/telegram/sysadmin_test_mode.py", "active_mode_text", "database_modes"): {
+        "normal", "testing", "showcase",
+    },
+    ("bot/telegram/sysadmin_test_mode.py", "show_test_mode", "database_modes"): {
+        "switch_normal", "switch_testing", "switch_showcase",
+    },
+    **{("bot/telegram/sysadmin_test_mode.py", "_sandbox_text", section): {
+        "status_on", "status_off", "guidance", "reset", "confirm_reset", "reset_done",
+    } for section in ("test_mode", "showcase_mode")},
+    ("bot/telegram/resolution_notifications.py", "notification_html", "resolution"): {
+        "action_choice", "action_country_approval", "action_admin_approval",
+    },
+    ("bot/player_presentation.py", "player_condition_text", "trade_summary"): {"type_standard", "type_peace"},
+    ("bot/telegram/sysadmin_test_mode.py", "handle_test_mode", "test_mode"): {
+        "confirm_testing", "confirm_normal",
+    },
+    ("bot/keyboards.py", "admin_panel_keyboard", "admin_panel"): {
+        "group_countries", "group_economy", "group_mechanics", "group_world", "group_communication",
+    },
+    ("bot/keyboards.py", "admin_group_keyboard", "admin_panel"): {
+        "create_country", "remove_country", "add_player", "remove_player", "countries_table",
+        "check_country", "national_goal", "country_description", "give_resources", "take_resources",
+        "give_all", "take_all", "extra_resources", "disable_resources", "country_modifiers", "resource_caps",
+        "country_deals", "tradable_resources", "trade_access", "control_decisions", "spirits", "triggers",
+        "campaign_effects", "campaign_modifiers", "wars", "global_variables", "wt_rules", "announcement", "edit_texts",
+    },
+    ("bot/telegram/admin_router.py", "handle_admin_actions", "admin_panel"): {
+        "group_countries", "group_economy", "group_mechanics", "group_world", "group_communication",
+    },
+    ("bot/telegram/admin_country_caps.py", "_tr", "admin_resource_caps"): {
+        "country_prompt", "country_heading", "country_defaults", "country_overrides",
+        "country_global", "country_effective", "list_empty", "list_add_button",
+        "button_set_min", "button_set_max", "button_clear_min", "button_clear_max",
+        "detail_remove_button", "alerts.selection_expired", "inputs.add_header",
+        "inputs.set_min_header", "inputs.set_max_header", "country_updated",
+        "country_invalid_bounds", "country_save_failed", "inputs.invalid_resource_name",
+    },
+    ("bot/telegram/admin_wt_rules.py", "handle_admin_wt_rules", "wt_rules"): {
+        "active", "inactive", "political_25", "political_75", "political_100",
+    },
+    ("bot/telegram/country.py", "_process_country_deal_purchase", "country_deals"): {
+        "deal_stale", "bundle_capped",
+    },
+    ("bot/telegram/admin_spirits.py", "_reference_text", "spirits"): {
+        "reference_trigger_definition", "reference_trigger_occurrence",
+        "reference_resolution", "reference_scheduled_effect",
+        "reference_campaign_modifier",
+    },
+    ("bot/telegram/admin_spirits.py", "_button", "spirits"): {
+        "choose_country_button", "all_countries_button", "help", "new",
+        "edit_name", "edit_description", "append_description", "view_description",
+        "view_reference", "edit_modifiers", "save", "activate",
+        "deactivate", "delete", "confirm_delete", "back_to_editor",
+    },
+    ("bot/telegram/admin_spirits.py", "_prompt", "spirits"): {
+        "prompt_name", "prompt_description", "prompt_append", "prompt_modifier",
+    },
+    ("bot/telegram/admin_spirits.py", "handle_admin_spirits", "spirits"): {
+        "created", "updated", "unchanged", "stale_revision", "referenced",
+        "id_reserved", "not_found", "unauthorized",
+    },
+    ("bot/telegram/admin_triggers.py", "_selector", "triggers"): {
+        "select_source_country", "select_source_decision", "select_stage_country",
+    },
+    ("bot/telegram/admin_triggers.py", "_prompt", "triggers"): {
+        "prompt_name", "prompt_delay", "prompt_source", "prompt_conditions", "prompt_effects",
+        "prompt_title", "prompt_description", "prompt_option_label",
+        "prompt_option_effects", "prompt_bound_value",
+    },
+    ("bot/telegram/admin_triggers.py", "handle_admin_triggers", "triggers"): {
+        "initialize_initialized", "initialize_already_initialized",
+        "initialize_stale", "initialize_unauthorized",
+    },
+    ("bot/telegram/admin_primitives.py", "_label", "admin_primitives"): {
+        "acting", "target_binding", "move_current", "move_source",
+        "move_since_source", "and", "or", "not", "at_war", "with",
+        "uses", "used_in", "used", "not_used", "set", "add",
+        "spirit", "spirit_active", "spirit_inactive",
+        "activate_spirit", "deactivate_spirit",
+    },
+    ("bot/telegram/trades.py", "set_trade_signature", "trade_errors"): {
+        "not_part_of_trade", "missing_country", "stale_electorate",
+    },
     ("bot/keyboards.py", "status_icon", "control_decisions"): {
         "status_available",
         "status_selected",
@@ -185,7 +274,8 @@ DYNAMIC_KEYS_BY_SLOT = {
     },
 }
 OPEN_ENDED_DYNAMIC_SLOTS = {
-    ("bot/presentation.py", "global_label", "global_variables"),
+    ("bot/player_presentation.py", "global_label", "global_variables"),
+    ("bot/player_presentation.py", "country_label", "countries"),
     (
         "bot/telegram/common.py",
         "_localize_condition_resource_name",
@@ -362,6 +452,9 @@ def test_locale_json_and_en_uk_contract() -> None:
         if _format_fields(en[key]) != _format_fields(uk[key])
     }
     assert mismatches == {}
+    default_option_keys = {"option_yes", "option_no", "option_accept", "option_decline", "new_option"}
+    assert default_option_keys <= _load_locale("en")["triggers"].keys()
+    assert default_option_keys <= _load_locale("uk")["triggers"].keys()
 
 
 def test_production_translation_keys_exist_in_both_languages() -> None:
@@ -462,3 +555,55 @@ def test_no_direct_user_visible_text_literals_in_telegram_sinks() -> None:
                     violations[relative].append(node.lineno)
 
     assert dict(violations) == {}
+
+
+def _trigger_ui_literal_lines(source: str) -> list[int]:
+    tree = ast.parse(source)
+    violations = []
+
+    def check(node: ast.AST) -> None:
+        if _has_alphabetic_literal_fragment(node):
+            violations.append(node.lineno)
+
+    def check_button_pairs(node: ast.AST) -> None:
+        for child in ast.walk(node):
+            if isinstance(child, ast.Tuple) and len(child.elts) == 2:
+                check(child.elts[0])
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            names = {target.id for target in node.targets if isinstance(target, ast.Name)}
+            if names & {"lines", "heading", "title", "error"}:
+                if isinstance(node.value, ast.List):
+                    for item in node.value.elts:
+                        check(item)
+                else:
+                    check(node.value)
+            if names & {"rows", "controls"}:
+                check_button_pairs(node.value)
+        if not isinstance(node, ast.Call):
+            continue
+        name = node.func.id if isinstance(node.func, ast.Name) else (
+            node.func.attr if isinstance(node.func, ast.Attribute) else "")
+        positional = {"_show": 3, "_alert": 1, "_button": 0, "Button": 0,
+                      "_display_input_prompt": 2, "reply_text": 0}
+        if name in positional and len(node.args) > positional[name]:
+            check(node.args[positional[name]])
+        if name == "append" and isinstance(node.func, ast.Attribute):
+            if isinstance(node.func.value, ast.Name) and node.func.value.id == "lines" and node.args:
+                check(node.args[0])
+        if name in {"append", "extend"} and isinstance(node.func, ast.Attribute):
+            if isinstance(node.func.value, ast.Name) and node.func.value.id == "rows" and node.args:
+                check_button_pairs(node.args[0])
+        if name == "_markup":
+            check_button_pairs(node)
+    return sorted(set(violations))
+
+
+def test_trigger_ui_wrappers_require_localized_text() -> None:
+    source = (PROJECT_ROOT / "bot/telegram/admin_triggers.py").read_text(encoding="utf-8")
+    assert _trigger_ui_literal_lines(source) == []
+    assert _trigger_ui_literal_lines('await _show(query, context, state, "Hardcoded", markup)')
+    assert _trigger_ui_literal_lines('rows.append([("Hardcoded", "route")])')
+    assert _trigger_ui_literal_lines('await _alert(query, "Hardcoded")')
+    assert _trigger_ui_literal_lines('Button("Hardcoded", callback_data="route")')

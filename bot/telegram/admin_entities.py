@@ -1,6 +1,8 @@
 """Entity and resource selection helpers for admin workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -48,6 +50,7 @@ async def _show_country_list(
     translate: Optional[Translator] = None,
     empty_label: Optional[str] = None,
     countries_override: Optional[List[Dict[str, Any]]] = None,
+    token_prefix: str = "c",
 ) -> None:
     snapshot = db.snapshot()
     countries = list(countries_override) if countries_override is not None else _sorted_countries(snapshot)
@@ -72,16 +75,20 @@ async def _show_country_list(
         page,
         prefix=prefix,
         back_callback=back_callback,
-        label_builder=_country_label_builder,
+        label_builder=lambda info: (f"{info.get('flag', '🏳️')} {campaign_text(info['name'], translator)}", info["name"]),
         empty_label=empty_label,
-        token_prefix="c",
+        token_prefix=token_prefix,
         back_label=back_label,
         translate=translator,
     )
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
 def _sorted_players(snapshot: Dict[str, Dict]) -> List[Dict]:
-    players = list(snapshot.get("players", {}).values())
+    players = [
+        info
+        for info in snapshot.get("players", {}).values()
+        if isinstance(info, dict) and info.get("registered") is True
+    ]
     return sorted(players, key=lambda info: info.get("name") or str(info.get("user_id", "")))
 
 
@@ -112,8 +119,8 @@ def _build_player_keyboard(
         for info in visible:
             user_id = info.get("user_id") or int(info.get("id", 0))
             name = info.get("name") or str(user_id)
-            country = info.get("country")
-            suffix = f" – {country}" if country else ""
+            countries = info.get("countries", [])
+            suffix = f" – {', '.join(campaign_text(country, translate) for country in countries)}" if countries else ""
             prefix_symbol = "🛡️ " if int(user_id) in highlight_set else ""
             rows.append(
                 [
@@ -170,6 +177,8 @@ def _build_resource_keyboard(
     namespace: Optional[str] = None,
     translate: Optional[Translator] = None,
     back_label: Optional[str] = None,
+    exempt_resources: Optional[List[str]] = None,
+    help_callback: Optional[str] = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     state = _admin_state(context)
@@ -216,8 +225,25 @@ def _build_resource_keyboard(
         rows.append(
             [InlineKeyboardButton(text=no_resources_label, callback_data="admin:noop")]
         )
+    if page == 0:
+        for resource in exempt_resources or []:
+            token = _register_keyboard_token(
+                state, token_namespace, {"pool": "cap_exempt", "resource": resource}, prefix="e"
+            )
+            pool_label = (translate("admin_resource_adjust", "cap_exempt_label",
+                                    default="Cap-exempt {resource}",
+                                    resource=format_resource_label(resource, emoji_map, translator=translate))
+                          if translate else f"Cap-exempt {resource}")
+            rows.append([InlineKeyboardButton(
+                text=pool_label, callback_data=f"{prefix}:select:{token}"
+            )])
     if translate is not None and back_label is None:
         back_label = translate("general", "back", default="⬅️ Back")
+    if help_callback:
+        rows.append([InlineKeyboardButton(
+            text=translate("general", "help", default="❓ Help") if translate else "❓ Help",
+            callback_data=help_callback,
+        )])
     rows.append([
         InlineKeyboardButton(text=back_label or "⬅️ Back", callback_data=back_callback)
     ])
@@ -235,6 +261,8 @@ async def _show_resource_list(
     *,
     translate: Optional[Translator] = None,
     back_label: Optional[str] = None,
+    exempt_resources: Optional[List[str]] = None,
+    help_callback: Optional[str] = None,
 ) -> None:
     keyboard = _build_resource_keyboard(
         context,
@@ -244,5 +272,7 @@ async def _show_resource_list(
         page=page,
         translate=translate,
         back_label=back_label,
+        exempt_resources=exempt_resources,
+        help_callback=help_callback,
     )
     await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)

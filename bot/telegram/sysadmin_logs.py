@@ -1,6 +1,8 @@
 """Application and audit log retrieval for sysadmin operations."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from collections import deque
 from html import escape
 import io
@@ -139,7 +141,7 @@ def _format_audit_log_lines(lines: List[str], translate: Translator) -> str:
                     "sysadmin_panel",
                     "logs_country",
                     default="Country: {country}",
-                    country=escape(str(target_country)),
+                    country=escape(campaign_text(str(target_country), translate)),
                 )
             )
         for key, label_key in (

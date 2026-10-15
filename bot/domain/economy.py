@@ -3,7 +3,10 @@ from __future__ import annotations
 import math
 from typing import Any, Mapping, MutableMapping, Optional, Protocol
 
-from .resources import resource_storage, resource_value
+from .resources import (
+    INFRASTRUCTURE_RESOURCES, resource_storage, resource_value, is_reserved_pool_name,
+)
+from .wt_rules import building_base_increment
 
 
 class CountryState(Protocol):
@@ -30,13 +33,15 @@ def purchase_cost(
     base_prices: Mapping[str, Any], global_modifiers: Mapping[str, Any],
     country_modifiers: Mapping[str, Any], resource: str,
     modifier_key: Optional[str] = None,
+    *, state: Optional[Mapping[str, Any]] = None,
 ) -> Optional[int]:
     if resource not in base_prices:
         return None
     modifier = float(global_modifiers.get(resource, 1.0))
     if modifier_key:
         modifier *= float(country_modifiers.get(modifier_key, 1.0))
-    cost = float(base_prices[resource]) * modifier
+    increment = building_base_increment(state, resource) if state is not None else 0
+    cost = (float(base_prices[resource]) + increment) * modifier
     return 0 if cost <= 0 else max(1, math.ceil(cost))
 
 
@@ -53,7 +58,35 @@ def deal_purchase_error(
     return None
 
 
+def bundle_purchase_error(
+    *, quantity: int, max_per_move: int, already_purchased: int,
+    inputs: Mapping[str, int], balances: Mapping[str, int],
+) -> Optional[str]:
+    if type(quantity) is not int or quantity <= 0:
+        return "invalid_quantity"
+    if max_per_move > 0 and already_purchased + quantity > max_per_move:
+        return "move_limit"
+    if any(balances.get(resource, 0) < amount * quantity
+           for resource, amount in inputs.items()):
+        return "insufficient_input"
+    return None
+
+
 _CAP_MULTIPLIERS = {"divisions": "division_cap_multiplier", "ships": "ship_cap_multiplier"}
+
+
+class ResourceCapValueError(ValueError):
+    """A ratio or its calculated ceiling cannot be represented finitely."""
+
+
+def finite_cap_ratio(value: Any) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ResourceCapValueError("resource cap ratio must be a finite number") from exc
+    if not math.isfinite(number):
+        raise ResourceCapValueError("resource cap ratio must be a finite number")
+    return number
 
 
 def _number(value: Any, cast):
@@ -65,6 +98,32 @@ def _number(value: Any, cast):
         return None
 
 
+def effective_resource_caps(
+    country: Mapping[str, Any], caps: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    """Country fixed bounds replace only matching default bounds, retaining ratios."""
+    overrides = country.get("resource_caps", {})
+    if not overrides:
+        return caps
+    merged = dict(caps)
+    for resource, bounds in overrides.items():
+        entry = dict(caps.get(resource, {}))
+        entry.update({key: bounds[key] for key in ("min", "max")
+                      if key in bounds and bounds[key] not in (None, "")})
+        merged[resource] = entry
+    return merged
+
+
+def validate_cap_limits(
+    countries: Mapping[str, Any], caps: Mapping[str, Any],
+    effective_modifiers: Mapping[str, Mapping[str, Any]],
+) -> None:
+    """Check proposed limits without enforcing balances or producing history."""
+    from copy import deepcopy
+    for name, country in countries.items():
+        enforce_caps(deepcopy(country), caps, effective_modifiers.get(name, {}))
+
+
 def enforce_caps(
     country: MutableMapping[str, Any],
     caps: Mapping[str, Any],
@@ -73,7 +132,15 @@ def enforce_caps(
     effective_modifiers = (
         modifiers if modifiers is not None else country.get("modifiers", {})
     )
-    for resource, config in caps.items():
+    caps = effective_resource_caps(country, caps)
+    # Apply fixed-only limits before resource-derived ceilings.
+    entries = caps.items()
+    if country.get("resource_caps"):
+        entries = sorted(entries, key=lambda item: bool(item[1].get("per_resource"))
+                         if isinstance(item[1], Mapping) else False)
+    for resource, config in entries:
+        if is_reserved_pool_name(resource):
+            continue
         if not isinstance(config, Mapping):
             continue
         storage = resource_storage(country, resource, normalize=False)
@@ -88,14 +155,23 @@ def enforce_caps(
         ratios = config.get("per_resource")
         if isinstance(ratios, Mapping):
             for base, ratio_raw in ratios.items():
-                ratio = _number(ratio_raw, float)
-                if ratio is None:
-                    continue
-                limit = max(0.0, float(resource_value(country, base)) * ratio)
+                ratio = finite_cap_ratio(ratio_raw)
+                try:
+                    limit = float(resource_value(country, base)) * ratio
+                except (TypeError, ValueError, OverflowError) as exc:
+                    raise ResourceCapValueError("resource cap limit is not finite") from exc
+                if not math.isfinite(limit):
+                    raise ResourceCapValueError("resource cap limit is not finite")
+                limit = max(0.0, limit)
                 key = _CAP_MULTIPLIERS.get(resource)
-                multiplier = _number(effective_modifiers.get(key), float) if key else None
+                try:
+                    multiplier = _number(effective_modifiers.get(key), float) if key else None
+                except OverflowError as exc:
+                    raise ResourceCapValueError("resource cap multiplier is not finite") from exc
                 if multiplier is not None:
                     limit *= multiplier
+                if not math.isfinite(limit):
+                    raise ResourceCapValueError("resource cap limit is not finite")
                 dynamic.append(int(limit))
         if dynamic:
             maximum = min(dynamic) if maximum is None else min(maximum, min(dynamic))
@@ -103,4 +179,4 @@ def enforce_caps(
             current = max(current, minimum)
         if maximum is not None:
             current = min(current, maximum)
-        storage[resource] = current
+        storage[resource] = max(0, current) if resource in INFRASTRUCTURE_RESOURCES else current

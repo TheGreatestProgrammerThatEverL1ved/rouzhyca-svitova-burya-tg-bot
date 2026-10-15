@@ -1,6 +1,10 @@
 """Admin control-decision and war management workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
+from copy import deepcopy
+from uuid import uuid4
 from html import escape
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
@@ -11,8 +15,10 @@ from telegram.constants import ParseMode
 from ..application import DecisionWarService
 from ..config import BotConfig
 from ..database import Database
+from ..domain.wars import NON_PLAYER_COUNTRY
 from ..i18n import Translator
 from ..keyboards import (
+    _build_player_pagination_row,
     control_decision_admin_keyboard,
     control_decision_change_options_keyboard,
     control_decision_changes_editor_keyboard,
@@ -33,6 +39,17 @@ from .admin_common import (
 )
 from .admin_entities import _resource_emojis, _show_country_list, _sorted_countries
 from .admin_help import render_admin_help
+from .admin_decision_editor import editor_back, editor_cancel, render_editor as render_decision_editor
+from .common import format_war_timing
+from .admin_primitives import parse_assignments, parse_conditions, render_effects_html, spirit_names
+from .spirit_authoring import begin as begin_spirit_authoring
+from .admin_decision_branches import _handle_control_decision_branch
+from .admin_decision_approvals import handle_editor as _handle_control_decision_approval
+from .admin_decision_slots import handle_editor as _handle_control_decision_slots
+from .admin_decision_slots import slot_summary
+from .admin_decision_bound_effects import handle as _handle_control_decision_binding
+from .approval_presentation import approval_summary
+from .branch_presentation import branch_summary
 from .admin_settings import _collect_tradable_resource_candidates
 from .common import (
     _control_decision_max_uses,
@@ -90,6 +107,7 @@ async def _render_wars_overview(
     wars = db.list_wars()
     active = [war for war in wars if war.get("ended_at") is None]
     ended = [war for war in wars if war.get("ended_at") is not None]
+    current_move = int(db.snapshot()["global_variables"]["move_number"])
     lines = [translate("wars", "overview_title", default="<b>Wars</b>")]
     if message_prefix:
         lines.append(message_prefix)
@@ -99,7 +117,8 @@ async def _render_wars_overview(
             label, _ = _war_label_builder(war, translate)
             start = _format_timestamp(war.get("started_at"))
             suffix = f" ({start})" if start else ""
-            lines.append(f"{label}{suffix}")
+            timing = format_war_timing(war, current_move, translate)
+            lines.append(f"{label}{suffix}{f' — {timing}' if timing else ''}")
     else:
         lines.append(translate("wars", "no_active", default="No active wars."))
     if ended:
@@ -121,12 +140,13 @@ def _war_label_builder(
 ) -> Tuple[str, str]:
     countries = entry.get("countries", []) if isinstance(entry, Mapping) else []
     versus = translate("wars", "versus", default="vs") if translate else "vs"
-    label = f" {versus} ".join(countries) if countries else (
+    label = f" {versus} ".join(campaign_text(country, translate) for country in countries) if countries else (
         translate("wars", "unknown", default="Unknown") if translate else "Unknown"
     )
     prefix = "🕊️" if entry.get("ended_at") else "⚔️"
     key = entry.get("key") or "|".join(sorted(countries))
-    return f"{prefix} {label}", key
+    identifier = entry.get("id")
+    return f"{prefix} {escape(str(identifier)) + ' · ' if identifier else ''}{escape(label)}", key
 
 
 async def _show_active_war_list(
@@ -152,7 +172,9 @@ async def _show_active_war_list(
         token_prefix="w",
         translate=translate,
     )
-    await query.edit_message_text(prompt, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+    _set_awaiting_input(context, {"flow": "admin", "handler": "war_id_end"})
+    hint = translate("wars", "end_id_hint", default="Or type a war ID, such as war 7.")
+    await query.edit_message_text(f"{prompt}\n{hint}", parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
 
 async def _admin_wars_start(
@@ -217,6 +239,7 @@ async def _admin_wars_start(
                 for entry in _sorted_countries(snapshot)
                 if entry.get("name") != country_name
             ]
+            available.insert(0, {"name": NON_PLAYER_COUNTRY, "flag": "⚔️"})
             wars_state["available_second"] = available
             await _show_country_list(
                 query,
@@ -316,13 +339,23 @@ async def _admin_wars_start(
                 show_alert=True,
             )
             return
+        current_countries = db.snapshot().get("countries", {})
+        if (first not in current_countries or
+                (second != NON_PLAYER_COUNTRY and second not in current_countries) or
+                first == second):
+            await query.answer(translate("wars", "country_unavailable", default="Country unavailable"), show_alert=True)
+            return
         include_decisions = params[1] == "decisions"
-        DecisionWarService(db).start_war(
-            first,
-            second,
-            actor_id=query.from_user.id if query and query.from_user else None,
-            include_decisions=include_decisions,
-        )
+        try:
+            DecisionWarService(db).start_war(
+                first,
+                second,
+                actor_id=query.from_user.id if query and query.from_user else None,
+                include_decisions=include_decisions,
+            )
+        except ValueError:
+            await query.answer(translate("wars", "country_unavailable", default="Country unavailable"), show_alert=True)
+            return
         wars_state.clear()
         await _render_wars_overview(
             query,
@@ -392,10 +425,11 @@ async def _admin_wars_end(
                 show_alert=True,
             )
             return
+        _clear_awaiting_input(context)
         wars_state["selected_war"] = war_key
         war_entry = db.get_war_by_key(war_key)
         countries = war_entry.get("countries", []) if war_entry else []
-        if len(countries) != 2:
+        if len(countries) != 2 or war_entry.get("ended_at") is not None:
             await query.answer(
                 translate("wars", "war_unavailable", default="War unavailable."),
                 show_alert=True,
@@ -434,26 +468,35 @@ async def _admin_wars_end(
                 ],
             ]
         )
-        await query.edit_message_text(prompt, reply_markup=keyboard)
+        timing = format_war_timing(war_entry, int(db.snapshot()["global_variables"]["move_number"]), translate)
+        await query.edit_message_text(f"{prompt}\n{timing}" if timing else prompt, reply_markup=keyboard)
         return
 
     if params[0] == "confirm" and len(params) > 2:
         war_key = params[1]
         mode = params[2]
+        if mode not in {"plain", "decisions"}:
+            await query.answer(translate("wars", "war_unavailable", default="War unavailable."), show_alert=True)
+            return
         war_entry = db.get_war_by_key(war_key)
-        if not war_entry:
+        if not war_entry or war_entry.get("ended_at") is not None:
             await query.answer(
                 translate("wars", "war_unavailable", default="War unavailable."),
                 show_alert=True,
             )
             return
-        DecisionWarService(db).end_war(
+        ended = DecisionWarService(db).end_war(
             war_entry["countries"][0],
             war_entry["countries"][1],
             actor_id=query.from_user.id if query and query.from_user else None,
             reason="admin_panel",
             include_decisions=mode == "decisions",
+            occurrence_id=war_key,
         )
+        if ended is None:
+            await query.answer(translate("wars", "war_unavailable", default="War unavailable."), show_alert=True)
+            return
+        _clear_awaiting_input(context)
         wars_state.clear()
         await _render_wars_overview(
             query,
@@ -468,16 +511,42 @@ async def _admin_wars_end(
     await query.answer()
 
 
+async def _apply_war_id_end(context, db: Database, value: str, message) -> None:
+    translate = _admin_translator(context, message.from_user.id)
+    if not re.fullmatch(r"war (0|[1-9][0-9]*)", value):
+        await message.reply_text(translate("wars", "invalid_id", default="Enter a war ID such as war 7."))
+        return
+    war = next((entry for entry in db.list_wars(include_inactive=False)
+                if entry.get("id") == value), None)
+    if war is None:
+        await message.reply_text(translate("wars", "war_unavailable", default="War unavailable."))
+        return
+    ended = DecisionWarService(db).end_war(
+        *war["countries"], actor_id=message.from_user.id,
+        reason="admin_panel", occurrence_id=war["key"])
+    if ended is None:
+        await message.reply_text(translate("wars", "war_unavailable", default="War unavailable."))
+        return
+    _clear_awaiting_input(context)
+    await message.reply_text(translate("wars", "ended_success", default="War ended successfully.") + f" {ended['id']}")
+
+
 async def _admin_wars(query, params: List[str], context, config: BotConfig, db: Database) -> None:
     translate = _admin_translator(context, query.from_user.id if query else None)
     wars_state = _war_admin_state(context)
     wars_state["translator"] = translate
     if not params:
+        _clear_awaiting_input(context)
         wars_state.clear()
         await _render_wars_overview(query, translate, db)
         return
 
     action = params[0]
+    if action != "end":
+        _clear_awaiting_input(context)
+    if action == "help":
+        await render_admin_help(query, translate, "wars", back_callback="admin:wars")
+        return
     if action == "start":
         await _admin_wars_start(query, params[1:], context, db, translate)
         return
@@ -503,8 +572,8 @@ async def _render_control_decision_list(
     decisions = db.list_control_decisions(country)
     move_number = _current_move_number(snapshot)
     selection = snapshot.get("control_decision_choices", {}).get(country)
-    history_entry = snapshot.get("control_decision_history", {}).get(country, {})
-    usage_counts = _control_decision_usage_counts(history_entry)
+    usage_counts = _control_decision_usage_counts(snapshot, country, decisions)
+    names = spirit_names(snapshot)
     selected_number: Optional[int] = None
     if selection and int(selection.get("move", 0)) == move_number:
         try:
@@ -516,8 +585,8 @@ async def _render_control_decision_list(
     if decisions:
         for entry in decisions:
             number = entry.get("number")
-            name = escape(str(entry.get("name", number)))
-            description = _render_stored_text(entry.get("description", ""))
+            name = escape(campaign_text(str(entry.get("name", number)), translate))
+            description = _render_stored_text(campaign_text(entry.get("description", ""), translate))
             status = translate(
                 "control_decisions",
                 "status_enabled" if entry.get("enabled", True) else "status_disabled",
@@ -572,10 +641,43 @@ async def _render_control_decision_list(
                 if selected_number == number
                 else ""
             )
+            typed_text = render_effects_html(entry.get("effects", []), translate, names)
+            branch_text = branch_summary(entry.get("player_branch"), db.get_player_language(
+                query.from_user.id if query is not None else 0), translate,
+                allow_country_bindings=bool(entry.get("target_slots")), spirit_names=names)
+            approval_text = approval_summary(entry.get("approval_stages"), translate,
+                                             allow_country_bindings=bool(entry.get("target_slots")),
+                                             spirit_names=names)
+            slot_text = slot_summary(entry.get("target_slots"), translate)
+            delayed_text = render_effects_html(entry.get("resolution_effects") or [], translate, names)
+            changes_line = f"\n<code>{changes_text}</code>" if not typed_text or any((
+                entry.get("resource_changes"), entry.get("global_changes"),
+                entry.get("country_resource_changes"),
+            )) else ""
+            if branch_text or approval_text or slot_text:
+                changes_line = "\n<b>" + escape(translate(
+                    "resolution", "immediate_heading", default="Immediate when consumed:")) + "</b>" + changes_line
+            conditions = _normalise_condition_entries(entry.get("conditions"))
+            condition_text = ", ".join(
+                escape(_format_control_decision_condition(item, translate, names))
+                for item in conditions
+            )
+            condition_line = (
+                translate(
+                    "control_decisions", "conditions_line",
+                    default="Conditions: {conditions}", conditions=condition_text,
+                ) if condition_text else ""
+            )
             lines.append(
                 (
                     f"<b>#{number}</b> {name}{selected_flag}\n{description}\n"
-                    f"{status_line}\n{uses_line}\n<code>{changes_text}</code>"
+                    f"{status_line}\n{uses_line}{changes_line}"
+                    + (f"\n{typed_text}" if typed_text else "")
+                    + (f"\n{branch_text}" if branch_text else "")
+                    + (f"\n{approval_text}" if approval_text else "")
+                    + (f"\n{escape(slot_text)}" if slot_text else "")
+                    + (f"\n{delayed_text}" if delayed_text else "")
+                    + (f"\n{condition_line}" if condition_line else "")
                 )
             )
     else:
@@ -591,19 +693,32 @@ async def _render_control_decision_list(
         "control_decisions",
         "admin_header",
         default="Control decisions for <b>{country}</b> (move {move}).",
-        country=escape(country),
+        country=escape(campaign_text(country, translate)),
         move=move_number,
     )
     text = header
     if highlight:
         text += f"\n\n{highlight}"
-    text += "\n\n" + "\n\n".join(lines)
+    pages = [[]]
+    for index, line in enumerate(lines):
+        if pages[-1] and len(text) + sum(len(item[1]) + 2 for item in pages[-1]) + len(line) > 3600:
+            pages.append([])
+        pages[-1].append((index, line))
+    page = max(0, min(state.get("decision_page", 0), len(pages) - 1))
+    state["decision_page"] = page
+    text += "\n\n" + "\n\n".join(line for _, line in pages[page])
+    visible = [decisions[index] for index, _ in pages[page]] if decisions else []
     keyboard = control_decision_admin_keyboard(
-        decisions,
+        visible,
         back_callback="admin:panel:back",
         country_callback="admin:control_decisions:country:back",
         translate=translate,
     )
+    if len(pages) > 1:
+        keyboard = InlineKeyboardMarkup([
+            _build_player_pagination_row("admin:control_decisions:list", page, len(pages), translate=translate),
+            *keyboard.inline_keyboard,
+        ])
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(
@@ -631,19 +746,30 @@ async def _admin_control_decisions(
         "control_decisions", key, default=default, **kwargs
     )
 
+    # Reject obsolete selections before closing an input prompt or normalizing
+    # the pending draft. Valid selections retain the existing editor behavior.
+    if (len(params) > 1 and params[0] == "changes"
+            and params[1] in {"resource_select", "global_select", "country_select", "country_resource_select"}
+            and isinstance(state.get("pending_decision"), dict)):
+        scope = params[1].removesuffix("_select")
+        token = params[2] if len(params) > 2 else ""
+        if not _resolve_keyboard_token(context, f"admin:control_decisions:changes:{scope}", token):
+            await query.answer(tr("changes_target_missing", default="Selection expired."), show_alert=True)
+            return
+    _clear_awaiting_input(context)
+
     prompt = tr(
         "prompt_country_admin",
         default="Select a country to manage control decisions:",
     )
 
     if params and params[0] == "help":
-        _clear_awaiting_input(context)
         destination = params[1] if len(params) > 1 else "list"
         has_country = (
             state.get("flow") == "control_decisions" and bool(state.get("country"))
         )
         has_editor = isinstance(state.get("pending_decision"), Mapping)
-        if not has_country or (destination == "editor" and not has_editor):
+        if not has_country or (destination in {"edit_menu", "editor", "branch", "approval", "slots"} and not has_editor):
             await query.answer(
                 tr("country_missing", default="Country selection expired."),
                 show_alert=True,
@@ -651,14 +777,24 @@ async def _admin_control_decisions(
             await _admin_control_decisions(query, [], context, config, db)
             return
         back_callback = (
-            "admin:control_decisions:changes:editor"
+            "admin:control_decisions:edit_menu"
+            if destination == "edit_menu"
+            else "admin:control_decisions:changes:editor"
             if destination == "editor"
+            else "admin:control_decisions:branch:list"
+            if destination == "branch"
+            else "admin:control_decisions:approval:list"
+            if destination == "approval"
+            else "admin:control_decisions:slots:list"
+            if destination == "slots"
             else "admin:control_decisions:list"
         )
         await render_admin_help(
             query,
             translate,
-            "control_decisions",
+            "decision_branches" if destination == "branch" else
+            "decision_approvals" if destination == "approval" else
+            "decision_targets" if destination == "slots" else "control_decisions",
             back_callback=back_callback,
         )
         return
@@ -701,6 +837,8 @@ async def _admin_control_decisions(
             )
             return
         if len(params) > 1 and params[1] == "back":
+            state.pop("pending_decision", None)
+            state.pop("decision_edit", None)
             page = state.get("country_page", 0)
             await _show_country_list(
                 query,
@@ -727,7 +865,9 @@ async def _admin_control_decisions(
                     show_alert=True,
                 )
                 return
-            state.update({"flow": "control_decisions", "stage": "list", "country": country_name})
+            state.pop("pending_decision", None)
+            state.pop("decision_edit", None)
+            state.update({"flow": "control_decisions", "stage": "list", "country": country_name, "decision_page": 0})
             await _render_control_decision_list(context, state, db, country_name, query=query)
             return
         return
@@ -741,11 +881,36 @@ async def _admin_control_decisions(
         await _admin_control_decisions(query, [], context, config, db)
         return
 
-    if stage == "list":
+    if stage in {"list", "discard"}:
+        state.pop("delete_confirmation", None)
+        state.pop("pending_decision", None)
+        state.pop("decision_edit", None)
+        if len(params) == 3 and params[1] == "page":
+            try:
+                state["decision_page"] = int(params[2])
+            except ValueError:
+                state["decision_page"] = 0
         await _render_control_decision_list(context, state, db, country, query=query)
         return
 
+    if stage == "sp" and len(params) == 3:
+        kind, operation = params[1:]
+        if kind == "c" and operation in {"active", "inactive"}:
+            target = ("decision_condition",)
+        elif kind == "e" and operation in {"activate", "deactivate"}:
+            target = ("decision_effect",)
+        else:
+            await query.answer(tr("selection_failed", default="Selection expired."), show_alert=True)
+            return
+        if not isinstance(state.get("pending_decision"), dict):
+            await query.answer(tr("selection_failed", default="Selection expired."), show_alert=True)
+            return
+        await begin_spirit_authoring(query, context, db, target=target, operation=operation,
+                                     back="admin:control_decisions:changes:editor")
+        return
+
     if stage == "add":
+        state.pop("decision_edit", None)
         number = db.next_control_decision_number(country)
         state["pending_decision"] = {"number": number}
         header = tr(
@@ -757,7 +922,7 @@ async def _admin_control_decisions(
             {
                 "input_header": header,
                 "input_back_callback": "admin:control_decisions:country:back",
-                "input_cancel_callback": "admin:panel:back",
+                "input_cancel_callback": editor_cancel(state),
                 "flow": "control_decisions",
             }
         )
@@ -784,31 +949,69 @@ async def _admin_control_decisions(
                 show_alert=True,
             )
             return
-        state["pending_decision"] = dict(decision)
-        header = tr(
-            "prompt_name_edit",
-            default="Update the name for decision #{number} (current: {name}).",
-            number=decision.get("number"),
-            name=escape(str(decision.get("name", ""))),
-        )
-        state.update(
-            {
-                "input_header": header,
-                "input_back_callback": "admin:control_decisions:country:back",
-                "input_cancel_callback": "admin:panel:back",
-                "flow": "control_decisions",
-            }
-        )
-        _set_awaiting_input(
-            context,
-            {"flow": "admin", "handler": "control_decision_name", "input_type": "string"},
-        )
+        state["pending_decision"] = decision
+        state["decision_edit"] = True
+        state.pop("decision_change_scope", None)
+        state.pop("decision_change_target", None)
+        state.pop("decision_change_country", None)
+        await render_decision_editor(context, state, query=query)
+        return
+
+    if stage in {"edit_menu", "field", "save"}:
+        pending = state.get("pending_decision")
+        if not state.get("decision_edit") or not isinstance(pending, dict):
+            await query.answer(tr("edit_expired", default="Decision editor expired. Reopen Edit."), show_alert=True)
+            return
+        if stage == "edit_menu":
+            await render_decision_editor(context, state, query=query)
+            return
+        if stage == "save":
+            await _save_control_decision(context, state, db, query=query)
+            return
+        field = params[1] if len(params) == 2 else None
+        if field == "enabled":
+            pending["enabled"] = not pending.get("enabled", True)
+            await render_decision_editor(context, state, query=query)
+            return
+        if field == "uses":
+            await _prompt_control_decision_uses(context, state, query=query)
+            return
+        if field not in {"name", "description", "manual_action"}:
+            await query.answer(tr("selection_failed", default="Selection expired."), show_alert=True)
+            return
+        header = tr("prompt_name_edit" if field == "name" else "prompt_description_edit",
+                    default="Update {field} for decision #{number} (current: {name}).",
+                    field=field, number=pending["number"],
+                    name=escape(campaign_text(str(pending.get("name", "")), translate)[:200]),
+                    description=escape(campaign_text(str(pending.get("description", "")), translate)[:300]))
+        if field == "manual_action":
+            header = translate("campaign_display", "prompt_manual")
+        state.update(input_header=header, input_back_callback=editor_back(state),
+                     input_cancel_callback="admin:control_decisions:discard")
+        _set_awaiting_input(context, {"flow": "admin", "handler": f"control_decision_{field}",
+                                      "input_type": "string"})
         await _display_input_prompt(context, state, header, query=query)
+        return
+
+    if stage == "branch":
+        await _handle_control_decision_branch(query, params[1:], context, db, state)
+        return
+    if stage == "approval":
+        await _handle_control_decision_approval(query, params[1:], context, db, state)
+        return
+    if stage == "slots":
+        await _handle_control_decision_slots(query, params[1:], context, db, state)
+        return
+    if stage == "binding":
+        await _handle_control_decision_binding(query, params[1:], context, db, state)
         return
 
     if stage == "changes":
         action = params[1] if len(params) > 1 else "editor"
-        pending = state.get("pending_decision") or {}
+        pending = state.get("pending_decision")
+        if not isinstance(pending, dict):
+            await query.answer(tr("edit_expired", default="Decision editor expired. Reopen Edit."), show_alert=True)
+            return
         pending.setdefault("resource_changes", {})
         pending.setdefault("global_changes", {})
         pending.setdefault("country_resource_changes", {})
@@ -830,11 +1033,15 @@ async def _admin_control_decisions(
                     "Use Help in the Changes editor for the full grammar."
                 ),
             )
+            header += "\n" + translate(
+                "admin_help", "tree_prompt",
+                default="For AND/OR/NOT and typed predicates, send tree: followed by one JSON tree. See Help.",
+            )
             state.update(
                 {
                     "input_header": header,
                     "input_back_callback": "admin:control_decisions:changes:editor",
-                    "input_cancel_callback": "admin:panel:back",
+                    "input_cancel_callback": editor_cancel(state),
                 }
             )
             _set_awaiting_input(
@@ -845,6 +1052,25 @@ async def _admin_control_decisions(
                     "input_type": "string",
                 },
             )
+            await _display_input_prompt(context, state, header, query=query)
+            return
+        if action == "exact":
+            header = translate(
+                "control_decisions", "prompt_exact",
+                default=(
+                    "Exact assignments, one per line: <code>set money=0</code> or "
+                    "<code>set Country.money=0</code>. Send <code>none</code> to clear. "
+                    "Colon entries remain deltas."
+                ),
+            )
+            state.update({
+                "input_header": header,
+                "input_back_callback": "admin:control_decisions:changes:editor",
+                "input_cancel_callback": editor_cancel(state),
+            })
+            _set_awaiting_input(context, {
+                "flow": "admin", "handler": "control_decision_exact", "input_type": "string",
+            })
             await _display_input_prompt(context, state, header, query=query)
             return
         if action == "resource":
@@ -1077,7 +1303,7 @@ async def _admin_control_decisions(
                 {
                     "input_header": header,
                     "input_back_callback": "admin:control_decisions:changes:editor",
-                    "input_cancel_callback": "admin:panel:back",
+                    "input_cancel_callback": editor_cancel(state),
                 }
             )
             _set_awaiting_input(
@@ -1143,7 +1369,7 @@ async def _admin_control_decisions(
                 {
                     "input_header": header,
                     "input_back_callback": "admin:control_decisions:changes:editor",
-                    "input_cancel_callback": "admin:panel:back",
+                    "input_cancel_callback": editor_cancel(state),
                 }
             )
             _set_awaiting_input(
@@ -1157,6 +1383,9 @@ async def _admin_control_decisions(
             await _display_input_prompt(context, state, header, query=query)
             return
         if action == "done":
+            if state.get("decision_edit"):
+                await render_decision_editor(context, state, query=query)
+                return
             state.update({"flow": "control_decisions", "stage": "uses"})
             await _prompt_control_decision_uses(context, state, query=query)
             return
@@ -1181,7 +1410,13 @@ async def _admin_control_decisions(
             return
         updated = dict(decision)
         updated["enabled"] = not bool(decision.get("enabled", True))
-        saved = db.upsert_control_decision(country, updated)
+        try:
+            saved = db.upsert_control_decision(
+                country, updated, expected_revision=decision.get("revision", 1)
+            )
+        except ValueError as exc:
+            await query.answer(str(exc), show_alert=True)
+            return
         highlight = tr(
             "toggle_enabled" if saved.get("enabled", True) else "toggle_disabled",
             default=(
@@ -1197,28 +1432,39 @@ async def _admin_control_decisions(
         )
         return
 
-    if stage == "delete" and len(params) > 1:
-        try:
-            number = int(params[1])
-        except ValueError:
-            number = None
-        if number is None:
-            await query.answer(
-                tr("invalid_selection", default="Invalid decision selection."),
-                show_alert=True,
-            )
+    if stage == "delete_confirm" and len(params) == 2:
+        confirmation = state.pop("delete_confirmation", None)
+        if (not confirmation or confirmation["token"] != params[1]
+                or confirmation["db"] is not db or confirmation["country"] != country):
+            await query.answer(translate("control_decisions", "delete_stale"), show_alert=True)
             return
-        removed = db.delete_control_decision(country, number)
-        highlight = (
-            tr("deleted", default="<i>Decision #{number} removed.</i>", number=number)
-            if removed
-            else tr("selection_failed", default="Unable to remove that decision.")
-        )
-        state["flow"] = "control_decisions"
-        state["stage"] = "list"
-        await _render_control_decision_list(
-            context, state, db, country, highlight=highlight, query=query
-        )
+        result = DecisionWarService(db).delete_for_admin(
+            country=country, expected=confirmation["definition"],
+            actor_user_id=query.from_user.id, config=config)
+        if result != "deleted":
+            await query.answer(translate("control_decisions", "delete_stale"), show_alert=True)
+            return
+        await _render_control_decision_list(context, state, db, country,
+            highlight=tr("deleted", default="<i>Decision #{number} removed.</i>",
+                         number=confirmation["definition"]["number"]), query=query)
+        return
+
+    if stage == "delete" and len(params) == 2:
+        decision = next((entry for entry in db.list_control_decisions(country)
+                         if str(entry["number"]) == params[1]), None)
+        if not decision:
+            await query.answer(translate("control_decisions", "delete_stale"), show_alert=True)
+            return
+        token = uuid4().hex[:12]
+        state["delete_confirmation"] = {"token": token, "db": db,
+            "country": country, "definition": deepcopy(decision)}
+        await query.edit_message_text(translate("control_decisions", "delete_confirmation",
+            country=escape(campaign_text(country, translate)), number=decision["number"], name=escape(campaign_text(decision["name"], translate))),
+            parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton(translate("control_decisions", "confirm_delete"),
+                    callback_data=f"admin:control_decisions:delete_confirm:{token}")],
+                [InlineKeyboardButton(translate("general", "back"),
+                    callback_data="admin:control_decisions:list")]]))
         return
 
     await query.answer()
@@ -1264,6 +1510,9 @@ async def _apply_control_decision_name(
 
     pending = state.setdefault("pending_decision", {})
     pending["name"] = name
+    if state.get("decision_edit"):
+        await render_decision_editor(context, state)
+        return
     description_header = translate(
         "control_decisions",
         "prompt_description",
@@ -1275,7 +1524,7 @@ async def _apply_control_decision_name(
             "pending_decision": pending,
             "input_header": description_header,
             "input_back_callback": "admin:control_decisions:country:back",
-            "input_cancel_callback": "admin:panel:back",
+            "input_cancel_callback": editor_cancel(state),
         }
     )
     _set_awaiting_input(
@@ -1304,8 +1553,12 @@ async def _apply_control_decision_description(
         _clear_awaiting_input(context)
         return
     pending = state.setdefault("pending_decision", {})
-    pending["description"] = description_text.strip()
+    pending["description"] = ("" if state.get("decision_edit") and description_text.strip().casefold() == "none"
+                              else description_text.strip())
     state["pending_decision"] = pending
+    if state.get("decision_edit"):
+        await render_decision_editor(context, state)
+        return
     changes_header = translate(
         "control_decisions",
         "prompt_changes",
@@ -1320,7 +1573,7 @@ async def _apply_control_decision_description(
         {
             "input_header": changes_header,
             "input_back_callback": "admin:control_decisions:country:back",
-            "input_cancel_callback": "admin:panel:back",
+            "input_cancel_callback": editor_cancel(state),
             "flow": "control_decisions",
             "stage": "changes",
             "decision_change_scope": None,
@@ -1349,7 +1602,7 @@ def _decision_change_label(
     if scope == "country_resource":
         country_name = country or "?"
         resource_label = format_resource_label(name, emoji_map, translator=translate)
-        return f"{country_name}: {resource_label}"
+        return f"{campaign_text(country_name, translate)}: {resource_label}"
     return format_resource_label(name, emoji_map, translator=translate)
 
 
@@ -1432,9 +1685,21 @@ async def _render_control_decision_changes_editor(
         emoji_map,
         translate,
     )
+    names = spirit_names(db.snapshot())
+    exact_text = render_effects_html(pending.get("effects", []), translate, names)
+    branch_text = branch_summary(pending.get("player_branch"), db.get_player_language(
+        query.from_user.id if query is not None else user_message.from_user.id
+        if user_message is not None and getattr(user_message, "from_user", None) else 0), translate,
+        allow_country_bindings=bool(pending.get("target_slots")), spirit_names=names)
+    approval_text = approval_summary(pending.get("approval_stages"), translate,
+                                     allow_country_bindings=bool(pending.get("target_slots")),
+                                     spirit_names=names)
+    slot_text = slot_summary(pending.get("target_slots"), translate)
+    delayed_text = render_effects_html(pending.get("resolution_effects") or [], translate, names)
+    has_legacy_changes = bool(resource_changes or global_changes or country_resource_changes)
     if conditions:
         condition_labels = [
-            _format_control_decision_condition(condition, translate)
+            _format_control_decision_condition(condition, translate, names)
             for condition in conditions
         ]
         conditions_summary = ", ".join(escape(condition) for condition in condition_labels)
@@ -1455,14 +1720,42 @@ async def _render_control_decision_changes_editor(
         lines.extend(["", highlight])
     if selection_line:
         lines.extend(["", selection_line])
-    lines.extend(
-        ["", instructions, "", f"<code>{escape(changes_text)}</code>", "", conditions_line]
-    )
+    lines.extend(["", instructions])
+    if branch_text or approval_text or slot_text:
+        lines.extend(["", "<b>" + escape(translate(
+            "resolution", "immediate_heading", default="Immediate when consumed:")) + "</b>"])
+    if has_legacy_changes or not exact_text:
+        lines.extend(["", f"<code>{escape(changes_text)}</code>"])
+    if exact_text:
+        lines.extend(["", exact_text])
+    if branch_text:
+        lines.extend(["", branch_text])
+    if slot_text:
+        lines.extend(["", escape(slot_text)])
+    if delayed_text:
+        lines.extend(["", delayed_text])
+    if approval_text:
+        lines.extend(["", approval_text])
+    lines.extend(["", conditions_line])
     text = "\n".join(lines)
     keyboard = control_decision_changes_editor_keyboard(
         has_selection=bool(scope and target),
         translate=translate,
+        back_callback=editor_back(state) if state.get("decision_edit") else "admin:control_decisions:country:back",
+        show_configuration=not state.get("decision_edit"),
     )
+    spirit_rows = [
+        [InlineKeyboardButton(translate("spirits", "require_active"),
+                              callback_data="admin:control_decisions:sp:c:active"),
+         InlineKeyboardButton(translate("spirits", "require_inactive"),
+                              callback_data="admin:control_decisions:sp:c:inactive")],
+        [InlineKeyboardButton(translate("spirits", "effect_activate"),
+                              callback_data="admin:control_decisions:sp:e:activate"),
+         InlineKeyboardButton(translate("spirits", "effect_deactivate"),
+                              callback_data="admin:control_decisions:sp:e:deactivate")],
+    ]
+    keyboard = InlineKeyboardMarkup([*keyboard.inline_keyboard[:-1], *spirit_rows,
+                                     keyboard.inline_keyboard[-1]])
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(
@@ -1556,7 +1849,7 @@ async def _render_control_decision_change_options(
         prompt_default = "Select a country to edit."
         text = translate("control_decisions", prompt_key, default=prompt_default)
     elif scope == "country_resource":
-        country_label = escape(country or "?")
+        country_label = escape(campaign_text(country or "?", translate))
         text = translate(
             "control_decisions",
             "changes_select_country_resource_prompt",
@@ -1672,10 +1965,11 @@ async def _apply_control_decision_changes(
             user_id = user_message.from_user.id
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
-    if state.get("flow") != "control_decisions":
+    if (state.get("flow") != "control_decisions"
+            or not isinstance(state.get("pending_decision"), dict)):
         _clear_awaiting_input(context)
         return
-    pending = state.get("pending_decision") or {}
+    pending = state["pending_decision"]
     country = state.get("country")
     if not country:
         if user_message is not None:
@@ -1743,21 +2037,43 @@ async def _apply_control_decision_conditions(
             user_id = user_message.from_user.id
         translate = _admin_translator(context, user_id)
         state["translator"] = translate
-    if state.get("flow") != "control_decisions":
+    if (state.get("flow") != "control_decisions"
+            or not isinstance(state.get("pending_decision"), dict)):
         _clear_awaiting_input(context)
         return
-    pending = state.get("pending_decision") or {}
-    raw = value_text.strip()
-    if raw.lower() in {"none", "clear"}:
-        conditions: List[str] = []
-    else:
-        conditions = [
-            entry.strip()
-            for entry in re.split(r"[,\n]+", raw)
-            if entry.strip()
-        ]
+    pending = state["pending_decision"]
+    try:
+        conditions = parse_conditions(value_text)
+    except ValueError as exc:
+        if user_message is not None:
+            await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+        await _display_input_prompt(context, state, state.get("input_header", "Conditions"))
+        return
     pending["conditions"] = conditions
     state["pending_decision"] = pending
+    _clear_awaiting_input(context)
+    await _render_control_decision_changes_editor(
+        context, state, db, user_message=user_message
+    )
+
+
+async def _apply_control_decision_exact(
+    context, db: Database, value_text: str, user_message=None
+) -> None:
+    state = _admin_state(context)
+    if state.get("flow") != "control_decisions" or not state.get("pending_decision"):
+        _clear_awaiting_input(context)
+        return
+    try:
+        effects = parse_assignments(value_text)
+    except ValueError as exc:
+        if user_message is not None:
+            await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+        await _display_input_prompt(
+            context, state, state.get("input_header", "Exact assignments")
+        )
+        return
+    state["pending_decision"]["effects"] = effects
     _clear_awaiting_input(context)
     await _render_control_decision_changes_editor(
         context, state, db, user_message=user_message
@@ -1808,6 +2124,15 @@ async def _apply_control_decision_uses(
     pending["max_uses"] = int(value)
     pending.setdefault("enabled", True)
     state["pending_decision"] = pending
+    if state.get("decision_edit"):
+        await render_decision_editor(context, state)
+        return
+    await _save_control_decision(context, state, db, user_message=user_message)
+
+
+async def _save_control_decision(context, state, db, *, query=None, user_message=None) -> None:
+    translate = state["translator"]
+    pending = state["pending_decision"]
     country = state.get("country")
     if not country:
         if user_message is not None:
@@ -1821,7 +2146,16 @@ async def _apply_control_decision_uses(
             )
         _clear_admin_state(context)
         return
-    saved = db.upsert_control_decision(country, pending)
+    try:
+        saved = db.upsert_control_decision(
+            country, pending, expected_revision=pending.get("revision", 0)
+        )
+    except ValueError as exc:
+        if query is not None:
+            await query.answer(str(exc), show_alert=True)
+        elif user_message is not None:
+            await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+        return
     highlight = translate(
         "control_decisions",
         "saved",
@@ -1830,9 +2164,10 @@ async def _apply_control_decision_uses(
     )
     state.update({"flow": "control_decisions", "stage": "list"})
     state.pop("pending_decision", None)
+    state.pop("decision_edit", None)
     _clear_awaiting_input(context)
     await _render_control_decision_list(
-        context, state, db, country, highlight=highlight, query=None
+        context, state, db, country, highlight=highlight, query=query
     )
 
 
@@ -1870,8 +2205,8 @@ async def _prompt_control_decision_uses(
     state.update(
         {
             "input_header": header,
-            "input_back_callback": "admin:control_decisions:changes:editor",
-            "input_cancel_callback": "admin:panel:back",
+            "input_back_callback": editor_back(state),
+            "input_cancel_callback": editor_cancel(state),
         }
     )
     _set_awaiting_input(
@@ -1886,3 +2221,21 @@ async def _prompt_control_decision_uses(
         await _display_input_prompt(context, state, header, query=query)
         return
     await _display_input_prompt(context, state, header, user_message=user_message)
+
+
+async def _apply_control_decision_manual_action(context, db, text, message):
+    from ..domain.manual_actions import parse_manual_action
+    state = _admin_state(context)
+    if state.get("flow") != "control_decisions" or not isinstance(state.get("pending_decision"), dict):
+        _clear_awaiting_input(context)
+        return
+    translate = state["translator"]
+    try:
+        manual = parse_manual_action(text)
+    except ValueError:
+        await message.reply_text(translate("campaign_display", "invalid_manual"))
+        return
+    # Upsert merges omitted fields with the persisted definition; an explicit
+    # empty value is needed to remove existing instructions when saving.
+    state["pending_decision"]["manual_action"] = manual
+    await render_decision_editor(context, state)

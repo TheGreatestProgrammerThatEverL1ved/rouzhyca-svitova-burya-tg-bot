@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -15,11 +15,14 @@ from typing import Any, Mapping
 
 from telegram import CallbackQuery, Chat, Message, Update, User
 
-from ..application import DecisionWarService, MoveService, TradeService
+from ..application import CountryService, DecisionWarService, MoveService, TradeService
+from ..application.wt_rules import WtRuleService
 from ..config import BotConfig
 from ..database import Database
 from ..domain.campaign_modifiers import resolve_effective_modifiers
+from ..domain.decision_history import counts_for_country
 from ..i18n import I18nManager
+from ..logging_utils import isolated_diagnostic_audit
 
 
 DEFAULT_GAME_SIMULATION_FIXTURE = (
@@ -44,6 +47,7 @@ class MoveSimulationTiming:
     failed_decisions: int
     applied_scheduled_effects: int
     skipped_scheduled_effects: int
+    scenario: str = "load"
 
     def to_dict(self) -> dict[str, Any]:
         payload = asdict(self)
@@ -70,6 +74,10 @@ class SimulationReport:
     fixture_sha256: str
     final_state_sha256: str
     stable_projection: Mapping[str, Any]
+    phase7_projection: Mapping[str, Any]
+    modern_projection: Mapping[str, Any] = field(default_factory=dict)
+    trigger_processing_ns: int = 0
+    resolution_processing_ns: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -78,6 +86,11 @@ class SimulationReport:
                 "countries": self.scenario_countries,
                 "players": self.scenario_players,
                 "moves_simulated": self.moves_simulated,
+                "load_moves": self.operation_counts.get("load_moves", 3),
+                "modern_countries": self.operation_counts.get("modern_countries", 0),
+                "modern_players": self.operation_counts.get("modern_players", 0),
+                "modern_moves": self.operation_counts.get("modern_moves", 0),
+                "wt_war_moves": self.operation_counts.get("wt_war_moves", 0),
             },
             "timings_ms": {
                 "total": self.total_duration_ns / 1_000_000,
@@ -89,12 +102,16 @@ class SimulationReport:
                 "trade": self.trade_ns / 1_000_000,
                 "persistence_reload": self.persistence_reload_ns / 1_000_000,
                 "persistence_saves": self.persistence_save_ns / 1_000_000,
+                "trigger_transactions": self.trigger_processing_ns / 1_000_000,
+                "resolution_responses": self.resolution_processing_ns / 1_000_000,
             },
             "moves": [timing.to_dict() for timing in self.move_timings],
             "operation_counts": dict(self.operation_counts),
             "fixture_sha256": self.fixture_sha256,
             "final_state_sha256": self.final_state_sha256,
             "stable_projection": dict(self.stable_projection),
+            "phase7_projection": dict(self.phase7_projection),
+            "modern_projection": dict(self.modern_projection),
         }
 
 
@@ -116,6 +133,14 @@ class _RecordingBot:
         self.events: list[dict[str, Any]] = []
 
     def _record(self, event_type: str, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
+        text = kwargs.get("text", args[0] if args else "")
+        limit = 200 if event_type == "answer" else 4096
+        _require(len(str(text)) <= limit, f"Telegram {event_type} text exceeds {limit} characters")
+        for row in getattr(kwargs.get("reply_markup"), "inline_keyboard", ()):
+            for button in row:
+                callback = getattr(button, "callback_data", None)
+                _require(callback is None or len(str(callback).encode("utf-8")) <= 64,
+                         "Telegram callback exceeds 64 bytes")
         payload = dict(kwargs)
         if args:
             payload["args"] = args
@@ -244,9 +269,10 @@ def _callback_update(
     data: str,
     *,
     update_id: int,
+    message_id: int | None = None,
 ) -> Update:
     message = Message(
-        message_id=update_id,
+        message_id=message_id if message_id is not None else update_id,
         date=_FIXED_TIME,
         chat=Chat(id=user.id, type="private", first_name=user.first_name),
         from_user=user,
@@ -324,6 +350,8 @@ async def _exercise_telegram(
         _PRIMARY_COUNTRY in str(bot.latest("edit").get("text", "")),
         "Main-to-country routing did not render Aurelia",
     )
+    country_markup = bot.latest("edit").get("reply_markup")
+    country_prefix = _button_callback(country_markup, contains="Control decisions").removesuffix(":decisions")
 
     await handle_callback(
         _callback_update(bot, uk_user, "menu:my_country", update_id=4), uk_context
@@ -381,8 +409,16 @@ async def _exercise_telegram(
     admin_duration = perf_counter_ns() - admin_started
 
     await handle_callback(
+        _callback_update(bot, en_user,
+                         _button_callback(country_markup, contains="Control decisions"),
+                         update_id=100, message_id=3), en_context
+    )
+    update_count += 1
+    decision_markup = bot.latest("edit").get("reply_markup")
+    await handle_callback(
         _callback_update(
-            bot, en_user, "country:decision_select:2", update_id=10
+            bot, en_user, _button_callback(decision_markup, contains="#2"),
+            update_id=10, message_id=3
         ),
         en_context,
     )
@@ -399,7 +435,8 @@ async def _exercise_telegram(
 
     await handle_callback(
         _callback_update(
-            bot, en_user, "country:decision_select:1", update_id=11
+            bot, en_user, _button_callback(decision_markup, contains="#1"),
+            update_id=11, message_id=3
         ),
         en_context,
     )
@@ -413,7 +450,9 @@ async def _exercise_telegram(
     before_purchase = database.snapshot()["countries"][_PRIMARY_COUNTRY]["resources"].copy()
     purchase_started = perf_counter_ns()
     await handle_callback(
-        _callback_update(bot, en_user, "country:buy:factories", update_id=12),
+        _callback_update(bot, en_user,
+                         f"{country_prefix}:buy:factories",
+                         update_id=12, message_id=3),
         en_context,
     )
     purchase_duration = perf_counter_ns() - purchase_started
@@ -434,8 +473,8 @@ async def _exercise_telegram(
         _callback_update(
             bot,
             en_user,
-            "country:deal:aurelia-oil-contract",
-            update_id=13,
+            f"{country_prefix}:deal:0",
+            update_id=13, message_id=3,
         ),
         en_context,
     )
@@ -464,10 +503,10 @@ async def _exercise_telegram(
     )
 
 
-def _move_timing(database: Database, caps: Mapping[str, Any]) -> tuple[Any, MoveSimulationTiming]:
+def _move_timing(database: Database) -> tuple[Any, MoveSimulationTiming]:
     move_number = int(database.snapshot()["global_variables"]["move_number"])
     started = perf_counter_ns()
-    result = MoveService(database).progress(caps=caps)
+    result = MoveService(database).progress(caps={}, expected_move=move_number)
     timing = MoveSimulationTiming(
         move_number=move_number,
         duration_ns=perf_counter_ns() - started,
@@ -503,9 +542,7 @@ def _stable_projection(state: Mapping[str, Any], move_results: list[Any]) -> dic
         "aurelia_resources": dict(primary["resources"]),
         "aurelia_extra_resources": dict(primary["extra_resources"]),
         "borealis_resources": dict(trade_country["resources"]),
-        "decision_history": dict(
-            state["control_decision_history"].get(_PRIMARY_COUNTRY, {})
-        ),
+        "decision_history": counts_for_country(state, _PRIMARY_COUNTRY),
         "decision_choices": dict(state["control_decision_choices"]),
         "deal_purchases": dict(state.get("deal_purchases", {}).get(_PRIMARY_COUNTRY, {})),
         "active_trades": sorted(state["trades"]),
@@ -530,11 +567,136 @@ def _stable_projection(state: Mapping[str, Any], move_results: list[Any]) -> dic
     }
 
 
+def _run_1910_scenario(work_dir: Path) -> dict[str, Any]:
+    """Exercise configured Phase 7 accounting in a separate local database."""
+    path = work_dir / "phase7_working.json"
+    path.unlink(missing_ok=True)
+    load_started = perf_counter_ns()
+    database = _SimulationDatabase(path=path, default_language="en", remote_mirror=None)
+    load_ns = perf_counter_ns() - load_started
+    instances = [database]
+    move_timings = []
+    reload_ns = 0
+    for name in ("A", "B", "C"):
+        database.create_country(name, {
+            "name": name, "resources": {"money": 500, "happiness": 50,
+            "factories": 0, "military_factories": 0, "shipyards": 0,
+            "divisions": 0, "ships": 0},
+            "extra_resources": {}, "disabled_resources": [], "modifiers": {},
+            "players": [], "deals": [],
+        })
+    database.add_admin(91)
+    stages: list[dict[str, Any]] = []
+
+    def checkpoint(label: str, *, money: tuple[int, int, int],
+                   happiness: int, factories: int, divisions: int,
+                   receipts: list[str], penalty_moves: list[str]) -> None:
+        state = database.snapshot()
+        balances = {name: {key: state["countries"][name]["resources"].get(key, 0)
+                           for key in ("money", "happiness", "factories",
+                                       "military_factories", "divisions", "ships")}
+                    for name in ("A", "B", "C")}
+        for index, name in enumerate(("A", "B", "C")):
+            actual = balances[name]
+            _require(actual["money"] == money[index], f"{label}: {name} money")
+            _require(actual["happiness"] == happiness, f"{label}: {name} happiness")
+            _require(actual["factories"] == (factories if name == "A" else 0),
+                     f"{label}: {name} factories")
+            _require(actual["divisions"] == divisions, f"{label}: {name} divisions")
+            _require(actual["military_factories"] == (1 if "100" in receipts else 0),
+                     f"{label}: {name} military factories")
+            _require(actual["ships"] == 10, f"{label}: {name} ships")
+        _require(list(state["wt_threshold_receipts"]) == receipts,
+                 f"{label}: WT receipts")
+        _require(list(state["long_war_penalty_receipts"]) == penalty_moves,
+                 f"{label}: war penalty receipts")
+        stages.append({"stage": label, "move": state["global_variables"]["move_number"],
+                       "wt": state["global_variables"]["tension"],
+                       "world_war": state["world_war"], "countries": balances,
+                       "wt_receipts": list(receipts),
+                       "war_penalty_receipts": dict(state["long_war_penalty_receipts"])})
+
+    database.update_global({"tension": 75})
+    checkpoint("jump_to_75", money=(250, 250, 250), happiness=35,
+               factories=0, divisions=20, receipts=["25", "50", "75"], penalty_moves=[])
+    purchase = CountryService(database).purchase_building(
+        country="A", resource="factories", base_prices={"factories": 100},
+        global_modifiers={}, modifier_key="factory_cost_multiplier")
+    _require(purchase.status == "success" and purchase.cost == 150,
+             "Phase 7 live WT construction charge")
+    checkpoint("construction_at_75", money=(100, 250, 250), happiness=35,
+               factories=1, divisions=20, receipts=["25", "50", "75"], penalty_moves=[])
+    database.update_global({"tension": 100})
+    _require(WtRuleService(database).set_world_war(actor_user_id=91, expected=0, value=1)
+             == "updated", "World War Admin setting failed")
+    checkpoint("total_war", money=(100, 250, 250), happiness=15,
+               factories=0, divisions=20, receipts=["25", "50", "75", "100"], penalty_moves=[])
+    wars = DecisionWarService(database, clock=lambda: 1_700_000_000.0)
+    _require(wars.start_war("A", "B")["id"] == "war 0", "First Phase 7 war ID")
+    _require(wars.start_war("A", "C")["id"] == "war 1", "Second Phase 7 war ID")
+    _, timing = _move_timing(database)
+    move_timings.append(replace(timing, scenario="wt_war"))
+    checkpoint("active_move_2", money=(100, 250, 250), happiness=15,
+               factories=0, divisions=30, receipts=["25", "50", "75", "100"], penalty_moves=[])
+    database.update_global({"tension": 40})
+    before_reload = database.snapshot()
+    reload_started = perf_counter_ns()
+    database = _SimulationDatabase(path=path, default_language="en", remote_mirror=None)
+    instances.append(database)
+    reload_ns += perf_counter_ns() - reload_started
+    _require(database.snapshot() == before_reload, "Phase 7 reload changed state")
+    purchase = CountryService(database).purchase_building(
+        country="A", resource="factories", base_prices={"factories": 100},
+        global_modifiers={}, modifier_key="factory_cost_multiplier")
+    _require(purchase.status == "success" and purchase.cost == 100,
+             "Phase 7 dropped-WT construction charge")
+    checkpoint("drop_reload_construction", money=(0, 250, 250), happiness=15,
+               factories=1, divisions=30, receipts=["25", "50", "75", "100"], penalty_moves=[])
+    for move, money, happiness, penalty_moves in (
+        (2, (50, 250, 250), 15, []),
+        (3, (100, 250, 250), 8, ["4"]),
+        (4, (150, 250, 250), 1, ["4", "5"]),
+    ):
+        _, timing = _move_timing(database)
+        move_timings.append(replace(timing, scenario="wt_war"))
+        checkpoint(f"active_move_{move + 1}", money=money, happiness=happiness,
+                   factories=1, divisions=20 + 10 * move,
+                   receipts=["25", "50", "75", "100"], penalty_moves=penalty_moves)
+    wars = DecisionWarService(database, clock=lambda: 1_700_000_001.0)
+    _require(wars.end_war("A", "B", occurrence_id="war 0") is not None,
+             "First Phase 7 peace failed")
+    _require(wars.end_war("A", "C", occurrence_id="war 1") is not None,
+             "Second Phase 7 peace failed")
+    _, timing = _move_timing(database)
+    move_timings.append(replace(timing, scenario="wt_war"))
+    checkpoint("peace_move_6", money=(200, 250, 250), happiness=1,
+               factories=1, divisions=70, receipts=["25", "50", "75", "100"],
+               penalty_moves=["4", "5"])
+    final = database.snapshot()
+    _require(final["long_war_penalty_receipts"] == {"4": ["A", "B", "C"],
+                                                    "5": ["A", "B", "C"]},
+             "Phase 7 flat war penalty ledger")
+    _require(all(final["wt_threshold_receipts"][key]["source"] == "automatic"
+                 for key in ("25", "50", "75", "100")), "Phase 7 WT receipt sources")
+    _require(all(final["wars"][key]["ended_move"] == 5 for key in ("war 0", "war 1")),
+             "Phase 7 peace move ledger")
+    from .current_campaign import stable_campaign_state
+    return {"stages": stages, "wt_threshold_receipts": final["wt_threshold_receipts"],
+            "long_war_penalty_receipts": final["long_war_penalty_receipts"],
+            "wars": final["wars"], "remote_downloads": 0, "remote_uploads": 0,
+            "state": stable_campaign_state(final),
+            "_metrics": {"moves": move_timings, "load_ns": load_ns,
+                         "reload_ns": reload_ns,
+                         "save_ns": sum(db.save_duration_ns for db in instances),
+                         "saves": sum(db.save_count for db in instances)}}
+
+
+@isolated_diagnostic_audit()
 def run_game_simulation(
     fixture_path: Path | str,
     work_directory: Path | str,
 ) -> SimulationReport:
-    """Run the deterministic Phase 4 scenario in an explicit isolated directory."""
+    """Run load, modern campaign and WT/war scenarios in one isolated core."""
 
     total_started = perf_counter_ns()
     fixture = Path(fixture_path).resolve()
@@ -547,6 +709,18 @@ def run_game_simulation(
         working_database_path != fixture,
         "Simulation working database must not replace the source fixture",
     )
+    _require(work_dir / "phase7_working.json" != fixture,
+             "Phase 7 working database must not replace the source fixture")
+    from .. import database as database_module
+    _require(fixture != database_module.DATA_PATH.resolve(), "Cannot use the active game as a diagnostic fixture")
+    for name in ("e2e_game_working.json", "phase7_working.json", "modern_working.json"):
+        destination = work_dir / name
+        _require(not destination.is_symlink(), "Diagnostic working paths cannot be symlinks")
+        _require(destination.resolve() != fixture, "Diagnostic working database must not replace the source fixture")
+        _require(destination.resolve() != database_module.DATA_PATH.resolve(),
+                 "Diagnostic working database must not replace active game state")
+        _require(not destination.exists() or destination.stat().st_nlink == 1,
+                 "Diagnostic working paths cannot be hard links")
 
     source_bytes = fixture.read_bytes()
     fixture_hash = _sha256(source_bytes)
@@ -605,25 +779,19 @@ def run_game_simulation(
         trade_type="standard",
         timeout_seconds=3600,
     )
-    for country in (_PRIMARY_COUNTRY, _TRADE_COUNTRY):
-        for player_id in database.snapshot()["countries"][country]["players"]:
-            status, signed_trade = trade_service.toggle_signature(
-                trade_id=trade.trade_id,
-                user_id=player_id,
-                country=country,
-            )
-            _require(
-                status == "signed" and signed_trade is not None,
-                "Standard trade signature failed",
-            )
-            trade = signed_trade
+    trade_result = None
+    for player_id in {player for players in trade.signatures.values() for player in players}:
+        signature = trade_service.set_signature(trade_id=trade.trade_id, user_id=player_id, signed=True, caps=caps)
+        _require(signature.status in {"signed", "success"}, "Standard trade signature failed")
+        trade = signature.trade
+        if signature.execution is not None:
+            trade_result = signature.execution
     _require(
         trade.is_fully_signed(),
         "Standard trade did not collect every participant signature",
     )
-    trade_result = trade_service.execute(trade, caps=caps)
     trade_duration = perf_counter_ns() - trade_started
-    _require(trade_result.status == "success", "Standard trade did not execute")
+    _require(trade_result is not None and trade_result.status == "success", "Standard trade did not execute")
     _require(
         trade_result.after[_PRIMARY_COUNTRY]["steel"] == 16,
         "Standard trade did not transfer Aurelia steel",
@@ -635,7 +803,7 @@ def run_game_simulation(
 
     move_results: list[Any] = []
     move_timings: list[MoveSimulationTiming] = []
-    move_one, timing = _move_timing(database, caps)
+    move_one, timing = _move_timing(database)
     move_results.append(move_one)
     move_timings.append(timing)
     _require(
@@ -643,7 +811,7 @@ def run_game_simulation(
         "Selected Control Decision did not execute on move 1",
     )
     _require(
-        database.snapshot()["control_decision_history"][_PRIMARY_COUNTRY] == {1: 1},
+        counts_for_country(database.snapshot(), _PRIMARY_COUNTRY) == {1: 1},
         "Control Decision usage history was not persisted",
     )
     _require_close(
@@ -654,7 +822,7 @@ def run_game_simulation(
         "Tension-triggered Campaign Modifier did not activate after move 1",
     )
 
-    move_two, timing = _move_timing(database, caps)
+    move_two, timing = _move_timing(database)
     move_results.append(move_two)
     move_timings.append(timing)
     before_reload = database.snapshot()
@@ -699,7 +867,7 @@ def run_game_simulation(
         "Wartime construction modifier leaked after peace",
     )
 
-    move_three, timing = _move_timing(reloaded_database, caps)
+    move_three, timing = _move_timing(reloaded_database)
     move_results.append(move_three)
     move_timings.append(timing)
     final_state = reloaded_database.snapshot()
@@ -775,12 +943,9 @@ def run_game_simulation(
     )
 
     projection = _stable_projection(final_state, move_results)
-    projection_bytes = json.dumps(
-        projection, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
     operation_counts = {
         "admin_resource_adjustments": 1,
-        "building_purchases": 1,
+        "building_purchases": 3,
         "control_decision_attempts": 2,
         "control_decisions_applied": sum(
             len(result.applied_decisions) for result in move_results
@@ -803,25 +968,51 @@ def run_game_simulation(
         "telegram_updates": telegram_result.update_count,
         "trade_executions": 1,
         "trade_signatures": 4,
+        "event_facts": len(final_state["event_facts"]),
     }
+    phase7_projection = _run_1910_scenario(work_dir)
+    phase7_metrics = phase7_projection.pop("_metrics")
+    from .current_campaign import run_current_campaign, stable_campaign_state
+    modern = run_current_campaign(initial, work_dir / "modern_working.json")
+    modern_timings = modern["timings_ns"]
+    modern_projection = {"state": modern["state"], "checkpoints": modern["checkpoints"]}
+    projection.update(load_state=stable_campaign_state(final_state),
+                      modern_campaign=modern_projection, wt_war=phase7_projection)
+    projection_bytes = json.dumps(projection, sort_keys=True, separators=(",", ":"),
+                                  ensure_ascii=False).encode("utf-8")
+    for key, value in modern["operation_counts"].items():
+        operation_counts[key] = operation_counts.get(key, 0) + value
+    operation_counts["local_database_saves"] += phase7_metrics["saves"]
+    operation_counts["persistence_reloads"] += 1
+    operation_counts["event_facts"] += len(phase7_projection["state"]["event_facts"])
+    operation_counts.update(load_moves=len(move_results), wt_war_moves=len(phase7_metrics["moves"]))
+    move_timings.extend(replace(timing, scenario="modern") for timing in modern["moves"])
+    move_timings.extend(phase7_metrics["moves"])
+    operation_counts["moves"] = len(move_timings)
+    _require(fixture.read_bytes() == source_bytes, "Simulation mutated the committed source fixture")
     return SimulationReport(
         scenario_countries=len(final_state["countries"]),
         scenario_players=len(final_state["players"]),
-        moves_simulated=len(move_results),
+        moves_simulated=len(move_timings),
         total_duration_ns=perf_counter_ns() - total_started,
-        initialization_load_ns=initialization_duration,
-        telegram_routing_ns=telegram_result.duration_ns,
-        admin_operation_ns=telegram_result.admin_duration_ns,
-        purchase_ns=telegram_result.purchase_duration_ns,
-        deal_purchase_ns=telegram_result.deal_purchase_duration_ns,
-        trade_ns=trade_duration,
-        persistence_reload_ns=reload_duration,
+        initialization_load_ns=initialization_duration + modern_timings["initialization_load_ns"] + phase7_metrics["load_ns"],
+        telegram_routing_ns=telegram_result.duration_ns + modern_timings["telegram_routing_ns"],
+        admin_operation_ns=telegram_result.admin_duration_ns + modern_timings["admin_operation_ns"],
+        purchase_ns=telegram_result.purchase_duration_ns + modern_timings["purchase_ns"],
+        deal_purchase_ns=telegram_result.deal_purchase_duration_ns + modern_timings["deal_purchase_ns"],
+        trade_ns=trade_duration + modern_timings["trade_ns"],
+        persistence_reload_ns=reload_duration + modern_timings["persistence_reload_ns"] + phase7_metrics["reload_ns"],
         persistence_save_ns=(
             first_database_save_ns + reloaded_database.save_duration_ns
+            + modern_timings["persistence_save_ns"] + phase7_metrics["save_ns"]
         ),
         move_timings=tuple(move_timings),
         operation_counts=operation_counts,
         fixture_sha256=fixture_hash,
         final_state_sha256=_sha256(projection_bytes),
         stable_projection=projection,
+        phase7_projection=phase7_projection,
+        modern_projection=modern_projection,
+        trigger_processing_ns=modern_timings["trigger_processing_ns"],
+        resolution_processing_ns=modern_timings["resolution_processing_ns"],
     )

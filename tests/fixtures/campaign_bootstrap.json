@@ -1,0 +1,248 @@
+{
+  "bot_token": "offline-test",
+  "registration_password": "fixture-pass",
+  "resource_caps": {
+    "happiness": {
+      "min": 0,
+      "max": 100
+    }
+  },
+  "campaign_bootstrap": {
+    "dataset_id": "generic-fixture:v1",
+    "countries": [
+      {
+        "name": "Alpha",
+        "flag": "🏳️",
+        "description": "Manual narrative",
+        "national_goal": "A complete goal",
+        "resources": {
+          "money": 100,
+          "divisions": 10,
+          "ships": 1,
+          "steel": 10,
+          "oil": 5,
+          "happiness": 50
+        },
+        "cap_exempt": {
+          "divisions": 3,
+          "ships": 2
+        },
+        "can_trade": false,
+        "extra_resources": {
+          "influence": 2
+        },
+        "disabled_resources": [
+          "shipyards"
+        ],
+        "resource_caps": {
+          "steel": {
+            "max": 20
+          }
+        },
+        "modifiers": {
+          "factory_production": 1.25
+        },
+        "deals": [
+          {
+            "id": "steel-exchange",
+            "label": "Exchange",
+            "inputs": {
+              "money": 5
+            },
+            "outputs": {
+              "steel": 2
+            }
+          }
+        ]
+      },
+      {
+        "name": "Beta",
+        "flag": "🏳️",
+        "resources": {
+          "money": 20,
+          "steel": 5
+        }
+      }
+    ],
+    "control_decisions": {
+      "Alpha": [
+        {
+          "id": "alpha-choice",
+          "revision": 1,
+          "number": 1,
+          "name": "Choice",
+          "description": "Full manual description",
+          "resource_changes": {
+            "money": -5
+          },
+          "conditions": [
+            "money >= 5",
+            {
+              "spirit": {
+                "id": "alpha-spirit",
+                "state": "active"
+              }
+            }
+          ],
+          "effects": [],
+          "player_branch": {
+            "options": [
+              {
+                "id": "a",
+                "label": {
+                  "en": "A",
+                  "uk": "А"
+                },
+                "effects": [
+                  {
+                    "type": "add_resource",
+                    "target": "acting",
+                    "resource": "money",
+                    "value": 10
+                  }
+                ]
+              },
+              {
+                "id": "b",
+                "label": {
+                  "en": "B",
+                  "uk": "Б"
+                },
+                "effects": [
+                  {
+                    "type": "add_resource",
+                    "target": {
+                      "fixed": "Beta"
+                    },
+                    "resource": "steel",
+                    "value": 3
+                  }
+                ]
+              }
+            ]
+          },
+          "approval_stages": [
+            {
+              "id": "ok",
+              "kind": "country_approval",
+              "country": "Beta",
+              "accept_effects": [
+                {
+                  "type": "deactivate_spirit",
+                  "spirit_id": "beta-spirit"
+                }
+              ],
+              "decline_effects": []
+            }
+          ]
+        }
+      ],
+      "Beta": [
+        {
+          "id": "beta-empty",
+          "revision": 1,
+          "number": 1,
+          "name": "Manual only",
+          "description": "Manual narrative",
+          "effects": []
+        }
+      ]
+    },
+    "spirits": {
+      "alpha-spirit": {
+        "id": "alpha-spirit",
+        "revision": 1,
+        "country": "Alpha",
+        "name": "Starting spirit",
+        "description": "Generic fixture description",
+        "active": true,
+        "modifiers": {
+          "factory_production": 1.1
+        }
+      },
+      "beta-spirit": {
+        "id": "beta-spirit",
+        "revision": 1,
+        "country": "Beta",
+        "name": "Starting spirit",
+        "description": "Generic fixture description",
+        "active": true,
+        "modifiers": {
+          "factory_production": 1.1
+        }
+      }
+    },
+    "trigger_definitions": {
+      "opening": {
+        "id": "opening",
+        "revision": 1,
+        "name": "opening",
+        "enabled": true,
+        "source": {
+          "kind": "opening_move",
+          "country": "Alpha",
+          "move": 1
+        },
+        "action": {
+          "kind": "effects",
+          "effects": [
+            {
+              "type": "add_resource",
+              "target": "acting",
+              "resource": "money",
+              "value": 7
+            }
+          ]
+        }
+      },
+      "followup": {
+        "id": "followup",
+        "revision": 1,
+        "name": "followup",
+        "enabled": true,
+        "source": {
+          "kind": "decision_used",
+          "country": "Alpha",
+          "decision_id": "alpha-choice"
+        },
+        "action": {
+          "kind": "effects",
+          "effects": [
+            {
+              "type": "add_resource",
+              "target": "acting",
+              "resource": "money",
+              "value": 4
+            }
+          ]
+        },
+        "delay_moves": 1
+      },
+      "tick": {
+        "id": "tick",
+        "revision": 1,
+        "name": "tick",
+        "enabled": true,
+        "source": {
+          "kind": "spirit_tick",
+          "country": "Beta",
+          "spirit_id": "beta-spirit",
+          "anchor": "campaign",
+          "first_move": 2,
+          "interval_moves": 2
+        },
+        "action": {
+          "kind": "effects",
+          "effects": [
+            {
+              "type": "add_resource",
+              "target": "acting",
+              "resource": "money",
+              "value": 1
+            }
+          ]
+        }
+      }
+    }
+  }
+}

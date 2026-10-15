@@ -290,7 +290,7 @@ def test_campaign_modifier_database_crud_toggle_and_json_reload(tmp_path) -> Non
 
     reloaded = Database(path=path)
     assert reloaded.list_campaign_modifiers() == [
-        {**created, "name": "Edited", "enabled": False}
+        {**created, "name": "Edited", "enabled": False, "revision": 3}
     ]
     assert reloaded.delete_campaign_modifier(created["id"]) is True
     assert reloaded.delete_campaign_modifier(created["id"]) is False
@@ -640,7 +640,7 @@ async def test_purchase_handler_charges_current_conditional_cost(
     db = Database(path=tmp_path / "database.json")
     record = _country(money=1000, modifiers={})
     record["name"] = "A"
-    record["players"] = [1]
+    record["players"] = []
     db.create_country("A", record)
     db.register_player(1, name="Player")
     db.assign_player(1, "A")
@@ -678,7 +678,8 @@ async def test_purchase_handler_charges_current_conditional_cost(
     monkeypatch.setattr(country_workflow, "show_country_view", AsyncMock())
 
     await country_workflow._handle_country_purchase(
-        query, "factories", context, config, db
+        query, "factories", context, config, db,
+        country_name="A",
     )
 
     snapshot = db.snapshot()

@@ -8,6 +8,7 @@ import pytest
 
 from bot.application import MoveService
 from bot.database import Database
+from bot.domain.decision_history import count as decision_use_count
 from bot.domain.campaign_effects import (
     ScheduledCampaignEffect,
     apply_scheduled_effects,
@@ -388,7 +389,7 @@ def test_move_order_is_production_then_decision_then_effect_then_caps():
     assert result.state["countries"]["A"]["resources"]["money"] == 70
     assert result.applied_decisions["A"]["number"] == 1
     assert result.applied_scheduled_effects[0]["country"] == "A"
-    assert result.state["control_decision_history"]["A"][1] == 1
+    assert decision_use_count(result.state, "A", 1) == 1
 
 
 def test_move_service_persists_effects_in_one_commit(tmp_path):
@@ -398,7 +399,7 @@ def test_move_service_persists_effects_in_one_commit(tmp_path):
     save = Mock(wraps=db._store.save)
     db._store.save = save
 
-    result = MoveService(db).progress(caps={})
+    result = MoveService(db).progress(caps={}, expected_move=1)
 
     assert save.call_count == 1
     assert db.snapshot()["countries"]["A"]["resources"]["money"] == 5

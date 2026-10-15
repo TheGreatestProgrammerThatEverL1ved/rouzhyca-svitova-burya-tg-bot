@@ -1,6 +1,8 @@
 """Sysadmin role management and environment configuration operations."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 import io
 import logging
@@ -48,6 +50,11 @@ def _persist_environment_variable(name: str, value: str) -> None:
 
 
 def _sync_role_environment(role: str, config: BotConfig, db: Database) -> None:
+    # RuntimeDatabaseManager owns this marker; sandbox roles must never become
+    # deployment configuration, which would grant Normal authority on reload.
+    if getattr(db, "database_mode", "normal") != "normal":
+        return
+
     env_name = "SYSADMIN_IDS" if role == "sysadmin" else "ADMIN_IDS"
     ids: set[int] = set()
     if role == "admin":
@@ -156,8 +163,8 @@ def _role_assignment_keyboard(
         except Exception:
             continue
         name = info.get("name") or str(user_id)
-        country = info.get("country")
-        suffix = f" – {country}" if country else ""
+        countries = info.get("countries", [])
+        suffix = f" – {', '.join(campaign_text(country, translate) for country in countries)}" if countries else ""
         prefix = "🔒" if user_id in locked_ids else ("✅" if user_id in active_ids else "⬜️")
         rows.append(
             [

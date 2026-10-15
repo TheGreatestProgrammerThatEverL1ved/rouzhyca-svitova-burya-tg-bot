@@ -5,14 +5,13 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 
 from .state_changes import (
-    apply_changes,
-    apply_global_changes,
-    condition_is_supported,
     conditions_pass,
     global_conditions_pass,
     match_country,
     projection_has_negative,
 )
+from .structured_conditions import EvaluationContext
+from .effects import apply_effects, normalize_effects, EffectError
 
 
 COUNTRY_SCOPE = "country"
@@ -40,24 +39,9 @@ def _changes(value: Any, field_name: str) -> dict[str, int]:
     return result
 
 
-def _conditions(value: Any, *, global_only: bool) -> tuple[str, ...]:
-    if value is None:
-        entries: list[Any] = []
-    elif isinstance(value, str):
-        entries = [value]
-    elif isinstance(value, list):
-        entries = value
-    else:
-        raise ValueError("conditions must be a list")
-    result: list[str] = []
-    for raw_condition in entries:
-        condition = str(raw_condition or "").strip()
-        if not condition or not condition_is_supported(
-            condition, global_only=global_only
-        ):
-            raise ValueError("unsupported condition")
-        result.append(condition)
-    return tuple(result)
+def _conditions(value: Any, *, global_only: bool) -> tuple[str | dict[str, Any], ...]:
+    from .structured_conditions import normalize_conditions
+    return tuple(normalize_conditions(value, global_only=global_only))
 
 
 def _target_countries(value: Any) -> tuple[str, ...]:
@@ -89,9 +73,11 @@ class ScheduledCampaignEffect:
     start_move: int
     end_move: Optional[int]
     every_moves: int
-    conditions: tuple[str, ...]
+    conditions: tuple[str | dict[str, Any], ...]
     resource_changes: dict[str, int]
     global_changes: dict[str, int]
+    effects: tuple[dict[str, Any], ...]
+    revision: int | None = None
 
     @classmethod
     def from_mapping(cls, raw: Mapping[str, Any]) -> "ScheduledCampaignEffect":
@@ -100,6 +86,9 @@ class ScheduledCampaignEffect:
         effect_id = str(raw.get("id") or "").strip()
         if not effect_id or len(effect_id) > 64:
             raise ValueError("scheduled effect id is required")
+        revision = _integer(raw["revision"], "revision") if "revision" in raw else None
+        if revision is not None and revision < 1:
+            raise ValueError("revision must be positive")
         name = str(raw.get("name") or "").strip()
         if not name or len(name) > 200:
             raise ValueError("scheduled effect name is required")
@@ -125,6 +114,7 @@ class ScheduledCampaignEffect:
             raw.get("resource_changes", {}), "resource_changes"
         )
         global_changes = _changes(raw.get("global_changes", {}), "global_changes")
+        effects = tuple(normalize_effects(raw.get("effects", [])))
         if "move_number" in global_changes:
             raise ValueError("move_number cannot be changed by a scheduled effect")
 
@@ -138,13 +128,17 @@ class ScheduledCampaignEffect:
                 raise ValueError("selected-country effects require targets")
             if target_mode == "all" and targets:
                 raise ValueError("all-country effects cannot list targets")
-            if not resource_changes or global_changes:
+            if (not resource_changes and not effects) or global_changes or any(
+                effect["type"] == "add_global" for effect in effects
+            ):
                 raise ValueError(
                     "country effects require resource changes only"
                 )
         else:
             target_mode = None
-            if targets or resource_changes or not global_changes:
+            if targets or resource_changes or (not global_changes and not effects) or any(
+                effect["type"] != "add_global" for effect in effects
+            ):
                 raise ValueError("global effects require global changes only")
 
         effect_conditions = _conditions(
@@ -163,10 +157,12 @@ class ScheduledCampaignEffect:
             conditions=effect_conditions,
             resource_changes=resource_changes,
             global_changes=global_changes,
+            effects=effects,
+            revision=revision,
         )
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "id": self.id,
             "name": self.name,
             "enabled": self.enabled,
@@ -180,6 +176,11 @@ class ScheduledCampaignEffect:
             "resource_changes": dict(self.resource_changes),
             "global_changes": dict(self.global_changes),
         }
+        if self.effects:
+            result["effects"] = list(self.effects)
+        if self.revision is not None:
+            result["revision"] = self.revision
+        return result
 
     def is_due(self, move: int) -> bool:
         return (
@@ -245,22 +246,31 @@ def apply_scheduled_effects(
         try:
             effect = ScheduledCampaignEffect.from_mapping(raw_effect)
         except (TypeError, ValueError):
+            if isinstance(raw_effect, Mapping) and raw_effect.get("effects"):
+                raise
             continue
         if not effect.is_due(move):
             continue
-        evaluation_state = deepcopy(state)
+        # All targets see pre-effect balances/globals/Spirit state. Effect
+        # application never mutates the other collections read by conditions.
+        evaluation_state = dict(state)
+        for key in ("countries", "global_variables", "spirits"):
+            if key in state:
+                evaluation_state[key] = deepcopy(state[key])
         if effect.scope == GLOBAL_SCOPE:
-            if not global_conditions_pass(effect.to_dict(), evaluation_state):
+            if not global_conditions_pass(effect.to_dict(), evaluation_state,
+                                          context=EvaluationContext(None, move)):
                 _skip(result, effect, "conditions")
                 continue
-            globals_map = state.get("global_variables", {})
             try:
-                for name in effect.global_changes:
-                    int(globals_map.get(name, 0))
-            except (TypeError, ValueError):
+                apply_effects(state, effect.to_dict(), EvaluationContext(None, move),
+                              source_kind="scheduled_effect", source_id=f"{effect.id}:{move}",
+                              cause_id=f"scheduled:{effect.id}:{move}")
+            except EffectError:
+                if effect.effects:
+                    raise
                 _skip(result, effect, "invalid_global_value")
                 continue
-            apply_global_changes(state, effect.global_changes)
             result.applied.append(
                 {
                     "id": effect.id,
@@ -280,6 +290,8 @@ def apply_scheduled_effects(
         for configured_name in targets:
             country = match_country(evaluation_state, configured_name)
             if country is None:
+                if effect.effects:
+                    raise EffectError(f"unknown country: {configured_name}")
                 _skip(result, effect, "missing_country", country=configured_name)
                 continue
             if country in seen_targets:
@@ -290,15 +302,19 @@ def apply_scheduled_effects(
         definition = {
             "conditions": list(effect.conditions),
             "resource_changes": effect.resource_changes,
+            "effects": list(effect.effects),
         }
         for _, country in resolved_targets:
-            if not conditions_pass(definition, evaluation_state, country):
+            if not conditions_pass(definition, evaluation_state, country,
+                                   context=EvaluationContext(country, move)):
                 _skip(result, effect, "conditions", country=country)
                 continue
             if projection_has_negative(evaluation_state, country, definition):
                 _skip(result, effect, "negative_resource", country=country)
                 continue
-            apply_changes(state, country, definition)
+            apply_effects(state, definition, EvaluationContext(country, move),
+                          source_kind="scheduled_effect", source_id=f"{effect.id}:{move}:{country}",
+                          cause_id=f"scheduled:{effect.id}:{move}")
             result.applied.append(
                 {
                     "id": effect.id,

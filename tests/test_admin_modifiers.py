@@ -203,6 +203,7 @@ def test_unsupported_modifier_update_is_refused_and_clears_stale_workflow(tmp_pa
         "Testland",
         _country_record({"unknown_legacy_modifier": 7.0}),
     )
+    before_modifiers = db.snapshot()["countries"]["Testland"]["modifiers"]
     context = _context(config, db)
     context.user_data.update(
         {
@@ -219,9 +220,7 @@ def test_unsupported_modifier_update_is_refused_and_clears_stale_workflow(tmp_pa
         admin_economy._apply_modifier_update(context, config, db, 9.0, message)
     )
 
-    assert db.snapshot()["countries"]["Testland"]["modifiers"] == {
-        "unknown_legacy_modifier": 7.0
-    }
+    assert db.snapshot()["countries"]["Testland"]["modifiers"] == before_modifiers
     assert "admin_state" not in context.user_data
     assert "awaiting_input" not in context.user_data
     message.reply_text.assert_awaited_once()
@@ -259,6 +258,7 @@ def test_factory_production_editing_writes_canonical_key(tmp_path, selected_key)
         "Testland",
         _country_record({"income_multiplier": 1.5}),
     )
+    before_modifiers = db.snapshot()["countries"]["Testland"]["modifiers"]
     context = _context(config, db)
     context.user_data["admin_state"] = {
         "country": "Testland",
@@ -271,10 +271,8 @@ def test_factory_production_editing_writes_canonical_key(tmp_path, selected_key)
     )
 
     modifiers = db.snapshot()["countries"]["Testland"]["modifiers"]
-    assert modifiers == {
-        "income_multiplier": 1.5,
-        "factory_production": 1.75,
-    }
+    assert modifiers == {**before_modifiers, "factory_production": 1.75}
+    assert modifiers["income_multiplier"] == 1.5
 
 
 @pytest.mark.parametrize(

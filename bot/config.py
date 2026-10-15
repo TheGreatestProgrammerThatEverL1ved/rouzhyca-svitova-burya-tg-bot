@@ -8,9 +8,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
 
 from dotenv import load_dotenv
-from pydantic import BaseModel, Field, ValidationError, root_validator, validator
+from pydantic import BaseModel, Field, StrictBool, StrictStr, ValidationError, root_validator, validator
 
 from .domain.campaign_modifiers import SUPPORTED_MODIFIER_KEYS
+from .domain.deals import normalize_deal
+from .domain.economy import finite_cap_ratio
+from .domain.wars import require_playable_country_name
 from .models import DEFAULT_TRADABLE_RESOURCES
 
 CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
@@ -52,9 +55,15 @@ class DealConfig(BaseModel):
 
     id: str
     label: str
-    resource: str
-    price_per_unit: int
-    max_per_move: int
+    inputs: Dict[str, int]
+    outputs: Dict[str, int]
+    cap_exempt_outputs: Dict[str, int] = Field(default_factory=dict)
+    max_per_move: int = 0
+    revision: int = 1
+
+    @root_validator(pre=True)
+    def _normalize_format(cls, values: Any) -> Any:
+        return normalize_deal(values)
 
 
 class PurchasePriceModifiers(BaseModel):
@@ -65,25 +74,29 @@ class PurchasePriceModifiers(BaseModel):
     shipyards: float = 1.0
 
 
-class CountryConfig(BaseModel):
-    """Configuration for a single country entry."""
-
-    name: str
-    flag: str
-    resources: Dict[str, int]
-    description: str = ""
-    extra_resources: Dict[str, int] = Field(default_factory=dict)
-    disabled_resources: List[str] = Field(default_factory=list)
-    modifiers: Optional[CountryModifiers] = None
-    deals: List[DealConfig] = Field(default_factory=list)
-
-
 class PlayerSeed(BaseModel):
     """Initial player data to populate the database with."""
 
     user_id: int
     name: Optional[str] = None
-    country: Optional[str] = None
+    countries: List[str] = Field(default_factory=list)
+
+    @validator("countries", each_item=True)
+    def _reserve_non_player_country(cls, value: str) -> str:
+        require_playable_country_name(value)
+        return value
+
+    @root_validator(pre=True)
+    def _migrate_singular_country(cls, values: Any) -> Any:
+        if not isinstance(values, dict):
+            return values
+        values = dict(values)
+        country = values.pop("country", None)
+        if "countries" not in values:
+            values["countries"] = (
+                [country] if isinstance(country, str) and country else []
+            )
+        return values
 
 
 class ResourceCapConfig(BaseModel):
@@ -98,14 +111,17 @@ class ResourceCapConfig(BaseModel):
         if value is None or value == "":
             return None
         if isinstance(value, (int, float)):
-            return int(value)
+            try:
+                return int(value)
+            except (ValueError, OverflowError) as exc:
+                raise ValueError("min/max must be finite numeric values") from exc
         if isinstance(value, str):
             stripped = value.strip()
             if not stripped:
                 return None
             try:
                 return int(float(stripped))
-            except ValueError as exc:  # pragma: no cover - defensive
+            except (ValueError, OverflowError) as exc:  # pragma: no cover - defensive
                 raise ValueError("min/max must be numeric") from exc
         if isinstance(value, bool):  # pragma: no cover - bools behave like ints
             return int(value)
@@ -130,12 +146,7 @@ class ResourceCapConfig(BaseModel):
                 ratio = ratio.strip()
                 if not ratio:
                     continue
-            try:
-                normalized[key] = float(ratio)
-            except (TypeError, ValueError) as exc:
-                raise ValueError(
-                    f"per_resource ratio for '{key}' must be numeric"
-                ) from exc
+            normalized[key] = finite_cap_ratio(ratio)
         return normalized
 
     @root_validator(allow_reuse=True)
@@ -182,17 +193,19 @@ def parse_resource_caps(
                 continue
             if isinstance(raw_value, str):
                 raw_value = raw_value.strip()
-            try:
-                ratio_value = float(raw_value)
-            except (TypeError, ValueError):
-                continue
+            ratio_value = finite_cap_ratio(raw_value)
             pending = pending_ratios.setdefault(target, {})
             pending[ratio_resource] = ratio_value
             continue
 
+        # Invalid ratios must fail load/import rather than silently erase a policy.
+        raw_ratios = (raw_value.per_resource if isinstance(raw_value, ResourceCapConfig)
+                      else raw_value.get("per_resource") if isinstance(raw_value, Mapping)
+                      else None)
+        ResourceCapConfig._coerce_per_resource(raw_ratios)
         try:
             if isinstance(raw_value, ResourceCapConfig):
-                entry = raw_value
+                entry = ResourceCapConfig(**raw_value.dict())
             elif isinstance(raw_value, Mapping):
                 entry = ResourceCapConfig(**dict(raw_value))
             elif raw_value in (None, ""):
@@ -207,7 +220,7 @@ def parse_resource_caps(
                     entry = ResourceCapConfig(max=int(float(stripped)))
             else:
                 continue
-        except (ValueError, ValidationError):
+        except (ValueError, OverflowError, ValidationError):
             continue
         normalized[key] = entry
 
@@ -225,7 +238,8 @@ def parse_resource_caps(
 
 
 def resource_cap_to_dict(cap: ResourceCapConfig) -> Dict[str, Any]:
-    data = cap.dict(exclude_none=True)
+    # Models are mutable; validate again before crossing the persistence boundary.
+    data = ResourceCapConfig(**cap.dict()).dict(exclude_none=True)
     if not data.get("per_resource"):
         data.pop("per_resource", None)
     return data
@@ -237,6 +251,8 @@ def resource_caps_to_dict(
     payload: Dict[str, Dict[str, Any]] = {}
     for name, cap in caps.items():
         if not isinstance(cap, ResourceCapConfig):
+            ResourceCapConfig._coerce_per_resource(
+                cap.get("per_resource") if isinstance(cap, Mapping) else None)
             try:
                 cap_model = ResourceCapConfig(**cap)
             except (TypeError, ValidationError):
@@ -245,6 +261,127 @@ def resource_caps_to_dict(
             cap_model = cap
         payload[name] = resource_cap_to_dict(cap_model)
     return payload
+
+
+def parse_country_resource_caps(value: Any) -> Dict[str, ResourceCapConfig]:
+    """Strict fixed-bound subset of the shared cap format for country state."""
+    from .domain.resources import is_reserved_pool_name
+    if not isinstance(value, Mapping):
+        raise ValueError("country resource_caps must be a mapping")
+    parsed = {}
+    for name, raw in value.items():
+        if (not isinstance(name, str) or not name.strip() or name != name.strip()
+                or is_reserved_pool_name(name)):
+            raise ValueError("invalid country cap resource")
+        payload = resource_cap_to_dict(raw) if isinstance(raw, ResourceCapConfig) else raw
+        if not isinstance(payload, Mapping) or set(payload) - {"min", "max", "per_resource"}:
+            raise ValueError("country resource caps support only fixed min/max bounds")
+        if payload.get("per_resource"):
+            raise ValueError("country resource caps support only fixed min/max bounds")
+        try:
+            parsed[name] = ResourceCapConfig(**payload)
+        except (OverflowError, TypeError) as exc:
+            raise ValueError("invalid country resource cap bounds") from exc
+    return parsed
+
+
+def normalize_country_resource_caps(
+    country: Mapping[str, Any], defaults: Mapping[str, Any],
+) -> Dict[str, Dict[str, Any]]:
+    from .domain.economy import effective_resource_caps
+    normalized = resource_caps_to_dict(parse_country_resource_caps(country.get("resource_caps", {})))
+    if normalized:
+        effective = effective_resource_caps({"resource_caps": normalized}, defaults)
+        for resource in normalized:
+            ResourceCapConfig(**effective[resource])
+    return normalized
+
+
+class CountryConfig(BaseModel):
+    """Configuration for a single country entry."""
+
+    name: str
+    flag: str
+    resources: Dict[str, int]
+    description: str = ""
+    national_goal: str = ""
+    cap_exempt: Dict[str, int] = Field(default_factory=dict)
+    extra_resources: Dict[str, int] = Field(default_factory=dict)
+    disabled_resources: List[str] = Field(default_factory=list)
+    can_trade: StrictBool = True
+    resource_caps: Dict[str, ResourceCapConfig] = Field(default_factory=dict)
+    modifiers: Optional[CountryModifiers] = None
+    deals: List[DealConfig] = Field(default_factory=list)
+
+    @validator("cap_exempt", pre=True)
+    def _exempt_pools(cls, value: Any) -> Dict[str, int]:
+        from .domain.resources import normalize_cap_exempt
+        return normalize_cap_exempt(value)
+
+    @validator("resource_caps", pre=True)
+    def _fixed_caps(cls, value: Any) -> Dict[str, ResourceCapConfig]:
+        return parse_country_resource_caps(value)
+
+    @validator("name")
+    def _reserve_non_player_name(cls, value: str) -> str:
+        require_playable_country_name(value)
+        return value
+
+
+class CampaignBootstrap(BaseModel):
+    """Opt-in, one-time complete campaign definitions; never a runtime mirror."""
+
+    dataset_id: StrictStr
+    countries: List[CountryConfig]
+    control_decisions: Dict[str, List[Dict[str, Any]]] = Field(default_factory=dict)
+    spirits: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
+    trigger_definitions: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
+
+    class Config:
+        extra = "forbid"
+
+    @validator("countries", pre=True, each_item=True)
+    def _country_fields(cls, value: Any) -> Any:
+        # Inspect raw keys before legacy models/normalizers can discard them.
+        if isinstance(value, CountryConfig):
+            return value
+        if not isinstance(value, Mapping):
+            raise ValueError("bootstrap country must be a mapping")
+        unknown = set(value) - {
+            "name", "flag", "resources", "description", "national_goal",
+            "cap_exempt", "extra_resources", "disabled_resources", "can_trade",
+            "resource_caps", "modifiers", "deals",
+        }
+        if unknown:
+            raise ValueError(f"unknown bootstrap country fields: {sorted(unknown)}")
+        modifiers = value.get("modifiers")
+        if isinstance(modifiers, Mapping):
+            unknown = set(modifiers) - set(SUPPORTED_MODIFIER_KEYS)
+            if unknown:
+                raise ValueError(f"unknown bootstrap modifier fields: {sorted(unknown)}")
+        elif modifiers is not None and not isinstance(modifiers, CountryModifiers):
+            raise ValueError("bootstrap modifiers must be a mapping")
+        deals = value.get("deals", [])
+        if not isinstance(deals, (list, tuple)):
+            raise ValueError("bootstrap deals must be a list")
+        for deal in deals:
+            if not isinstance(deal, Mapping):
+                continue  # DealConfig's normalizer validates the shape.
+            allowed = {"id", "label", "max_per_move", "revision"}
+            if "inputs" in deal or "outputs" in deal or "cap_exempt_outputs" in deal:
+                allowed.update({"inputs", "outputs", "cap_exempt_outputs"})
+            else:
+                allowed.update({"resource", "price_per_unit"})
+            unknown = set(deal) - allowed
+            if unknown:
+                raise ValueError(f"unknown bootstrap Deal fields: {sorted(unknown)}")
+        return value
+
+    @validator("dataset_id")
+    def _identity(cls, value: str) -> str:
+        if not value.strip() or value != value.strip():
+            raise ValueError("dataset_id must be a stable non-empty identifier (include version)")
+        return value
 
 
 class LanguageMetadata(BaseModel):
@@ -273,6 +410,7 @@ class BotConfig(BaseModel):
     tradable_resources: List[str] = Field(
         default_factory=lambda: list(DEFAULT_TRADABLE_RESOURCES)
     )
+    campaign_bootstrap: Optional[CampaignBootstrap] = None
     countries: List[CountryConfig] = Field(default_factory=list)
     seed_countries: List[str] = Field(default_factory=list)
     seed_players: List[PlayerSeed] = Field(default_factory=list)
@@ -280,6 +418,19 @@ class BotConfig(BaseModel):
     enable_i18n: bool = False
     default_language: str = "en"
     languages: Dict[str, LanguageMetadata] = Field(default_factory=dict)
+
+    @root_validator
+    def _separate_campaign_seeds(cls, values: Dict[str, Any]) -> Dict[str, Any]:
+        if values.get("campaign_bootstrap") is not None and any(
+            values.get(key) for key in ("seed_countries", "seed_players", "seed_global_variables")
+        ):
+            raise ValueError("campaign_bootstrap cannot be combined with legacy gameplay seeds")
+        return values
+
+    @validator("seed_countries", each_item=True)
+    def _reserve_non_player_seed_country(cls, value: str) -> str:
+        require_playable_country_name(value)
+        return value
 
     @validator("resource_caps", pre=True, allow_reuse=True)
     def _coerce_resource_caps(
@@ -456,6 +607,15 @@ def _parse_admin_ids(raw_admins: Any, *, source: str) -> List[int]:
     return admin_ids
 
 
+def _unique_config_object(items: List[Any]) -> Dict[str, Any]:
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError(f"duplicate campaign configuration key: {key}")
+        result[key] = value
+    return result
+
+
 def load_config(path: Optional[Path] = None) -> BotConfig:
     """Load the bot configuration from JSON and environment variables.
 
@@ -522,19 +682,43 @@ def load_config(path: Optional[Path] = None) -> BotConfig:
         try:
             config = BotConfig(**resolved_payload)
         except ValidationError as exc:
-            LOGGER.warning(
-                "Config file %s has invalid structure. Recreating with default configuration: %s",
-                config_path,
-                exc,
-            )
+            if config_payload.get("campaign_bootstrap") is not None:
+                LOGGER.error("Invalid campaign bootstrap configuration %s: %s", config_path, exc)
+            else:
+                LOGGER.warning(
+                    "Config file %s has invalid structure. Recreating with default configuration: %s",
+                    config_path, exc,
+                )
             raise
 
         return config
+
+    if isinstance(payload, Mapping) and payload.get("campaign_bootstrap") is not None:
+        payload = json.loads(raw_data, object_pairs_hook=_unique_config_object)
+
+    if isinstance(payload, Mapping):
+        templates = payload.get("countries")
+        for template in (templates if isinstance(templates, list) else []):
+            if isinstance(template, Mapping):
+                require_playable_country_name(template.get("name"))
+        seed_countries = payload.get("seed_countries")
+        for name in (seed_countries if isinstance(seed_countries, list) else []):
+            require_playable_country_name(name)
+        seed_players = payload.get("seed_players")
+        for player in (seed_players if isinstance(seed_players, list) else []):
+            if not isinstance(player, Mapping):
+                continue
+            player_countries = player.get("countries")
+            for name in (player_countries if isinstance(player_countries, list) else []):
+                require_playable_country_name(name)
+            require_playable_country_name(player.get("country"))
 
     if payload is not None:
         try:
             return _build_config(payload)
         except ValidationError:
+            if isinstance(payload, Mapping) and payload.get("campaign_bootstrap") is not None:
+                raise
             payload = None
     else:
         LOGGER.warning(

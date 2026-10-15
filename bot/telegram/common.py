@@ -1,15 +1,22 @@
 """Shared Telegram adapter concerns used by multiple player workflows."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from datetime import datetime, timezone
+import asyncio
 from html import escape
 import logging
 import math
 import re
 from typing import Any, Awaitable, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
 
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.error import BadRequest, NetworkError, RetryAfter
+
 from ..config import BotConfig, resource_caps_to_dict
 from ..database import Database
+from ..domain.deals import normalize_deal
 from ..domain.state_changes import (
     condition_key as _normalise_condition_key,
     conditions as _normalise_condition_entries,
@@ -20,6 +27,7 @@ from ..models import DEFAULT_TRADABLE_RESOURCES
 from ..presentation import render_markdown_html
 from ..runtime_config import runtime_config
 from ..utils import _humanize_resource_name, format_resource_label
+from .admin_primitives import render_condition
 
 
 ADMIN_PAGE_SIZE = 10
@@ -149,12 +157,33 @@ def _format_timestamp(timestamp: Optional[float]) -> str:
     return value.strftime("%Y-%m-%d %H:%M UTC")
 
 
+def format_war_timing(
+    entry: Mapping[str, Any], current_move: int | None,
+    translator: Optional[Translator] = None,
+) -> str:
+    if current_move is None or entry.get("ended_at") is not None:
+        return ""
+    started_move = entry.get("started_move")
+    if type(started_move) is not int or started_move < 1 or started_move > current_move:
+        return ""
+    age = current_move - started_move + 1
+    next_move = current_move + 1
+    eligible = next_move - started_move >= 3
+    if translator:
+        return translator(
+            "wars", "timing", active_moves=age, next_move=next_move,
+            eligibility=translator("wars", "eligible" if eligible else "not_eligible"),
+        )
+    return f"active move {age}; move {next_move} penalty: {'eligible' if eligible else 'not eligible'}"
+
+
 def format_war_lines(
     wars: Iterable[Dict[str, Any]],
     country_name: str,
     translator: Optional[Translator] = None,
     *,
     country_flags: Optional[Dict[str, str]] = None,
+    current_move: int | None = None,
 ) -> List[str]:
     lines: List[str] = []
     for entry in wars:
@@ -163,9 +192,11 @@ def format_war_lines(
             continue
         opponent = countries[0] if countries[1] == country_name else countries[1]
         flag = country_flags.get(opponent, "🏳️") if country_flags else "🏳️"
-        opponent_label = f"{flag} {opponent}".strip()
+        opponent_label = f"{flag} {campaign_text(opponent, translator)}".strip()
+        identifier = f"{escape(str(entry['id']))} · " if entry.get("id") else ""
         started_at = _format_timestamp(entry.get("started_at"))
         ended_at = _format_timestamp(entry.get("ended_at"))
+        timing = format_war_timing(entry, current_move, translator)
         status = (
             translator("wars", "status_active", default="Active")
             if translator
@@ -199,13 +230,13 @@ def format_war_lines(
                 part for part in (start_text, end_text, reason_text) if part
             )
             lines.append(
-                f"🕊️ {versus} {opponent_label} "
+                f"🕊️ {identifier}{versus} {opponent_label} "
                 f"({status}{f', {meta}' if meta else ''})"
             )
         else:
             lines.append(
-                f"⚔️ {versus} {opponent_label} "
-                f"({status}{f', {start_text}' if start_text else ''})"
+                f"⚔️ {identifier}{versus} {opponent_label} "
+                f"({status}{f', {start_text}' if start_text else ''}{f', {timing}' if timing else ''})"
             )
     return lines
 
@@ -214,6 +245,8 @@ def format_war_status_lines(
     wars: Iterable[Dict[str, Any]],
     countries: Dict[str, Any],
     translator: Optional[Translator] = None,
+    *,
+    current_move: int | None = None,
 ) -> List[str]:
     flags = {
         name: info.get("flag", "🏳️")
@@ -223,9 +256,10 @@ def format_war_status_lines(
     lines: List[str] = []
     for country_name in sorted(countries):
         country_lines = format_war_lines(
-            wars, country_name, translator, country_flags=flags
+            wars, country_name, translator, country_flags=flags,
+            current_move=current_move,
         )
-        label = f"{flags.get(country_name, '🏳️')} {country_name}".strip()
+        label = f"{flags.get(country_name, '🏳️')} {campaign_text(country_name, translator)}".strip()
         lines.extend(f"{label} {line}" for line in country_lines)
     return lines
 
@@ -233,10 +267,10 @@ def format_war_status_lines(
 def _render_stored_text(text: str, *, allow_markdown: bool = False) -> str:
     if not text:
         return ""
-    if _HTML_TAG_RE.search(text):
-        return text
     if allow_markdown:
         return render_markdown_html(text)
+    if _HTML_TAG_RE.search(text):
+        return text
     return escape(text)
 
 
@@ -264,26 +298,26 @@ def _current_move_number(snapshot: Mapping[str, Any]) -> int:
 
 
 def _normalise_deal_entry(entry: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
-    deal_id = str(entry.get("id", "")).strip()
-    label = str(entry.get("label", "")).strip()
-    resource = str(entry.get("resource", "")).strip()
-    if not deal_id or not label or not resource:
+    try:
+        return normalize_deal(entry)
+    except ValueError:
         return None
-    try:
-        price_per_unit = int(entry.get("price_per_unit", 0))
-    except (TypeError, ValueError):
-        price_per_unit = 0
-    try:
-        max_per_move = int(entry.get("max_per_move", 0))
-    except (TypeError, ValueError):
-        max_per_move = 0
-    return {
-        "id": deal_id,
-        "label": label,
-        "resource": resource,
-        "price_per_unit": price_per_unit,
-        "max_per_move": max_per_move,
-    }
+
+
+def format_deal_bundle(bundle: Mapping[str, int], emoji_map=None, *, translator=None,
+                       cap_exempt: Mapping[str, int] | None = None) -> str:
+    parts = [
+        f"{amount} {format_resource_label(resource, emoji_map, translator=translator)}"
+        for resource, amount in bundle.items()
+    ]
+    if cap_exempt:
+        label = (translator("admin_primitives", "cap_exempt", default="cap-exempt")
+                 if translator else "cap-exempt")
+        parts.extend(
+            f"{amount} {format_resource_label(resource, emoji_map, translator=translator)} ({label})"
+            for resource, amount in cap_exempt.items()
+        )
+    return ", ".join(parts)
 
 
 def _deal_purchase_count(
@@ -410,8 +444,11 @@ def _format_condition_operand(token: str, translator: Optional[Translator]) -> s
 
 
 def _format_control_decision_condition(
-    condition: str, translator: Optional[Translator]
+    condition: str | Mapping[str, Any], translator: Optional[Translator],
+    spirit_names: Mapping[str, str] | None = None,
 ) -> str:
+    if isinstance(condition, Mapping):
+        return render_condition(condition, translator, spirit_names)
     comparison = parse_condition_comparison(condition)
     if not comparison:
         return condition
@@ -421,26 +458,13 @@ def _format_control_decision_condition(
     return f"{left_text} {operator_token} {right_text}"
 
 
-def _control_decision_usage_counts(history_entry: Any) -> Dict[int, int]:
-    counts: Dict[int, int] = {}
-    if isinstance(history_entry, dict):
-        for key, value in history_entry.items():
-            try:
-                number = int(key)
-                count = int(value)
-            except (TypeError, ValueError):
-                continue
-            if count <= 0:
-                continue
-            counts[number] = count
-    elif isinstance(history_entry, list):
-        for value in history_entry:
-            try:
-                number = int(value)
-            except (TypeError, ValueError):
-                continue
-            counts[number] = counts.get(number, 0) + 1
-    return counts
+def _control_decision_usage_counts(state: Mapping[str, Any], country: str, decisions: list[dict[str, Any]]) -> Dict[int, int]:
+    from ..domain.decision_history import count, legacy_definition_id
+
+    return {int(entry["number"]): count(
+        state, country, int(entry["number"]),
+        definition_id=entry.get("id") or legacy_definition_id(country, int(entry["number"])),
+    ) for entry in decisions}
 
 
 def _control_decision_max_uses(entry: Mapping[str, Any]) -> int:
@@ -538,7 +562,9 @@ def _all_player_ids(db: Database) -> set[int]:
     snapshot = db.snapshot()
     players = snapshot.get("players", {}) if isinstance(snapshot, dict) else {}
     recipients: set[int] = set()
-    for pid in players.keys():
+    for pid, entry in players.items():
+        if not isinstance(entry, dict) or entry.get("registered") is not True:
+            continue
         try:
             recipients.add(int(pid))
         except Exception:
@@ -608,11 +634,85 @@ def _runtime_resource_caps(
 
 
 def _tradable_resources(context) -> List[str]:
+    from ..domain.resources import is_reserved_pool_name
     runtime = runtime_config(context)
     if runtime is not None:
-        return runtime.tradable_resources
+        return [resource for resource in runtime.tradable_resources if not is_reserved_pool_name(resource)]
     if context.application:
         resources = context.application.bot_data.get("tradable_resources")
         if isinstance(resources, (list, tuple)):
-            return list(resources)
+            return [resource for resource in resources if not is_reserved_pool_name(resource)]
     return list(DEFAULT_TRADABLE_RESOURCES)
+
+
+async def send_html_pages(context, chat_id, text, *, page_heading=None, retry_transient=False):
+    from ..presentation import paginate_html
+    pages = paginate_html(text)
+    failed = []
+    for index, page in enumerate(pages, 1):
+        # The existing 3500-unit splitter leaves 596 units for an identifying
+        # heading. Never repaginate the numbered envelope or lose country text.
+        if page_heading is not None:
+            heading = f"<b>{escape(page_heading(index, len(pages)))}</b>\n\n"
+            if len(heading.encode("utf-16-le")) // 2 > 596:
+                raise ValueError("HTML page heading exceeds reserved space")
+            page = heading + page
+        attempts = 3 if retry_transient else 1
+        for attempt in range(attempts):
+            try:
+                await context.bot.send_message(chat_id=chat_id, text=page, parse_mode="HTML")
+                break
+            except Exception as exc:
+                delay = None
+                if isinstance(exc, RetryAfter):
+                    seconds = exc.retry_after
+                    seconds = seconds.total_seconds() if hasattr(seconds, "total_seconds") else seconds
+                    if 0 <= seconds <= 30:
+                        delay = float(seconds) + 0.1
+                elif isinstance(exc, NetworkError) and not isinstance(exc, BadRequest):
+                    delay = float(attempt + 1)
+                if delay is not None and attempt + 1 < attempts:
+                    logger.warning("Retrying HTML delivery to %s page %s/%s (attempt %s): %s",
+                                   chat_id, index, len(pages), attempt + 1, exc)
+                    await asyncio.sleep(delay)
+                    continue
+                failed.append(index)
+                logger.warning("Incomplete HTML delivery to %s: page %s/%s failed after %s attempt(s): %s",
+                               chat_id, index, len(pages), attempt + 1, exc)
+                break
+    if failed:
+        raise RuntimeError(f"Incomplete HTML delivery to {chat_id}: failed pages {failed} of {len(pages)}")
+
+
+async def edit_html_pages(query, context, text, *, reply_markup=None):
+    from ..presentation import paginate_html
+    pages = paginate_html(text)
+    await query.edit_message_text(pages[0], parse_mode="HTML", reply_markup=reply_markup)
+    for page in pages[1:]:
+        await context.bot.send_message(chat_id=query.from_user.id, text=page, parse_mode="HTML")
+
+
+async def edit_detail_page(query, text, *, translate, prefix, reply_markup,
+                           page=0, heading=""):
+    """Keep one navigable detail message, using the shared safe HTML splitter."""
+    from ..presentation import paginate_html
+    pages = paginate_html(text)
+    page = max(0, min(page, len(pages) - 1))
+    rows = list(reply_markup.inline_keyboard)
+    content = pages[page]
+    if len(pages) > 1:
+        navigation = []
+        if page:
+            navigation.append(InlineKeyboardButton(
+                translate("admin_list_navigation", "prev"),
+                callback_data=f"{prefix}:{page - 1}"))
+        if page + 1 < len(pages):
+            navigation.append(InlineKeyboardButton(
+                translate("admin_list_navigation", "next"),
+                callback_data=f"{prefix}:{page + 1}"))
+        rows.insert(0, navigation)
+        label = translate("admin_list_navigation", "page_indicator",
+                          current=page + 1, total=len(pages))
+        content = f"<b>{escape(heading[:80], quote=False)}</b> · {escape(label)}\n\n" + content
+    await query.edit_message_text(content, parse_mode="HTML",
+                                  reply_markup=InlineKeyboardMarkup(rows))

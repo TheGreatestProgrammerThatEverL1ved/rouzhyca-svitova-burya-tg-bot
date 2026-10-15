@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-from .domain.resources import BASE_RESOURCES
+from .domain.resources import BASE_RESOURCES, MILITARY_RESOURCES, is_reserved_pool_name
 
 DEFAULT_TRADABLE_RESOURCES = [
     "money",
@@ -17,9 +17,20 @@ DEFAULT_TRADABLE_RESOURCES = [
 class Deal:
     id: str
     label: str
-    resource: str
-    price_per_unit: int
+    inputs: Dict[str, int]
+    outputs: Dict[str, int]
     max_per_move: int
+    revision: int = 1
+    cap_exempt_outputs: Dict[str, int] = field(default_factory=dict)
+
+
+@dataclass
+class NationalSpirit:
+    id: str
+    name: str
+    description: str
+    modifiers: Dict[str, float] = field(default_factory=dict)
+    manual_action: Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -34,6 +45,10 @@ class Country:
     modifiers: Dict[str, float] = field(default_factory=dict)
     players: List[int] = field(default_factory=list)
     deals: List[Deal] = field(default_factory=list)
+    active_spirits: List[NationalSpirit] = field(default_factory=list)
+    cap_exempt: Dict[str, int] = field(default_factory=lambda: {"divisions": 0, "ships": 0})
+    can_trade: bool = True
+    resource_caps: Dict[str, Dict[str, int]] = field(default_factory=dict)
 
     def all_resources(self, *, include_disabled: bool = False) -> Dict[str, int]:
         disabled = set(self.disabled_resources)
@@ -45,13 +60,15 @@ class Country:
             extras = {
                 key: value for key, value in self.extra_resources.items() if key not in disabled
             }
-        base.update(extras)
+        base.update({key: value for key, value in extras.items()
+                     if key not in MILITARY_RESOURCES and not is_reserved_pool_name(key)})
         return base
 
 @dataclass
 class Player:
     user_id: int
-    country: Optional[str] = None
+    countries: List[str] = field(default_factory=list)
+    registered: bool = True
 
 
 @dataclass
@@ -68,18 +85,28 @@ class Trade:
     notifications: List[Dict[str, int]] = field(default_factory=list)
     broadcasted_at: Optional[float] = None
 
-    def mark_signature(self, user_id: int, country: str, signed: bool) -> None:
-        if country not in self.signatures:
-            return
-        if user_id not in self.signatures[country]:
-            return
-        self.signatures[country][user_id] = signed
+    def has_valid_electorate(self) -> bool:
+        if self.from_country == self.to_country:
+            return False
+        if not isinstance(self.signatures, dict) or set(self.signatures) != {self.from_country, self.to_country}:
+            return False
+        return all(
+            isinstance(players, dict)
+            and bool(players)
+            and all(isinstance(player_id, int) and not isinstance(player_id, bool)
+                    and isinstance(signed, bool)
+                    for player_id, signed in players.items())
+            for players in self.signatures.values()
+        )
 
     def is_fully_signed(self) -> bool:
-        return all(all(status for status in players.values()) for players in self.signatures.values())
+        return self.has_valid_electorate() and all(
+            all(players.values()) for players in self.signatures.values()
+        )
 
 __all__ = [
     "Country",
+    "NationalSpirit",
     "Player",
     "Trade",
     "DEFAULT_TRADABLE_RESOURCES",

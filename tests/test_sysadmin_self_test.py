@@ -1,5 +1,6 @@
 import asyncio
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 import threading
@@ -19,6 +20,8 @@ from bot.diagnostics import (
 )
 from bot.i18n import I18nManager
 from bot.main import handle_callback
+from bot.runtime_config import RuntimeConfig
+from bot.runtime_database import RuntimeDatabaseManager
 from bot.telegram import sysadmin_self_test
 
 
@@ -86,9 +89,14 @@ def _report() -> SimulationReport:
         },
         fixture_sha256="f" * 64,
         final_state_sha256=(
-            "e55a80495b8fac715419291233fb3986a915548c3382f94c7e8ac914fbc85ae7"
+            "5bdf89ad4da6fd2cc3f1f2115f23550f90a3de1ebfe9cc91f23469f9395ed1e0"
         ),
         stable_projection={},
+        phase7_projection={
+            "stages": [{}] * 9,
+            "wt_threshold_receipts": {key: {} for key in ("25", "50", "75", "100")},
+            "long_war_penalty_receipts": {"4": [], "5": []},
+        },
     )
 
 
@@ -540,10 +548,12 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
     else:
         assert "PASS" in result
         assert "25 countries / 50 players" in result
-        assert "3 moves" in result
-        assert "19 local saves" in result
+        assert "15 moves" in result
+        assert "124 local saves" in result
         assert "remote uploads/downloads 0/0" in result
-        assert "e55a80495b8fac7" in result
+        assert "0bfc34479abf4b" in result
+        assert "Modern campaign: 4 countries / 5 players" in result
+        assert len(result) <= 4096
 
     assert live_path.read_bytes() == live_bytes
     assert live_db.snapshot() == live_state
@@ -570,4 +580,90 @@ def test_self_test_pass_summary_is_localized_in_ukrainian() -> None:
     assert "самоперевірка" in result
     assert "25 країн / 50 гравців" in result
     assert "локальних збережень — 19" in result
-    assert "e55a80495b8fac7" in result
+    assert "5bdf89ad4da6fd2" in result
+
+
+@pytest.mark.parametrize("language", ["en", "uk"])
+def test_modern_summary_has_all_timings_and_fits_telegram(language):
+    from dataclasses import replace
+    report = replace(_report(), modern_projection={"checkpoints": ["check"] * 7},
+                     operation_counts={"local_database_saves": 122, "remote_uploads": 0,
+                         "remote_downloads": 0, "modern_countries": 4, "modern_players": 5,
+                         "trigger_occurrences": 27, "resolutions_created": 7, "trade_executions": 2},
+                     trigger_processing_ns=6_000_000, resolution_processing_ns=7_000_000)
+    translate = I18nManager(BotConfig(bot_token="123:test", enable_i18n=True)).get_translator(language)
+    result = sysadmin_self_test._pass_message(report, translate)
+    assert "6.00" in result and "7.00" in result
+    assert "10.00" in result and "2.00" in result
+    assert "{" not in result
+    assert "27" in result
+    assert len(result) <= 4096
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("testing", [False, True])
+async def test_real_performance_callback_is_isolated_in_both_modes(tmp_path, monkeypatch, language, testing):
+    config = BotConfig(bot_token="123:test", sysadmins=[200], enable_i18n=True,
+                       default_language=language)
+    db = Database(path=tmp_path / "normal.json", remote_mirror=None,
+                  default_language=language, enable_i18n=True)
+    db.add_sysadmin(200)
+    context = _context(config, db)
+    runtime = RuntimeConfig(config, db, context.application.bot_data["i18n"])
+    runtime.initialise()
+    manager = RuntimeDatabaseManager(db, config, runtime)
+    context.application.bot_data.update(runtime_config=runtime, database_manager=manager)
+    normal_bytes = db.path.read_bytes()
+    if testing:
+        manager.switch(context.application, testing=True, actor_user_id=200)
+        manager.active.register_player(200)
+        manager.active.set_player_language(200, language)
+    active_bytes = manager.active.path.read_bytes()
+    monkeypatch.setattr(database_module.R2Storage, "from_env",
+                        lambda: (_ for _ in ()).throw(AssertionError("live R2 discovery")))
+    query = _query(200, "sysadmin:self_test")
+    query.message.date = datetime.now(timezone.utc) + timedelta(seconds=1)
+    await _dispatch(context, query)
+    query.data = "sysadmin:self_test:confirm"
+    await _dispatch(context, query)
+    await _await_controlled_task(context.application.created_tasks[-1])
+    assert "PASS" in query.edit_message_text.await_args.args[0]
+    assert db.path.read_bytes() == normal_bytes
+    assert manager.active.path.read_bytes() == active_bytes
+    assert manager.is_testing is testing
+    labels = [button.text for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+              for button in row]
+    translate = context.application.bot_data["i18n"].get_translator(language)
+    assert translate("test_mode", "status_on" if testing else "status_off") in labels
+
+
+@pytest.mark.anyio
+async def test_performance_result_refreshes_mode_and_language_after_switch(tmp_path, monkeypatch):
+    config = BotConfig(bot_token="123:test", sysadmins=[200], enable_i18n=True, default_language="uk")
+    db = Database(path=tmp_path / "normal.json", remote_mirror=None,
+                  enable_i18n=True, default_language="en")
+    db.add_sysadmin(200)
+    context = _context(config, db)
+    runtime = RuntimeConfig(config, db, context.application.bot_data["i18n"])
+    runtime.initialise()
+    manager = RuntimeDatabaseManager(db, BotConfig(bot_token="123:test", enable_i18n=True,
+                                                 default_language="uk"), runtime)
+    context.application.bot_data.update(runtime_config=runtime, database_manager=manager)
+    entered, release = asyncio.Event(), asyncio.Event()
+    async def controlled_worker(function, *args, **kwargs):
+        entered.set()
+        await release.wait()
+        return _report()
+    monkeypatch.setattr(sysadmin_self_test.asyncio, "to_thread", controlled_worker)
+    query = _query(200, "sysadmin:self_test:confirm")
+    query.message.date = datetime.now(timezone.utc) + timedelta(seconds=1)
+    await _dispatch(context, query)
+    await entered.wait()
+    manager.switch(context.application, testing=True, actor_user_id=200)
+    release.set()
+    await _await_controlled_task(context.application.created_tasks[-1])
+    translate = context.application.bot_data["i18n"].get_translator("uk")
+    assert query.edit_message_text.await_args.args[0] == sysadmin_self_test._pass_message(_report(), translate)
+    first = query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard[0][0]
+    assert first.text == translate("test_mode", "status_on")

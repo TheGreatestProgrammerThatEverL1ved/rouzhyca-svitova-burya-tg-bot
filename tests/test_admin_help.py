@@ -101,6 +101,7 @@ def test_localized_help_examples_match_the_real_condition_engine() -> None:
         "campaign_effects",
         "campaign_modifiers",
         "resource_caps",
+        "trade_access",
     ):
         en_text = admin_help_text(english, topic)
         uk_text = admin_help_text(ukrainian, topic)

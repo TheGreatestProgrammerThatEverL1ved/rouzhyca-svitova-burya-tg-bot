@@ -5,10 +5,15 @@ from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
 from ..database import Database
+from ..domain.event_facts import resource_change
 from ..domain.campaign_modifiers import resolve_all_effective_modifiers
+from ..domain.country_flags import trade_access
+from ..domain.completed_trades import TRADE_TYPES, completion
 from ..domain.economy import enforce_caps
-from ..domain.resources import resource_value
-from ..domain.trades import apply_trade, validate_trade
+from ..domain.ownership import player_controls_country
+from ..domain.resources import regular_balance, is_reserved_pool_name
+from ..domain.trades import apply_trade, participating_signature_sides, validate_trade
+from ..domain.wars import end_war
 from ..models import Trade
 from ..utils import trade_from_record, trade_to_record
 
@@ -16,10 +21,17 @@ from ..utils import trade_from_record, trade_to_record
 @dataclass(frozen=True)
 class TradeExecutionResult:
     status: str
-    trade: Trade
+    trade: Trade | None
     before: dict[str, dict[str, int]]
     after: dict[str, dict[str, int]]
     war_ended: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class TradeSignatureResult:
+    status: str
+    trade: Trade | None = None
+    execution: TradeExecutionResult | None = None
 
 
 class TradeService:
@@ -30,19 +42,44 @@ class TradeService:
     def create(
         self, *, from_country: str, to_country: str, offer_from: dict[str, int],
         offer_to: dict[str, int], trade_type: str, timeout_seconds: int,
+        actor_user_id: int | None = None,
     ) -> Trade:
         trade: Trade | None = None
 
         def mutate(state: dict[str, Any]) -> None:
             nonlocal trade
-            sequence = state.setdefault("sequence", {})
-            trade_id = str(sequence.setdefault("trade_id", 1))
-            sequence["trade_id"] = int(trade_id) + 1
+            if actor_user_id is not None and not player_controls_country(
+                state, actor_user_id, from_country
+            ):
+                raise ValueError("origin_not_controlled")
             countries = state.get("countries", {})
+            if from_country == to_country or from_country not in countries or to_country not in countries:
+                raise ValueError("invalid_countries")
+            if not all(trade_access(countries[name]) for name in (from_country, to_country)):
+                raise ValueError("trade_blocked")
+            if trade_type not in {"silent", "standard", "peace"} or timeout_seconds <= 0:
+                raise ValueError("invalid_trade")
+            if not (offer_from or offer_to) or any(
+                not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0
+                for amount in (*offer_from.values(), *offer_to.values())
+            ) or any(is_reserved_pool_name(resource) for resource in (*offer_from, *offer_to)):
+                raise ValueError("invalid_offers")
             signatures = {
-                country: {int(player): False for player in countries.get(country, {}).get("players", [])}
+                country: {
+                    int(player_id): False
+                    for player_id in state.get("players", {})
+                    if player_controls_country(state, int(player_id), country)
+                }
                 for country in (from_country, to_country)
             }
+            if any(not signatures[country] for country in (from_country, to_country)):
+                raise ValueError("empty_electorate")
+            sequence = state.setdefault("sequence", {})
+            next_id = int(sequence.setdefault("trade_id", 1))
+            while str(next_id) in state.get("completed_trades", {}) or str(next_id) in state.get("trades", {}):
+                next_id += 1
+            trade_id = str(next_id)
+            sequence["trade_id"] = next_id + 1
             now = self._clock()
             trade = Trade(
                 trade_id, from_country, to_country, dict(offer_from), dict(offer_to),
@@ -54,24 +91,79 @@ class TradeService:
         assert trade is not None
         return trade
 
-    def toggle_signature(self, *, trade_id: str, user_id: int, country: str) -> tuple[str, Trade | None]:
-        result: tuple[str, Trade | None] = ("missing", None)
+    def set_signature(
+        self, *, trade_id: str, user_id: int, signed: bool,
+        caps: Mapping[str, Any],
+    ) -> TradeSignatureResult:
+        if not isinstance(signed, bool):
+            raise ValueError("signed must be a boolean")
+        result = TradeSignatureResult("missing")
 
         def mutate(state: dict[str, Any]) -> None:
             nonlocal result
             record = state.get("trades", {}).get(trade_id)
-            if not record:
+            if record is None:
                 return
             trade = trade_from_record(record)
-            if country not in trade.signatures or user_id not in trade.signatures[country]:
-                result = ("not_participant", trade)
+            if self._clock() >= trade.expires_at:
+                state["trades"].pop(trade_id, None)
+                result = TradeSignatureResult("expired", trade)
                 return
-            trade.mark_signature(user_id, country, not trade.signatures[country][user_id])
-            state["trades"][trade_id] = trade_to_record(trade)
-            result = ("signed", trade)
+            if not trade.has_valid_electorate():
+                result = TradeSignatureResult("stale_electorate", trade)
+                return
+            if any(
+                country not in state.get("countries", {})
+                for country in (trade.from_country, trade.to_country)
+            ):
+                result = TradeSignatureResult("missing_country", trade)
+                return
+            sides = participating_signature_sides(state, trade, user_id)
+            if not sides:
+                result = TradeSignatureResult("not_participant", trade)
+                return
+            if signed and not all(
+                trade_access(state["countries"][country])
+                for country in (trade.from_country, trade.to_country)
+            ):
+                result = TradeSignatureResult("trade_blocked", trade)
+                return
+            for country in sides:
+                trade.signatures[country][user_id] = signed
+            if signed and trade.is_fully_signed():
+                execution = self._execute_in_state(state, trade, caps)
+                result = TradeSignatureResult(execution.status, trade, execution)
+            else:
+                state["trades"][trade_id] = trade_to_record(trade)
+                result = TradeSignatureResult("signed" if signed else "revoked", trade)
 
         self._database.commit(mutate)
         return result
+
+    def add_notification(self, trade_id: str, *, chat_id: int, message_id: int) -> bool:
+        added = False
+
+        def mutate(state: dict[str, Any]) -> None:
+            nonlocal added
+            record = state.get("trades", {}).get(trade_id)
+            if record is None:
+                return
+            notification = {"chat_id": chat_id, "message_id": message_id}
+            notifications = record.setdefault("notifications", [])
+            if notification not in notifications:
+                notifications.append(notification)
+                added = True
+
+        self._database.commit(mutate)
+        return added
+
+    def mark_broadcasted(self, trade_id: str, timestamp: float) -> None:
+        def mutate(state: dict[str, Any]) -> None:
+            record = state.get("trades", {}).get(trade_id)
+            if record is not None and record.get("broadcasted_at") is None:
+                record["broadcasted_at"] = timestamp
+
+        self._database.commit(mutate)
 
     def expire(self, trade_id: str) -> Trade | None:
         expired: Trade | None = None
@@ -82,7 +174,7 @@ class TradeService:
             if not record:
                 return
             trade = trade_from_record(record)
-            if trade.is_fully_signed():
+            if self._clock() < trade.expires_at:
                 return
             expired = trade
             state["trades"].pop(trade_id, None)
@@ -95,59 +187,92 @@ class TradeService:
 
         def mutate(state: dict[str, Any]) -> None:
             nonlocal result
-            error = validate_trade(state, trade)
-            resources = set(trade.offer_from) | set(trade.offer_to)
-            if error:
-                state.setdefault("trades", {}).pop(trade.trade_id, None)
-                result = TradeExecutionResult(error, trade, {}, {})
-                return
-            before = _balances(state, trade, resources)
-            apply_trade(state, trade)
-            effective_by_country = resolve_all_effective_modifiers(state)
-            for country_name in (trade.from_country, trade.to_country):
-                record = state.get("countries", {}).get(country_name)
-                if record:
-                    enforce_caps(
-                        record, caps, effective_by_country.get(country_name, {})
-                    )
-            after = _balances(state, trade, resources)
-            war_ended = _end_peace_war(state, trade, self._clock()) if trade.trade_type == "peace" else None
-            if trade.trade_type == "standard":
-                pending = state.setdefault("settings", {}).setdefault("pending_trade_broadcasts", [])
-                if not isinstance(pending, list):
-                    pending = []
-                    state["settings"]["pending_trade_broadcasts"] = pending
-                pending.append(trade_to_record(trade))
-            state.setdefault("trades", {}).pop(trade.trade_id, None)
-            result = TradeExecutionResult("success", trade, before, after, war_ended)
+            record = state.get("trades", {}).get(trade.trade_id)
+            if record is None:
+                result = TradeExecutionResult("missing", None, {}, {})
+            else:
+                result = self._execute_in_state(state, trade_from_record(record), caps)
 
         self._database.commit(mutate)
         assert result is not None
         return result
 
+    def _execute_in_state(
+        self, state: dict[str, Any], trade: Trade, caps: Mapping[str, Any]
+    ) -> TradeExecutionResult:
+        if not trade.has_valid_electorate():
+            return TradeExecutionResult("stale_electorate", trade, {}, {})
+        if not trade.is_fully_signed():
+            return TradeExecutionResult("not_fully_signed", trade, {}, {})
+        if not isinstance(trade.trade_type, str) or trade.trade_type not in TRADE_TYPES:
+            state["trades"].pop(trade.trade_id, None)
+            return TradeExecutionResult("invalid_trade", trade, {}, {})
+        countries = state.get("countries", {})
+        if all(country in countries for country in (trade.from_country, trade.to_country)) and not all(
+            trade_access(countries[country]) for country in (trade.from_country, trade.to_country)
+        ):
+            return TradeExecutionResult("trade_blocked", trade, {}, {})
+        error = validate_trade(state, trade)
+        if error:
+            state["trades"].pop(trade.trade_id, None)
+            return TradeExecutionResult(error, trade, {}, {})
+        ledger = state.setdefault("completed_trades", {})
+        if trade.trade_id in ledger:
+            raise ValueError("trade completion ID already recorded")
+        resources = set(trade.offer_from) | set(trade.offer_to)
+        before = _balances(state, trade, resources)
+        apply_trade(state, trade)
+        effective = resolve_all_effective_modifiers(state)
+        for country_name in (trade.from_country, trade.to_country):
+            enforce_caps(state["countries"][country_name], caps, effective.get(country_name, {}))
+        after = _balances(state, trade, resources)
+        for country_name in (trade.from_country, trade.to_country):
+            for resource in sorted(resources):
+                offered = (trade.offer_from if country_name == trade.from_country else trade.offer_to)
+                received = (trade.offer_to if country_name == trade.from_country else trade.offer_from)
+                resource_change(state, source_kind="completed_trade", source_id=trade.trade_id,
+                                cause_id=trade.trade_id, country=country_name, resource=resource,
+                                before=before[country_name][resource],
+                                requested_delta=received.get(resource, 0) - offered.get(resource, 0),
+                                after=after[country_name][resource], related_id=(
+                                    trade.to_country if country_name == trade.from_country else trade.from_country))
+        completed_at = self._clock()
+        war_ended = _end_peace_war(state, trade, completed_at) if trade.trade_type == "peace" else None
+        sequence = state.setdefault("sequence", {}).get("trade_completion_id", 0) + 1
+        state["sequence"]["trade_completion_id"] = sequence
+        ledger[trade.trade_id] = completion(
+            trade, move=state["global_variables"]["move_number"], timestamp=completed_at,
+            sequence=sequence,
+        )
+        state.setdefault("_trigger_source_refs", []).append({
+            "id": f"completed_trade:{trade.trade_id}", "kind": "trade_completed",
+            "move": state["global_variables"]["move_number"],
+            "trade_id": trade.trade_id, "trade_sequence": sequence,
+            "cause_id": trade.trade_id,
+        })
+        if trade.trade_type == "standard":
+            pending = state.setdefault("settings", {}).setdefault("pending_trade_broadcasts", [])
+            if not isinstance(pending, list):
+                pending = state["settings"]["pending_trade_broadcasts"] = []
+            pending.append(trade_to_record(trade))
+        state["trades"].pop(trade.trade_id, None)
+        return TradeExecutionResult("success", trade, before, after, war_ended)
+
 
 def _balances(state: Mapping[str, Any], trade: Trade, resources: set[str]) -> dict[str, dict[str, int]]:
     countries = state.get("countries", {})
     return {
-        country: {resource: resource_value(countries.get(country, {}), resource) for resource in resources}
+        country: {resource: regular_balance(countries.get(country, {}), resource) for resource in resources}
         for country in (trade.from_country, trade.to_country)
     }
 
 
 def _end_peace_war(state: dict[str, Any], trade: Trade, timestamp: float) -> dict[str, Any] | None:
-    key = "|".join(sorted([trade.from_country, trade.to_country]))
-    entry = state.setdefault("wars", {}).get(key)
-    if not entry:
-        return None
-    if entry.get("ended_at") is None:
-        entry["ended_at"] = timestamp
-    entry["end_decisions"] = {
+    markers = {
         country: dict(marker)
         for country, marker in state.get("control_decision_choices", {}).items()
         if country in {trade.from_country, trade.to_country} and isinstance(marker, dict)
     }
-    entry["end_reason"] = "peace_deal"
-    entry["end_metadata"] = {"trade_id": trade.trade_id}
-    result = dict(entry)
-    result["key"] = key
-    return result
+    return end_war(state, timestamp=timestamp, country_a=trade.from_country,
+                   country_b=trade.to_country, markers=markers, reason="peace_deal",
+                   metadata={"trade_id": trade.trade_id})

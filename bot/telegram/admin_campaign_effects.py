@@ -1,6 +1,8 @@
 """Admin lifecycle for persisted Scheduled Campaign Effects."""
 from __future__ import annotations
 
+from ..campaign_localization import campaign_text
+
 from html import escape
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional
@@ -11,7 +13,6 @@ from telegram.constants import ParseMode
 from ..config import BotConfig
 from ..database import Database
 from ..domain.campaign_effects import ScheduledCampaignEffect
-from ..domain.state_changes import condition_is_supported
 from ..i18n import Translator
 from .admin_common import (
     _admin_state,
@@ -26,6 +27,13 @@ from .admin_common import (
 )
 from .admin_entities import _sorted_countries
 from .admin_help import render_admin_help
+from .admin_primitives import (
+    parse_assignments,
+    parse_conditions,
+    render_conditions_html,
+    render_effects_html,
+    spirit_names,
+)
 from .common import _paginate, _set_awaiting_input
 
 
@@ -60,17 +68,10 @@ def _parse_changes(value: str) -> Optional[dict[str, int]]:
     return changes
 
 
-def _parse_conditions(value: str) -> list[str]:
-    if value.strip().casefold() in {"none", "clear"}:
-        return []
-    return [
-        entry.strip()
-        for entry in re.split(r"[,\n]+", value)
-        if entry.strip()
-    ]
-
-
-def _effect_text(effect: Mapping[str, Any], translate: Translator) -> str:
+def _effect_text(
+    effect: Mapping[str, Any], translate: Translator,
+    names: Mapping[str, str] | None = None,
+) -> str:
     enabled = bool(effect.get("enabled", True))
     status = _tr(
         translate,
@@ -88,8 +89,10 @@ def _effect_text(effect: Mapping[str, Any], translate: Translator) -> str:
         if target_mode == "all":
             targets_text = _tr(translate, "targets_all", "All countries")
         else:
-            names = ", ".join(escape(str(name)) for name in effect.get("target_countries", []))
-            targets_text = names or _tr(translate, "none", "None")
+            country_names = ", ".join(
+                escape(campaign_text(str(name), translate)) for name in effect.get("target_countries", [])
+            )
+            targets_text = country_names or _tr(translate, "none", "None")
         changes = effect.get("resource_changes", {})
     end_move = effect.get("end_move")
     end_text = (
@@ -99,7 +102,7 @@ def _effect_text(effect: Mapping[str, Any], translate: Translator) -> str:
     )
     conditions = effect.get("conditions", [])
     conditions_text = (
-        "\n".join(f"• <code>{escape(str(condition))}</code>" for condition in conditions)
+        render_conditions_html(conditions, translate, names)
         if conditions
         else _tr(translate, "none", "None")
     )
@@ -111,6 +114,9 @@ def _effect_text(effect: Mapping[str, Any], translate: Translator) -> str:
         if changes
         else _tr(translate, "none", "None")
     )
+    typed_text = render_effects_html(effect.get("effects", []), translate, names)
+    if typed_text:
+        changes_text = ("" if not changes else changes_text + "\n") + typed_text
     schedule = _tr(
         translate,
         "schedule_value",
@@ -132,7 +138,7 @@ def _effect_text(effect: Mapping[str, Any], translate: Translator) -> str:
             "<b>Conditions</b>\n{conditions}\n\n"
             "<b>Changes</b>\n{changes}"
         ),
-        name=escape(str(effect.get("name", ""))),
+        name=escape(campaign_text(str(effect.get("name", "")), translate)),
         id=escape(str(effect.get("id", ""))),
         status=escape(status),
         scope=escape(scope_text),
@@ -187,7 +193,7 @@ def _list_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=f"{marker} {effect.get('name') or effect_id}",
+                    text=f"{marker} {campaign_text(effect.get('name') or effect_id, translate)}",
                     callback_data=f"{_LIST_NAMESPACE}:select:{token}",
                 )
             ]
@@ -300,7 +306,8 @@ async def _render_detail(query, context, state: Dict[str, Any], effect: Mapping[
     await _edit_state_message(
         context,
         state,
-        _effect_text(effect, state["translator"]),
+        _effect_text(effect, state["translator"],
+                     spirit_names(context.application.bot_data["db"].snapshot())),
         _detail_keyboard(effect, state["translator"]),
         query=query,
     )
@@ -318,7 +325,7 @@ async def _expired(query, context, db: Database, state: Dict[str, Any]) -> None:
 
 async def _prompt_name(context, state: Dict[str, Any], *, query=None) -> None:
     draft = state.get("draft", {})
-    current = escape(str(draft.get("name") or _tr(state["translator"], "none", "None")))
+    current = escape(campaign_text(str(draft.get("name") or _tr(state["translator"], "none", "None")), state["translator"]))
     header = _tr(
         state["translator"],
         "prompt_name",
@@ -446,7 +453,7 @@ def _target_keyboard(
         rows.append(
             [
                 InlineKeyboardButton(
-                    text=f"{marker}{flag} {name}",
+                    text=f"{marker}{flag} {campaign_text(name, translate)}",
                     callback_data=f"{_TARGET_NAMESPACE}:{action}:{token}",
                 )
             ]
@@ -604,8 +611,11 @@ async def _prompt_conditions(context, state: Dict[str, Any], *, query=None) -> N
             ),
         )
     current = state["draft"].get("conditions", [])
+    header += "\n\n" + _tr(translate, "tree_example_global" if state["draft"].get("scope") == "global"
+                           else "tree_example_country", "")
     current_text = (
-        "\n".join(f"<code>{escape(str(entry))}</code>" for entry in current)
+        render_conditions_html(current, translate,
+                               spirit_names(context.application.bot_data["db"].snapshot()))
         if current
         else _tr(translate, "none", "None")
     )
@@ -641,6 +651,8 @@ async def _prompt_changes(context, state: Dict[str, Any], *, query=None) -> None
             else "Enter resource changes as resource:delta, one per line or comma."
         ),
     )
+    header += "\n\n" + _tr(translate, "typed_example_global" if scope == "global"
+                           else "typed_example_country", "")
     current = state["draft"].get(
         "global_changes" if scope == "global" else "resource_changes", {}
     )
@@ -652,6 +664,10 @@ async def _prompt_changes(context, state: Dict[str, Any], *, query=None) -> None
         if current
         else _tr(translate, "none", "None")
     )
+    typed_text = render_effects_html(state["draft"].get("effects", []), translate,
+                                     spirit_names(context.application.bot_data["db"].snapshot()))
+    if typed_text:
+        current_text += "\n" + typed_text
     header += "\n\n" + _tr(
         translate,
         "current_changes",
@@ -678,7 +694,8 @@ async def _render_preview(context, state: Dict[str, Any], *, query=None) -> None
     preview.setdefault("id", "preview")
     normalized = ScheduledCampaignEffect.from_mapping(preview).to_dict()
     text = _tr(translate, "preview_header", "<b>Preview before save</b>")
-    text += "\n\n" + _effect_text(normalized, translate)
+    text += "\n\n" + _effect_text(normalized, translate,
+                                   spirit_names(context.application.bot_data["db"].snapshot()))
     markup = InlineKeyboardMarkup(
         [
             [
@@ -803,17 +820,10 @@ async def _apply_campaign_effect_conditions(context, db: Database, value: str, u
     if draft is None:
         _clear_awaiting_input(context)
         return
-    entries = _parse_conditions(value)
     global_only = draft.get("scope") == "global"
-    invalid = next(
-        (
-            entry
-            for entry in entries
-            if not condition_is_supported(entry, global_only=global_only)
-        ),
-        None,
-    )
-    if invalid is not None:
+    try:
+        entries = parse_conditions(value, global_only=global_only)
+    except ValueError as exc:
         await _reply_and_repeat(
             user_message,
             context,
@@ -822,7 +832,7 @@ async def _apply_campaign_effect_conditions(context, db: Database, value: str, u
                 state["translator"],
                 "invalid_condition",
                 "Unsupported condition: {condition}",
-                condition=escape(invalid),
+                condition=escape(str(exc)),
             ),
         )
         return
@@ -837,8 +847,36 @@ async def _apply_campaign_effect_changes(context, db: Database, value: str, user
     if draft is None:
         _clear_awaiting_input(context)
         return
-    changes = _parse_changes(value)
-    if not changes or (draft.get("scope") == "global" and "move_number" in changes):
+    if value.strip().lower().startswith("effects:"):
+        try:
+            typed = parse_assignments(value)
+            preview = dict(draft, effects=typed, id=draft.get("id", "preview"))
+            ScheduledCampaignEffect.from_mapping(preview)
+        except ValueError as exc:
+            await _reply_and_repeat(user_message, context, state, escape(str(exc)))
+            return
+        draft["effects"] = typed
+        _clear_awaiting_input(context)
+        await _render_preview(context, state)
+        return
+    exact_lines = [
+        line for line in value.splitlines() if line.strip().lower().startswith("set ")
+    ]
+    delta_lines = [
+        line for line in value.splitlines() if not line.strip().lower().startswith("set ")
+    ]
+    try:
+        exact = parse_assignments("\n".join(exact_lines)) if exact_lines else None
+    except ValueError as exc:
+        await _reply_and_repeat(user_message, context, state, escape(str(exc)))
+        return
+    changes = _parse_changes("\n".join(delta_lines))
+    invalid = (
+        changes is None
+        or (not changes and not exact and not draft.get("effects"))
+        or (draft.get("scope") == "global" and (exact or "move_number" in changes))
+    )
+    if invalid:
         await _reply_and_repeat(
             user_message,
             context,
@@ -850,14 +888,17 @@ async def _apply_campaign_effect_changes(context, db: Database, value: str, user
             ),
         )
         return
+    candidate = dict(draft)
     if draft.get("scope") == "global":
-        draft["global_changes"] = changes
-        draft["resource_changes"] = {}
+        candidate["global_changes"] = changes
+        candidate["resource_changes"] = {}
     else:
-        draft["resource_changes"] = changes
-        draft["global_changes"] = {}
+        candidate["resource_changes"] = changes
+        candidate["global_changes"] = {}
+        if exact is not None:
+            candidate["effects"] = exact
     try:
-        preview = dict(draft)
+        preview = dict(candidate)
         preview.setdefault("id", "preview")
         ScheduledCampaignEffect.from_mapping(preview)
     except ValueError as exc:
@@ -873,6 +914,7 @@ async def _apply_campaign_effect_changes(context, db: Database, value: str, user
             ),
         )
         return
+    draft.update(candidate)
     _clear_awaiting_input(context)
     await _render_preview(context, state)
 
@@ -971,9 +1013,13 @@ async def _admin_campaign_effects(
             return
         detail_action = params[1] if len(params) > 1 else "view"
         if detail_action == "toggle":
-            effect = db.set_scheduled_effect_enabled(
-                effect["id"], not bool(effect.get("enabled", True))
-            )
+            try:
+                effect = db.set_scheduled_effect_enabled(
+                    effect["id"], not bool(effect.get("enabled", True))
+                )
+            except ValueError as exc:
+                await query.answer(str(exc), show_alert=True)
+                return
             assert effect is not None
             await _render_detail(query, context, state, effect)
             return
@@ -1007,7 +1053,7 @@ async def _admin_campaign_effects(
                     translate,
                     "confirm_delete",
                     "Delete <b>{name}</b>? This cannot be undone.",
-                    name=escape(str(effect.get("name", ""))),
+                    name=escape(campaign_text(str(effect.get("name", "")), translate)),
                 ),
                 markup,
                 query=query,
@@ -1044,6 +1090,7 @@ async def _admin_campaign_effects(
                         "target_mode": None,
                         "target_countries": [],
                         "resource_changes": {},
+                        "effects": [],
                     }
                 )
                 await _prompt_start(context, state, query=query)
@@ -1134,7 +1181,9 @@ async def _admin_campaign_effects(
         if len(params) > 1 and params[1] == "save":
             try:
                 saved = (
-                    db.upsert_scheduled_effect(draft)
+                    db.upsert_scheduled_effect(
+                        draft, expected_revision=draft.get("revision", 1)
+                    )
                     if state.get("editing")
                     else db.create_scheduled_effect(draft)
                 )

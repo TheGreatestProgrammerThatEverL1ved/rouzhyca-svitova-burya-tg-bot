@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Protocol
 
 from .config import BotConfig
+from .campaign_localization import campaign_key
 
 
 class Translator(Protocol):
@@ -294,6 +295,13 @@ class I18nManager:
         Fallback order is user language -> config default -> English -> provided default -> key.
         """
 
+        if context == "campaign" and overrides:
+            key = campaign_key(key, overrides)
+            # Country display is campaign-local; ordinary stored names retain
+            # their previous presentation even when global country locales exist.
+            if (overrides.get("en", {}).get("campaign")
+                    and key in overrides.get("en", {}).get("countries", {})):
+                context = "countries"
         candidates = []
         resolved = self.resolve_language(language)
         if resolved:

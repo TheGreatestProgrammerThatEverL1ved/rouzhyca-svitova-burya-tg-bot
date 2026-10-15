@@ -87,6 +87,11 @@ async def test_sysadmin_database_upload_replaces_snapshot(tmp_path):
     await sysadmin_database.handle_document_message(update, context)
 
     assert "Imported" in db.snapshot()["countries"]
+    assert db.snapshot()["event_fact_coverage"] == {
+        "status": "incomplete_before_cutover", "cutover_move": 1,
+        "cutover_sequence": 0,
+    }
+    assert db.snapshot()["event_facts"] == {}
     assert "sysadmin_state" not in context.user_data
     message.reply_text.assert_awaited_once()
 
@@ -116,3 +121,28 @@ async def test_default_announcement_targets_registered_players(tmp_path):
         call.kwargs["chat_id"] for call in context.bot.send_message.await_args_list
     }
     assert recipients == {1, 2}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("actor", [100, 200])
+async def test_environment_export_routes_only_allowed_configuration(tmp_path, monkeypatch, actor):
+    config = BotConfig(bot_token="123:test", admins=[100], sysadmins=[200])
+    db = Database(path=tmp_path / "database.json", remote_mirror=None)
+    context = _context(config, db)
+    query = _query(actor)
+    monkeypatch.setenv("ADMIN_IDS", "100")
+    monkeypatch.setenv("SYSADMIN_IDS", "200")
+    monkeypatch.setenv("PC_MODE", "true")
+    monkeypatch.setenv("R2_SECRET_ACCESS_KEY", "fake-secret-must-not-export")
+    before = db.snapshot()
+    await sysadmin_router.handle_sysadmin_actions(query, "env", context, config, db)
+    text = query.edit_message_text.await_args.args[0]
+    if actor == 200:
+        assert "ADMIN_IDS=100" in text and "SYSADMIN_IDS=200" in text
+        assert "PC_MODE=true" in text
+    else:
+        assert "ADMIN_IDS=" not in text
+    assert "fake-secret-must-not-export" not in text
+    assert "R2_SECRET_ACCESS_KEY" not in text
+    assert db.snapshot() == before
+    context.bot.send_document.assert_not_awaited()

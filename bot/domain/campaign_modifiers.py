@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 from .state_changes import (
-    condition_is_supported,
     conditions_pass,
     match_country,
 )
@@ -47,22 +46,9 @@ def _target_countries(value: Any) -> tuple[str, ...]:
     return tuple(countries)
 
 
-def _conditions(value: Any) -> tuple[str, ...]:
-    if value is None:
-        entries: list[Any] = []
-    elif isinstance(value, str):
-        entries = [value]
-    elif isinstance(value, list):
-        entries = value
-    else:
-        raise ValueError("conditions must be a list")
-    result: list[str] = []
-    for raw_condition in entries:
-        condition = str(raw_condition or "").strip()
-        if not condition or not condition_is_supported(condition):
-            raise ValueError("unsupported condition")
-        result.append(condition)
-    return tuple(result)
+def _conditions(value: Any) -> tuple[str | dict[str, Any], ...]:
+    from .structured_conditions import normalize_conditions
+    return tuple(normalize_conditions(value))
 
 
 def _multiplier(value: Any) -> float:
@@ -70,7 +56,7 @@ def _multiplier(value: Any) -> float:
         raise ValueError("multiplier must be numeric")
     try:
         multiplier = float(value)
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError("multiplier must be numeric") from exc
     if not math.isfinite(multiplier) or multiplier <= 0:
         raise ValueError("multiplier must be a positive finite number")
@@ -86,7 +72,8 @@ class CampaignModifier:
     target_countries: tuple[str, ...]
     modifier_key: str
     multiplier: float
-    conditions: tuple[str, ...]
+    conditions: tuple[str | dict[str, Any], ...]
+    revision: int | None = None
 
     @classmethod
     def from_mapping(cls, raw: Mapping[str, Any]) -> "CampaignModifier":
@@ -95,6 +82,9 @@ class CampaignModifier:
         modifier_id = str(raw.get("id") or "").strip()
         if not modifier_id or len(modifier_id) > 64:
             raise ValueError("campaign modifier id is required")
+        revision = raw.get("revision")
+        if revision is not None and (type(revision) is not int or revision < 1):
+            raise ValueError("revision must be a positive integer")
         name = str(raw.get("name") or "").strip()
         if not name or len(name) > 200:
             raise ValueError("campaign modifier name is required")
@@ -123,10 +113,11 @@ class CampaignModifier:
             modifier_key=modifier_key,
             multiplier=_multiplier(raw.get("multiplier")),
             conditions=_conditions(raw.get("conditions", [])),
+            revision=revision,
         )
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "id": self.id,
             "name": self.name,
             "enabled": self.enabled,
@@ -136,6 +127,9 @@ class CampaignModifier:
             "multiplier": self.multiplier,
             "conditions": list(self.conditions),
         }
+        if self.revision is not None:
+            result["revision"] = self.revision
+        return result
 
 
 def normalize_campaign_modifier(raw: Mapping[str, Any]) -> dict[str, Any]:
@@ -251,6 +245,17 @@ def _resolve_effective_modifiers_from_models(
         applicable.append(modifier)
     for modifier in sorted(applicable, key=lambda item: item.id):
         effective[modifier.modifier_key] *= modifier.multiplier
+    from .spirits import SpiritError, spirit_from_state
+    spirits = state.get("spirits", {})
+    if isinstance(spirits, Mapping):
+        for spirit_id in sorted(key for key in spirits if isinstance(key, str)):
+            try:
+                spirit = spirit_from_state(state, spirit_id)
+            except (SpiritError, TypeError):
+                continue
+            if spirit["active"] and spirit["country"] == resolved_country:
+                for key, multiplier in spirit["modifiers"].items():
+                    effective[key] *= multiplier
     return effective
 
 

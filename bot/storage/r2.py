@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -245,9 +246,12 @@ class R2Storage:
                 },
             )
             try:
-                tmp_path = destination.with_suffix(destination.suffix + ".tmp")
-                self._client.download_file(bucket, candidate_key, str(tmp_path))
-                tmp_path.replace(destination)
+                with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".r2-download-") as directory:
+                    tmp_path = Path(directory) / "download"
+                    self._client.download_file(bucket, candidate_key, str(tmp_path))
+                    if tmp_path.is_symlink() or not tmp_path.is_file() or tmp_path.stat().st_nlink != 1:
+                        raise ValueError("R2 download must be an unlinked regular file")
+                    tmp_path.replace(destination)
                 logger.debug(
                     "Downloaded s3://%s/%s to %s", bucket, candidate_key, destination
                 )

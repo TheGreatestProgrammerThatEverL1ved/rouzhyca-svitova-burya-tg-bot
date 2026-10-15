@@ -76,7 +76,9 @@ async def test_database_delete_first_renders_explicit_confirmation(tmp_path):
         for row in markup.inline_keyboard
         for button in row
     ]
-    assert callbacks == ["sysadmin:database_delete:confirm", "sysadmin:panel"]
+    assert callbacks[0].startswith("sysadmin:database_delete:confirm:")
+    assert len(callbacks[0].encode()) <= 64
+    assert callbacks[1:] == ["sysadmin:panel"]
 
 
 @pytest.mark.anyio

@@ -1,0 +1,427 @@
+# Testing and diagnostics
+
+All automated checks are hermetic: temporary local files, fake Telegram transports
+and fake mirrors. `tests/conftest.py` removes R2 environment variables, disables
+dotenv loading, redirects the default gameplay audit log to each test's temporary
+directory and restores its logger handlers/level afterward. Direct diagnostic/test
+helpers must explicitly use
+`Database(..., remote_mirror=None)` on isolated paths. Never point checks at the
+active Normal/Testing database or use developer credentials.
+
+## Focused and full checks
+
+Run from the repository root with the installed Python 3.12 environment:
+
+### Daily Core, independent Edge and complete suite
+
+```bash
+.venv/bin/python -m pytest -q -m core
+.venv/bin/python -m pytest -q -m edge
+.venv/bin/python -m pytest -q
+.venv/bin/python scripts/check_test_modes.py
+```
+
+Core covers current startup/polling/webhook and restart timers, private-chat
+authorization, Admin/SysAdmin access, generic uploads in all modes and EN/UK,
+one real populated-artifact upload, country ownership, atomic persistence and fake R2 recovery/mirroring,
+Normal/Testing/Showcase switching and isolation, representative economy/trades,
+Decisions/approvals/Spirits/Triggers, and language/keyboard/presentation contracts.
+It includes representative rejection, rollback and known-bug cases. Edge keeps
+the remaining negative and failure matrices, legacy compatibility, oversized
+delivery and whole-system diagnostics. Pytest covers current reusable bot behavior;
+Markdown prose, historical corrections and documentation hashes are outside pytest.
+Core is the daily feedback loop; the complete suite remains the release gate.
+
+The `core_tests` manifest in `pytest.ini` accepts a module, an unparametrized
+test node ID (all its parameter cases), or an exact parameter node ID. Explicit
+`@pytest.mark.core` / `@pytest.mark.edge` takes precedence over the manifest;
+marking a case with both is a collection error. The repository-root collection
+hook assigns every unlisted discovered test to Edge, including new parameter
+cases. No test escapes both modes. Review the appropriate Core smoke coverage when adding a feature or
+regression; a new test in an already selected module joins Core automatically.
+Exact parameter entries deliberately select representative variants and must
+stay synchronized with their IDs. The collection-only checker verifies the real
+disjoint union and rejects stale/duplicate manifest entries. Plain pytest keeps
+running everything; `-m 'core or edge'` selects the same complete suite.
+
+Current counts and measured serial/four-worker runtimes are recorded in
+[TEST_SUITE](TEST_SUITE.md). Install developer dependencies for pytest and the
+optional process pool:
+
+```bash
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+```
+
+Plain pytest remains serial. The serial Core, Edge and complete commands require
+no worker installation. Use the fixed, validated pool instead of assuming
+arbitrary process counts are safe. Measurements, the per-module inventory, fixture costs
+and consolidation evidence are in [TEST_SUITE](TEST_SUITE.md). Use focused paths
+while editing as before:
+
+```bash
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python -m pytest -q tests/test_admin_selector_identity.py tests/test_admin_tokens.py tests/test_main_helpers.py
+.venv/bin/python -m pytest -q tests/test_private_chat_boundary.py tests/test_admin_selector_identity.py tests/test_sandbox_role_isolation.py
+.venv/bin/python -m pytest -q tests/test_p0_safety_and_details.py
+.venv/bin/python -m pytest -q tests/test_alpha_campaign_display.py
+.venv/bin/python -m pytest -q tests/test_alpha_resource_losses.py tests/test_action_delivery.py
+.venv/bin/python -m pytest -q tests/test_resource_cap_safety.py
+.venv/bin/python -m pytest -q tests/test_decision_selection_privacy.py tests/test_application_services.py tests/test_structured_conditions.py tests/test_decision_history_moves.py
+.venv/bin/python -m pytest -q tests/test_resolution_foreign_conditions.py tests/test_resolutions.py tests/test_decision_branches.py tests/test_decision_approvals.py tests/test_decision_target_slots.py tests/test_triggers.py tests/test_trigger_sources.py
+.venv/bin/python -m pytest -q tests/test_showcase_mode.py tests/test_campaign_baselines.py
+.venv/bin/python -m pytest -q tests/test_trade_startup.py tests/test_database_delete_backup.py
+.venv/bin/python -m pytest -q tests/test_r2_recovery.py tests/test_r2_storage.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_remote_mirroring.py tests/test_campaign_bootstrap.py
+.venv/bin/python scripts/build_1910_baseline.py
+.venv/bin/python scripts/build_testing_seed.py
+.venv/bin/python scripts/build_1910_players.py
+.venv/bin/python -m pytest -q tests/test_player_snapshots.py tests/test_database_upload.py tests/test_artifact_schema.py
+.venv/bin/python -m pytest -q tests/test_testing_seed.py
+.venv/bin/python -m pytest -q tests/test_artifact_schema.py tests/test_capability_workflows.py tests/test_capability_e2e.py
+.venv/bin/python -m pytest -q tests/test_phase8_acceptance.py tests/test_campaign_bootstrap.py tests/test_test_mode.py
+.venv/bin/python -m pytest -q tests/test_phase6_architecture.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_admin_help.py tests/test_alpha_navigation.py
+.venv/bin/python -m pytest -q tests/test_game_simulation.py tests/test_modern_game_simulation.py tests/test_sysadmin_self_test.py
+.venv/bin/python -m pytest -q
+.venv/bin/python -m compileall -q bot scripts tests
+```
+
+Select relevant tests while editing, then run the complete suite for substantial
+changes. The synthetic capability and dispatcher suites test resource/building
+accounting, immutable Decisions and approvals, Spirits/Triggers, trade signatures,
+notifications, atomic failure, persistence and restart. The real-configuration
+smoke tests deployment-bundle parsing and pristine, idempotent import without
+making an individual country's rules a unit-test objective. Small routed upload fixtures retain transport, schema, authority and isolation
+failure coverage; one real populated-artifact smoke verifies the complete roster.
+
+Documentation stays Markdown. Source/correction ledgers remain read-only
+provenance records; pytest does not consume them. Both complete country dossiers
+still need synchronized source review for accepted campaign-rule changes.
+`scripts/check_documentation.py` is optional standalone link/navigation lint,
+not part of pytest. The remaining historical test modules and their planned
+capability replacements are inventoried in TEST_SUITE for a separately reviewed
+R15-B2 task; B1 does not complete that broader consolidation.
+
+Bootstrap/Test Mode suites check
+fresh/existing state, receipts, reload, reset and isolation. Architecture tests
+protect imports/composition, routes and callback-expression inventory; i18n/Help
+and routed tests protect both languages, placeholders, input examples and byte/
+message limits. A fixture diagnostic PASS alone cannot prove these whole-repo
+contracts or every production campaign rule.
+
+For offline configuration and tracked JSON validation, disable dotenv and set
+only process-local dummy bootstrap credentials:
+
+```bash
+.venv/bin/python - <<'PYCODE'
+from pathlib import Path
+from unittest.mock import patch
+import json, subprocess
+import bot.config as config
+for name in subprocess.check_output(['git', 'ls-files', '*.json'], text=True).splitlines():
+    json.loads(Path(name).read_text())
+path = Path('config.json')
+before = path.read_bytes()
+with patch.object(config, 'load_dotenv', return_value=False), patch.dict(
+    'os.environ', {'BOT_TOKEN': 'offline-test', 'ADMIN_IDS': '',
+                   'SYSADMIN_IDS': '', 'REGISTRATION_PASSWORD': ''}):
+    loaded = config.load_config(path)
+assert path.read_bytes() == before
+assert len(loaded.campaign_bootstrap.countries) == 18
+print('Tracked JSON parses; config loads without rewriting')
+PYCODE
+```
+
+`test_r2_recovery.py` exercises composed application startup with mocked R2
+clients and temporary databases. It covers valid/legacy restore, malformed and
+semantically rejected snapshots with valid/missing/invalid local sources, repeated
+restart, exact ownership/history/fact/receipt preservation, unchanged sandbox
+files, missing objects/network fallback, prefix/legacy keys, path aliases,
+interrupted downloads/writes, fsync/replacement failures and temporary cleanup.
+Later deliberate commits still mirror normally. These tests contact no R2 or
+Telegram services.
+
+`scripts/check_documentation.py` checks internal links, heading anchors and explicit
+source/test file references in every tracked Markdown document, without loading
+configuration or runtime storage. It does not check external URLs, ignored runtime
+files, command semantics or campaign rules; use the offline artifact verifiers,
+generic schema/import tests and human source/implementation review for those.
+
+For documentation changes also search the entire tracked tree
+for old paths, classify ambiguity markers and inspect stale rule values in context.
+For documentation-only cleanup, verify configuration and campaign artifacts
+are unchanged; source-fidelity fixtures must also retain their reviewed content.
+Never replace a broad
+behavior gate with a grep-only check. Finish with `git diff --check`.
+
+Markdown campaign text enters `render_markdown_html` as raw Markdown. Its
+Telegram renderer treats raw HTML as literal text, converts tables to labelled
+rows and emits only supported formatting. Do not pre-escape Markdown at callers.
+`paginate_html` accepts application-generated HTML and reserves space for closing
+and reopening tags within its conservative UTF-16 size bound. Country pages use
+session-bound navigation. `test_telegram_markdown.py` and
+`test_country_pagination.py` verify structure, escaping, content preservation,
+limits and synthetic country menu/selector routes with a validating fake
+transport; these checks do not contact Telegram.
+
+`test_p0_safety_and_details.py` checks routed confirmations, Cancel/stale/repeated
+callbacks, current authority, database identity, complete detail navigation and
+mixed-language terminal outcomes including held effects and capped receipts.
+
+`test_trade_startup.py` checks composed `post_init` registration, unchanged pending
+state/file bytes during scheduling, original/overdue deadlines, updater delays,
+exactly-once expiry, saved EN/UK notification edits, local and restored snapshots,
+reload, all three modes, overlapping IDs and stale-generation rejection. It uses
+fake Telegram/R2 transports and temporary paths.
+
+`test_private_chat_boundary.py` uses the composed application and real
+`Application.process_update` with fake Telegram transports and temporary databases.
+It verifies silent rejection of shared/missing/mismatched origins before any later
+handler group, all six interactive entrypoints, preserved private confirmations,
+password/configuration isolation and unchanged Normal/Testing/Showcase files.
+Private EN/UK player/Admin/SysAdmin routes, database exports and their delivery
+fallback, deletion backups, inline/document log and environment views, text/import
+workflows, internal notifications and jobs remain covered. Deletion aborts if its
+pre-deletion backup cannot be prepared or delivered; see `test_database_delete_backup.py`
+for routed EN/UK checks in all three modes, retry/confirmation safety, unchanged
+state/files/caches/jobs on backup failure, and persistence rollback after delivery.
+
+`test_admin_selector_identity.py` reproduces the old A/K country-deletion collision
+through the real callback route and verifies rejected callbacks preserve snapshots,
+files and pending selections. It covers pagination, reopening, panel clearing,
+independent namespaces, current authority, EN/UK feedback, callback byte limits,
+Back/Help, structured regular/exempt resource selections and all six mode switches.
+Shared token issuance uses a process-wide counter that survives selector/state
+replacement; only current namespace mappings remain. The runtime startup message
+guard protects callbacks from earlier processes. The audited callers include
+country creation/removal/assignment/details/description/goals, resources/disabled
+resources, caps/ratios, static modifiers, globals/localization/text keys, Decisions,
+wars, Deals, trade access, Spirits (including authoring pickers), Triggers,
+scheduled effects and campaign modifiers. Direct-builder regressions complement
+the routed workflows and the existing authoring suites.
+
+`test_resource_cap_safety.py` checks finite ratios at the model, serialization,
+Database, legacy flattened, load/import and real Admin ADD/UPDATE boundaries.
+EN/UK rejection preserves retry input, cached policy, snapshots and database bytes;
+move progression still works afterward. Finite ratios with overflowing resource
+or modifier products are rejected, while zero/negative and large safe ratios keep
+their accounting semantics. Global policy and balance enforcement save once;
+later-country enforcement failure and final-save failure roll back every global
+edit route. Fixed country overrides, effective modifiers, exempt military pools,
+recovery/history coverage, reload and active Normal/Testing/Showcase isolation are
+covered without remote I/O.
+
+`test_alpha_resource_losses.py` exercises both real Galicia branches at balances
+0–3, existing immutable pending requests after reload, actual deltas, atomic
+failure, strict payments and regular/exempt military accounting. It covers
+immediate, scheduled, Trigger and all Resolution stage paths.
+
+`test_strict_payments.py` checks explicit strict/clamped deductions through real
+Decision consumption, Scheduled Effects, Trigger dispatch and deferred
+country/SysAdmin approval. It covers full/exact payment, actual partial penalty
+facts, local/foreign base/extra resources, regular/exempt military pools,
+immutable accepted flags after edits/reload, R2 prerequisite retry, failed saves
+and competing terminal responses. Human source review remains separate;
+these explicit-policy cases do not settle unclassified historical effects.
+
+`test_approval_contribution_timing.py` covers foreign accept-only balance checks
+at approval rather than request creation, live funding/shortage, decline,
+intermediate/final approvals, full combined deductions, R2 mixed-AND scope,
+unchanged OR/NOT gates, accepted country/resource bindings, source edits/reload,
+save failure, stale/competing responses, military pools, EN/UK private feedback
+and Greece Decision 12. It also verifies the single immediate affordability
+projection and unchanged failure reporting.
+
+`test_decision_selection_privacy.py` compares selection checks, EN/UK previews and
+callbacks across hidden foreign balances, including strict foreign payments and
+mixed AND/OR/NOT conditions. It checks latest committed state at Next Move,
+reload/history compatibility, local rejections and atomic payment/save failures.
+
+`test_resolution_foreign_conditions.py` exercises real Decision consumption,
+immutable Trigger occurrences, staged choices/approvals, bound targets, current
+legacy/structured prerequisites and EN/UK callbacks. It checks unchanged pending
+state/files with no save on a blocked terminal response, retry without another
+use, competing/duplicate/stale/unauthorized responses, reload/source edits/deletion,
+strict payment/save rollback and absence of terminal notifications. Mixed Boolean
+trees retain their full semantics; local-only prerequisites, intermediate stages,
+no-effect declines and Trigger source eligibility keep their existing scope.
+
+`test_action_delivery.py` checks original Decision/Trigger identities,
+EN/UK private notices, live responders and later stages, ordering after Decisions,
+wars and trades, two synthetic country sections, oversized country sections,
+HTML/entities/emoji, numbered pages and isolated delivery failures.
+
+Move Decision delivery retains `send_html_pages` → `paginate_html` at 3500 UTF-16
+units, reserving up to 596 units for a localized move/part heading. Each page has
+at most three attempts for Telegram rate limits (server delay up to 30 seconds,
+plus 0.1 seconds of slack)
+and transient network errors. Permanent/exhausted pages are logged as incomplete;
+later pages and other recipients are still attempted, and the recipient is not
+counted as fully sent. These retries only send the already-compiled page; they
+never rerun move mechanics. A lost network acknowledgement can cause a duplicate
+page; Telegram does not offer an idempotency key for `sendMessage`. Delivery is
+best effort when Telegram is unavailable. Actionable notices follow all broad
+announcements, including when trade announcement persistence fails.
+
+## Testing, Showcase and baseline acceptance
+
+`test_player_snapshots.py` uses a small synthetic population to verify safe,
+reproducible snapshots, canonical forward/reverse ownership, multiple controllers
+and countries, independent Admin/SysAdmin authority, preferences and reload.
+Representative single/multiple-country menus run through the real PTB dispatcher
+in EN/UK. `test_database_upload.py` uses the same small snapshots for real routed
+uploads in Normal, Testing and Showcase, exact inactive-state/byte isolation,
+password-OFF precedence, registration/preferences and application restart.
+Failures cover retrieval timeout/retry/exhaustion, permanent transport rejection,
+malformed JSON/UTF-8/non-object input, schema/save rejection, and post-commit
+cache/publication/session/timer/response failures. Pre-commit failures preserve
+state, bytes, generation and a usable retry draft; committed uploads consume the
+draft even if refresh or delivery fails. Live authority and stale sessions are
+checked before download; diagnostics exclude private exception text.
+
+`test_artifact_schema.py` retains one populated-artifact smoke that reproduces
+`database_with_players.json` with its unchanged builder and uploads the actual
+bytes through the composed dispatcher. It checks all 33 player records and every
+forward/reverse relationship directly, all initial operators' routed SysAdmin
+access, registration controls, durable reload, no game effects or unrelated
+sandbox changes, and one representative player screen. No per-player menu loop
+or live Telegram/R2 operation is required.
+
+`test_testing_seed.py` checks every accepted definition/starting value, byte
+reproduction with contaminated bootstrap config, zero player/controller/role/secret
+state, strict schema/history/definition rejection. Temporary runtime tests cover invalid/missing seeds on initialization
+and reset, existing-session reuse without a seed, corrupt existing files, actual
+atomic replacement failures at database/baseline/backup boundaries, clean retry,
+SysAdmin retention and seed-based reset even with a tampered runtime baseline.
+`test_test_mode.py` proves first activation writes the actual separate JSON,
+restart retention, EN/UK controls and fake-mirror isolation. Generic workflow tests
+create their own countries after activation rather than inheriting bootstrap seeds.
+
+`test_showcase_mode.py` exercises all six transitions in EN/UK, actor/token/current
+mode authorization, retained progress/preferences across switches and restart,
+independent reset backups, fake-Normal-mirror isolation, active export/import,
+failed saves/reload, backup/baseline/replacement failure, path aliases, stale
+messages/callbacks/timers, serialized in-flight notifications and Showcase audit.
+`test_campaign_baselines.py` validates pristine source schemas/IDs/references,
+clean byte-reproducible 1910 generation and receipt/reload/source fidelity, plus
+real registration and fictional Decisions, choices, country/SysAdmin approvals,
+target binding, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exempt
+pools, trade signatures and war/WT/World War execution. Test actors exist only in
+temporary state. Existing import/schema and Testing regressions still
+run in the broader suite. JSON ignore rules and docs paths are verified separately.
+
+Follow [SHOWCASE](SHOWCASE.md) for a real operator demonstration. Hermetic passing
+checks do not prove a live Telegram session, Heroku disk retention or R2 backup
+configuration. Human alpha/deployment checks remain explicitly unverified.
+
+## Manual alpha in Test Mode
+
+SysAdmin confirms Test Mode ON; the whole bot now uses the isolated Testing DB.
+Fresh Testing uses the committed player-free seed; configured players/roles/passwords
+are not copied. Set Testing registration controls through SysAdmin if needed.
+Verify visible mode and run EN/UK player registration, multi-country menus,
+construction/Deal/trade paths, Decisions, pending choices/approvals, Spirits,
+Triggers/schedules/modifiers and Admin/SysAdmin navigation. Test blocked/stale/
+rejected paths as well as success. Reset only after confirming its backup/pristine
+replacement prompt: Testing assignments/progress/preferences are discarded,
+SysAdmin access retained. Normal remains independent. Switch OFF when done;
+restart selects Normal. Test Mode is distinct from the automatic simulator.
+This document does not claim a hands-on Telegram alpha session was performed.
+
+## Whole-system diagnostic
+
+`bot.diagnostics.run_game_simulation` is the single core used by the CLI,
+regression tests and SysAdmin **Test Performance**. The modern campaign is a
+trajectory in that core, not another framework. Fresh-country defaults and the
+existing example database are described in [DATABASE](DATABASE.md).
+
+## Running and interpreting results
+
+```bash
+.venv/bin/python scripts/run_game_simulation.py
+.venv/bin/python scripts/run_game_simulation.py --json
+.venv/bin/python scripts/phase3_benchmark.py
+```
+
+The simulator copies `tests/data/e2e_game_initial.json` to temporary local files.
+`--work-directory PATH` retains those isolated files for inspection; use a
+separate directory. Source/live-file collisions, symlinks and hard links are
+rejected before copying. Every database explicitly uses `remote_mirror=None`,
+including reloads. No real Telegram, R2 discovery or active game state is used. Synthetic gameplay
+audit events are suppressed only in the diagnostic context, keeping them out
+of live audit files and their R2 mirror while concurrent live events continue. Synthetic Telegram updates pass through real handlers with a
+recording transport that checks 4096-character messages, 200-character callback
+answers and 64-byte callback data.
+
+The report combines three isolated trajectories: 25 countries / 50 players /
+3 load moves, 4 countries / 5 players / 7 modern moves, and 3 countries / 5 WT/war
+moves. **15 moves** is their sum, not the age of a single campaign. Move rows
+identify their trajectory. JSON includes complete canonical final states,
+checkpoints, operation counts, save/load/reload/routing/economy/mechanics timing
+and a stable digest. Counts include all three trajectories; Trigger/Resolution
+counts come from the modern trajectory because the other two create none.
+Timers overlap: routing includes routed Admin/economy actions, save time occurs
+inside transactions, and Trigger transactions include source-producing work.
+These are representative measurements, not additive CPU profiles or latency
+promises. The separate benchmark measures small and representative states with
+warmups, iterations, median/p95/max and fake mirror measurements; fake uploads
+in that benchmark are not remote requests.
+
+**PASS** means the fixture's expected accounting, authorization, lifecycle and
+persistence invariants passed. A failed invariant raises a diagnostic error;
+CLI exits nonzero (JSON `status: FAIL` when requested). It does not certify a
+production campaign, deployment, real delivery or every possible rule sequence.
+
+SysAdmin → Test Performance → Confirm uses the same core in an isolated worker
+thread. The existing 120-second timeout reports timeout while retaining the
+run guard until the worker ends. Normal bot callbacks stay responsive. Telegram
+shows summary timings, mean/max moves, counts, zero remote activity and the
+digest prefix; JSON preserves the detail. Worker authorization, guard, failure
+and timeout behavior are proved in `tests/test_sysadmin_self_test.py`.
+
+## Feature → action → invariant
+
+Checkpoint names are in `modern_projection.checkpoints`; `load_state` and
+`phase7_projection` provide the other trajectory evidence.
+
+| Feature family / primitive | Implemented action / checkpoint | Invariant |
+| --- | --- | --- |
+| Registration; player menus; EN/UK | Routed `/start`, My Country and localized views; `registration_ownership_routes` | Registered identity; appropriate menu, localization and Telegram limits |
+| Ownership; Admin/SysAdmin boundaries | Assign/remove/reassign, multiple countries/controllers, deny outsider screens/purchases and initialization | Player/reverse index agree; forbidden actions preserve game state |
+| Country schema; description/goal | Modern fixture/bootstrap and routed views; fresh creation regression suite | Nine base balances, extras, disabled resources, trade flag, fixed caps, exemption pools and eight static modifiers; text rendered and persisted |
+| Production; static/effective modifiers | Load three moves; modern Spirit production and war/peace conditional composition | Exact production; static settings stay separate from effective modifiers |
+| Purchases; global/dynamic/fixed caps | Routed load purchase; modern successful, capped, disabled, insufficient and unauthorized purchases | Exact cost/balances; rejections leave balances/facts unchanged; global/dynamic caps and country overrides respected |
+| Deals; ordinary/exempt output; limits | Routed load Deal; finite oil, unlimited volunteers, steel cap rejection; `caps_deals_requested_construction_facts` | Ordinary gains, separate exempt divisions/ships, requested facts, per-move limit; no cap charge on exemptions |
+| Standard trades; controllers; restrictions | Routed origin/target selection, three multi-controller signatures, blocked origin/target, retry; `trade_controllers_ledger_history` | No completion before every controller signs; one transfer/authoritative committed record, correct history and trade counter |
+| Decisions; local/global/foreign typed effects | Routed selection, exact influence, foreign oil, WT delta, mandatory factory loss and exempt add/set | Exact assignment/deltas, configured zero clamp, no failed selected Decision; persisted history |
+| AND/OR/NOT; history; repeatability | Structured reform eligibility, Decision/trade-count prerequisite, finite reform and unlimited history Decision | Correct availability and use counts; rejected repeat does not apply |
+| Branches; Country/Admin Approval; target slots | Bind Dalmatia using emitted callbacks, confirm branch, foreign controller/Admin approvals; `decisions_history_branches_approvals_pending_reload` | Deferred availability, pending reload, actor/stage/binding checks, bound foreign effect and combined terminal effects; no replay |
+| Spirit active/inactive and typed lifecycle | Routed Admin activation; Decision deactivation and opening-move activation; `spirit_recurring_lifecycle_no_transition_replay` | Active modifiers compose; inactive ticks stop; older pending requests remain independently resolvable; reactivation does not replay a once-only transition |
+| Coherent Trigger v1/v2 | Delayed Decision-used v1 occurrence, opening moves, recurring Spirit ticks, WT and World War transitions, war start/end/duration | One engine, durable pending/terminal occurrences and source references; skipped conditions; no reload/transition duplicates |
+| Requested-resource / construction / trade / exempt counters | Requested happiness +20 applies +5, two building purchases, one committed trade, exempt Deal +40 | Correct source/pool filters, requested vs applied deltas, crossings and durable progress |
+| Global numeric state; WT current construction cost | Load globals; WT/war checkpoints jump to 75, total war, drop/reload at 40 | Threshold receipts once, prices use current WT >=50 rather than historic receipt; four thresholds persist |
+| Independent World War; wars; war age; long-war penalty | `war_transition_restart_age_conditions`; separate WT/war active and peace moves | WT does not overwrite World War; authorized 0/1 transitions; stable IDs and restart age; overlapping wars give one flat country penalty per move |
+| Scheduled Effects; conditional modifiers | Load country/global/one/selected/all schedules; disable aid during its active interval, reload, reenable; war/peace modifier then disable/reload | Exact aid/no-aid/restored-aid deltas and eligibility; durable enable flag; inactive modifier stops affecting production |
+| Bootstrap; normalization; persistence | Install rich subset, receipt checks, reload pending work and occurrences, delete used Decision; `scheduled_modifier_disable_bootstrap_no_restore` | No opening facts on load; atomic receipt; no repeated application or deleted-definition restoration; complete-state round trips |
+| Modern Admin and SysAdmin routing | Trigger/cap/global and country table/detail/goal/description views, real Spirit edit, SysAdmin confirmation | Real dispatcher and emitted callbacks; expected mutation, permissions and confirmation without recursive simulation |
+| Digest / isolation / meaningful failures | Two complete runs; linked/colliding path probes; six deliberately broken mechanics | Source/live sentinel unchanged, zero R2 discovery/worker/activity even with credentials; full game values and reference graph affect digest |
+
+## Features tested outside the trajectory
+
+These are precise boundaries, not omissions of modern game primitives. Paths
+below are existing high-level suites, run by the full hermetic test gate.
+
+| Feature family | Why a separate test is needed | Evidence under `tests/` |
+| --- | --- | --- |
+| Worker guard, timeout, failure, responsive live traffic | Requires controlled thread scheduling beside an independent live sentinel | `test_sysadmin_self_test.py` |
+| Database export/upload/delete/recovery | Replacement/reset and rollback need purpose-built snapshots; replacing the simulated campaign would destroy the trajectory | `test_sysadmin_operations.py`, `test_admin_authorization_boundaries.py`, `test_phase1_persistence.py`, `test_persistence_boundary.py` |
+| R2 lifecycle and credentials | Network excluded; fake mirrors/worker failure injection test production persistence separately | `test_remote_mirroring.py`, `test_r2_storage.py`, `test_persistence_boundary.py`, `test_sysadmin_self_test.py` |
+| Announcement recipients; notifications; audit/application log and error delivery | Delivery failure, rate limits and recipient sets require controlled transports | `test_sysadmin_operations.py`, `test_trade_notifications.py`, `test_trade_logging.py`, `test_logging_utils.py`, `test_main_helpers.py`, `test_admin_authorization_boundaries.py` |
+| Password, runtime language/text settings, role assignment/environment export | Environment/secret updates and credential views must use controlled configuration rather than operator credentials | `test_registration.py`, `test_runtime_config.py`, `test_language_command.py`, `test_admin_i18n_default_language.py`, `test_admin_authorization_boundaries.py`, `test_sysadmin_operations.py` |
+| Full Admin authoring/editing, stale drafts and Help | Edit/input races and exhaustive grammar paths do not belong to a fixed game timeline; representative reads/mutations are routed above | `test_phase2_admin_authoring.py`, `test_admin_triggers.py`, `test_admin_spirits.py`, `test_admin_country_caps.py`, `test_admin_campaign_effects.py`, `test_admin_campaign_modifiers.py`, `test_admin_modifiers.py`, `test_admin_resource_adjust.py`, `test_fixed_deals.py`, `test_admin_help.py` |
+| Decision branch/approval/target-slot authoring variants | The trajectory exercises runtime primitives; rejection/editor revisions need independent drafts and fixtures | `test_decision_branches.py`, `test_decision_approvals.py`, `test_decision_target_slots.py`, `test_resolutions.py` |
+| Ownership selectors, removed/deleted objects, country deletion, pagination | Concurrent/expired callback generations need separate interacting sessions | `test_admin_multi_country_assignment.py`, `test_player_country_flows.py`, `test_trade_multi_country.py`, `test_database.py` |
+| Peace/silent trade, cancellation/expiry, invalid offers | Mutually exclusive trade endings and timer/failure injection require separate timelines | `test_trade_creation.py`, `test_trade_access.py`, `test_application_services.py`, `test_completed_trades.py`, `test_trade_notifications.py` |
+| Formula rendering, localized text overrides, keyboard/command surface | Broad rendering and route contracts complement representative actual views; no separate game-state primitive | `test_player_adapters.py`, `test_admin_resource_adjust.py`, `test_admin_help.py`, `test_resource_formatting.py`, `test_runtime_config.py`, `test_keyboards.py`, `test_i18n_contract.py`, `test_phase6_architecture.py` |
+| Campaign import schema and reusable mechanics | Compact diagnostics do not verify country prose or adjudicate human rules | `test_artifact_schema.py`, `test_capability_workflows.py`, `test_capability_e2e.py`, `test_campaign_bootstrap.py` |
+| Human diplomacy/combat/fronts and deferred Russia/Serbia mechanics | No automated primitive exists or is requested; manual until Step: Last | [campaign MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md) |

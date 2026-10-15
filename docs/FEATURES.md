@@ -1,0 +1,48 @@
+# Current bot capabilities
+
+This map describes implemented behavior, including the R10 corrections.
+Production readiness and hands-on Telegram alpha require separate verification.
+The configured 1910 campaign
+has 18 countries/factions, 202 Decisions, 38 Spirits, 16 Triggers and 9 Deals.
+
+| Implemented block | What operators/players can do today |
+| --- | --- |
+| Registration and ownership | Register with optional password; assign/add/replace/remove multiple countries per player; select the relevant country; multiple controllers per country |
+| Admin / SysAdmin | Grouped Admin menus for countries, economy, mechanics and world/settings actions; privileged role/settings/announcements/logs and database recovery; private-chat-only interaction and live authorization checks; stale selectors retain definition identity |
+| Runtime modes | SysAdmin-confirmed Normal/Testing/Showcase switches, sandbox role edits isolated from deployment authority, separate persistent local sandboxes, independent pristine reset/backups, session/timer invalidation, EN/UK mode/Help and active-DB export/recovery |
+| Showcase | Six fictional wizarding factions; pristine versioned seed with working Decisions/branches/approvals/targets, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exemptions, trade access and war/WT examples; ordinary registration/assignment |
+| Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps with finite-ratio validation and atomic policy/balance edits; separate untradable cap-exempt military pools |
+| Trades and access | Standard/silent/peace resource offers, current ownership and controller signatures, expiry/cancel/history; pending expiry restored at restart from original deadlines; Admin `can_trade` blocks both sending and signing; explanatory blocked-state UI |
+| Deals | Fixed positive input/output bundles, quantity scaling and per-move limits (0 unlimited); regular and cap-exempt military outputs; atomic affordability/cap checks |
+| Control Decisions | Current-country selection/replacement, one normal slot per move, finite/unlimited lifetime uses, full descriptions/history; optional-field atomic Edit overview with explicit Save/discard; deletion confirmation bound to stable ID/revision and the exact reviewed definition |
+| Conditions and effects | Simple comparisons/foreign war/resource checks and structured AND/OR/NOT, history, Spirit, trade-count and war-duration predicates; ordinary/global/foreign deltas, exact assignments, exemptions, Spirit/flag effects |
+| Branches and approvals | Persistent next-move choices, Country Approval by one current controller, Admin Approval by one SysAdmin; zero-controller fallback; explicit decline bundles, atomic terminal effects with foreign source-prerequisite revalidation and reload-safe pending retries |
+| Runtime targets | One/multiple country targets and own-resource selections, named slots, minimum/maximum/self rules, saved proposals and final bound-effect confirmation |
+| National Spirits | Create/edit/activate/deactivate, supported modifiers and player descriptions; stable IDs/revisions/reference-safe deletion; timed behavior through Triggers |
+| Triggers | One engine for Decision delays, opening moves, Spirit ticks/transitions, war/World War/WT events; direct effects or Resolutions; occurrences/facts/progress diagnostics and confirmed once-only campaign initialization; complete navigable Trigger/Occurrence details |
+| Counter sources | Requested/applied positive resource gains with source/pool filters and per-move accumulation; cumulative actual construction and committed-trade counts; threshold repeats/once and durable cutovers |
+| Scheduled Effects | Inclusive start/end/every schedule, country one/selected/all or global scope, conditions and effects; create/edit/toggle/delete and inline input examples |
+| Conditional Modifiers | Live condition-based multiplication of eight production/cap/cost capabilities; separate from editable base modifiers; create/edit/toggle/delete |
+| Wars | Admin start/end, stable occurrence identity and move age, peace integration; automatic flat country happiness penalty from active move 4, without overlapping-war stacking |
+| WT / World War | Numeric tension, once-only threshold receipts and current-WT construction inflation; separately editable Admin 0/1 World War flag and manual political-rule guidance |
+| Campaign bootstrap | Validated complete fresh-state installation with atomic dataset receipt, existing-campaign refusal and no resurrection of deleted/edited definitions |
+| Diagnostics | Deterministic whole-system CLI and confirmed isolated SysAdmin Test Performance worker, same core/digest, timings/counts and remote activity checks |
+| Campaign presentation | Semantic effects grouped by flagged/localized recipient and localized resources/globals; deferred consumed Decisions publish description and option labels without effects; terminal Decision resolutions (including Decision-sourced Triggers) publish only the chosen path and actual applied receipts to every player; ordinary Decisions retain public semantic effects; private responder detail retains effects and has safe HTML page navigation; Decisions/Spirits mark optional EN/UK manual instructions with 🟡; country view shows only nonneutral effective base × Spirit × Conditional modifiers |
+| EN/UK | Player, Admin, SysAdmin and Help localization, individual language choice and persisted defaults/overrides; callback/placeholder/size contracts |
+
+Backup-required database deletion and validated R2 restore preserve recovery
+safety; see [OPERATIONS](OPERATIONS.md).
+
+Detailed state semantics: [ARCHITECTURE](ARCHITECTURE.md) and
+[DATABASE](DATABASE.md). Human judgments and intentionally manual rewards belong
+in the campaign [MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md).
+
+## Deferred
+
+- Russia **Колос на глиняних ногах**: generic max-two construction purchases per
+  move remains manual until **Step: Last**; it is not a Deals limit.
+- Serbia **Сербський націоналізм** and **Порохова бочка**: remain manual until
+  **Step: Last**; reassess detectable accounting parts then, combat remains human.
+- Remaining usability work is in [UX_BACKLOG](UX_BACKLOG.md).
+- Production cutover/player import and any later final Goal D changes remain separate tasks.
+  A clean reproducible 1910 baseline is now tracked for safe preparation; see [DATABASE](DATABASE.md).

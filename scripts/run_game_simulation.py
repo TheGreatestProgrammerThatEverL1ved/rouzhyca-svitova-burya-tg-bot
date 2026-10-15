@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the isolated Phase 4 whole-game simulation and benchmark."""
+"""Run the isolated load, modern campaign and WT/war whole-game diagnostic."""
 from __future__ import annotations
 
 import argparse
@@ -42,7 +42,7 @@ def _parser() -> argparse.ArgumentParser:
 def _print_summary(report) -> None:
     timings = report.to_dict()["timings_ms"]
     moves = ", ".join(
-        f"{timing.move_number}={timing.duration_ns / 1_000_000:.2f}ms"
+        f"{timing.scenario}:{timing.move_number}={timing.duration_ns / 1_000_000:.2f}ms"
         for timing in report.move_timings
     )
     print(
@@ -60,7 +60,10 @@ def _print_summary(report) -> None:
         f"purchase={timings['purchase']:.2f}ms, "
         f"deal={timings['deal_purchase']:.2f}ms, "
         f"trade={timings['trade']:.2f}ms, "
-        f"reload={timings['persistence_reload']:.2f}ms"
+        f"reload={timings['persistence_reload']:.2f}ms, "
+        f"save={timings['persistence_saves']:.2f}ms, "
+        f"trigger_transactions={timings['trigger_transactions']:.2f}ms, "
+        f"resolution_responses={timings['resolution_responses']:.2f}ms"
     )
     print(f"Moves: {moves}")
     print(
@@ -72,6 +75,18 @@ def _print_summary(report) -> None:
         "remote_downloads=0, remote_uploads=0"
     )
     print(f"Stable state: {report.final_state_sha256}")
+    phase7 = report.phase7_projection
+    print(
+        f"WT/war: {len(phase7['stages'])} checkpoints, "
+        f"{len(phase7['wt_threshold_receipts'])} WT receipts, "
+        f"{len(phase7['long_war_penalty_receipts'])} penalty moves"
+    )
+    print("Modern campaign: "
+          f"{report.operation_counts['modern_countries']} countries, "
+          f"{report.operation_counts['modern_players']} players, "
+          f"{report.operation_counts['modern_moves']} moves, "
+          f"{report.operation_counts['trigger_occurrences']} Trigger occurrences, "
+          f"{report.operation_counts['resolutions_created']} Resolutions")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -83,6 +98,9 @@ def main(argv: list[str] | None = None) -> int:
             with tempfile.TemporaryDirectory(prefix="game-simulation-") as directory:
                 report = run_game_simulation(args.fixture, Path(directory))
     except Exception as exc:
+        if args.json:
+            print(json.dumps({"status": "FAIL", "error_type": type(exc).__name__,
+                              "detail": str(exc)}, ensure_ascii=False))
         print(f"FAIL whole-game simulation: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 

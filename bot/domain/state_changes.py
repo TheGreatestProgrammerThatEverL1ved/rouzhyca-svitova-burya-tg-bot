@@ -1,10 +1,19 @@
 from __future__ import annotations
 
+import math
 import operator
 import re
+from functools import lru_cache
 from typing import Any, Mapping, Optional
 
-from .resources import apply_resource_change, resource_value
+from .resources import (
+    MILITARY_RESOURCES, mandatory_loss_resource, cap_exempt_balance,
+    resource_value, total_military_strength,
+)
+from .structured_conditions import (ConditionError, EvaluationContext, evaluate_tree,
+                                    has_foreign_dependency)
+from .wars import NON_PLAYER_COUNTRY
+from .wt_rules import global_values
 
 _OPERATORS = {
     ">": operator.gt,
@@ -18,24 +27,23 @@ _EXPRESSION = re.compile(r"^(.+?)\s*(>=|<=|==|!=|>|<)\s*(.+)$")
 _WAR = re.compile(r"^at\s+war(?:\s+with\s+(.+))?$", re.IGNORECASE)
 
 
+@lru_cache(maxsize=512)
 def condition_key(token: str) -> str:
+    # Cache only the pure spelling transformation, never a state lookup/value.
     cleaned = re.sub(r"[^a-z0-9_\s-]", "", token.lower()).replace("-", " ")
     return re.sub(r"\s+", "_", cleaned).strip("_")
 
 
-def conditions(value: Any) -> list[str]:
+def conditions(value: Any) -> list[str | dict[str, Any]]:
     entries = (
         [value]
-        if isinstance(value, str)
+        if isinstance(value, (str, Mapping))
         else value
         if isinstance(value, list)
         else []
     )
-    return [
-        str(entry).strip()
-        for entry in entries
-        if entry is not None and str(entry).strip()
-    ]
+    return [entry if isinstance(entry, Mapping) else str(entry).strip()
+            for entry in entries if entry is not None and (isinstance(entry, Mapping) or str(entry).strip())]
 
 
 def parse_condition_comparison(condition: str) -> Optional[tuple[str, str, str]]:
@@ -58,7 +66,8 @@ def country_at_war(
     if not country:
         return False
     if opponent is not None:
-        opponent = match_country(state, opponent)
+        opponent = (NON_PLAYER_COUNTRY if str(opponent).casefold() == NON_PLAYER_COUNTRY.casefold()
+                    else match_country(state, opponent))
         if opponent is None:
             return False
     for war in state.get("wars", {}).values():
@@ -89,7 +98,7 @@ def operand(token: str, state: Mapping[str, Any], country: str) -> Optional[floa
         pass
     global_match = re.match(r"^global[\s.-]+(.+)$", raw, re.IGNORECASE)
     if global_match:
-        return _named_value(state.get("global_variables", {}), global_match.group(1))
+        return _named_value(global_values(state), global_match.group(1))
     target = country
     resource = raw
     if "." in raw:
@@ -99,6 +108,12 @@ def operand(token: str, state: Mapping[str, Any], country: str) -> Optional[floa
     for values in (info.get("resources", {}), info.get("extra_resources", {})):
         found = _named_value(values, resource)
         if found is not None:
+            name = condition_key(resource)
+            if name in MILITARY_RESOURCES and math.isfinite(found):
+                try:
+                    return found + cap_exempt_balance(info, name)
+                except (TypeError, ValueError):
+                    return None
             return found
     return None
 
@@ -130,7 +145,7 @@ def _global_operand(token: str, state: Mapping[str, Any]) -> Optional[float]:
     global_match = re.match(r"^global[\s.-]+(.+)$", raw, re.IGNORECASE)
     if not global_match:
         return None
-    return _named_value(state.get("global_variables", {}), global_match.group(1))
+    return _named_value(global_values(state), global_match.group(1))
 
 
 def condition_is_supported(condition: str, *, global_only: bool = False) -> bool:
@@ -198,20 +213,32 @@ def global_condition_passes(condition: str, state: Mapping[str, Any]) -> bool:
 
 
 def global_conditions_pass(
-    definition: Mapping[str, Any], state: Mapping[str, Any]
+    definition: Mapping[str, Any], state: Mapping[str, Any],
+    *, context: EvaluationContext | None = None,
 ) -> bool:
-    return all(
-        global_condition_passes(entry, state)
+    context = context or EvaluationContext(None, int(state.get("global_variables", {}).get("move_number", 1)))
+    results = [
+        evaluate_tree(entry, state, context, global_only=True) if isinstance(entry, Mapping)
+        else global_condition_passes(entry, state)
         for entry in conditions(definition.get("conditions"))
-    )
+    ]
+    return all(results)
 
 
 def condition_failures(
-    definition: Mapping[str, Any], state: Mapping[str, Any], country: str
+    definition: Mapping[str, Any], state: Mapping[str, Any], country: str,
+    *, selection: bool = False, context: EvaluationContext | None = None,
 ) -> tuple[bool, bool]:
     local_failed = foreign_failed = False
+    context = context or EvaluationContext(country, int(state.get("global_variables", {}).get("move_number", 1)))
     for entry in conditions(definition.get("conditions")):
-        if condition_passes(entry, state, country):
+        if isinstance(entry, Mapping):
+            result = evaluate_tree(entry, state, context, selection=selection)
+            local_failed |= result is False
+            foreign_failed |= result is None or (
+                not selection and result is False
+                and evaluate_tree(entry, state, context, selection=True) is None
+            )
             continue
         comparison = parse_condition_comparison(entry)
         foreign = False
@@ -222,16 +249,89 @@ def condition_failures(
                     and token.split(".", 1)[0].strip().casefold() != "global"
                 ):
                     target = match_country(state, token.split(".", 1)[0].strip())
-                    foreign = foreign or bool(target and target != country)
+                    foreign = foreign or bool(target and target.casefold() != country.casefold())
+        # Selection treats a foreign comparison as unknown, regardless of its
+        # current truth value, just like a structured foreign leaf.
+        if selection and foreign:
+            foreign_failed = True
+            continue
+        if condition_passes(entry, state, country):
+            continue
         foreign_failed = foreign_failed or foreign
         local_failed = local_failed or not foreign
     return local_failed, foreign_failed
 
 
 def conditions_pass(
-    definition: Mapping[str, Any], state: Mapping[str, Any], country: str
+    definition: Mapping[str, Any], state: Mapping[str, Any], country: str,
+    *, context: EvaluationContext | None = None,
 ) -> bool:
-    return not any(condition_failures(definition, state, country))
+    return not any(condition_failures(definition, state, country, context=context))
+
+
+def strict_conditions_pass(
+    definition: Mapping[str, Any], state: Mapping[str, Any], context: EvaluationContext,
+) -> bool:
+    """Evaluate due Trigger conditions, rejecting unresolved legacy references."""
+    country = context.acting_country
+    results = []
+    for entry in conditions(definition.get("conditions")):
+        if isinstance(entry, Mapping):
+            results.append(evaluate_tree(entry, state, context))
+            continue
+        if not condition_is_supported(entry):
+            raise ConditionError(f"unsupported condition: {entry}")
+        war = _WAR.match(entry)
+        if war:
+            if match_country(state, country) is None:
+                raise ConditionError(f"unknown country: {country}")
+            opponent = war.group(1).strip() if war.group(1) else None
+            if opponent is not None and match_country(state, opponent) is None:
+                raise ConditionError(f"unknown country: {opponent}")
+        else:
+            left, _, right = parse_condition_comparison(entry)
+            for token in (left, right):
+                value = operand(token, state, country)
+                if value is None or not math.isfinite(value):
+                    raise ConditionError(f"unknown or invalid condition operand: {token.strip()}")
+        results.append(condition_passes(entry, state, country))
+    return all(results)
+
+
+def foreign_conditions_pass(definition: Mapping[str, Any], state: Mapping[str, Any],
+                            context: EvaluationContext) -> bool:
+    """Recheck explicit foreign prerequisites, keeping mixed trees intact.
+
+    Separate local-only conditions were accepted at consumption/dispatch. They
+    are not new gates on a deferred response. Trigger callers supply the accepted
+    occurrence, rather than its scheduling source or associated Decision.
+    """
+    applicable = []
+    for entry in conditions(definition.get("conditions")):
+        if isinstance(entry, Mapping):
+            foreign = has_foreign_dependency(entry, state, context)
+        else:
+            war = _WAR.match(entry)
+            comparison = parse_condition_comparison(entry)
+            targets = []
+            if war and war.group(1):
+                target = war.group(1).strip()
+                if target.casefold() != NON_PLAYER_COUNTRY.casefold():
+                    targets.append(target)
+            elif comparison:
+                for token in (comparison[0], comparison[2]):
+                    try:
+                        float(token.strip())
+                        continue
+                    except ValueError:
+                        pass
+                    if "." in token and not re.match(r"^global[\s.-]+", token.strip(), re.IGNORECASE):
+                        targets.append(token.split(".", 1)[0].strip())
+            foreign = any((match_country(state, target) or target).casefold()
+                          != str(context.acting_country).casefold() for target in targets)
+        if foreign:
+            applicable.append(entry)
+    return strict_conditions_pass({"conditions": applicable}, state, context)
 
 
 def country_changes(raw: Any) -> dict[str, dict[str, int]]:
@@ -253,8 +353,47 @@ def country_changes(raw: Any) -> dict[str, dict[str, int]]:
 
 
 def projection_has_negative(
-    state: Mapping[str, Any], country: str, definition: Mapping[str, Any]
+    state: Mapping[str, Any], country: str, definition: Mapping[str, Any],
+    *, selection: bool = False,
 ) -> bool:
+    """Check full execution affordability, or only visible local payments at selection.
+
+    Foreign resource operations cannot affect local balances. Omit them from the
+    selection projection so a hidden payment cannot mask a later local failure
+    or disclose a foreign balance. The shared engine still owns operation order,
+    assignments, clamps and global consequences; execution uses the full bundle.
+    """
+    if definition.get("effects"):
+        from copy import deepcopy
+        from .effects import apply_effects, EffectError, normalize_effects
+        from .structured_conditions import resolve_country
+        try:
+            move = int(state.get("global_variables", {}).get("move_number", 1))
+            context = EvaluationContext(country, move)
+            if selection:
+                effects = []
+                for effect in normalize_effects(definition["effects"]):
+                    if effect["type"] in {"add_resource", "set_resource", "add_cap_exempt", "set_cap_exempt"}:
+                        try:
+                            _, foreign = resolve_country(effect["target"], state, context)
+                        except ConditionError as exc:
+                            raise EffectError(str(exc)) from exc
+                        if foreign:
+                            continue
+                    effects.append(effect)
+                definition = dict(definition, effects=effects, country_resource_changes={
+                    target: values for target, values in country_changes(
+                        definition.get("country_resource_changes")
+                    ).items() if match_country(state, target) == country
+                })
+            apply_effects(deepcopy({key: value for key, value in state.items()
+                                    if key != "event_facts"}),
+                          definition, context)
+        except EffectError as exc:
+            if str(exc).startswith("negative resource:"):
+                return True
+            raise
+        return False
     changes = {country: dict(definition.get("resource_changes", {}))}
     for target, values in country_changes(
         definition.get("country_resource_changes")
@@ -263,33 +402,33 @@ def projection_has_negative(
         for resource, delta in values.items():
             combined[resource] = int(combined.get(resource, 0)) + delta
     for target, values in changes.items():
+        if selection and match_country(state, target) != country:
+            continue
         info = state.get("countries", {}).get(target, {})
         if any(
-            resource_value(info, resource) + int(delta) < 0
+            (total_military_strength(info, resource) if resource in MILITARY_RESOURCES
+            else resource_value(info, resource)) + int(delta) < 0
             for resource, delta in values.items()
+            if not mandatory_loss_resource(resource, target, country, info.get("extra_resources", {}))
         ):
             return True
     return False
 
 
 def apply_changes(
-    state: dict[str, Any], country: str, definition: Mapping[str, Any]
-) -> None:
-    for resource, delta in definition.get("resource_changes", {}).items():
-        apply_resource_change(state["countries"][country], resource, int(delta))
-    for target, values in country_changes(
-        definition.get("country_resource_changes")
-    ).items():
-        if target not in state["countries"]:
-            continue
-        for resource, delta in values.items():
-            apply_resource_change(state["countries"][target], resource, delta)
-    apply_global_changes(state, definition.get("global_changes", {}))
+    state: dict[str, Any], country: str, definition: Mapping[str, Any], *,
+    source_kind: str | None = None, source_id: str | None = None,
+    cause_id: str | None = None,
+) -> list[dict[str, Any]]:
+    from .effects import apply_effects
+    move = int(state.get("global_variables", {}).get("move_number", 1))
+    return apply_effects(state, definition, EvaluationContext(country, move),
+                         source_kind=source_kind, source_id=source_id, cause_id=cause_id)
 
 
 def apply_global_changes(
     state: dict[str, Any], changes: Mapping[str, Any]
 ) -> None:
-    globals_map = state.setdefault("global_variables", {})
-    for name, delta in changes.items():
-        globals_map[name] = int(globals_map.get(name, 0)) + int(delta)
+    from .effects import apply_effects
+    move = int(state.get("global_variables", {}).get("move_number", 1))
+    apply_effects(state, {"global_changes": changes}, EvaluationContext(None, move))

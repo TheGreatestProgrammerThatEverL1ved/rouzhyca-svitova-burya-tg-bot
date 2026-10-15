@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from bot.application.spirits import SpiritService
 from bot.config import BotConfig
 from bot.database import Database
 from bot.domain.campaign_modifiers import SUPPORTED_MODIFIER_KEYS
@@ -83,6 +84,35 @@ def _bot_callbacks(context):
         for row in markup.inline_keyboard
         for button in row
     ]
+
+
+@pytest.mark.anyio("asyncio")
+@pytest.mark.parametrize("language", ["en", "uk"])
+async def test_campaign_modifier_detail_renders_current_spirit_name(tmp_path, language):
+    config = BotConfig(bot_token="token", admins=[ADMIN_ID], enable_i18n=True,
+                       default_language=language)
+    db = Database(path=tmp_path / "database.json", default_language=language,
+                  remote_mirror=None)
+    db.create_country("A & B", _country("A & B"))
+    spirit = SpiritService(db, config=config).save(actor_user_id=ADMIN_ID, candidate={
+        "country": "A & B", "name": "Current & Spirit", "description": "Manual",
+        "active": True, "modifiers": {},
+    }).spirit
+    db.create_campaign_modifier({
+        "name": "Spirit modifier", "enabled": True, "target_mode": "one",
+        "target_countries": ["A & B"], "modifier_key": "factory_production",
+        "multiplier": 2, "conditions": [
+            {"spirit": {"id": spirit["id"], "state": "active"}}
+        ],
+    })
+    context, query = _context(config, db), _query()
+    await handle_admin_actions(query, "campaign_modifiers", context, config, db)
+    callback = next(value for value in _callbacks(query) if ":list:select:" in value)
+    await handle_admin_actions(query, callback.removeprefix("admin:"), context, config, db)
+    text = query.edit_message_text.await_args.args[0]
+    assert "A &amp; B" in text
+    assert f"Current &amp; Spirit [{spirit['id']}]" in text
+    assert ("є активним" if language == "uk" else "is active") in text
 
 
 def test_campaign_modifier_locales_cover_admin_entry_and_wizard() -> None:
@@ -247,10 +277,24 @@ async def test_campaign_modifier_selected_targets_and_invalid_inputs(tmp_path) -
         for callback in _callbacks(query)
         if callback.startswith("admin:campaign_modifiers:targets:toggle:")
     ]
-    for callback in callbacks:
-        await handle_admin_actions(
-            query, callback.removeprefix("admin:"), context, config, db
-        )
+    assert len(callbacks) == 2
+    await handle_admin_actions(
+        query, callbacks[0].removeprefix("admin:"), context, config, db
+    )
+    # Toggling A re-renders the selector, so B must use its new button.
+    await handle_admin_actions(
+        query, callbacks[1].removeprefix("admin:"), context, config, db
+    )
+    assert context.user_data["admin_state"]["draft"]["target_countries"] == ["A"]
+    query.answer.assert_awaited_with("Country selection expired.", show_alert=True)
+    current_b = next(
+        button.callback_data
+        for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+        for button in row if button.text.endswith(" B")
+    )
+    await handle_admin_actions(
+        query, current_b.removeprefix("admin:"), context, config, db
+    )
     await handle_admin_actions(
         query, "campaign_modifiers:targets:done", context, config, db
     )

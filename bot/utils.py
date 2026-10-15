@@ -1,13 +1,18 @@
 """Utility helpers for the Telegram strategy bot."""
 from __future__ import annotations
 
+from .campaign_localization import campaign_text
+
 import time
 from typing import Any, Dict, Mapping, Optional, Tuple
 
-from .models import BASE_RESOURCES, Country, Deal, Trade
+from .models import BASE_RESOURCES, Country, Deal, NationalSpirit, Trade
 from .i18n import I18nManager, Translator
 from .domain.economy import calculate_production as _calculate_production
 from .domain.economy import enforce_caps as _enforce_caps
+from .domain.ownership import (
+    player_countries,
+)
 
 def _resolved_resource_emojis(
     resource_emojis: Optional[Dict[str, str]] = None,
@@ -95,7 +100,7 @@ def _format_trade_block(
     flag = flag_lookup.get(country, "🏳️")
     emoji_map = _resolved_resource_emojis(resource_emojis)
 
-    context = {"flag": flag, "country": country, "sends_label": resolved_templates["sends_label"]}
+    context = {"flag": flag, "country": campaign_text(country, translator), "sends_label": resolved_templates["sends_label"]}
     lines = [
         resolved_templates["section_header"].format_map(context),
         resolved_templates["sends_header"].format_map(context),
@@ -117,37 +122,25 @@ def _format_trade_block(
     return "\n".join(lines)
 
 
-def build_country(data: Dict) -> Country:
+def build_country(data: Dict, *, active_spirits: list[dict] | None = None) -> Country:
+    from .domain.deals import normalize_deal
+
     deals: list[Deal] = []
     for entry in data.get("deals", []) or []:
         if not isinstance(entry, dict):
             continue
-        deal_id = str(entry.get("id", "")).strip()
-        label = str(entry.get("label", "")).strip()
-        resource = str(entry.get("resource", "")).strip()
-        if not deal_id or not label or not resource:
+        try:
+            parsed = normalize_deal(entry)
+        except ValueError:
             continue
-        try:
-            price_per_unit = int(entry.get("price_per_unit", 0))
-        except (TypeError, ValueError):
-            price_per_unit = 0
-        try:
-            max_per_move = int(entry.get("max_per_move", 0))
-        except (TypeError, ValueError):
-            max_per_move = 0
-        deals.append(
-            Deal(
-                id=deal_id,
-                label=label,
-                resource=resource,
-                price_per_unit=price_per_unit,
-                max_per_move=max_per_move,
-            )
-        )
+        deals.append(Deal(**parsed))
     return Country(
         name=data["name"],
         flag=data.get("flag", ""),
         resources={key: int(data.get("resources", {}).get(key, 0)) for key in BASE_RESOURCES},
+        cap_exempt={key: int(data.get("cap_exempt", {}).get(key, 0)) for key in ("divisions", "ships")},
+        can_trade=data.get("can_trade", True),
+        resource_caps=data.get("resource_caps", {}),
         national_goal=data.get("national_goal", ""),
         description=data.get("description", ""),
         extra_resources=data.get("extra_resources", {}),
@@ -155,6 +148,10 @@ def build_country(data: Dict) -> Country:
         modifiers=data.get("modifiers", {}),
         players=list(data.get("players", [])),
         deals=deals,
+        active_spirits=[NationalSpirit(
+            id=entry["id"], name=entry["name"], description=entry["description"],
+            modifiers=entry["modifiers"], manual_action=entry.get("manual_action", {}),
+        ) for entry in (active_spirits or [])],
     )
 
 
@@ -233,13 +230,28 @@ def trade_from_record(record: Dict) -> Trade:
             broadcasted_at = float(broadcasted_at)
         except (TypeError, ValueError):
             broadcasted_at = None
+    signatures = {}
+    raw_signatures = record.get("signatures", {})
+    if isinstance(raw_signatures, Mapping):
+        for country, players in raw_signatures.items():
+            if not isinstance(players, Mapping):
+                signatures[country] = {}
+                continue
+            entries = {}
+            for player_id, signed in players.items():
+                try:
+                    player_id = int(player_id)
+                except (TypeError, ValueError):
+                    pass
+                entries[player_id] = signed
+            signatures[country] = entries
     return Trade(
         trade_id=record["trade_id"],
         from_country=record["from_country"],
         to_country=record["to_country"],
         offer_from=dict(record.get("offer_from", {})),
         offer_to=dict(record.get("offer_to", {})),
-        signatures={country: {int(pid): bool(signed) for pid, signed in players.items()} for country, players in record.get("signatures", {}).items()},
+        signatures=signatures,
         created_at=float(record.get("created_at", time.time())),
         expires_at=float(record.get("expires_at", time.time())),
         trade_type=str(record.get("trade_type", "silent") or "silent"),
@@ -264,13 +276,6 @@ def trade_to_record(trade: Trade) -> Dict:
     }
 
 
-def player_country(snapshot: Dict, user_id: int) -> Optional[str]:
-    info = snapshot.get("players", {}).get(str(user_id))
-    if not info:
-        return None
-    return info.get("country")
-
-
 __all__ = [
     "build_country",
     "format_trade_offer",
@@ -279,5 +284,5 @@ __all__ = [
     "enforce_caps",
     "trade_from_record",
     "trade_to_record",
-    "player_country",
+    "player_countries",
 ]

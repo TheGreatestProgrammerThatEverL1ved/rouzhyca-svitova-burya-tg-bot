@@ -18,6 +18,7 @@ from ..diagnostics import (
 )
 from ..i18n import Translator
 from .sysadmin_database import _sysadmin_panel_markup
+from .common import get_translator
 
 
 logger = logging.getLogger(__name__)
@@ -85,8 +86,8 @@ async def _confirm_self_test(query, translate: Translator) -> None:
             "sysadmin_panel",
             "self_test_confirmation",
             default=(
-                "⚠️ This diagnostic uses the built-in isolated 25-country / "
-                "50-player scenario. It does not use or modify the active game "
+                "⚠️ This diagnostic uses isolated load, modern campaign and WT/war "
+                "scenarios. It does not use or modify the active game "
                 "database and does not connect to Cloudflare R2. It may briefly "
                 "use CPU while it runs."
             ),
@@ -100,12 +101,14 @@ def _milliseconds(nanoseconds: int) -> str:
 
 
 def _pass_message(report: SimulationReport, translate: Translator) -> str:
-    move_timings = "; ".join(
-        f"#{timing.move_number} {_milliseconds(timing.duration_ns)} ms"
-        for timing in report.move_timings
+    durations = [timing.duration_ns for timing in report.move_timings]
+    move_timings = translate(
+        "sysadmin_panel", "self_test_move_timings",
+        mean_ms=_milliseconds(int(sum(durations) / len(durations)) if durations else 0),
+        max_ms=_milliseconds(max(durations, default=0)),
     )
     counts = report.operation_counts
-    return translate(
+    message = translate(
         "sysadmin_panel",
         "self_test_pass",
         default=(
@@ -114,6 +117,8 @@ def _pass_message(report: SimulationReport, translate: Translator) -> str:
             "Timings: total {total_ms} ms; initialization/load {load_ms} ms; "
             "Telegram routing {telegram_ms} ms; admin {admin_ms} ms; purchase "
             "{purchase_ms} ms; deal {deal_ms} ms; trade {trade_ms} ms\n"
+            "Persistence: save {save_ms} ms; reload {reload_ms} ms\n"
+            "Mechanics: Trigger transactions {trigger_ms} ms; Resolution responses {resolution_ms} ms\n"
             "Per move: {move_timings}\n"
             "Storage: {local_saves} local saves; remote uploads/downloads "
             "{remote_uploads}/{remote_downloads}\n"
@@ -129,11 +134,32 @@ def _pass_message(report: SimulationReport, translate: Translator) -> str:
         purchase_ms=_milliseconds(report.purchase_ns),
         deal_ms=_milliseconds(report.deal_purchase_ns),
         trade_ms=_milliseconds(report.trade_ns),
+        save_ms=_milliseconds(report.persistence_save_ns),
+        reload_ms=_milliseconds(report.persistence_reload_ns),
+        trigger_ms=_milliseconds(report.trigger_processing_ns),
+        resolution_ms=_milliseconds(report.resolution_processing_ns),
         move_timings=move_timings,
         local_saves=counts.get("local_database_saves", 0),
         remote_uploads=counts.get("remote_uploads", 0),
         remote_downloads=counts.get("remote_downloads", 0),
         digest=report.final_state_sha256[:16],
+    )
+    phase7 = report.phase7_projection
+    if report.modern_projection:
+        message += "\n" + translate(
+            "sysadmin_panel", "self_test_modern",
+            countries=counts.get("modern_countries", 0),
+            players=counts.get("modern_players", 0),
+            checkpoints=len(report.modern_projection["checkpoints"]),
+            triggers=counts.get("trigger_occurrences", 0),
+            resolutions=counts.get("resolutions_created", 0),
+            trades=counts.get("trade_executions", 0),
+        )
+    return message + "\n" + translate(
+        "sysadmin_panel", "self_test_phase7",
+        stages=len(phase7["stages"]),
+        thresholds=len(phase7["wt_threshold_receipts"]),
+        penalty_moves=len(phase7["long_war_penalty_receipts"]),
     )
 
 
@@ -170,8 +196,7 @@ async def _observe_timed_out_worker(
 
 async def _run_self_test_lifecycle(
     query,
-    db: Database,
-    translate: Translator,
+    context,
 ) -> None:
     worker_task = asyncio.create_task(
         asyncio.to_thread(_run_self_test_worker),
@@ -185,6 +210,8 @@ async def _run_self_test_lifecycle(
             )
         except TimeoutError:
             try:
+                db = context.application.bot_data["db"]
+                translate = get_translator(context, query.from_user.id)
                 await query.edit_message_text(
                     translate(
                         "sysadmin_panel",
@@ -204,6 +231,8 @@ async def _run_self_test_lifecycle(
             return
         except Exception as error:
             _log_worker_failure(error)
+            db = context.application.bot_data["db"]
+            translate = get_translator(context, query.from_user.id)
             await query.edit_message_text(
                 translate(
                     "sysadmin_panel",
@@ -220,6 +249,8 @@ async def _run_self_test_lifecycle(
             )
             return
 
+        db = context.application.bot_data["db"]
+        translate = get_translator(context, query.from_user.id)
         await query.edit_message_text(
             _pass_message(report, translate),
             reply_markup=_sysadmin_panel_markup(db, translate),
@@ -265,7 +296,7 @@ async def _start_self_test(
             bot_data.pop(_SELF_TEST_TASK_KEY, None)
         raise
 
-    lifecycle = _run_self_test_lifecycle(query, db, translate)
+    lifecycle = _run_self_test_lifecycle(query, context)
     try:
         lifecycle_task = context.application.create_task(
             lifecycle,

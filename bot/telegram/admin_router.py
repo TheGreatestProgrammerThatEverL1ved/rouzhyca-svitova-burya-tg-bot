@@ -5,7 +5,7 @@ from telegram.constants import ParseMode
 
 from ..config import BotConfig
 from ..database import Database
-from ..keyboards import admin_panel_keyboard
+from ..keyboards import ADMIN_GROUPS, admin_group_keyboard, admin_panel_keyboard
 from .admin_common import _admin_state, _admin_translator, _clear_admin_state
 from .admin_countries import (
     _admin_add_admin, _admin_add_player, _admin_check_country,
@@ -21,6 +21,12 @@ from .admin_localization import _admin_change_password, _admin_edit_texts, _admi
 from .admin_moves import _admin_next_move
 from .admin_economy import _admin_modifiers, _admin_resource_caps
 from .admin_settings import _admin_global_variables, _admin_tradable_resources
+from .admin_help import render_admin_help
+from .admin_triggers import handle_admin_triggers
+from .admin_spirits import handle_admin_spirits
+from .admin_trade_access import handle_admin_trade_access
+from .admin_wt_rules import handle_admin_wt_rules
+from .spirit_authoring import handle as handle_spirit_authoring
 from .announcements import (
     _sysadmin_announcement, _sysadmin_prompt_announcement_input,
     _sysadmin_toggle_announcement_role,
@@ -45,12 +51,25 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
     if command == "noop":
         return
 
+    if command == "group":
+        group = parts[1] if len(parts) == 2 else ""
+        if group not in ADMIN_GROUPS:
+            await query.answer(translate("admin_panel", "group_expired"), show_alert=True)
+            return
+        _clear_admin_state(context)
+        _admin_state(context)["translator"] = translate
+        await query.edit_message_text(
+            translate("admin_panel", f"group_{group}"),
+            reply_markup=admin_group_keyboard(group, translate),
+        )
+        return
+
     if command == "panel":
         _clear_admin_state(context)
         _admin_state(context)["translator"] = translate
         await query.edit_message_text(
             translate("admin_panel", "heading", default="Admin panel"),
-            reply_markup=admin_panel_keyboard(translate),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
             parse_mode=ParseMode.HTML,
         )
         return
@@ -114,8 +133,16 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         await _admin_global_variables(query, parts[1:], context, config, db)
         return
 
+    if command == "wt_rules":
+        await handle_admin_wt_rules(query, parts[1:], context, config, db)
+        return
+
     if command == "create_country":
         await _admin_create_country(query, parts[1:], context, config, db)
+        return
+
+    if command == "trade_access":
+        await handle_admin_trade_access(query, parts[1:], context, config, db)
         return
 
     if command == "remove_country":
@@ -132,6 +159,18 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
 
     if command == "control_decisions":
         await _admin_control_decisions(query, parts[1:], context, config, db)
+        return
+
+    if command == "triggers":
+        await handle_admin_triggers(query, parts[1:], context, config, db)
+        return
+
+    if command == "spirits":
+        await handle_admin_spirits(query, parts[1:], context, config, db)
+        return
+
+    if command == "spirit_pick":
+        await handle_spirit_authoring(query, parts[1:], context, db)
         return
 
     if command == "campaign_effects":
@@ -169,6 +208,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
                 ),
                 show_alert=True,
             )
+            return
+        if len(parts) > 1 and parts[1] == "help":
+            await render_admin_help(query, translate, "resource_pools",
+                                    back_callback="admin:resource_adjust:resource:page:0")
             return
         await _admin_resource_adjust(query, parts[1:], context, config, db, mode=mode, scope=scope)
         return
@@ -222,7 +265,7 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         return
 
     if command == "next_move":
-        await _admin_next_move(query, context, config, db)
+        await _admin_next_move(query, parts[1:], context, config, db)
         return
 
     await query.answer()
