@@ -882,7 +882,9 @@
     "purchase_success_reply": "✅ Purchased {amount} {resource} for {cost}.",
     "quantity_invalid": "Please enter a positive integer amount.",
     "quantity_prompt": "Enter amount to purchase for {label} ({resource}). Max per move: {max_per_move}.",
-    "resource_disabled_alert": "That resource is currently disabled."
+    "resource_disabled_alert": "That resource is currently disabled.",
+    "cancel_button": "❌ Cancel",
+    "purchase_cancelled": "Deal purchase cancelled."
   },
   "country_view": {
     "admin_button": "🏠 Admin",
@@ -1637,5 +1639,8 @@
     "confirm_reset": "Reset <b>only Showcase DB</b> to the pristine fictional campaign? Showcase progress, ownership and editor drafts will be removed. A local Showcase backup is saved first. You keep SysAdmin access and Showcase stays active.",
     "reset": "♻️ Reset Showcase DB",
     "reset_done": "Showcase campaign restored. Local backup: {backup}."
+  },
+  "campaign": {
+    "Політична сила": "Political Power"
   }
 }

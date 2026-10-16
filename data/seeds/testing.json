@@ -563,7 +563,20 @@
         "political_power": 0
       },
       "disabled_resources": [],
-      "deals": [],
+      "deals": [
+        {
+          "id": "unr-political-power",
+          "label": "Політична сила",
+          "inputs": {
+            "money": 75
+          },
+          "outputs": {
+            "political_power": 1
+          },
+          "max_per_move": 0,
+          "revision": 1
+        }
+      ],
       "modifiers": {
         "factory_production": 1.0,
         "military_factory_production": 1.0,

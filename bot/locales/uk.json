@@ -882,7 +882,9 @@
     "purchase_success_reply": "✅ Куплено {amount} {resource} за {cost}.",
     "quantity_invalid": "Будь ласка, введіть додатне ціле число.",
     "quantity_prompt": "Вкажіть кількість для покупки {label} ({resource}). Макс за хід: {max_per_move}.",
-    "resource_disabled_alert": "Цей ресурс наразі вимкнений."
+    "resource_disabled_alert": "Цей ресурс наразі вимкнений.",
+    "cancel_button": "❌ Скасувати",
+    "purchase_cancelled": "Купівлю за пропозицією скасовано."
   },
   "country_view": {
     "admin_button": "🏠 Адмін",
@@ -1637,5 +1639,8 @@
     "confirm_reset": "Скинути <b>лише Showcase</b> до початкової вигаданої кампанії? Прогрес, призначення країн і чернетки Showcase буде видалено. Спочатку зберігається окрема локальна копія Showcase. Доступ SysAdmin зберігається, Showcase лишається активним.",
     "reset": "♻️ Скинути Showcase",
     "reset_done": "Кампанію Showcase відновлено. Локальна копія: {backup}."
+  },
+  "campaign": {
+    "Політична сила": "Політична сила"
   }
 }

@@ -279,7 +279,7 @@ example; every source-defined troop exemption and manual production ban.
 | Deleted `Countries_to_implement.md` at `ce0e812` (20 sections) | Ownership, approval authority/timing/rejection, exact assignment, exemption pools, trade access, histories/counters/Triggers, WT/war timing, fixed Deals and current manual boundaries are in DATABASE, FEATURES, TESTING, MANUAL and dossier. Its move-5 USA timing and “awaits Trigger v2” claims are superseded; no obsolete plan restored |
 | Deleted `SOURCE_CORRECTIONS.md`, `RECONCILIATION.md`, `MANUAL_MECHANICS.md` at `ce0e812` | All country corrections and manual splits compared with full prose, current manual fields and accounting. Table below records ambiguous meanings. Goal B supersedes older Belgium placeholders / Italy Spirit / Britain start values; `474e4ed` supersedes five later details |
 | Deleted `TODO_LOW_PRIORITY.md`, `CAMPAIGN_SYNC.md`, `PHASE9_IMPORT_HOLD.md`, bootstrap documentation | Three Step: Last mechanics remain manual in AGENTS, FEATURES, MANUAL and dossier. Old initialization HOLD was resolved by accepted one-time bootstrap/receipt; current DATABASE and tests cover safety. Phase/status/UX/diagnostic documents are implementation history, not extra gameplay rules |
-| Current config and tracked 1910 database | Same starting balances/extras/caps/access, stable IDs, 202 Decisions, 38 Spirits, 17 Triggers, 9 Deals (Italy’s Futurism deadline added the 16th Trigger; the USA after-move-6 expiry adds the 17th, superseding the roadmap’s earlier inventory). Baseline normalization adds empty legacy delta maps and neutral modifier defaults; these are not gameplay conflicts. All Decision accounting blocks checked against both sources; baseline reproducibility separately checked |
+| Current config and tracked 1910 database | Same starting balances/extras/caps/access, stable IDs, 202 Decisions, 38 Spirits, 17 Triggers, 10 Deals (Italy’s Futurism deadline added the 16th Trigger; the USA after-move-6 expiry adds the 17th, superseding the roadmap’s earlier inventory). Baseline normalization adds empty legacy delta maps and neutral modifier defaults; these are not gameplay conflicts. All Decision accounting blocks checked against both sources; baseline reproducibility separately checked |
 | Current Showcase seed, runtime manager, Test Mode tests and ignore rules | Normal, lazy Testing, lazy Showcase are independent files. Runtime creation does not put files on GitHub. Tracked starting sources are templates. Pristine sources contain no players; the separate 33-player artifact is documented in DATABASE and does not imply a runtime import |
 
 ## Resolved corrections after `525afc3`
@@ -347,3 +347,8 @@ listed in [TESTING](../../TESTING.md) for current configuration, clean baseline/
 Testing seed and the separate player-populated snapshot. Full pytest and compilation
 provide the hermetic bot gate; optional standalone lint checks links/navigation. These
 checks do not prove live deployment, Telegram delivery or a Production cutover.
+
+Accepted final 1910 addition: УНР has a permanent `unr-political-power` Deal,
+75 finances → +1 Political Power per unit, unlimited from campaign start, with no
+political activation prerequisite. This explicitly authorized exchange leaves
+autonomy/independence adjudication and Poland’s Deal unchanged.

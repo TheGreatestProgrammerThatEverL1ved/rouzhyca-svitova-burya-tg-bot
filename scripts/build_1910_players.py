@@ -22,6 +22,8 @@ from bot.domain.ownership import player_controls_country
 SOURCE = ROOT / "docs/Games/Third-Svitova-Burya-1910/database.json"
 DESTINATION = SOURCE.with_name("database_with_players.json")
 INITIAL_OPERATORS = [934702427, 5641868146, 1889552167]
+REGULAR_ADMINS = [1048394283, 1031319976, 5119736401, 6636306898,
+                 1601650025, 5313223609, 1420533698]
 ASSIGNMENTS = {
     "Австро-Угорщина": (1039134643, 1061195714),
     "Бельгія": (1420378001, 2024226468),
@@ -62,7 +64,7 @@ def build_populated_database() -> dict:
 
     language = baseline["settings"]["default_language"]
     expected = deepcopy(baseline)
-    expected["admins"] = INITIAL_OPERATORS.copy()
+    expected["admins"] = [*INITIAL_OPERATORS, *REGULAR_ADMINS]
     expected["sysadmins"] = INITIAL_OPERATORS.copy()
     expected["settings"]["registration_password_required"] = False
     expected["settings"]["registration_password"] = ""
@@ -86,7 +88,7 @@ def build_populated_database() -> dict:
             raise ValueError("Baseline changes during canonical reload")
         with db.batch_update():
             def initial_controls(data):
-                data["admins"] = INITIAL_OPERATORS.copy()
+                data["admins"] = [*INITIAL_OPERATORS, *REGULAR_ADMINS]
                 data["sysadmins"] = INITIAL_OPERATORS.copy()
                 data["settings"]["registration_password_required"] = False
                 data["settings"]["registration_password"] = ""

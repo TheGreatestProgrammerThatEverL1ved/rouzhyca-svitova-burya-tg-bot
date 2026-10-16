@@ -519,7 +519,20 @@
         "disabled_resources": [],
         "can_trade": true,
         "resource_caps": {},
-        "deals": []
+        "deals": [
+          {
+            "id": "unr-political-power",
+            "label": "Політична сила",
+            "revision": 1,
+            "inputs": {
+              "money": 75
+            },
+            "outputs": {
+              "political_power": 1
+            },
+            "max_per_move": 0
+          }
+        ]
       },
       {
         "name": "Угорщина",

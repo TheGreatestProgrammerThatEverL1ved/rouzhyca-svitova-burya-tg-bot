@@ -600,7 +600,20 @@
         "political_power": 0
       },
       "disabled_resources": [],
-      "deals": [],
+      "deals": [
+        {
+          "id": "unr-political-power",
+          "label": "Політична сила",
+          "inputs": {
+            "money": 75
+          },
+          "outputs": {
+            "political_power": 1
+          },
+          "max_per_move": 0,
+          "revision": 1
+        }
+      ],
       "modifiers": {
         "factory_production": 1.0,
         "military_factory_production": 1.0,
@@ -1194,7 +1207,14 @@
   "admins": [
     934702427,
     5641868146,
-    1889552167
+    1889552167,
+    1048394283,
+    1031319976,
+    5119736401,
+    6636306898,
+    1601650025,
+    5313223609,
+    1420533698
   ],
   "sysadmins": [
     934702427,

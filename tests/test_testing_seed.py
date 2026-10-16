@@ -36,7 +36,7 @@ def test_seed_reproduces_every_accepted_definition_and_starting_state(monkeypatc
     assert config.seed_players and config.registration_password == "never-in-a-seed"
     assert (len(seed["countries"]), sum(map(len, seed["control_decisions"].values())),
             len(seed["spirits"]), len(seed["trigger_definitions"]),
-            sum(len(c["deals"]) for c in seed["countries"].values())) == (18, 202, 38, 17, 9)
+            sum(len(c["deals"]) for c in seed["countries"].values())) == (18, 202, 38, 17, 10)
     assert resolve_effective_modifiers(seed, "Повстанці")["division_cap_multiplier"] == 999.0
     assert seed["campaign_bootstrap_receipt"] == {"dataset_id": "svitova-burya-1910:v1"}
     assert seed["players"] == {} and seed["admins"] == seed["sysadmins"] == []

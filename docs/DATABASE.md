@@ -92,7 +92,7 @@ The tracked campaign baseline is generated offline from the accepted current
 `Database(..., remote_mirror=None)` and the ordinary one-time initialization
 boundary. Generation reads no dotenv, environment credentials or live storage.
 It removes role IDs, seed players and registration credentials from the candidate.
-The `18/202/38/17/9` country/Decision/Spirit/Trigger/Deal inventory, accepted stable
+The `18/202/38/17/10` country/Decision/Spirit/Trigger/Deal inventory, accepted stable
 IDs/revisions, canonical definitions and current 1910 corrections are preserved.
 
 The pristine file has no controllers/accounts, trades/signatures, completed
@@ -109,7 +109,7 @@ coverage from campaign start. Byte-reproducible generation/check commands:
 
 The default command checks the tracked file. `--write` changes only that fixed
 Git artifact and refuses linked runtime destinations. Baseline SHA-256:
-`a8afd92812cb8ac9b0384352ec82653229896285ba3ad64fce2b29beb3bbcf87`.
+`eb68c4389abf3099d9b881f5d1ae77bf1b93d93ccc47584b465f19ac7a15f91b`.
 This includes the accepted Insurgents `division_cap_multiplier = 999.0` correction
 at `224c79f` and R3's 22 source-explicit payment eligibility conditions; effects
 and starting state are unchanged by R3. R5.1 adds the single
@@ -230,8 +230,11 @@ country lists and reverse rosters are sorted and survive reload.
 
 This is a **complete fresh-game snapshot**, suitable for manual SysAdmin →
 Database Upload, rather than an ownership overlay for a progressed campaign.
-Its initial `admins` and `sysadmins` are both
-`[934702427, 5641868146, 1889552167]`; registration password requirement is `false`
+Its initial `sysadmins` remain `[934702427, 5641868146, 1889552167]`.
+Initial `admins` contain those three operators plus the seven regular Admins
+`[1048394283, 1031319976, 5119736401, 6636306898, 1601650025, 5313223609, 1420533698]`.
+These seven role entries do not register players or assign countries; normal `/start`
+registration still applies. The registration password requirement is `false`
 and password is empty. These are JSON-owned defaults that the operator can change
 through existing bot controls. The player builder does not write the pristine `database.json`.
 
@@ -467,7 +470,7 @@ an entire schema from documentation.
 
 The configured dataset `svitova-burya-1910:v1` contains **18 countries, 202
 Decisions, 38 Spirits (36 dossier Spirits plus two recurring unique mechanics),
-17 Triggers and 9 Deals**. A bundle accepts country templates with full goals,
+17 Triggers and 10 Deals**. A bundle accepts country templates with full goals,
 text, resources/extras/exempt pools, disabled resources/access/caps/modifiers/Deals,
 plus country-grouped Decisions and keyed Spirits/Triggers. The existing validators
 check raw allowed fields, types, positive revisions, unique IDs/Decision numbers

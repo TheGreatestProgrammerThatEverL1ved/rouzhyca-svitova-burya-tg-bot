@@ -54,6 +54,7 @@ def _validate(text, kwargs):
 
 def _record(query, context):
     rendered = []
+    next_message_id = query.message.message_id
     async def edit(text, **kwargs):
         _validate(text, kwargs)
         rendered.append(text)
@@ -63,10 +64,15 @@ def _record(query, context):
     async def send(**kwargs):
         _validate(kwargs['text'], kwargs)
         return SimpleNamespace(chat=SimpleNamespace(id=kwargs['chat_id']), message_id=1)
+    async def reply(text, **kwargs):
+        nonlocal next_message_id
+        await edit(text, **kwargs)
+        next_message_id += 1
+        return SimpleNamespace(message_id=next_message_id)
     async def answer(text='', **kwargs):
         assert len(text) <= 200
         rendered.append(text)
-    query.message.reply_text = AsyncMock(side_effect=edit)
+    query.message.reply_text = AsyncMock(side_effect=reply)
     query.edit_message_text.side_effect = edit
     query.answer.side_effect = answer
     context.bot.send_message.side_effect = send

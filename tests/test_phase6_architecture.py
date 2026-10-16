@@ -83,10 +83,10 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes public country selectors and the shared Spirit callback namespace.
-    # Public discovery and private boundary tests cover the new routes in EN/UK.
-    assert len(expressions) == 384
-    assert fingerprint == "83d7899fc1517c32f6cff30ab26faa9121a3a13c933eee216b3b4b2a9c715039"
+    # Includes public country selectors, shared Spirit callbacks and the separate
+    # Deal quantity Cancel/return routes covered by test_deal_quantity_cancel.
+    assert len(expressions) == 386
+    assert fingerprint == "e8b7d1ed941a7744de4f262fc722f6301e415d54cdd182f6e862a685f8cdc8b5"
 
 
 def test_domain_and_application_remain_telegram_independent():

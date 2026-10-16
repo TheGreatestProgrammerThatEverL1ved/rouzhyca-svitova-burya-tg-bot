@@ -18,7 +18,7 @@ COUNTRIES.md** together. Review the original prose and correction inventory befo
 changing their fidelity evidence; compact bot text cannot replace either dossier.
 
 Current configured inventory: **18 countries/factions, 202 Control Decisions,
-38 Spirits, 17 Triggers and 9 Deals**. The Spirit count includes 36 dossier Spirits
+38 Spirits, 17 Triggers and 10 Deals**. The Spirit count includes 36 dossier Spirits
 and two recurring unique mechanics. The dossier preserves all campaign flavor
 and manual consequences; an entry's presence does not imply that every clause is
 automatic. The bot manages resources/formalized state and reusable responses;

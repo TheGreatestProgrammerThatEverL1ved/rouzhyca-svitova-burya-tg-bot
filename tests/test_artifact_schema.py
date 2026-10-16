@@ -13,7 +13,7 @@ from database_upload_support import (
     stored, upload, upload_env,
 )
 from scripts.build_1910_players import (
-    DESTINATION, INITIAL_OPERATORS, SOURCE, build_populated_database,
+    DESTINATION, INITIAL_OPERATORS, REGULAR_ADMINS, SOURCE, build_populated_database,
 )
 from test_private_chat_boundary import _update
 
@@ -84,7 +84,26 @@ async def test_populated_artifact_routed_upload_is_complete_isolated_and_durable
     assert owners[5641868146] == ["Повстанці", "Португалія"]
     assert len([c for c in artifact["countries"].values() if c["players"]]) == 18
     assert_population(reloaded, owners, {actor: baseline["settings"]["default_language"] for actor in owners})
-    assert reloaded.list_admins() == reloaded.list_sysadmins() == INITIAL_OPERATORS
+    assert reloaded.list_admins() == [*INITIAL_OPERATORS, *REGULAR_ADMINS]
+    assert reloaded.list_sysadmins() == INITIAL_OPERATORS
+    assert REGULAR_ADMINS == [1048394283, 1031319976, 5119736401, 6636306898,
+                             1601650025, 5313223609, 1420533698]
+    assert sum(len(c["players"]) for c in artifact["countries"].values()) == 35
+    for actor in REGULAR_ADMINS:
+        assert str(actor) not in artifact["players"]
+        assert is_admin(actor, env.app.bot_data["config"], reloaded)
+        assert not is_sysadmin(actor, env.app.bot_data["config"], reloaded)
+        await env.app.process_update(_update(env.app, actor=actor, callback="admin:panel"))
+        response = env.transport["edit_message_text"].await_args.kwargs
+        assert response["text"] == env.manager.runtime.i18n.translate(
+            "admin_panel", "heading", language="uk")
+        for callback in ("sysadmin:panel", "sysadmin:database_upload",
+                         "sysadmin:password_required:toggle", "sysadmin:assign_roles"):
+            await env.app.process_update(_update(env.app, actor=actor, callback=callback))
+            assert env.transport["edit_message_text"].await_args.kwargs["text"] == env.manager.runtime.i18n.translate(
+                "admin_panel", "not_admin", language="uk")
+        assert not env.db.is_player_registered(actor)
+    assert env.db.snapshot() == expected
     assert not reloaded.get_registration_password_required() and reloaded.get_registration_password() == ""
     config = env.app.bot_data["config"]
     assert config.admins == config.sysadmins == []
@@ -114,3 +133,14 @@ async def test_populated_artifact_routed_upload_is_complete_isolated_and_durable
     for mode in ("testing", "showcase"):
         assert stored(env)[mode] == before[mode]
     assert SOURCE.read_bytes() == source_bytes and DESTINATION.read_bytes() == artifact_bytes
+    for actor in REGULAR_ADMINS:
+        await env.app.process_update(_update(env.app, actor=actor, text="/start"))
+        assert env.db.is_player_registered(actor)
+        assert env.db.get_player_countries(actor) == []
+        assert not is_sysadmin(actor, config, env.db)
+    registered = env.db.snapshot()
+    assert len(registered["players"]) == 42
+    assert registered["countries"] == expected["countries"]
+    assert sorted(registered["admins"]) == sorted(expected["admins"])
+    assert registered["sysadmins"] == expected["sysadmins"]
+    assert DESTINATION.read_bytes() == artifact_bytes

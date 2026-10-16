@@ -4,6 +4,7 @@ from __future__ import annotations
 from ..campaign_localization import campaign_text
 
 import time
+from secrets import token_urlsafe
 from html import escape
 from typing import Any, Dict, List, Optional
 
@@ -472,6 +473,9 @@ async def handle_country_actions(
 ) -> None:
     if not parts:
         return
+    if parts[0] == "deal_cancel":
+        await _cancel_deal_purchase(query, parts[1:], context, db)
+        return
     if parts[0] == "choose" and len(parts) >= 3:
         token = parts[1]
         flow = country_context.resolve(context, query, db, token, selector=True)
@@ -893,19 +897,31 @@ async def _handle_country_deal_purchase(
             max_per_move=max_per_move,
             remaining=remaining,
         )
-        context.user_data["deal_purchase"] = {
+        cancel_token = token_urlsafe(9)
+        purchase_state = {
             "country": country_name,
             "deal_id": deal_id,
             "flow_token": flow_token,
             "user_id": user_id,
             "revision": deal["revision"],
+            "cancel_token": cancel_token,
+            "database_session": _deal_database_session(context, db),
+            "chat_id": country_context._chat_id(query),
         }
+        context.user_data["deal_purchase"] = purchase_state
         _set_awaiting_input(
             context,
             {"flow": "country_deal_purchase", "handler": "deal_quantity"},
         )
         if query.message:
-            await query.message.reply_text(prompt, parse_mode=ParseMode.HTML)
+            sent = await query.message.reply_text(
+                prompt, parse_mode=ParseMode.HTML,
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                    translate("country_deals", "cancel_button"),
+                    callback_data=f"country:deal_cancel:{cancel_token}",
+                )]]),
+            )
+            purchase_state["prompt_message_id"] = sent.message_id
         await query.answer()
         return
     await _process_country_deal_purchase(
@@ -1102,6 +1118,41 @@ async def _process_country_deal_purchase(
         await show_country_view(query, context, config, db, country_name=country_name)
 
 
+def _deal_database_session(context, db):
+    manager = context.application.bot_data.get("database_manager")
+    return (id(db), getattr(manager, "generation", None))
+
+
+async def _cancel_deal_purchase(query, args, context, db):
+    pending = context.user_data.get("deal_purchase", {})
+    awaiting = context.user_data.get("awaiting_input", {})
+    # This callback belongs to the separate quantity prompt, not its country screen.
+    if (len(args) != 1 or not pending or args[0] != pending.get("cancel_token")
+            or awaiting.get("flow") != "country_deal_purchase"
+            or pending.get("user_id") != query.from_user.id
+            or pending.get("database_session") != _deal_database_session(context, db)
+            or pending.get("chat_id") != country_context._chat_id(query)
+            or not isinstance(pending.get("prompt_message_id"), int)
+            or pending["prompt_message_id"] != country_context._message_id(query)
+            or not country_context.resolve_text(
+                context, query.from_user.id, db,
+                pending.get("flow_token"), pending.get("country"))):
+        await _stale_country(query, context)
+        return
+    context.user_data.pop("awaiting_input", None)
+    context.user_data.pop("deal_purchase", None)
+    translate = _get_translator(context, query.from_user.id)
+    token = country_context.create(context, query, country=pending["country"])
+    await query.answer()
+    await query.edit_message_text(
+        translate("country_deals", "purchase_cancelled"),
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+            translate("country_view", "back_button"),
+            callback_data=f"country:{token}:page:0",
+        )]]),
+    )
+
+
 async def handle_deal_quantity_input(update, context) -> bool:
     awaiting = context.user_data.get("awaiting_input")
     if not awaiting or awaiting.get("flow") != "country_deal_purchase":
@@ -1140,6 +1191,8 @@ async def handle_deal_quantity_input(update, context) -> bool:
     context.user_data.pop("deal_purchase", None)
     if (not deal_id or not country_name or not flow_token
             or purchase_state.get("user_id") != update.effective_user.id
+            or purchase_state.get("database_session") != _deal_database_session(context, db)
+            or purchase_state.get("chat_id") != getattr(getattr(message, "chat", None), "id", None)
             or not country_context.resolve_text(
                 context, update.effective_user.id, db, flow_token, country_name
             )):

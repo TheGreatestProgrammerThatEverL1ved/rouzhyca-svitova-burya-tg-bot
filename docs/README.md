@@ -62,7 +62,7 @@ Live data initialization and any further Goal D work remain separately authorize
 
 [TESTING](TESTING.md) supplies executable validation commands. The configured
 1910 inventory is **18 countries / 202 Decisions / 38 Spirits / 17 Triggers /
-9 Deals**; [DATABASE](DATABASE.md) distinguishes all source and runtime artifacts,
+10 Deals**; [DATABASE](DATABASE.md) distinguishes all source and runtime artifacts,
 including the separately tracked 35-player snapshot. Runtime definitions may
 have authorized edits and cannot be inferred from source inventories.
 
