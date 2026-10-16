@@ -83,10 +83,10 @@ def test_callback_data_expression_inventory():
     fingerprint = hashlib.sha256(
         "\n".join(sorted(expressions)).encode("utf-8")
     ).hexdigest()
-    # Includes shared mode controls, database deletion and removal-screen Back tokens.
-    # Routed mode, manual-unassignment and option-condition editor tests cover these controls in EN and UK.
-    assert len(expressions) == 378
-    assert fingerprint == "4eacba83c2555db5426435afa1e6b12acad7cd525d0cc36f3e6d8b129ca5cb41"
+    # Includes public country selectors and the shared Spirit callback namespace.
+    # Public discovery and private boundary tests cover the new routes in EN/UK.
+    assert len(expressions) == 384
+    assert fingerprint == "83d7899fc1517c32f6cff30ab26faa9121a3a13c933eee216b3b4b2a9c715039"
 
 
 def test_domain_and_application_remain_telegram_independent():

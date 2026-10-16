@@ -37,6 +37,13 @@ Detailed state semantics: [ARCHITECTURE](ARCHITECTURE.md) and
 [DATABASE](DATABASE.md). Human judgments and intentionally manual rewards belong
 in the campaign [MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md).
 
+Registered players can use **🌍 View Countries / 🌍 Переглянути країни** to browse
+all countries in the active database, including countries they do not control.
+This read-only menu shows localized names/flags and every National Spirit, with
+live active/inactive status, full paginated rules and separate manual instructions.
+It shares the private Spirit renderer but uses separate actor/message/database-bound
+callbacks; resources, Decisions, trades, controllers and pending work remain private.
+
 ## Deferred
 
 - Russia **Колос на глиняних ногах**: generic max-two construction purchases per

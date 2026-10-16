@@ -70,9 +70,15 @@ def _active_spirits(snapshot, country_name):
     return [spirit for spirit in _country_spirits(snapshot, country_name) if spirit["active"]]
 
 
-async def _show_spirit_list(query, context, db, country_name, token, page=0):
+async def _show_spirit_list(query, context, db, country_name, token, page=0, *, public=False):
     translate = _get_translator(context, query.from_user.id)
-    flow = country_context.resolve(context, query, db, token)
+    from . import public_countries
+    namespace = "countries" if public else "country"
+    flow = (public_countries.resolve(context, query, db, token) if public
+            else country_context.resolve(context, query, db, token))
+    if public and flow is None:
+        await public_countries._stale(query, context)
+        return
     ids = flow.get("spirits", ()) if flow else ()
     snapshot = db.snapshot()
     spirits = []
@@ -90,40 +96,51 @@ async def _show_spirit_list(query, context, db, country_name, token, page=0):
         rows.append([InlineKeyboardButton(
             text=(spirit_status_label(spirit["active"], translate) + " · "
                   + campaign_text(spirit["name"], translate)[:76] + manual_marker(spirit)),
-            callback_data=f"country:{token}:spirit:{index}:0")])
+            callback_data=f"{namespace}:{token}:spirit:{index}:0")])
     if pages > 1:
         nav = []
         if page:
             nav.append(InlineKeyboardButton(
                 translate("admin_list_navigation", "prev", default="⬅️ Prev"),
-                callback_data=f"country:{token}:spirits:{page - 1}"))
+                callback_data=f"{namespace}:{token}:spirits:{page - 1}"))
         if page + 1 < pages:
             nav.append(InlineKeyboardButton(
                 translate("admin_list_navigation", "next", default="Next ➡️"),
-                callback_data=f"country:{token}:spirits:{page + 1}"))
+                callback_data=f"{namespace}:{token}:spirits:{page + 1}"))
         rows.append(nav)
     rows.append([InlineKeyboardButton(
         translate("general", "back", default="⬅️ Back"),
-        callback_data=f"country:{token}:spirits_back")])
+        callback_data=f"{namespace}:{token}:spirits_back")])
+    if public:
+        rows.append([InlineKeyboardButton(translate("country_view", "main_menu_button"), callback_data="menu:main")])
     await query.edit_message_text(
         translate("country_view", "spirits_heading", default="National Spirits"),
         reply_markup=InlineKeyboardMarkup(rows))
 
 
-async def _show_spirit_detail(query, context, db, country_name, token, index, page):
+async def _show_spirit_detail(query, context, db, country_name, token, index, page, *, public=False):
     translate = _get_translator(context, query.from_user.id)
-    flow = country_context.resolve(context, query, db, token)
+    from . import public_countries
+    namespace = "countries" if public else "country"
+    flow = (public_countries.resolve(context, query, db, token) if public
+            else country_context.resolve(context, query, db, token))
+    if public and flow is None:
+        await public_countries._stale(query, context)
+        return
     ids = flow.get("spirits", ()) if flow else ()
     if index < 0 or index >= len(ids):
-        await _stale_country(query, context)
+        await (public_countries._stale(query, context) if public
+               else _stale_country(query, context))
         return
     try:
         spirit = spirit_from_state(db.snapshot(), ids[index])
     except SpiritError:
-        await _stale_country(query, context)
+        await (public_countries._stale(query, context) if public
+               else _stale_country(query, context))
         return
     if spirit["country"] != country_name:
-        await _stale_country(query, context)
+        await (public_countries._stale(query, context) if public
+               else _stale_country(query, context))
         return
     from ..presentation import render_markdown_html
     manual = manual_action_html(spirit, db.get_player_language(query.from_user.id), translate)
@@ -143,16 +160,18 @@ async def _show_spirit_detail(query, context, db, country_name, token, index, pa
     if page:
         nav.append(InlineKeyboardButton(
             translate("admin_list_navigation", "prev", default="⬅️ Prev"),
-            callback_data=f"country:{token}:spirit:{index}:{page - 1}"))
+            callback_data=f"{namespace}:{token}:spirit:{index}:{page - 1}"))
     if page + 1 < len(pages):
         nav.append(InlineKeyboardButton(
             translate("admin_list_navigation", "next", default="Next ➡️"),
-            callback_data=f"country:{token}:spirit:{index}:{page + 1}"))
+            callback_data=f"{namespace}:{token}:spirit:{index}:{page + 1}"))
     if nav:
         rows.append(nav)
     rows.append([InlineKeyboardButton(
         translate("general", "back", default="⬅️ Back"),
-        callback_data=f"country:{token}:spirits:{index // 6}")])
+        callback_data=f"{namespace}:{token}:spirits:{index // 6}")])
+    if public:
+        rows.append([InlineKeyboardButton(translate("country_view", "main_menu_button"), callback_data="menu:main")])
     await query.edit_message_text(text, parse_mode=ParseMode.HTML,
                                   reply_markup=InlineKeyboardMarkup(rows))
 

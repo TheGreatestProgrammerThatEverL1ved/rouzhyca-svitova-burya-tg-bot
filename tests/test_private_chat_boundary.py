@@ -183,7 +183,8 @@ async def test_shared_origins_cannot_route_commands_callbacks_text_or_uploads(
             await app.process_update(_update(app, actor=actor, chat_type=chat_type, text=command))
             _assert_silent(env)
         for callback in (
-            "menu:main", "menu:my_country", "country:buy:factories", "trade:start",
+            "menu:main", "menu:my_country", "menu:view_countries",
+            "countries:forged:spirit:0:0", "country:buy:factories", "trade:start",
             "r:forged:approve", "language:set:uk", "admin:panel", "admin:next_move:1", move,
             "sysadmin:panel", "sysadmin:database", "sysadmin:database_delete", delete,
             "sysadmin:database_upload", "sysadmin:env", "sysadmin:logs", "sysadmin:app_logs",

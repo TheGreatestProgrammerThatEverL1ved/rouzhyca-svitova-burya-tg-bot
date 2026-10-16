@@ -168,6 +168,11 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_menu_actions(query, data.split(":", 1)[1], context, config, db)
         return
 
+    if data.startswith("countries:"):
+        from .telegram import public_countries
+        await public_countries.handle(query, data.split(":")[1:], context, db)
+        return
+
     if data.startswith("country:"):
         await country_workflow.handle_country_actions(
             query,
@@ -234,6 +239,11 @@ async def handle_menu_actions(
         if not history:
             history.append("main")
         _record_menu_action(context, action)
+
+    if action == "view_countries":
+        from .telegram import public_countries
+        await public_countries.show(query, context, db)
+        return
 
     if action == "my_country":
         await country_workflow.show_country_view(query, context, config, db)
