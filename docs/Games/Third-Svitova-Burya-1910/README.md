@@ -32,8 +32,8 @@ is an initializer, not a second editable rulebook.
 
 A validated pristine [database baseline](database.json) is now generated from the
 accepted bootstrap for future Production preparation. A separate
-[player-populated snapshot](database_with_players.json) adds 33 registered
-IDs in 16 countries; it is an offline artifact, distinct from ignored Normal state.
+[player-populated snapshot](database_with_players.json) adds 35 registered
+IDs in 18 countries; it is an offline artifact, distinct from ignored Normal state.
 The clean baseline preserves the current
 inventory, stable IDs and one-time initialization semantics, with no players,
 credentials or fabricated history. Provenance and reproducible validation are in

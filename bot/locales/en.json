@@ -1198,6 +1198,7 @@
   },
   "trade": {
     "blocked_pending": "⛔ Pending: {countries} cannot trade. Signatures remain until expiry; an Admin can restore access.",
+    "input_amount_side": "✏️ Side {side} — {country}: enter the amount of {resource}.",
     "input_amount_regular": "Input the amount. {country} has {available} regular {resource} available for trade.",
     "add_side_one": "➕ Side 1",
     "add_side_two": "➕ Side 2",

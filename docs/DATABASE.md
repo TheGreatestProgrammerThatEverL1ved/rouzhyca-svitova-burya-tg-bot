@@ -18,7 +18,7 @@ directory. Runtime sandbox paths are siblings of that Normal path.
 | `data/seeds/testing.json` | Versioned strictly player-free accepted 1910 source | Explicitly tracked; never progressing state |
 | `data/seeds/showcase.json` | Versioned pristine fictional source, independent of 1910/config | Explicitly tracked; never progressing state |
 | `docs/Games/Third-Svitova-Burya-1910/database.json` | Reproducible clean 1910 campaign baseline | Explicitly tracked; never an automatic live backup |
-| `docs/Games/Third-Svitova-Burya-1910/database_with_players.json` | Separate 1910 snapshot with 33 registered players in 16 countries | Explicitly tracked; offline review artifact, no runtime import |
+| `docs/Games/Third-Svitova-Burya-1910/database_with_players.json` | Separate 1910 snapshot with 35 registered players in 18 countries | Explicitly tracked; offline review artifact, no runtime import |
 
 Normal is the runtime mode, not evidence of a finalized Production import or
 release. Final Goal D / R12 generation and live cutover remain separate tasks.
@@ -179,7 +179,7 @@ storage with their own retention policy, separately from this Git template.
 Creating an ignored runtime file locally or on a host does not publish it to
 GitHub. The three committed pristine source datasets and the separate player-populated
 artifact listed above are visible there; none is an active runtime database.
-The 33 IDs in that separately authorized artifact are intentional; do not commit
+The 35 IDs in that separately authorized artifact are intentional; do not commit
 further private player exports under that exception.
 
 ## Aggregate layout
@@ -215,22 +215,18 @@ normalization is a universal repair tool.
 
 ## Separate 1910 player snapshot
 
-The resource-loss/payment correction updates only the player-free template and
-Testing seed. The separately accepted `database_with_players.json` remains frozen
-with its earlier definitions and unchanged player assignments. Its routed upload
-and reload tests verify those exact published bytes; they do not establish that
-it contains the corrected underflow rules. Regeneration of that player artifact
-and any initialized campaign update require a separate authorized task. The
-player builder's default freshness check will report a difference until then.
-
 The separately authorized [player-populated snapshot](Games/Third-Svitova-Burya-1910/database_with_players.json)
-copied the then-accepted pristine campaign baseline and added exactly the 33 supplied Telegram
-IDs and country relationships. New records are registered, omit personal names
-and usernames, and include the canonical language default (`uk`). Both canonical
-player ownership and sorted reverse country rosters are populated. All other
-campaign fields, definitions and state values match that earlier generation source;
-the current player-free template has the separately reviewed accounting guards
-described above. The two countries without supplied players keep empty rosters.
+is regenerated from the current accepted player-free baseline, including the
+resource-loss/payment and National Spirit corrections. Gameplay fields exactly
+match that baseline; ownership, initial operator roles and registration defaults
+are the only overlay.
+
+The roster has 35 registered IDs across all 18 countries. Romania replaces
+`5600347564` with `796518065`; `5600347564` remains registered without countries.
+`5641868146` controls both Portugal and Insurgents and retains its existing
+Admin/SysAdmin roles. All other ownership edges remain unchanged. Records omit
+personal names/usernames and use the canonical language default (`uk`). Canonical
+country lists and reverse rosters are sorted and survive reload.
 
 This is a **complete fresh-game snapshot**, suitable for manual SysAdmin →
 Database Upload, rather than an ownership overlay for a progressed campaign.

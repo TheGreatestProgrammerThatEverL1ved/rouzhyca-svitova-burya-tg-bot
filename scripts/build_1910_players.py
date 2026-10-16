@@ -33,7 +33,9 @@ ASSIGNMENTS = {
     "Італія": (1625389671, 1531833493),
     "Османська імперія": (974158631, 6704330450),
     "Польща": (1497350293, 1514493327),
-    "Румунія": (5600347564, 718500339),
+    "Румунія": (796518065, 718500339),
+    "Португалія": (5641868146,),
+    "Повстанці": (5641868146,),
     "Російська імперія": (966771941, 1406737309, 5251426817),
     "Сербія": (5449727134, 5810841831),
     "США": (1934623360, 731443896),
@@ -41,13 +43,18 @@ ASSIGNMENTS = {
     "Франція": (1089840285, 5256624575),
 }
 
+# Preserve registration of the former controller without country access.
+UNASSIGNED_PLAYERS = (5600347564,)
+
 
 def build_populated_database() -> dict:
     source_bytes = SOURCE.read_bytes()
     baseline = json.loads(source_bytes)
     ids = [user_id for roster in ASSIGNMENTS.values() for user_id in roster]
-    if len(ids) != 33 or len(set(ids)) != 33 or any(type(uid) is not int or uid <= 0 for uid in ids):
-        raise ValueError("Expected exactly 33 unique positive Telegram IDs")
+    if any(type(uid) is not int or uid <= 0 for uid in ids + list(UNASSIGNED_PLAYERS)) or any(
+        len(roster) != len(set(roster)) for roster in ASSIGNMENTS.values()
+    ):
+        raise ValueError("Expected positive Telegram IDs and no duplicate country controllers")
     if baseline["players"] or any(record["players"] for record in baseline["countries"].values()):
         raise ValueError("Source must remain player-free")
     if not ASSIGNMENTS.keys() <= baseline["countries"].keys():
@@ -59,13 +66,17 @@ def build_populated_database() -> dict:
     expected["sysadmins"] = INITIAL_OPERATORS.copy()
     expected["settings"]["registration_password_required"] = False
     expected["settings"]["registration_password"] = ""
+    for user_id in dict.fromkeys([*UNASSIGNED_PLAYERS, *ids]):
+        expected["players"][str(user_id)] = {
+            "user_id": user_id, "countries": [], "registered": True, "language": language,
+        }
     for country, roster in ASSIGNMENTS.items():
         expected["countries"][country]["players"] = sorted(roster)
         for user_id in roster:
-            expected["players"][str(user_id)] = {
-                "user_id": user_id, "countries": [country],
-                "registered": True, "language": language,
-            }
+            expected["players"][str(user_id)]["countries"].append(country)
+
+    for player in expected["players"].values():
+        player["countries"].sort()
 
     with tempfile.TemporaryDirectory(prefix="1910-players-") as directory:
         path = Path(directory) / "database.json"
@@ -81,6 +92,8 @@ def build_populated_database() -> dict:
                 data["settings"]["registration_password"] = ""
 
             db.update(initial_controls)
+            for user_id in UNASSIGNED_PLAYERS:
+                db.register_player(user_id)
             for country, roster in ASSIGNMENTS.items():
                 for user_id in roster:
                     db.register_player(user_id)
@@ -113,7 +126,7 @@ def main() -> None:
     elif not DESTINATION.exists() or DESTINATION.read_bytes() != content:
         raise SystemExit("1910 player snapshot differs; inspect before using --write")
     print(f"1910 player snapshot {'written' if args.write else 'verified'}; "
-          f"33 registered players, 16 assigned countries; sha256={hashlib.sha256(content).hexdigest()}")
+          f"{len(payload['players'])} registered players, {len(ASSIGNMENTS)} assigned countries; sha256={hashlib.sha256(content).hexdigest()}")
 
 
 if __name__ == "__main__":

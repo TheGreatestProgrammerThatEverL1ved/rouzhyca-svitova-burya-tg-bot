@@ -194,8 +194,11 @@ def test_trade_resource_validation_respects_runtime_list(tmp_path):
         )
     )
 
+    db.register_player(USER_ID)
+    db.add_player_country(USER_ID, "Origin")
     context = _context(db, config)
     context.user_data["trade_draft"] = {
+        "actor": USER_ID, "id": "draft",
         "origin": "Origin",
         "target": "Target",
         "offer_from": defaultdict(int),

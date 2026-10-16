@@ -4,12 +4,12 @@ This is an offline import preflight and operator procedure, updated for the
 current source artifacts and recovery boundaries. Actual Normal/R2 contents,
 operator storage policy and cutover authorization remain unverified.
 **HOLD for a live import.** A separately authorized, tracked
-[33-player snapshot](DATABASE.md#separate-1910-player-snapshot) exists; it is not
+[35-player snapshot](DATABASE.md#separate-1910-player-snapshot) exists; it is not
 proof of an import into the active Normal database. No live procedure is implied
 by this document.
 
 The complete fresh-game `database_with_players.json` has a separate preparation
-contract: 33 registered players, initial operator roles and password-free
+contract: 35 registered players, initial operator roles and password-free
 registration, without campaign progression. It is suitable for manually replacing
 an entire fresh campaign through SysAdmin → Database Upload; it cannot preserve
 a progressed campaign as an assignment overlay. See [DATABASE](DATABASE.md#separate-1910-player-snapshot).
@@ -21,15 +21,9 @@ bounded network retries and explicit timeouts. This evidence does not establish
 live Telegram availability or perform the operator's upload.
 
 The resource-loss/payment, Spirit presentation and USA timing corrections update
-only the player-free template and Testing seed. The separately accepted `database_with_players.json` remains frozen
-with its earlier definitions and unchanged player assignments. Its routed upload
-and reload tests verify those exact published bytes; they do not establish that
-it contains the corrected underflow rules, complete Spirit descriptions or the
-current USA move-3 trading / move-6 war schedule and automatic Spirit expiry
-after move 6 (opening move 7).
-Regeneration of that player artifact and any initialized campaign update require
-a separate authorized task. The
-player builder's default freshness check will report a difference until then.
+the player-free template and Testing seed; the separately authorized player snapshot
+has now been regenerated from the current accepted baseline with the revised roster.
+No initialized or live campaign has been updated.
 
 ## Storage and lifecycle evidence
 
