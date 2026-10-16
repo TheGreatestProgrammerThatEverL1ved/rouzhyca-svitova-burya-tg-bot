@@ -54,6 +54,7 @@ def _validate(text, kwargs):
 
 def _record(query, context):
     rendered = []
+    next_message_id = query.message.message_id
     async def edit(text, **kwargs):
         _validate(text, kwargs)
         rendered.append(text)
@@ -63,10 +64,15 @@ def _record(query, context):
     async def send(**kwargs):
         _validate(kwargs['text'], kwargs)
         return SimpleNamespace(chat=SimpleNamespace(id=kwargs['chat_id']), message_id=1)
+    async def reply(text, **kwargs):
+        nonlocal next_message_id
+        await edit(text, **kwargs)
+        next_message_id += 1
+        return SimpleNamespace(message_id=next_message_id)
     async def answer(text='', **kwargs):
         assert len(text) <= 200
         rendered.append(text)
-    query.message.reply_text = AsyncMock(side_effect=edit)
+    query.message.reply_text = AsyncMock(side_effect=reply)
     query.edit_message_text.side_effect = edit
     query.answer.side_effect = answer
     context.bot.send_message.side_effect = send
@@ -141,12 +147,18 @@ async def test_every_faction_country_decisions_spirits_deals_and_language_switch
         await _route(context, query, selected)  # Clear before testing other screens.
         rendered.clear()
         await _route(context, query, next(c for c in country_callbacks if ':spirits:' in c))
-        detail = next(c for c in _callbacks(query) if ':spirit:' in c)
-        await _route(context, query, detail)
-        text = _assert_language(rendered, current, payload)
-        spirit = next(s for s in payload['spirits'].values() if s['country'] == faction and s['active'])
-        for field in ['name', 'description']:
-            assert payload['locale_overrides'][current]['campaign'][f"spirit:{spirit['id']}.{field}"] in text
+        details = [c for c in _callbacks(query) if ':spirit:' in c]
+        spirits = sorted((s for s in payload['spirits'].values() if s['country'] == faction),
+                         key=lambda s: (s['name'].casefold(), s['id']))
+        assert len(details) == len(spirits)
+        for detail, spirit in zip(details, spirits):
+            rendered.clear()
+            await _route(context, query, detail)
+            text = _assert_language(rendered, current, payload)
+            for field in ['name', 'description']:
+                assert payload['locale_overrides'][current]['campaign'][f"spirit:{spirit['id']}.{field}"] in text
+            status = 'spirit_active' if spirit['active'] else 'spirit_inactive'
+            assert LOCALES[current]['country_view'][status] in text
         for callback in (c for c in country_callbacks if ':deal:' in c):
             rendered.clear()
             await _route(context, query, callback)

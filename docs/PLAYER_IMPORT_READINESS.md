@@ -4,12 +4,12 @@ This is an offline import preflight and operator procedure, updated for the
 current source artifacts and recovery boundaries. Actual Normal/R2 contents,
 operator storage policy and cutover authorization remain unverified.
 **HOLD for a live import.** A separately authorized, tracked
-[33-player snapshot](DATABASE.md#separate-1910-player-snapshot) exists; it is not
+[35-player snapshot](DATABASE.md#separate-1910-player-snapshot) exists; it is not
 proof of an import into the active Normal database. No live procedure is implied
 by this document.
 
 The complete fresh-game `database_with_players.json` has a separate preparation
-contract: 33 registered players, initial operator roles and password-free
+contract: 35 registered players, initial operator roles and password-free
 registration, without campaign progression. It is suitable for manually replacing
 an entire fresh campaign through SysAdmin → Database Upload; it cannot preserve
 a progressed campaign as an assignment overlay. See [DATABASE](DATABASE.md#separate-1910-player-snapshot).
@@ -20,13 +20,12 @@ reproduces the generic failure with an injected `TimedOut`; retrieval now has
 bounded network retries and explicit timeouts. This evidence does not establish
 live Telegram availability or perform the operator's upload.
 
-The resource-loss/payment correction updates only the player-free template and
-Testing seed. The separately accepted `database_with_players.json` remains frozen
-with its earlier definitions and unchanged player assignments. Its routed upload
-and reload tests verify those exact published bytes; they do not establish that
-it contains the corrected underflow rules. Regeneration of that player artifact
-and any initialized campaign update require a separate authorized task. The
-player builder's default freshness check will report a difference until then.
+The resource-loss/payment, Spirit presentation and USA timing corrections update
+the player-free template and Testing seed; the separately authorized player snapshot
+has now been regenerated from the current accepted baseline with the revised
+roster, the permanent УНР Political Power Deal and seven additional regular Admin
+role entries.
+No initialized or live campaign has been updated.
 
 ## Storage and lifecycle evidence
 
@@ -35,13 +34,13 @@ not the launch directory. [DATABASE](DATABASE.md) describes the full schema.
 
 | Mode | Mutable, Git-ignored runtime | Version-controlled source | Inventory: countries / Decisions / Spirits / Triggers / Deals |
 | --- | --- | --- | --- |
-| Normal | `data/database.json` | `docs/Games/Third-Svitova-Burya-1910/database.json` (template) | 18 / 202 / 38 / 16 / 9 |
-| Testing | `data/testing_database.json` | `data/seeds/testing.json` | 18 / 202 / 38 / 16 / 9 |
+| Normal | `data/database.json` | `docs/Games/Third-Svitova-Burya-1910/database.json` (template) | 18 / 202 / 38 / 17 / 10 |
+| Testing | `data/testing_database.json` | `data/seeds/testing.json` | 18 / 202 / 38 / 17 / 10 |
 | Showcase | `data/showcase_database.json` | `data/seeds/showcase.json` | 6 / 18 / 7 / 11 / 12 |
 
 Normal actually initializes from the accepted `config.json` bootstrap, not by
 copying the tracked template. Both 1910 sources currently have SHA-256
-`a8afd92812cb8ac9b0384352ec82653229896285ba3ad64fce2b29beb3bbcf87`
+`eb68c4389abf3099d9b881f5d1ae77bf1b93d93ccc47584b465f19ac7a15f91b`
 and receipt `svitova-burya-1910:v1`; Showcase has receipt `hogwarts-showcase-v2`.
 All three sources have move 1, zero progression, no opening rewards/facts,
 players, controllers, roles, password, pending work or consumed Decisions.

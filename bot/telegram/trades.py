@@ -364,17 +364,34 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
                 )
             )
             return
+        if draft.get("actor") != user_id or draft.get("origin") not in owned:
+            context.user_data.pop("awaiting_amount", None)
+            await query.answer(translate("trade_errors", "draft_invalid"), show_alert=True)
+            return
+        country_name = draft["origin"] if side == "from" else draft["target"]
+        resource_label = escape(format_resource_label(resource, _resource_emojis(context), translator=translate))
+        prompt = translate(
+            "trade", "input_amount_side", country=escape(campaign_text(country_name, translate)),
+            side=1 if side == "from" else 2, resource=resource_label,
+        )
+        if side == "from":
+            available = regular_balance(snapshot["countries"][country_name], resource)
+            prompt += "\n" + translate(
+                "trade", "input_amount_regular",
+                country=escape(campaign_text(country_name, translate)), available=available, resource=resource_label,
+            )
+        text = _trade_draft_description(context, draft, translate) + "\n\n━━━━━━━━━━\n" + prompt
+        if len(text) > 4096:
+            context.user_data.pop("awaiting_amount", None)
+            await query.answer(translate("trade_errors", "draft_invalid"), show_alert=True)
+            return
         context.user_data["awaiting_amount"] = {"side": side, "resource": resource, "draft_id": draft.get("id") if draft else None, "actor": user_id}
         context.user_data["trade_message"] = {
             "chat_id": query.message.chat_id,
             "message_id": query.message.message_id,
         }
-        country_name = draft["origin"] if side == "from" else draft["target"]
-        available = regular_balance(db.snapshot().get("countries", {}).get(country_name, {}), resource)
         await query.edit_message_text(
-            translate("trade", "input_amount_regular",
-                      default="Input the amount. {country} has {available} regular {resource} available for trade.",
-                      country=escape(campaign_text(country_name, translate)), available=available, resource=escape(resource)),
+            text,
             parse_mode=ParseMode.HTML,
             reply_markup=None,
         )
@@ -455,10 +472,10 @@ def _trade_draft_description(
         "{origin_flag} <b>{origin}</b> ⇄ {target_flag} <b>{target}</b>",
     )
     header_line = header_line_template.format(
-        origin_flag=flags.get(origin_key, "🏳️"),
-        origin=campaign_text(origin, translator),
-        target_flag=flags.get(target_key, "🏳️"),
-        target=campaign_text(target, translator),
+        origin_flag=escape(flags.get(origin_key, "🏳️")),
+        origin=escape(campaign_text(origin, translator)),
+        target_flag=escape(flags.get(target_key, "🏳️")),
+        target=escape(campaign_text(target, translator)),
     )
     header = f"{header_title}\n{header_line}"
     trade_type = (draft.get("type") or "silent").lower()
@@ -477,6 +494,7 @@ def _trade_draft_description(
         country_flags=flags,
         resource_emojis=_resource_emojis(context),
         translator=translator,
+        html_escape=True,
     )
     notice = ("\n\n" + _resolve("trade_draft", "blocked_notice",
               "⛔ {countries} cannot trade. An Admin can restore access.").format(

@@ -18,7 +18,7 @@ directory. Runtime sandbox paths are siblings of that Normal path.
 | `data/seeds/testing.json` | Versioned strictly player-free accepted 1910 source | Explicitly tracked; never progressing state |
 | `data/seeds/showcase.json` | Versioned pristine fictional source, independent of 1910/config | Explicitly tracked; never progressing state |
 | `docs/Games/Third-Svitova-Burya-1910/database.json` | Reproducible clean 1910 campaign baseline | Explicitly tracked; never an automatic live backup |
-| `docs/Games/Third-Svitova-Burya-1910/database_with_players.json` | Separate 1910 snapshot with 33 registered players in 16 countries | Explicitly tracked; offline review artifact, no runtime import |
+| `docs/Games/Third-Svitova-Burya-1910/database_with_players.json` | Separate 1910 snapshot with 35 registered players in 18 countries | Explicitly tracked; offline review artifact, no runtime import |
 
 Normal is the runtime mode, not evidence of a finalized Production import or
 release. Final Goal D / R12 generation and live cutover remain separate tasks.
@@ -92,7 +92,7 @@ The tracked campaign baseline is generated offline from the accepted current
 `Database(..., remote_mirror=None)` and the ordinary one-time initialization
 boundary. Generation reads no dotenv, environment credentials or live storage.
 It removes role IDs, seed players and registration credentials from the candidate.
-The `18/202/38/16/9` country/Decision/Spirit/Trigger/Deal inventory, accepted stable
+The `18/202/38/17/10` country/Decision/Spirit/Trigger/Deal inventory, accepted stable
 IDs/revisions, canonical definitions and current 1910 corrections are preserved.
 
 The pristine file has no controllers/accounts, trades/signatures, completed
@@ -109,7 +109,7 @@ coverage from campaign start. Byte-reproducible generation/check commands:
 
 The default command checks the tracked file. `--write` changes only that fixed
 Git artifact and refuses linked runtime destinations. Baseline SHA-256:
-`a8afd92812cb8ac9b0384352ec82653229896285ba3ad64fce2b29beb3bbcf87`.
+`eb68c4389abf3099d9b881f5d1ae77bf1b93d93ccc47584b465f19ac7a15f91b`.
 This includes the accepted Insurgents `division_cap_multiplier = 999.0` correction
 at `224c79f` and R3's 22 source-explicit payment eligibility conditions; effects
 and starting state are unchanged by R3. R5.1 adds the single
@@ -179,7 +179,7 @@ storage with their own retention policy, separately from this Git template.
 Creating an ignored runtime file locally or on a host does not publish it to
 GitHub. The three committed pristine source datasets and the separate player-populated
 artifact listed above are visible there; none is an active runtime database.
-The 33 IDs in that separately authorized artifact are intentional; do not commit
+The 35 IDs in that separately authorized artifact are intentional; do not commit
 further private player exports under that exception.
 
 ## Aggregate layout
@@ -215,27 +215,26 @@ normalization is a universal repair tool.
 
 ## Separate 1910 player snapshot
 
-The resource-loss/payment correction updates only the player-free template and
-Testing seed. The separately accepted `database_with_players.json` remains frozen
-with its earlier definitions and unchanged player assignments. Its routed upload
-and reload tests verify those exact published bytes; they do not establish that
-it contains the corrected underflow rules. Regeneration of that player artifact
-and any initialized campaign update require a separate authorized task. The
-player builder's default freshness check will report a difference until then.
-
 The separately authorized [player-populated snapshot](Games/Third-Svitova-Burya-1910/database_with_players.json)
-copied the then-accepted pristine campaign baseline and added exactly the 33 supplied Telegram
-IDs and country relationships. New records are registered, omit personal names
-and usernames, and include the canonical language default (`uk`). Both canonical
-player ownership and sorted reverse country rosters are populated. All other
-campaign fields, definitions and state values match that earlier generation source;
-the current player-free template has the separately reviewed accounting guards
-described above. The two countries without supplied players keep empty rosters.
+is regenerated from the current accepted player-free baseline, including the
+resource-loss/payment and National Spirit corrections. Gameplay fields exactly
+match that baseline; ownership, initial operator roles and registration defaults
+are the only overlay.
+
+The roster has 35 registered IDs across all 18 countries. Romania replaces
+`5600347564` with `796518065`; `5600347564` remains registered without countries.
+`5641868146` controls both Portugal and Insurgents and retains its existing
+Admin/SysAdmin roles. All other ownership edges remain unchanged. Records omit
+personal names/usernames and use the canonical language default (`uk`). Canonical
+country lists and reverse rosters are sorted and survive reload.
 
 This is a **complete fresh-game snapshot**, suitable for manual SysAdmin →
 Database Upload, rather than an ownership overlay for a progressed campaign.
-Its initial `admins` and `sysadmins` are both
-`[934702427, 5641868146, 1889552167]`; registration password requirement is `false`
+Its initial `sysadmins` remain `[934702427, 5641868146, 1889552167]`.
+Initial `admins` contain those three operators plus the seven regular Admins
+`[1048394283, 1031319976, 5119736401, 6636306898, 1601650025, 5313223609, 1420533698]`.
+These seven role entries do not register players or assign countries; normal `/start`
+registration still applies. The registration password requirement is `false`
 and password is empty. These are JSON-owned defaults that the operator can change
 through existing bot controls. The player builder does not write the pristine `database.json`.
 
@@ -471,7 +470,7 @@ an entire schema from documentation.
 
 The configured dataset `svitova-burya-1910:v1` contains **18 countries, 202
 Decisions, 38 Spirits (36 dossier Spirits plus two recurring unique mechanics),
-16 Triggers and 9 Deals**. A bundle accepts country templates with full goals,
+17 Triggers and 10 Deals**. A bundle accepts country templates with full goals,
 text, resources/extras/exempt pools, disabled resources/access/caps/modifiers/Deals,
 plus country-grouped Decisions and keyed Spirits/Triggers. The existing validators
 check raw allowed fields, types, positive revisions, unique IDs/Decision numbers

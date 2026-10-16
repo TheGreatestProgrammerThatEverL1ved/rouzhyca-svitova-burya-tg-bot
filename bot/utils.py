@@ -4,6 +4,7 @@ from __future__ import annotations
 from .campaign_localization import campaign_text
 
 import time
+from html import escape
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 from .models import BASE_RESOURCES, Country, Deal, NationalSpirit, Trade
@@ -77,6 +78,7 @@ def _format_trade_block(
     resource_emojis: Optional[Dict[str, str]] = None,
     templates: Optional[Mapping[str, str]] = None,
     translator: Optional[Translator] = None,
+    html_escape: bool = False,
 ) -> str:
     """Return a formatted trade section for *country* and *resources*.
 
@@ -100,7 +102,8 @@ def _format_trade_block(
     flag = flag_lookup.get(country, "🏳️")
     emoji_map = _resolved_resource_emojis(resource_emojis)
 
-    context = {"flag": flag, "country": campaign_text(country, translator), "sends_label": resolved_templates["sends_label"]}
+    safe = escape if html_escape else str
+    context = {"flag": safe(flag), "country": safe(campaign_text(country, translator)), "sends_label": resolved_templates["sends_label"]}
     lines = [
         resolved_templates["section_header"].format_map(context),
         resolved_templates["sends_header"].format_map(context),
@@ -111,9 +114,9 @@ def _format_trade_block(
             label = format_resource_label(resource, emoji_map, translator=translator)
             resource_context = {
                 **context,
-                "label": label,
+                "label": safe(label),
                 "amount": amount,
-                "resource_key": resource,
+                "resource_key": safe(resource),
             }
             lines.append(resolved_templates["resource_line"].format_map(resource_context))
     else:
@@ -164,6 +167,7 @@ def format_trade_offer(
     country_flags: Optional[Dict[str, str]] = None,
     resource_emojis: Optional[Dict[str, str]] = None,
     translator: Optional[Translator] = None,
+    html_escape: bool = False,
 ) -> str:
     country_flags = country_flags or {}
 
@@ -175,6 +179,7 @@ def format_trade_offer(
                 country_flags=country_flags,
                 resource_emojis=resource_emojis,
                 translator=translator,
+                html_escape=html_escape,
             ),
             _format_trade_block(
                 to_country,
@@ -182,6 +187,7 @@ def format_trade_offer(
                 country_flags=country_flags,
                 resource_emojis=resource_emojis,
                 translator=translator,
+                html_escape=html_escape,
             ),
         ]
     )

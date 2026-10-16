@@ -306,13 +306,15 @@ def test_trade_uses_regular_only_and_rejects_aliases():
 
 
 @pytest.mark.parametrize("language,fragment", [
-    ("en", "3 regular divisions"),
-    ("uk", "3 звичайних одиниць ресурсу divisions"),
+    ("en", "3 regular 🪖 Divisions"),
+    ("uk", "3 звичайних одиниць ресурсу 🪖 Дивізії"),
 ])
 def test_trade_amount_prompt_shows_regular_balance(tmp_path, language, fragment):
     db = Database(path=tmp_path / "db.json", remote_mirror=None)
     db.create_country("A", country(3, 20))
     db.create_country("B", {**country(0, 0), "name": "B"})
+    db.register_player(11)
+    db.add_player_country(11, "A")
     config = BotConfig(bot_token="token", enable_i18n=True, default_language=language)
     context = SimpleNamespace(user_data={"trade_draft": {
         "actor": 11, "id": "draft", "origin": "A", "target": "B",

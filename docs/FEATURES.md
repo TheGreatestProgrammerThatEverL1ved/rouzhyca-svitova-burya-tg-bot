@@ -3,7 +3,7 @@
 This map describes implemented behavior, including the R10 corrections.
 Production readiness and hands-on Telegram alpha require separate verification.
 The configured 1910 campaign
-has 18 countries/factions, 202 Decisions, 38 Spirits, 16 Triggers and 9 Deals.
+has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 
 | Implemented block | What operators/players can do today |
 | --- | --- |
@@ -13,7 +13,7 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 16 Triggers and 9 Deals.
 | Showcase | Six fictional wizarding factions; pristine versioned seed with working Decisions/branches/approvals/targets, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exemptions, trade access and war/WT examples; ordinary registration/assignment |
 | Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps with finite-ratio validation and atomic policy/balance edits; separate untradable cap-exempt military pools |
 | Trades and access | Standard/silent/peace resource offers, current ownership and controller signatures, expiry/cancel/history; pending expiry restored at restart from original deadlines; Admin `can_trade` blocks both sending and signing; explanatory blocked-state UI |
-| Deals | Fixed positive input/output bundles, quantity scaling and per-move limits (0 unlimited); regular and cap-exempt military outputs; atomic affordability/cap checks |
+| Deals | Fixed positive input/output bundles, quantity scaling and per-move limits (0 unlimited); regular and cap-exempt military outputs; atomic affordability/cap checks; EN/UK quantity Cancel bound to the pending player/country, prompt and database session, with a return to the country menu |
 | Control Decisions | Current-country selection/replacement, one normal slot per move, finite/unlimited lifetime uses, full descriptions/history; optional-field atomic Edit overview with explicit Save/discard; deletion confirmation bound to stable ID/revision and the exact reviewed definition |
 | Conditions and effects | Simple comparisons/foreign war/resource checks and structured AND/OR/NOT, history, Spirit, trade-count and war-duration predicates; ordinary/global/foreign deltas, exact assignments, exemptions, Spirit/flag effects |
 | Branches and approvals | Persistent next-move choices, Country Approval by one current controller, Admin Approval by one SysAdmin; zero-controller fallback; explicit decline bundles, atomic terminal effects with foreign source-prerequisite revalidation and reload-safe pending retries |
@@ -36,6 +36,13 @@ safety; see [OPERATIONS](OPERATIONS.md).
 Detailed state semantics: [ARCHITECTURE](ARCHITECTURE.md) and
 [DATABASE](DATABASE.md). Human judgments and intentionally manual rewards belong
 in the campaign [MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md).
+
+Registered players can use **🌍 View Countries / 🌍 Переглянути країни** to browse
+all countries in the active database, including countries they do not control.
+This read-only menu shows localized names/flags and every National Spirit, with
+live active/inactive status, full paginated rules and separate manual instructions.
+It shares the private Spirit renderer but uses separate actor/message/database-bound
+callbacks; resources, Decisions, trades, controllers and pending work remain private.
 
 ## Deferred
 

@@ -36,6 +36,12 @@ def manual_marker(definition):
     return ' 🟡' if recover_manual_action(definition.get('manual_action')) else ''
 
 
+def spirit_status_label(active, translate=None):
+    key = 'spirit_active' if active else 'spirit_inactive'
+    default = '🟢 Active' if active else '⚪ Inactive'
+    return translate('country_view', key, default=default) if translate else default
+
+
 def _country_target(target, acting, bindings):
     if target == 'acting':
         return acting

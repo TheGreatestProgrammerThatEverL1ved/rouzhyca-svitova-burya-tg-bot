@@ -882,7 +882,9 @@
     "purchase_success_reply": "✅ Purchased {amount} {resource} for {cost}.",
     "quantity_invalid": "Please enter a positive integer amount.",
     "quantity_prompt": "Enter amount to purchase for {label} ({resource}). Max per move: {max_per_move}.",
-    "resource_disabled_alert": "That resource is currently disabled."
+    "resource_disabled_alert": "That resource is currently disabled.",
+    "cancel_button": "❌ Cancel",
+    "purchase_cancelled": "Deal purchase cancelled."
   },
   "country_view": {
     "admin_button": "🏠 Admin",
@@ -894,7 +896,11 @@
     "stale_flow": "This country screen has expired. Open My Country again.",
     "spirits_heading": "National Spirits",
     "spirits_button": "✨ National Spirits",
-    "wars_heading": "⚔️ War status"
+    "wars_heading": "⚔️ War status",
+    "spirit_active": "🟢 Active",
+    "spirit_inactive": "⚪ Inactive",
+    "spirits_details_hint": "Open National Spirits and choose a Spirit to read its complete rules.",
+    "public_stale_flow": "This country screen has expired. Open View Countries again."
   },
   "control_decisions": {
     "edit_overview": "<b>Edit Decision #{number} — {country}</b>\n<b>{name}</b>\nDescription preview: {description}\n\nStatus: {status}\nAllowed uses (total): {uses}\nChanges/effect entries: {changes}; conditions: {conditions}\nBranch options: {branches}; approval stages: {approvals}\nTarget slots: {targets}; standalone delayed effects: {delayed}\n\nChoose only what you want to edit. Conditions are inside Changes. Nothing is committed until Save. Back discards this draft.",
@@ -1055,7 +1061,8 @@
     "my_country": "🏰 My Country",
     "sysadmin_panel": "🖥️ SysAdmin Panel",
     "trade_hub_title": "🔁 Trade Hub",
-    "trades": "🔁 Trades"
+    "trades": "🔁 Trades",
+    "view_countries": "🌍 View Countries"
   },
   "buildings": {
     "factory": "Factory",
@@ -1195,6 +1202,7 @@
   },
   "trade": {
     "blocked_pending": "⛔ Pending: {countries} cannot trade. Signatures remain until expiry; an Admin can restore access.",
+    "input_amount_side": "✏️ Side {side} — {country}: enter the amount of {resource}.",
     "input_amount_regular": "Input the amount. {country} has {available} regular {resource} available for trade.",
     "add_side_one": "➕ Side 1",
     "add_side_two": "➕ Side 2",
@@ -1631,5 +1639,8 @@
     "confirm_reset": "Reset <b>only Showcase DB</b> to the pristine fictional campaign? Showcase progress, ownership and editor drafts will be removed. A local Showcase backup is saved first. You keep SysAdmin access and Showcase stays active.",
     "reset": "♻️ Reset Showcase DB",
     "reset_done": "Showcase campaign restored. Local backup: {backup}."
+  },
+  "campaign": {
+    "Політична сила": "Political Power"
   }
 }

@@ -303,7 +303,7 @@ async def test_text_router_preserves_description_segments_and_back_draft(tmp_pat
 @pytest.mark.anyio("asyncio")
 @pytest.mark.parametrize("language,heading", [("en", "National Spirits"),
                                                ("uk", "Національні духи")])
-async def test_player_spirit_pages_hide_inactive_and_keep_country(tmp_path, language, heading):
+async def test_player_spirit_pages_show_inactive_and_keep_country(tmp_path, language, heading):
     env = _setup(tmp_path, language)
     config, db, context, _, _ = env
     service = SpiritService(db, config=config)
@@ -325,11 +325,14 @@ async def test_player_spirit_pages_hide_inactive_and_keep_country(tmp_path, lang
     await country.show_country_view(query, context, config, db, country_name="A & B")
     assert "Name &amp; &lt;Spirit&gt;" in query.edit_message_text.await_args.args[0]
     assert "Second active" in query.edit_message_text.await_args.args[0]
-    assert "Hidden" not in query.edit_message_text.await_args.args[0]
+    assert "Hidden" in query.edit_message_text.await_args.args[0]
+    assert ("⚪ Inactive" if language == "en" else "⚪ Неактивний") in query.edit_message_text.await_args.args[0]
     button = next(callback for callback in _callbacks(query) if ":spirits:" in callback)
     await country.handle_country_actions(query, button.split(":")[1:], context,
                                          config, db, menu_handler=AsyncMock())
-    detail = next(callback for callback in _callbacks(query) if ":spirit:" in callback)
+    detail = next(button.callback_data
+                  for row in query.edit_message_text.await_args.kwargs['reply_markup'].inline_keyboard
+                  for button in row if "Name & <Spirit>" in button.text)
     await country.handle_country_actions(query, detail.split(":")[1:], context,
                                          config, db, menu_handler=AsyncMock())
     pages = paginate_markdown_html(active["description"])
@@ -419,7 +422,8 @@ async def test_admin_authored_multiplier_decision_deactivation_player_and_econom
     assert purchase_cost({"factories": 200}, {}, after, "factories",
                          "factory_cost_multiplier") == 200
     await country.show_country_view(player, context, config, db, country_name="A & B")
-    assert "Factory spirit" not in player.edit_message_text.await_args.args[0]
+    assert "Factory spirit" in player.edit_message_text.await_args.args[0]
+    assert "⚪ Inactive" in player.edit_message_text.await_args.args[0]
 
 
 @pytest.mark.anyio("asyncio")

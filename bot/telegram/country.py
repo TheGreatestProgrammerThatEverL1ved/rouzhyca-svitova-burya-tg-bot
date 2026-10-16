@@ -4,6 +4,7 @@ from __future__ import annotations
 from ..campaign_localization import campaign_text
 
 import time
+from secrets import token_urlsafe
 from html import escape
 from typing import Any, Dict, List, Optional
 
@@ -22,7 +23,7 @@ from ..keyboards import main_menu
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import Country
 from ..domain.campaign_modifiers import resolve_effective_modifiers
-from ..player_presentation import manual_action_html, manual_marker
+from ..player_presentation import manual_action_html, manual_marker, spirit_status_label
 from ..presentation import describe_country, modifier_label, paginate_html, paginate_markdown_html
 from ..utils import build_country, format_resource_label
 from ..domain.ownership import is_registered_player, player_countries
@@ -48,7 +49,7 @@ from .common import (
 game_logger = get_game_logger()
 
 
-def _active_spirits(snapshot, country_name):
+def _country_spirits(snapshot, country_name):
     records = snapshot.get("spirits", {})
     if not isinstance(records, dict):
         return []
@@ -60,14 +61,25 @@ def _active_spirits(snapshot, country_name):
             spirit = spirit_from_state(snapshot, spirit_id)
         except SpiritError:
             continue
-        if spirit["country"] == country_name and spirit["active"]:
+        if spirit["country"] == country_name:
             spirits.append(spirit)
     return sorted(spirits, key=lambda item: (item["name"].casefold(), item["id"]))
 
 
-async def _show_spirit_list(query, context, db, country_name, token, page=0):
+def _active_spirits(snapshot, country_name):
+    """Keep active-only consumers separate from player discovery."""
+    return [spirit for spirit in _country_spirits(snapshot, country_name) if spirit["active"]]
+
+
+async def _show_spirit_list(query, context, db, country_name, token, page=0, *, public=False):
     translate = _get_translator(context, query.from_user.id)
-    flow = country_context.resolve(context, query, db, token)
+    from . import public_countries
+    namespace = "countries" if public else "country"
+    flow = (public_countries.resolve(context, query, db, token) if public
+            else country_context.resolve(context, query, db, token))
+    if public and flow is None:
+        await public_countries._stale(query, context)
+        return
     ids = flow.get("spirits", ()) if flow else ()
     snapshot = db.snapshot()
     spirits = []
@@ -76,73 +88,91 @@ async def _show_spirit_list(query, context, db, country_name, token, page=0):
             spirit = spirit_from_state(snapshot, spirit_id)
         except SpiritError:
             continue
-        if spirit["country"] == country_name and spirit["active"]:
+        if spirit["country"] == country_name:
             spirits.append((index, spirit))
     pages = max(1, (len(spirits) + 5) // 6)
     page = max(0, min(page, pages - 1))
     rows = []
     for index, spirit in spirits[page * 6:(page + 1) * 6]:
         rows.append([InlineKeyboardButton(
-            text=(campaign_text(spirit["name"], translate)[:76] + manual_marker(spirit)), callback_data=f"country:{token}:spirit:{index}:0")])
+            text=(spirit_status_label(spirit["active"], translate) + " · "
+                  + campaign_text(spirit["name"], translate)[:76] + manual_marker(spirit)),
+            callback_data=f"{namespace}:{token}:spirit:{index}:0")])
     if pages > 1:
         nav = []
         if page:
             nav.append(InlineKeyboardButton(
                 translate("admin_list_navigation", "prev", default="⬅️ Prev"),
-                callback_data=f"country:{token}:spirits:{page - 1}"))
+                callback_data=f"{namespace}:{token}:spirits:{page - 1}"))
         if page + 1 < pages:
             nav.append(InlineKeyboardButton(
                 translate("admin_list_navigation", "next", default="Next ➡️"),
-                callback_data=f"country:{token}:spirits:{page + 1}"))
+                callback_data=f"{namespace}:{token}:spirits:{page + 1}"))
         rows.append(nav)
     rows.append([InlineKeyboardButton(
         translate("general", "back", default="⬅️ Back"),
-        callback_data=f"country:{token}:spirits_back")])
+        callback_data=f"{namespace}:{token}:spirits_back")])
+    if public:
+        rows.append([InlineKeyboardButton(translate("country_view", "main_menu_button"), callback_data="menu:main")])
     await query.edit_message_text(
         translate("country_view", "spirits_heading", default="National Spirits"),
         reply_markup=InlineKeyboardMarkup(rows))
 
 
-async def _show_spirit_detail(query, context, db, country_name, token, index, page):
+async def _show_spirit_detail(query, context, db, country_name, token, index, page, *, public=False):
     translate = _get_translator(context, query.from_user.id)
-    flow = country_context.resolve(context, query, db, token)
+    from . import public_countries
+    namespace = "countries" if public else "country"
+    flow = (public_countries.resolve(context, query, db, token) if public
+            else country_context.resolve(context, query, db, token))
+    if public and flow is None:
+        await public_countries._stale(query, context)
+        return
     ids = flow.get("spirits", ()) if flow else ()
     if index < 0 or index >= len(ids):
-        await _stale_country(query, context)
+        await (public_countries._stale(query, context) if public
+               else _stale_country(query, context))
         return
     try:
         spirit = spirit_from_state(db.snapshot(), ids[index])
     except SpiritError:
-        await _stale_country(query, context)
+        await (public_countries._stale(query, context) if public
+               else _stale_country(query, context))
         return
-    if spirit["country"] != country_name or not spirit["active"]:
-        await _stale_country(query, context)
+    if spirit["country"] != country_name:
+        await (public_countries._stale(query, context) if public
+               else _stale_country(query, context))
         return
     from ..presentation import render_markdown_html
     manual = manual_action_html(spirit, db.get_player_language(query.from_user.id), translate)
-    pages = paginate_html(render_markdown_html(campaign_text(spirit["description"], translate)) + ("\n\n" + manual if manual else ""), limit=1800)
-    page = max(0, min(page, len(pages) - 1))
-    heading = escape(campaign_text(spirit["name"], translate)) + manual_marker(spirit)
     modifiers = "\n".join(
         f"{escape(modifier_label(key, translate))}: ×{value}"
         for key, value in spirit["modifiers"].items())
-    footer = f"\n\n{modifiers}" if modifiers and page == len(pages) - 1 else ""
-    text = f"<b>{heading}</b> ({page + 1}/{len(pages)})\n\n{pages[page]}{footer}"
+    body = render_markdown_html(campaign_text(spirit["description"], translate))
+    body += "\n\n" + manual if manual else ""
+    body += "\n\n" + modifiers if modifiers else ""
+    pages = paginate_html(body, limit=1800)
+    page = max(0, min(page, len(pages) - 1))
+    heading = escape(campaign_text(spirit["name"], translate)) + manual_marker(spirit)
+    status = escape(spirit_status_label(spirit["active"], translate))
+    text = f"<b>{heading}</b> ({page + 1}/{len(pages)})\n{status}\n\n{pages[page]}"
     rows = []
     nav = []
     if page:
         nav.append(InlineKeyboardButton(
             translate("admin_list_navigation", "prev", default="⬅️ Prev"),
-            callback_data=f"country:{token}:spirit:{index}:{page - 1}"))
+            callback_data=f"{namespace}:{token}:spirit:{index}:{page - 1}"))
     if page + 1 < len(pages):
         nav.append(InlineKeyboardButton(
             translate("admin_list_navigation", "next", default="Next ➡️"),
-            callback_data=f"country:{token}:spirit:{index}:{page + 1}"))
+            callback_data=f"{namespace}:{token}:spirit:{index}:{page + 1}"))
     if nav:
         rows.append(nav)
     rows.append([InlineKeyboardButton(
         translate("general", "back", default="⬅️ Back"),
-        callback_data=f"country:{token}:spirits:{index // 6}")])
+        callback_data=f"{namespace}:{token}:spirits:{index // 6}")])
+    if public:
+        rows.append([InlineKeyboardButton(translate("country_view", "main_menu_button"), callback_data="menu:main")])
     await query.edit_message_text(text, parse_mode=ParseMode.HTML,
                                   reply_markup=InlineKeyboardMarkup(rows))
 
@@ -226,7 +256,8 @@ async def show_country_view(
         return
 
     country_record = snapshot["countries"][country_name]
-    country = build_country(country_record, active_spirits=_active_spirits(snapshot, country_name))
+    visible_spirits = _country_spirits(snapshot, country_name)
+    country = build_country(country_record, active_spirits=[s for s in visible_spirits if s["active"]])
     emoji_map = _resource_emojis(context)
     decisions = snapshot.get("control_decisions", {}).get(country_name, [])
     pending_choices = [view for view in resolution_workflow.ResolutionService(
@@ -240,6 +271,7 @@ async def show_country_view(
         effective_modifiers=resolve_effective_modifiers(snapshot, country_name),
         resource_emojis=emoji_map,
         translator=translate,
+        visible_spirits=visible_spirits,
     )
     war_lines = _format_war_lines(
         snapshot.get("wars", {}).values(),
@@ -262,7 +294,7 @@ async def show_country_view(
     flow_token = country_context.create(
         context, query, country=country_name,
         deals=tuple(deal.id for deal in country.deals),
-        spirits=tuple(spirit.id for spirit in country.active_spirits),
+        spirits=tuple(spirit["id"] for spirit in visible_spirits),
     )
     keyboard = _build_country_view_keyboard(
         config,
@@ -276,6 +308,7 @@ async def show_country_view(
         has_pending_choices=bool(pending_choices),
         flow_token=flow_token,
         snapshot=snapshot,
+        has_spirits=bool(visible_spirits),
     )
     if len(pages) > 1:
         navigation = []
@@ -307,6 +340,7 @@ def _build_country_view_keyboard(
     effective_modifiers: Optional[Dict[str, float]] = None,
     flow_token: str | None = None,
     snapshot: Optional[Dict[str, Any]] = None,
+    has_spirits: bool | None = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     disabled_resources = set(country.disabled_resources)
@@ -328,7 +362,7 @@ def _build_country_view_keyboard(
             text=translate("resolution", "inbox_button", default="🔀 Pending player choices"),
             callback_data=f"country:{flow_token}:pending" if flow_token else "r:i",
         )])
-    if country.active_spirits and flow_token:
+    if (has_spirits if has_spirits is not None else bool(country.active_spirits)) and flow_token:
         rows.append([InlineKeyboardButton(
             text=translate("country_view", "spirits_button", default="✨ National Spirits"),
             callback_data=f"country:{flow_token}:spirits:0",
@@ -438,6 +472,9 @@ async def handle_country_actions(
     menu_handler,
 ) -> None:
     if not parts:
+        return
+    if parts[0] == "deal_cancel":
+        await _cancel_deal_purchase(query, parts[1:], context, db)
         return
     if parts[0] == "choose" and len(parts) >= 3:
         token = parts[1]
@@ -860,19 +897,31 @@ async def _handle_country_deal_purchase(
             max_per_move=max_per_move,
             remaining=remaining,
         )
-        context.user_data["deal_purchase"] = {
+        cancel_token = token_urlsafe(9)
+        purchase_state = {
             "country": country_name,
             "deal_id": deal_id,
             "flow_token": flow_token,
             "user_id": user_id,
             "revision": deal["revision"],
+            "cancel_token": cancel_token,
+            "database_session": _deal_database_session(context, db),
+            "chat_id": country_context._chat_id(query),
         }
+        context.user_data["deal_purchase"] = purchase_state
         _set_awaiting_input(
             context,
             {"flow": "country_deal_purchase", "handler": "deal_quantity"},
         )
         if query.message:
-            await query.message.reply_text(prompt, parse_mode=ParseMode.HTML)
+            sent = await query.message.reply_text(
+                prompt, parse_mode=ParseMode.HTML,
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                    translate("country_deals", "cancel_button"),
+                    callback_data=f"country:deal_cancel:{cancel_token}",
+                )]]),
+            )
+            purchase_state["prompt_message_id"] = sent.message_id
         await query.answer()
         return
     await _process_country_deal_purchase(
@@ -1069,6 +1118,41 @@ async def _process_country_deal_purchase(
         await show_country_view(query, context, config, db, country_name=country_name)
 
 
+def _deal_database_session(context, db):
+    manager = context.application.bot_data.get("database_manager")
+    return (id(db), getattr(manager, "generation", None))
+
+
+async def _cancel_deal_purchase(query, args, context, db):
+    pending = context.user_data.get("deal_purchase", {})
+    awaiting = context.user_data.get("awaiting_input", {})
+    # This callback belongs to the separate quantity prompt, not its country screen.
+    if (len(args) != 1 or not pending or args[0] != pending.get("cancel_token")
+            or awaiting.get("flow") != "country_deal_purchase"
+            or pending.get("user_id") != query.from_user.id
+            or pending.get("database_session") != _deal_database_session(context, db)
+            or pending.get("chat_id") != country_context._chat_id(query)
+            or not isinstance(pending.get("prompt_message_id"), int)
+            or pending["prompt_message_id"] != country_context._message_id(query)
+            or not country_context.resolve_text(
+                context, query.from_user.id, db,
+                pending.get("flow_token"), pending.get("country"))):
+        await _stale_country(query, context)
+        return
+    context.user_data.pop("awaiting_input", None)
+    context.user_data.pop("deal_purchase", None)
+    translate = _get_translator(context, query.from_user.id)
+    token = country_context.create(context, query, country=pending["country"])
+    await query.answer()
+    await query.edit_message_text(
+        translate("country_deals", "purchase_cancelled"),
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+            translate("country_view", "back_button"),
+            callback_data=f"country:{token}:page:0",
+        )]]),
+    )
+
+
 async def handle_deal_quantity_input(update, context) -> bool:
     awaiting = context.user_data.get("awaiting_input")
     if not awaiting or awaiting.get("flow") != "country_deal_purchase":
@@ -1107,6 +1191,8 @@ async def handle_deal_quantity_input(update, context) -> bool:
     context.user_data.pop("deal_purchase", None)
     if (not deal_id or not country_name or not flow_token
             or purchase_state.get("user_id") != update.effective_user.id
+            or purchase_state.get("database_session") != _deal_database_session(context, db)
+            or purchase_state.get("chat_id") != getattr(getattr(message, "chat", None), "id", None)
             or not country_context.resolve_text(
                 context, update.effective_user.id, db, flow_token, country_name
             )):

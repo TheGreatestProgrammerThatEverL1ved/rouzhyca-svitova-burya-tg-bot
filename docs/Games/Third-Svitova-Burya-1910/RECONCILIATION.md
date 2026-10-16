@@ -136,7 +136,7 @@ countries whose source gives no separate starting agreement.
 | [Османська імперія](COUNTRIES.md#османська-імперія) | ottomans | 1–12 (12) | 2 | Move-4/8 Shackles, all removal routes, casualty/goal exception, straits/rail access |
 | [Франція](COUNTRIES.md#франція) | france | 1–14 (14) | 2 | Entire loan table, cooldown/deadline/sanctions, colonies/partisans, 250-finance factories |
 | [Великобританія](COUNTRIES.md#великобританія) | britain | 1–12 (12) | 1 | All influence bands/reforms/exchanges, agreements, tanks/repair, intelligence pricing |
-| [США](COUNTRIES.md#сша) | usa | 1–10 (10) | 2 | Per-factory steel/oil, move-4 trade, move-7 war restriction, victory and recipient choices |
+| [США](COUNTRIES.md#сша) | usa | 1–10 (10) | 2 | Per-factory steel/oil, move-3 trade, move-6 war restriction, victory and recipient choices |
 | [Болгарія](COUNTRIES.md#болгарія) | bulgaria | 1–12 (12) | 1 | Territory → military factory, neighbour penalties, claims/casus belli, betrayal |
 | [Румунія](COUNTRIES.md#румунія) | romania | 1–10 (10) | 2 | Political treaty choice twice/move, neighbour rewards, sale count, oil exclusivity, raid |
 | [Сербія](COUNTRIES.md#сербія) | serbia | 1–10 (10) | 3 | Declaration/invasion exception, WT responsibility, unlimited exempt exchange, Corfu transport |
@@ -149,6 +149,104 @@ countries whose source gives no separate starting agreement.
 | [Португалія](COUNTRIES.md#португалія) | portugal | 1–6 (6) | 1 | Every-second-trade reward, 1386 alliance, colonial deployments/supply |
 | [Повстанці](COUNTRIES.md#повстанці) | insurgents | 1–8 (8) | 2 | No military factories/unlimited soldiers, province rewards/losses, ultimatum, undefined Finland result |
 | **Total** | **18 countries** | **202 Decisions** | **36 dossier Spirits** | **38 executable Spirits include Britain balance and Poland support** |
+
+## National Spirit description coverage
+
+All 38 executable definitions are audited by stable ID against both complete
+country dossiers and the accepted correction ledger. Their `description` strings
+carry the complete Ukrainian rules and human/automatic boundaries. English UI
+continues to use the campaign catalogue with stored Ukrainian fallback; no new
+campaign translation format is introduced. `manual_action` remains a separate
+localized reporting instruction, with 🟡 independent of active/inactive status.
+The five longest reporting instructions are shortened without removing rules
+from the descriptions or technical dossier.
+
+The table identifies 15 formerly empty descriptions, 21 completed explanations
+and two retained descriptions. The description work preserves rules; the
+separately requested USA timing correction opens trading on move 3 and permits
+war declarations from move 6.
+Existing IDs/revisions, initial Spirit states, modifiers and Trigger references
+are unchanged.
+The authorized gameplay edits are `usa-trade-unlock.source.move`: 4 → 3 and
+the new `usa-isolation-expiry` Trigger. It deactivates `usa-spirit-02` after move
+6 completes, at the opening of move 7. It preserves the Spirit definition and
+skips an already inactive Spirit without another state change.
+Fresh country descriptions omit the National Spirit section; diplomacy, goals, independent rules and unique mechanics stay accessible.
+The two unique mechanics already represented by Spirit records retain their
+unique-mechanic headings and link to those complete details instead of repeating
+their full rules in the overview.
+Britain balance and Poland support are unique mechanics represented by existing
+Spirit records; other unique mechanics are not turned into Spirit definitions.
+
+| Stable ID | Name | Description correction | Rule coverage |
+| --- | --- | --- | --- |
+| `germany-spirit-01` | Модернізований Гегемон | Completed explanation | Combat timing, front decay, defence, movement; Commander responsibility. |
+| `germany-spirit-02` | Спадщина Німецької промисловості | Filled empty | Both conversion directions; maximum two per move; manual handling. |
+| `austria-hungary-spirit-01` | Клаптикова імперія | Retained | 40% narrative and half-steel army cap already complete. |
+| `austria-hungary-spirit-02` | Кровні узи | Completed explanation | Joint-victory rewards, chosen loyalty, treaty counts and German reward. |
+| `russia-spirit-01` | Колос на глиняних ногах | Completed explanation | Two infrastructure purchases per move; manual limit, distinct from Deals. |
+| `russia-spirit-02` | Тюрма народів | Completed explanation | Fifth active war move loss, first-three-move attack ban, defence; clamped losses. |
+| `russia-spirit-03` | Вєлікая Пабєда! | Filled empty | Favourable peace, example condition and all three rewards; manual handling. |
+| `ottomans-spirit-01` | Шовкові кайдани | Completed explanation | Opening moves 4/8, recurring choice, pending responses, both consents/payment checks, manual unnamed Decision and clamped losses. |
+| `ottomans-spirit-02` | Меч і півмісяць | Completed explanation | Combat wording, every goal-part reward, Istanbul/straits exclusion; unresolved casualty formula. |
+| `france-spirit-01` | Імперія кохання | Completed explanation | Move 3, recurring income, colony threshold, territory and Alsace/Lorraine rewards; manual adjudication and existing ambiguity. |
+| `france-spirit-02` | La Resistance | Filled empty | Occupation condition and recurring enemy soldier losses; manual handling. |
+| `britain-spirit-01` | Прав Британія морями! | Retained | Shipyard production and price already complete. |
+| `usa-spirit-01` | Арсенал демократії | Completed explanation | Per-factory steel/oil as well as doubled income; manual production remainder. |
+| `usa-spirit-02` | За океаном | Completed explanation | Trade opening 3, both trade directions, serious war cause, move 6 war permission and required victory; automatic deactivation after move 6 (opening 7), with rules retained for reading. |
+| `bulgaria-spirit-01` | Імперський фенікс | Completed explanation | Military factory for each new territory; manual map verification. |
+| `romania-spirit-01` | Сидіти на двох стільцях | Filled empty | Peace prerequisite, political treaty, one of three rewards, twice per move; trades distinguished. |
+| `romania-spirit-02` | Покажемо свою міць! | Filled empty | Any weaker neighbour, Russia/allies excluded, happiness-100 alternative, recurring manual rewards. |
+| `serbia-spirit-01` | Сербський націоналізм | Completed explanation | Declaration/invasion distinction, two-move defence and all reward choices; entirely manual. |
+| `serbia-spirit-02` | Порохова бочка | Filled empty | Serbia-caused WT reward choice; World War responsibility, permanent defence and penalty exception; entirely manual. |
+| `serbia-spirit-03` | Всі сили для домовини! | Completed explanation | Full exchange cost, exempt soldiers, efficiency, unlimited use and no resale. |
+| `greece-spirit-01` | За нами Зевс! | Filled empty | Defeat intelligence and all three victory rewards; Commander/Admin handling. |
+| `greece-spirit-02` | Діти Ерени | Completed explanation | World War activation, neutral two-move rewards and one-time war-entry grant/deactivation; manual/automatic split. |
+| `belgium-spirit-01` | Останні ресурси | Filled empty | Both costs, both outcomes, exemption and former/current controlled region; manual handling. |
+| `belgium-spirit-02` | Ротація в уряді | Filled empty | 200-finance cost, two Decisions, bot single selection and Technical Commandant second selection. |
+| `unr-spirit-01` | Дипломатія — наше все | Filled empty | Party threshold, subsequent-party reward; manual tracking. |
+| `unr-spirit-02` | В чужій тіні | Completed explanation | Construction prohibition, independence/autonomy condition; deactivation does not establish political status. |
+| `unr-spirit-03` | Праця народу | Filled empty | UNR costs, eligible foreign recipient and happiness/soldier choice; manual handling. |
+| `hungary-spirit-01` | Віденський контроль | Completed explanation | Vienna authority, same-move priority, construction/factory restriction and removal; manual correction, no political steel caps. |
+| `hungary-spirit-02` | Монархія на двох — вигода для обох | Filled empty | Same-move Austrian success, Chief Commander ruling, Hungarian reward choice and chosen Austrian loyalty. |
+| `poland-spirit-01` | Голос знизу | Completed explanation | Construction ban, autonomy permit, Chief Commander and territory-specific cessation. |
+| `poland-spirit-02` | Відродження | Filled empty | Chief Commander progress ruling and both reward bundles. |
+| `italy-spirit-01` | Італійська індустріалізація | Completed explanation | Each pair of purchased factories; carryover and exclusion of grants/start/direct assignments. |
+| `italy-spirit-02` | Політичний кульбіт | Completed explanation | Pact/treaty penalty exception; human confirmation. |
+| `portugal-spirit-01` | Серце торгівлі | Filled empty | Every second trade reward; deliberately manual. |
+| `insurgents-spirit-01` | «Мир-народам!» | Completed explanation | Military-factory prohibition; steel ×999 including zero, regular tradeable soldiers/steel, deactivation and unchanged exempt pools. |
+| `insurgents-spirit-02` | Всі мають підкорятися марксизму! | Filled empty | Per-province conquest reward and loss penalty; manual map outcomes. |
+| `britain-imperial-balance` | Імперська рівновага | Completed explanation | Explicit unique-mechanic label, reforms/exchanges, all influence bands, recurring effects and existing price ambiguity; no losses at 30–39. |
+| `poland-elite-support` | Підтримка еліти | Completed explanation | Explicit unique-mechanic label, 75-finance exchange, requested happiness and cumulative purchased-infrastructure counters; reload/import exclusion. |
+
+Spirit section and display hashes are checked against these sources. The
+numbered Decision ledgers retain historical provenance: 75 rows in each dossier
+already differ after the accepted loss/payment wording at `bfaecdb`. Those
+unrelated rows are not rebased by the Spirit presentation correction.
+
+The Spirit-related unresolved meanings remain [Ottoman casualty percentages](OPEN_QUESTIONS.md#ottoman-empire--меч-і-півмісяць-casualties),
+[French colony control](OPEN_QUESTIONS.md#france--імперія-кохання-colony-control-threshold)
+and [British reform pricing](OPEN_QUESTIONS.md#britain--reform-price-condition).
+Their original wording and manual judgment are preserved. No new interpretation
+or mechanic follows from making those rules visible. The independent Austrian
+loyalty/authority and Greek national-split questions remain in their country text
+and OPEN_QUESTIONS as before.
+
+Only fresh `config.json`, the player-free 1910 baseline and Testing seed receive
+these definition updates. Existing initialized databases retain their own definitions,
+country descriptions, progression and immutable accepted requests. Any installed
+campaign text edits require a separate authorized operator task; startup never
+replaces them from this template. The populated snapshot is intentionally unchanged.
+
+The current user correction supersedes the earlier `474e4ed` USA schedule:
+Decision 6 retains its existing text and effects. Trading is blocked only on
+moves 1–2 and opens at the start of move 3; the
+Commander-enforced war-declaration restriction ends on move 6. The Spirit
+automatically becomes inactive after move 6, as move 7 opens; its rules remain
+readable. This deactivation does not repeat if Decision 6 already removed it.
+The original historical correction rows below retain their provenance and are
+superseded only for those USA timings. Other isolation conditions and the required victory
+remain unchanged.
 
 ## Retained corrections and execution boundaries
 
@@ -181,7 +279,7 @@ example; every source-defined troop exemption and manual production ban.
 | Deleted `Countries_to_implement.md` at `ce0e812` (20 sections) | Ownership, approval authority/timing/rejection, exact assignment, exemption pools, trade access, histories/counters/Triggers, WT/war timing, fixed Deals and current manual boundaries are in DATABASE, FEATURES, TESTING, MANUAL and dossier. Its move-5 USA timing and “awaits Trigger v2” claims are superseded; no obsolete plan restored |
 | Deleted `SOURCE_CORRECTIONS.md`, `RECONCILIATION.md`, `MANUAL_MECHANICS.md` at `ce0e812` | All country corrections and manual splits compared with full prose, current manual fields and accounting. Table below records ambiguous meanings. Goal B supersedes older Belgium placeholders / Italy Spirit / Britain start values; `474e4ed` supersedes five later details |
 | Deleted `TODO_LOW_PRIORITY.md`, `CAMPAIGN_SYNC.md`, `PHASE9_IMPORT_HOLD.md`, bootstrap documentation | Three Step: Last mechanics remain manual in AGENTS, FEATURES, MANUAL and dossier. Old initialization HOLD was resolved by accepted one-time bootstrap/receipt; current DATABASE and tests cover safety. Phase/status/UX/diagnostic documents are implementation history, not extra gameplay rules |
-| Current config and tracked 1910 database | Same starting balances/extras/caps/access, stable IDs, 202 Decisions, 38 Spirits, 16 Triggers, 9 Deals (R5.1 adds Italy’s automated Futurism deadline; the roadmap’s earlier 15-Trigger expectation is superseded by that addition). Baseline normalization adds empty legacy delta maps and neutral modifier defaults; these are not gameplay conflicts. All Decision accounting blocks checked against both sources; baseline reproducibility separately checked |
+| Current config and tracked 1910 database | Same starting balances/extras/caps/access, stable IDs, 202 Decisions, 38 Spirits, 17 Triggers, 10 Deals (Italy’s Futurism deadline added the 16th Trigger; the USA after-move-6 expiry adds the 17th, superseding the roadmap’s earlier inventory). Baseline normalization adds empty legacy delta maps and neutral modifier defaults; these are not gameplay conflicts. All Decision accounting blocks checked against both sources; baseline reproducibility separately checked |
 | Current Showcase seed, runtime manager, Test Mode tests and ignore rules | Normal, lazy Testing, lazy Showcase are independent files. Runtime creation does not put files on GitHub. Tracked starting sources are templates. Pristine sources contain no players; the separate 33-player artifact is documented in DATABASE and does not imply a runtime import |
 
 ## Resolved corrections after `525afc3`
@@ -249,3 +347,8 @@ listed in [TESTING](../../TESTING.md) for current configuration, clean baseline/
 Testing seed and the separate player-populated snapshot. Full pytest and compilation
 provide the hermetic bot gate; optional standalone lint checks links/navigation. These
 checks do not prove live deployment, Telegram delivery or a Production cutover.
+
+Accepted final 1910 addition: УНР has a permanent `unr-political-power` Deal,
+75 finances → +1 Political Power per unit, unlimited from campaign start, with no
+political activation prerequisite. This explicitly authorized exchange leaves
+autonomy/independence adjudication and Poland’s Deal unchanged.
