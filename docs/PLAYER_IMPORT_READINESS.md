@@ -25,7 +25,8 @@ only the player-free template and Testing seed. The separately accepted `databas
 with its earlier definitions and unchanged player assignments. Its routed upload
 and reload tests verify those exact published bytes; they do not establish that
 it contains the corrected underflow rules, complete Spirit descriptions or the
-current USA move-3 trading / move-6 war schedule.
+current USA move-3 trading / move-6 war schedule and automatic Spirit expiry
+after move 6 (opening move 7).
 Regeneration of that player artifact and any initialized campaign update require
 a separate authorized task. The
 player builder's default freshness check will report a difference until then.
@@ -37,13 +38,13 @@ not the launch directory. [DATABASE](DATABASE.md) describes the full schema.
 
 | Mode | Mutable, Git-ignored runtime | Version-controlled source | Inventory: countries / Decisions / Spirits / Triggers / Deals |
 | --- | --- | --- | --- |
-| Normal | `data/database.json` | `docs/Games/Third-Svitova-Burya-1910/database.json` (template) | 18 / 202 / 38 / 16 / 9 |
-| Testing | `data/testing_database.json` | `data/seeds/testing.json` | 18 / 202 / 38 / 16 / 9 |
+| Normal | `data/database.json` | `docs/Games/Third-Svitova-Burya-1910/database.json` (template) | 18 / 202 / 38 / 17 / 9 |
+| Testing | `data/testing_database.json` | `data/seeds/testing.json` | 18 / 202 / 38 / 17 / 9 |
 | Showcase | `data/showcase_database.json` | `data/seeds/showcase.json` | 6 / 18 / 7 / 11 / 12 |
 
 Normal actually initializes from the accepted `config.json` bootstrap, not by
 copying the tracked template. Both 1910 sources currently have SHA-256
-`9ad99e9e2ec891461b1de4874e1fd748003c69bbd4e62bcad62a1714b716617d`
+`273b6718306c05720c70c3502df5dce178f4dfed55410781d44d87839fd9868f`
 and receipt `svitova-burya-1910:v1`; Showcase has receipt `hogwarts-showcase-v2`.
 All three sources have move 1, zero progression, no opening rewards/facts,
 players, controllers, roles, password, pending work or consumed Decisions.

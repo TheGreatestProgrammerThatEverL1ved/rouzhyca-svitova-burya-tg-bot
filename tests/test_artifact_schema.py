@@ -102,6 +102,13 @@ async def test_populated_artifact_routed_upload_is_complete_isolated_and_durable
     assert old_unlock['source'] == {'kind': 'opening_move', 'country': 'США', 'move': 4}
     assert new_unlock['source'] == {**old_unlock['source'], 'move': 3}
     old_unlock['source'] = new_unlock['source']
+    accepted_triggers['usa-isolation-expiry'] = {
+        'id': 'usa-isolation-expiry', 'revision': 1, 'name': 'usa-isolation-expiry', 'enabled': True,
+        'source': {'country': 'США', 'kind': 'opening_move', 'move': 7},
+        'conditions': [{'spirit': {'id': 'usa-spirit-02', 'state': 'active'}}],
+        'action': {'kind': 'effects', 'effects': [
+            {'type': 'deactivate_spirit', 'spirit_id': 'usa-spirit-02'}]},
+    }
     assert_additive_accounting_guards(accepted_triggers, generated['trigger_definitions'])
 
     env.actor = INITIAL_OPERATORS[0]

@@ -3,7 +3,7 @@
 This map describes implemented behavior, including the R10 corrections.
 Production readiness and hands-on Telegram alpha require separate verification.
 The configured 1910 campaign
-has 18 countries/factions, 202 Decisions, 38 Spirits, 16 Triggers and 9 Deals.
+has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 9 Deals.
 
 | Implemented block | What operators/players can do today |
 | --- | --- |

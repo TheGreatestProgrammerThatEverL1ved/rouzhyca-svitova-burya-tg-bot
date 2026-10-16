@@ -1,13 +1,15 @@
 """Complete campaign prose and read-only discovery of active/inactive Spirits."""
+from copy import deepcopy
 from html import unescape
 import re
 import xml.etree.ElementTree as ET
 
 import pytest
 
-from bot.application import CountryService, MoveService, TradeService
+from bot.application import CountryService, DecisionWarService, MoveService, TradeService
+from bot.application.moves import StaleMoveError
 from bot.application.spirits import SpiritService
-from bot.database import Database
+from bot.database import Database, initialise_from_config
 from bot.domain.campaign_modifiers import resolve_effective_modifiers
 from bot.presentation import render_markdown_html
 from bot.telegram import country
@@ -32,7 +34,7 @@ RULE_CLAUSES = {
     'france-spirit-02': ['10 солдатів кожен хід', 'окуповує наші території', 'партизан', 'ручного'],
     'britain-spirit-01': ['не +10, а +20', 'за хід', 'за 200 фінансів, а не за 250'],
     'usa-spirit-01': ['не 50, а 100', '+10 сталі та +10 нафти', 'за кожну фабрику', 'вручну'],
-    'usa-spirit-02': ['ходів 1 та 2', 'на початку 3-го ходу', 'серйозна причина', 'до 6-го ходу', 'обов’язково маєте вийти переможцем', 'війна продовжується — ви програли', 'як пропонувати, так і приймати'],
+    'usa-spirit-02': ['ходів 1 та 2', 'на початку 3-го ходу', 'серйозна причина', 'до 6-го ходу', 'обов’язково маєте вийти переможцем', 'війна продовжується — ви програли', 'як пропонувати, так і приймати', 'після завершення 6-го ходу — на початку 7-го', 'Рішення №6 може припинити його дію раніше'],
     'bulgaria-spirit-01': ['кожну нову отриману територію', '+1 військовий завод', 'вручну'],
     'romania-spirit-01': ['не у війні', 'політичний договір', 'ОДНУ винагороду', '+50 фінансів, +5 щастя або +10 солдатів', 'Максимум 2 рази за хід', 'не є політичним договором', 'ручного'],
     'romania-spirit-02': ['будь-якого вашого сусіда', 'окрім рос. ім., та ваших союзників', 'менше солдатів ніж у вас', '+ 5% щастя кожен хід', 'щастя=100%', '+ 10 солдатів кожен хід', 'вручну'],
@@ -364,3 +366,101 @@ def test_usa_trade_opens_on_move_three_once_and_rule_text_permits_war_on_six(db,
     assert not db.snapshot()['countries'][usa]['can_trade']
     assert {key:value for key,value in db.snapshot()['trigger_occurrences'].items()
             if value['trigger']['id'] == 'usa-trade-unlock'} == occurrences
+
+
+def expiry_occurrences(db):
+    return {key: value for key, value in db.snapshot()['trigger_occurrences'].items()
+            if value['trigger']['id'] == 'usa-isolation-expiry'}
+
+
+def advance_to(db, config, move):
+    while (current := db.snapshot()['global_variables']['move_number']) < move:
+        MoveService(db).progress(caps=config.resource_caps, expected_move=current)
+
+
+@pytest.mark.core
+@pytest.mark.anyio
+@pytest.mark.parametrize('language,status', [('en', '⚪ Inactive'), ('uk', '⚪ Неактивний')])
+async def test_usa_spirit_expires_after_move_six_and_remains_readable(db, config, language, status):
+    db.set_player_language(7, language)
+    original = deepcopy(db.snapshot()['spirits']['usa-spirit-02'])
+    # Every opening through move 6 leaves this Spirit active; only 6→7 expires it.
+    for move in range(1, 7):
+        advance_to(db, config, move)
+        assert db.snapshot()['spirits']['usa-spirit-02'] == original
+        assert not expiry_occurrences(db)
+    ctx, q = context(db, config), query(7)
+    await country.show_country_view(q, ctx, config, db)
+    await _press(q, button(q, ':spirits:0'), ctx, config, db)
+    detail = next(cb for label, cb in _callbacks(q) if 'За океаном' in label)
+    db = Database(path=db.path, remote_mirror=None)
+    ctx.application.bot_data['db'] = db
+    advance_to(db, config, 7)
+    saved = db.snapshot()['spirits']['usa-spirit-02']
+    assert saved == {**original, 'active': False, 'revision': original['revision'] + 1}
+    assert db.snapshot()['countries'][COUNTRY['usa']]['can_trade']
+    assert db.snapshot()['spirits']['usa-spirit-01']['active']
+    occurrences = expiry_occurrences(db)
+    assert len(occurrences) == 1
+    occurrence = next(iter(occurrences.values()))
+    assert occurrence['status'] == 'applied'
+    assert occurrence['action']['effects'] == [
+        {'type':'deactivate_spirit', 'spirit_id':'usa-spirit-02'}]
+    # The old player callback reads current state and retains the complete definition.
+    await _press(q, detail, ctx, config, db)
+    assert status in text(q) and 'За океаном' in text(q)
+    await country.show_country_view(q, ctx, config, db)
+    assert status in next(line for line in text(q).splitlines() if 'За океаном' in line)
+    await _press(q, button(q, ':spirits:0'), ctx, config, db)
+    assert any(status in label and 'За океаном' in label for label, _ in _callbacks(q))
+    before = db.snapshot()
+    db = Database(path=db.path, remote_mirror=None)
+    assert initialise_from_config(config, db) == 'already_applied'
+    assert db.snapshot() == before
+    with pytest.raises(StaleMoveError):
+        MoveService(db).progress(caps=config.resource_caps, expected_move=6)
+    assert db.snapshot() == before
+    advance_to(db, config, 8)
+    assert expiry_occurrences(db) == occurrences
+    assert db.snapshot()['spirits']['usa-spirit-02'] == saved
+
+
+def test_usa_decision_six_still_removes_spirit_early_without_second_deactivation(db, config):
+    usa = COUNTRY['usa']
+    decisions = deepcopy(db.snapshot()['control_decisions'][usa])
+    assert DecisionWarService(db).select_decision(country=usa, number=6).status == 'saved'
+    advance_to(db, config, 2)
+    removed = deepcopy(db.snapshot()['spirits']['usa-spirit-02'])
+    assert not removed['active']
+    assert not db.snapshot()['countries'][usa]['can_trade']
+    advance_to(db, config, 7)
+    assert db.snapshot()['spirits']['usa-spirit-02'] == removed
+    assert db.snapshot()['countries'][usa]['can_trade']
+    assert db.snapshot()['control_decisions'][usa] == decisions
+    occurrence = next(iter(expiry_occurrences(db).values()))
+    assert occurrence['status'] == 'skipped'
+    changes = [fact for fact in db.snapshot()['event_facts'].values()
+               if fact['kind'] == 'spirit_changed' and fact.get('related_id') == 'usa-spirit-02']
+    assert len(changes) == 1 and changes[0]['payload']['active'] is False
+
+
+@pytest.mark.core
+def test_usa_expiry_failed_save_preserves_active_state_and_retries_once(db, config, monkeypatch):
+    advance_to(db, config, 6)
+    before, content = db.snapshot(), db.path.read_bytes()
+
+    def fail_save(*args, **kwargs):
+        raise OSError('isolated expiry save failure')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db._store, 'save', fail_save)
+        with pytest.raises(OSError, match='isolated expiry save failure'):
+            MoveService(db).progress(caps=config.resource_caps, expected_move=6)
+    assert db.snapshot() == before and db.path.read_bytes() == content
+    db = Database(path=db.path, remote_mirror=None)
+    assert db.snapshot() == before
+    assert not expiry_occurrences(db)
+    advance_to(db, config, 7)
+    assert not db.snapshot()['spirits']['usa-spirit-02']['active']
+    assert len(expiry_occurrences(db)) == 1
+    assert db.snapshot()['spirits']['usa-spirit-02']['revision'] == before['spirits']['usa-spirit-02']['revision'] + 1

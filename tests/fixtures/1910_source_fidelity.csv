@@ -138,7 +138,7 @@ country,heading,historical_lines,historical_sha256,canonical_sha256,superseding_
 США,# США,1197-1198,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,none
 США,## Національний дух,1199-1200,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,none
 США,### Арсенал демократії,1201-1204,77425d17ab8b11d4246aec81d402d755a5d4a4ddde1663cbcbf698cfe8dfef4d,270ba8be4b168bcd15e7e59315c79c87550cdbcf56bef0d23e63bf7263bb7d6f,none
-США,### За океаном,1205-1212,83a397bf6a7db0481b8e3dfae24de798fef7c70263942044ef60db1bea248342,42b12b2fe92b46c34a68516f730bf739fc4e2b05f4484a69d51fdc03c0833b0d,474e4ed: USA trade timing; User correction: USA trade opens on move 3; war declarations from move 6
+США,### За океаном,1205-1212,83a397bf6a7db0481b8e3dfae24de798fef7c70263942044ef60db1bea248342,e8f331ef28c743743802b6f28626e108dbc18fc5eca37c96f366ec22ceb46610,"474e4ed: USA trade timing; User correction: USA trade opens on move 3; war declarations from move 6; User correction: Spirit automatically deactivates after move 6, at opening move 7; earlier Decision 6 removal unchanged"
 США,## Національна мета,1213-1216,c67ba3d652fd2228e4b601ee2279a078d86ff5d3665715fa0ca6fe885ea772fe,c67ba3d652fd2228e4b601ee2279a078d86ff5d3665715fa0ca6fe885ea772fe,none
 США,## Стартові ресурси,1217-1228,9f0d0dd0174cf888116b208af5fb009b7145f373ccba857a4e43f469a49fe321,9f0d0dd0174cf888116b208af5fb009b7145f373ccba857a4e43f469a49fe321,none
 США,## Контрольні рішення,1229-1230,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855,none

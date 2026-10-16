@@ -165,8 +165,12 @@ The table identifies 15 formerly empty descriptions, 21 completed explanations
 and two retained descriptions. The description work preserves rules; the
 separately requested USA timing correction opens trading on move 3 and permits
 war declarations from move 6.
-IDs, revisions, active states, modifiers and Trigger references are unchanged.
-The sole numeric gameplay edit is `usa-trade-unlock.source.move`: 4 → 3.
+Existing IDs/revisions, initial Spirit states, modifiers and Trigger references
+are unchanged.
+The authorized gameplay edits are `usa-trade-unlock.source.move`: 4 → 3 and
+the new `usa-isolation-expiry` Trigger. It deactivates `usa-spirit-02` after move
+6 completes, at the opening of move 7. It preserves the Spirit definition and
+skips an already inactive Spirit without another state change.
 Fresh country descriptions omit the National Spirit section; diplomacy, goals, independent rules and unique mechanics stay accessible.
 The two unique mechanics already represented by Spirit records retain their
 unique-mechanic headings and link to those complete details instead of repeating
@@ -189,7 +193,7 @@ Spirit records; other unique mechanics are not turned into Spirit definitions.
 | `france-spirit-02` | La Resistance | Filled empty | Occupation condition and recurring enemy soldier losses; manual handling. |
 | `britain-spirit-01` | Прав Британія морями! | Retained | Shipyard production and price already complete. |
 | `usa-spirit-01` | Арсенал демократії | Completed explanation | Per-factory steel/oil as well as doubled income; manual production remainder. |
-| `usa-spirit-02` | За океаном | Completed explanation | Trade opening 3, both trade directions, serious war cause, move 6 and required victory (current user correction). |
+| `usa-spirit-02` | За океаном | Completed explanation | Trade opening 3, both trade directions, serious war cause, move 6 war permission and required victory; automatic deactivation after move 6 (opening 7), with rules retained for reading. |
 | `bulgaria-spirit-01` | Імперський фенікс | Completed explanation | Military factory for each new territory; manual map verification. |
 | `romania-spirit-01` | Сидіти на двох стільцях | Filled empty | Peace prerequisite, political treaty, one of three rewards, twice per move; trades distinguished. |
 | `romania-spirit-02` | Покажемо свою міць! | Filled empty | Any weaker neighbour, Russia/allies excluded, happiness-100 alternative, recurring manual rewards. |
@@ -229,7 +233,7 @@ loyalty/authority and Greek national-split questions remain in their country tex
 and OPEN_QUESTIONS as before.
 
 Only fresh `config.json`, the player-free 1910 baseline and Testing seed receive
-these prose updates. Existing initialized databases retain their own definitions,
+these definition updates. Existing initialized databases retain their own definitions,
 country descriptions, progression and immutable accepted requests. Any installed
 campaign text edits require a separate authorized operator task; startup never
 replaces them from this template. The populated snapshot is intentionally unchanged.
@@ -237,9 +241,11 @@ replaces them from this template. The populated snapshot is intentionally unchan
 The current user correction supersedes the earlier `474e4ed` USA schedule:
 Decision 6 retains its existing text and effects. Trading is blocked only on
 moves 1–2 and opens at the start of move 3; the
-Commander-enforced war-declaration restriction ends on move 6. The original
-historical correction rows below retain their provenance and are superseded
-only for those USA timings. Other isolation conditions and the required victory
+Commander-enforced war-declaration restriction ends on move 6. The Spirit
+automatically becomes inactive after move 6, as move 7 opens; its rules remain
+readable. This deactivation does not repeat if Decision 6 already removed it.
+The original historical correction rows below retain their provenance and are
+superseded only for those USA timings. Other isolation conditions and the required victory
 remain unchanged.
 
 ## Retained corrections and execution boundaries
@@ -273,7 +279,7 @@ example; every source-defined troop exemption and manual production ban.
 | Deleted `Countries_to_implement.md` at `ce0e812` (20 sections) | Ownership, approval authority/timing/rejection, exact assignment, exemption pools, trade access, histories/counters/Triggers, WT/war timing, fixed Deals and current manual boundaries are in DATABASE, FEATURES, TESTING, MANUAL and dossier. Its move-5 USA timing and “awaits Trigger v2” claims are superseded; no obsolete plan restored |
 | Deleted `SOURCE_CORRECTIONS.md`, `RECONCILIATION.md`, `MANUAL_MECHANICS.md` at `ce0e812` | All country corrections and manual splits compared with full prose, current manual fields and accounting. Table below records ambiguous meanings. Goal B supersedes older Belgium placeholders / Italy Spirit / Britain start values; `474e4ed` supersedes five later details |
 | Deleted `TODO_LOW_PRIORITY.md`, `CAMPAIGN_SYNC.md`, `PHASE9_IMPORT_HOLD.md`, bootstrap documentation | Three Step: Last mechanics remain manual in AGENTS, FEATURES, MANUAL and dossier. Old initialization HOLD was resolved by accepted one-time bootstrap/receipt; current DATABASE and tests cover safety. Phase/status/UX/diagnostic documents are implementation history, not extra gameplay rules |
-| Current config and tracked 1910 database | Same starting balances/extras/caps/access, stable IDs, 202 Decisions, 38 Spirits, 16 Triggers, 9 Deals (R5.1 adds Italy’s automated Futurism deadline; the roadmap’s earlier 15-Trigger expectation is superseded by that addition). Baseline normalization adds empty legacy delta maps and neutral modifier defaults; these are not gameplay conflicts. All Decision accounting blocks checked against both sources; baseline reproducibility separately checked |
+| Current config and tracked 1910 database | Same starting balances/extras/caps/access, stable IDs, 202 Decisions, 38 Spirits, 17 Triggers, 9 Deals (Italy’s Futurism deadline added the 16th Trigger; the USA after-move-6 expiry adds the 17th, superseding the roadmap’s earlier inventory). Baseline normalization adds empty legacy delta maps and neutral modifier defaults; these are not gameplay conflicts. All Decision accounting blocks checked against both sources; baseline reproducibility separately checked |
 | Current Showcase seed, runtime manager, Test Mode tests and ignore rules | Normal, lazy Testing, lazy Showcase are independent files. Runtime creation does not put files on GitHub. Tracked starting sources are templates. Pristine sources contain no players; the separate 33-player artifact is documented in DATABASE and does not imply a runtime import |
 
 ## Resolved corrections after `525afc3`

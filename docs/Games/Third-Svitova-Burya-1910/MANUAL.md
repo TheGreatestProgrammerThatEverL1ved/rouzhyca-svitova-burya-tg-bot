@@ -117,7 +117,7 @@ actual committed outcome before applying it.
 | Britain Decision 2 **Реконструкція флоту** | Automated R5.2: one lifetime use creates one next-move choice, Exchange exactly 20 Ships → 50 Finances or Skip permanently with no resource changes. Selection/consumption require no Ships and transfer nothing. Exchange requires full payment from aggregate Ships (regular first, then cap-exempt); insufficiency transfers nothing and keeps the request pending for retry, without a separate deadline. Extra Ships never yield extra batches. Do not perform the exchange manually. UK: Після одноразового використання оберіть у боті один обмін 20 кораблів на 50 фінансів або пропуск назавжди. За нестачі кораблів запит залишається для повторної спроби. Не дублюйте вручну. |
 | Britain **Розвиток розвід-агенств** | Commander supplies intelligence; after two uses SysAdmin edits/handles later cost as 100 finances **AND** 10 Imperial Influence. Unlimited use is already configured; no automatic stepped pricing. |
 | Britain **Імперська рівновага**, **Блокада** | Judge colonies/autonomy/random events and open-ended reforms. For blockade choose target, apply its penalties and enforce sea access. Recurring numeric influence-band effects and fixed Deals are already automatic. |
-| USA **Арсенал демократії**, **За океаном** | Manually grant each factory's extra +10 steel / +10 oil per move. Factory-money multiplier and trade opening at the **opening of move 3** are automatic; trading is blocked during moves 1–2. Other isolation/war restrictions, including no war declarations before move 6, remain human. |
+| USA **Арсенал демократії**, **За океаном** | Manually grant each factory's extra +10 steel / +10 oil per move. Factory-money multiplier, trade opening at the **opening of move 3**, and Spirit deactivation **after move 6 (opening move 7)** are automatic; trading is blocked during moves 1–2. Other isolation/war restrictions, including no war declarations before move 6, remain human. |
 | France **Світовий лихвар**, **російські позики**; Serbia **Французьке фінансування** | Keep loan records, outstanding balances, cooldown/repayment deadlines, onward-loan bonuses and default sanctions; free-form terms remain outside bot accounting. Automatic approval rewards do not settle debts. |
 | France **Обвалити франк**; USA **Кредити**, **Масова торгівля**, culture conference; Bulgaria **Татковина**; Romania **Врожай**, **Торгівля — наше все**; Poland **А чоботи вам витерти?**; Portugal **Колоніальне постачання** | Choose eligible manual recipients and apply their stated effects/payment. Romania harvest has no automatic changes; its trade-count Decision automates the prerequisite/self effects, not the two recipient rewards. |
 | France colonial/occupation Spirits; Russia **Вєлікая Пабєда!**; Ottoman **Меч і півмісяць**; Greece **За нами Зевс!**; Belgium **Останні ресурси**, **Країна-мурашник**, reconstruction; Insurgent province Spirit | Adjudicate map/battle/goal-triggered outcomes and record the resulting rewards/losses. |
@@ -139,7 +139,12 @@ outcome boundaries were explicitly accepted, rather than pending automation.
 The current USA timing correction supersedes the earlier fourth-move trade
 opening: trade opens at the beginning of move 3; war declarations are permitted
 from move 6, with the other Spirit conditions still adjudicated by the Commander.
-Decision 6 retains its existing text and effects.
+Decision 6 retains its existing text and effects. The Spirit automatically
+becomes inactive after move 6 completes, at the opening of move 7; its definition
+and complete rules remain readable. Earlier removal is not applied a second time.
+Fresh definitions include `usa-isolation-expiry` for that boundary. An existing
+initialized campaign does not acquire this Trigger on restart; adding it through
+the Admin Trigger editor remains part of a separately authorized operator task.
 
 The five confirmed corrections update the dossier and `config.json` for a fresh
 bootstrap. Britain's starting finances are **150** and factories **2**; its other

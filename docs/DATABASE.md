@@ -92,7 +92,7 @@ The tracked campaign baseline is generated offline from the accepted current
 `Database(..., remote_mirror=None)` and the ordinary one-time initialization
 boundary. Generation reads no dotenv, environment credentials or live storage.
 It removes role IDs, seed players and registration credentials from the candidate.
-The `18/202/38/16/9` country/Decision/Spirit/Trigger/Deal inventory, accepted stable
+The `18/202/38/17/9` country/Decision/Spirit/Trigger/Deal inventory, accepted stable
 IDs/revisions, canonical definitions and current 1910 corrections are preserved.
 
 The pristine file has no controllers/accounts, trades/signatures, completed
@@ -471,7 +471,7 @@ an entire schema from documentation.
 
 The configured dataset `svitova-burya-1910:v1` contains **18 countries, 202
 Decisions, 38 Spirits (36 dossier Spirits plus two recurring unique mechanics),
-16 Triggers and 9 Deals**. A bundle accepts country templates with full goals,
+17 Triggers and 9 Deals**. A bundle accepts country templates with full goals,
 text, resources/extras/exempt pools, disabled resources/access/caps/modifiers/Deals,
 plus country-grouped Decisions and keyed Spirits/Triggers. The existing validators
 check raw allowed fields, types, positive revisions, unique IDs/Decision numbers

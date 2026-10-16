@@ -61,7 +61,7 @@ Live data initialization and any further Goal D work remain separately authorize
 | Complete player snapshot, routed upload and future live import | [DATABASE](DATABASE.md#separate-1910-player-snapshot), [PLAYER_IMPORT_READINESS](PLAYER_IMPORT_READINESS.md) | `scripts/build_1910_players.py`, `tests/test_player_snapshots.py`, `tests/test_database_upload.py`, `tests/test_artifact_schema.py` |
 
 [TESTING](TESTING.md) supplies executable validation commands. The configured
-1910 inventory is **18 countries / 202 Decisions / 38 Spirits / 16 Triggers /
+1910 inventory is **18 countries / 202 Decisions / 38 Spirits / 17 Triggers /
 9 Deals**; [DATABASE](DATABASE.md) distinguishes all source and runtime artifacts,
 including the separately tracked 33-player snapshot. Runtime definitions may
 have authorized edits and cannot be inferred from source inventories.
