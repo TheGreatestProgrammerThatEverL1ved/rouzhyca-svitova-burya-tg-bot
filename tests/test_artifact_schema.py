@@ -84,13 +84,25 @@ async def test_populated_artifact_routed_upload_is_complete_isolated_and_durable
     for field in ("players", "admins", "sysadmins"):
         assert generated[field] == artifact[field]
     assert generated["settings"] == artifact["settings"]
-    assert generated["countries"] == artifact["countries"]
-    # Only authored campaign definitions may differ between these revisions;
-    # all starting state, ownership, receipts and empty histories still agree.
-    for field in baseline.keys() - {"control_decisions", "trigger_definitions"}:
+    # Fresh Spirit/country prose corrections leave the published snapshot
+    # untouched. Compare every non-prose field, including IDs, revisions,
+    # activation, modifiers, starting state and ownership.
+    for field, prose_fields in (("countries", {"description"}),
+                                ("spirits", {"description", "manual_action"})):
+        assert generated[field].keys() == artifact[field].keys()
+        for key, record in artifact[field].items():
+            assert {k: v for k, v in generated[field][key].items() if k not in prose_fields} == {
+                k: v for k, v in record.items() if k not in prose_fields}
+    for field in baseline.keys() - {"countries", "spirits", "control_decisions", "trigger_definitions"}:
         assert generated[field] == artifact[field]
-    for field in ('control_decisions', 'trigger_definitions'):
-        assert_additive_accounting_guards(artifact[field], generated[field])
+    assert_additive_accounting_guards(artifact['control_decisions'], generated['control_decisions'])
+    accepted_triggers = deepcopy(artifact['trigger_definitions'])
+    old_unlock = accepted_triggers['usa-trade-unlock']
+    new_unlock = generated['trigger_definitions']['usa-trade-unlock']
+    assert old_unlock['source'] == {'kind': 'opening_move', 'country': 'США', 'move': 4}
+    assert new_unlock['source'] == {**old_unlock['source'], 'move': 3}
+    old_unlock['source'] = new_unlock['source']
+    assert_additive_accounting_guards(accepted_triggers, generated['trigger_definitions'])
 
     env.actor = INITIAL_OPERATORS[0]
     env.db.add_sysadmin(env.actor)

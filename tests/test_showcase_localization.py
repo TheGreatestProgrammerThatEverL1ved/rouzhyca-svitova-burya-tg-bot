@@ -141,12 +141,18 @@ async def test_every_faction_country_decisions_spirits_deals_and_language_switch
         await _route(context, query, selected)  # Clear before testing other screens.
         rendered.clear()
         await _route(context, query, next(c for c in country_callbacks if ':spirits:' in c))
-        detail = next(c for c in _callbacks(query) if ':spirit:' in c)
-        await _route(context, query, detail)
-        text = _assert_language(rendered, current, payload)
-        spirit = next(s for s in payload['spirits'].values() if s['country'] == faction and s['active'])
-        for field in ['name', 'description']:
-            assert payload['locale_overrides'][current]['campaign'][f"spirit:{spirit['id']}.{field}"] in text
+        details = [c for c in _callbacks(query) if ':spirit:' in c]
+        spirits = sorted((s for s in payload['spirits'].values() if s['country'] == faction),
+                         key=lambda s: (s['name'].casefold(), s['id']))
+        assert len(details) == len(spirits)
+        for detail, spirit in zip(details, spirits):
+            rendered.clear()
+            await _route(context, query, detail)
+            text = _assert_language(rendered, current, payload)
+            for field in ['name', 'description']:
+                assert payload['locale_overrides'][current]['campaign'][f"spirit:{spirit['id']}.{field}"] in text
+            status = 'spirit_active' if spirit['active'] else 'spirit_inactive'
+            assert LOCALES[current]['country_view'][status] in text
         for callback in (c for c in country_callbacks if ':deal:' in c):
             rendered.clear()
             await _route(context, query, callback)

@@ -894,7 +894,10 @@
     "stale_flow": "This country screen has expired. Open My Country again.",
     "spirits_heading": "National Spirits",
     "spirits_button": "✨ National Spirits",
-    "wars_heading": "⚔️ War status"
+    "wars_heading": "⚔️ War status",
+    "spirit_active": "🟢 Active",
+    "spirit_inactive": "⚪ Inactive",
+    "spirits_details_hint": "Open National Spirits and choose a Spirit to read its complete rules."
   },
   "control_decisions": {
     "edit_overview": "<b>Edit Decision #{number} — {country}</b>\n<b>{name}</b>\nDescription preview: {description}\n\nStatus: {status}\nAllowed uses (total): {uses}\nChanges/effect entries: {changes}; conditions: {conditions}\nBranch options: {branches}; approval stages: {approvals}\nTarget slots: {targets}; standalone delayed effects: {delayed}\n\nChoose only what you want to edit. Conditions are inside Changes. Nothing is committed until Save. Back discards this draft.",

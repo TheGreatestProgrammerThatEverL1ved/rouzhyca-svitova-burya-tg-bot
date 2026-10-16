@@ -22,7 +22,7 @@ from ..keyboards import main_menu
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import Country
 from ..domain.campaign_modifiers import resolve_effective_modifiers
-from ..player_presentation import manual_action_html, manual_marker
+from ..player_presentation import manual_action_html, manual_marker, spirit_status_label
 from ..presentation import describe_country, modifier_label, paginate_html, paginate_markdown_html
 from ..utils import build_country, format_resource_label
 from ..domain.ownership import is_registered_player, player_countries
@@ -48,7 +48,7 @@ from .common import (
 game_logger = get_game_logger()
 
 
-def _active_spirits(snapshot, country_name):
+def _country_spirits(snapshot, country_name):
     records = snapshot.get("spirits", {})
     if not isinstance(records, dict):
         return []
@@ -60,9 +60,14 @@ def _active_spirits(snapshot, country_name):
             spirit = spirit_from_state(snapshot, spirit_id)
         except SpiritError:
             continue
-        if spirit["country"] == country_name and spirit["active"]:
+        if spirit["country"] == country_name:
             spirits.append(spirit)
     return sorted(spirits, key=lambda item: (item["name"].casefold(), item["id"]))
+
+
+def _active_spirits(snapshot, country_name):
+    """Keep active-only consumers separate from player discovery."""
+    return [spirit for spirit in _country_spirits(snapshot, country_name) if spirit["active"]]
 
 
 async def _show_spirit_list(query, context, db, country_name, token, page=0):
@@ -76,14 +81,16 @@ async def _show_spirit_list(query, context, db, country_name, token, page=0):
             spirit = spirit_from_state(snapshot, spirit_id)
         except SpiritError:
             continue
-        if spirit["country"] == country_name and spirit["active"]:
+        if spirit["country"] == country_name:
             spirits.append((index, spirit))
     pages = max(1, (len(spirits) + 5) // 6)
     page = max(0, min(page, pages - 1))
     rows = []
     for index, spirit in spirits[page * 6:(page + 1) * 6]:
         rows.append([InlineKeyboardButton(
-            text=(campaign_text(spirit["name"], translate)[:76] + manual_marker(spirit)), callback_data=f"country:{token}:spirit:{index}:0")])
+            text=(spirit_status_label(spirit["active"], translate) + " · "
+                  + campaign_text(spirit["name"], translate)[:76] + manual_marker(spirit)),
+            callback_data=f"country:{token}:spirit:{index}:0")])
     if pages > 1:
         nav = []
         if page:
@@ -115,19 +122,22 @@ async def _show_spirit_detail(query, context, db, country_name, token, index, pa
     except SpiritError:
         await _stale_country(query, context)
         return
-    if spirit["country"] != country_name or not spirit["active"]:
+    if spirit["country"] != country_name:
         await _stale_country(query, context)
         return
     from ..presentation import render_markdown_html
     manual = manual_action_html(spirit, db.get_player_language(query.from_user.id), translate)
-    pages = paginate_html(render_markdown_html(campaign_text(spirit["description"], translate)) + ("\n\n" + manual if manual else ""), limit=1800)
-    page = max(0, min(page, len(pages) - 1))
-    heading = escape(campaign_text(spirit["name"], translate)) + manual_marker(spirit)
     modifiers = "\n".join(
         f"{escape(modifier_label(key, translate))}: ×{value}"
         for key, value in spirit["modifiers"].items())
-    footer = f"\n\n{modifiers}" if modifiers and page == len(pages) - 1 else ""
-    text = f"<b>{heading}</b> ({page + 1}/{len(pages)})\n\n{pages[page]}{footer}"
+    body = render_markdown_html(campaign_text(spirit["description"], translate))
+    body += "\n\n" + manual if manual else ""
+    body += "\n\n" + modifiers if modifiers else ""
+    pages = paginate_html(body, limit=1800)
+    page = max(0, min(page, len(pages) - 1))
+    heading = escape(campaign_text(spirit["name"], translate)) + manual_marker(spirit)
+    status = escape(spirit_status_label(spirit["active"], translate))
+    text = f"<b>{heading}</b> ({page + 1}/{len(pages)})\n{status}\n\n{pages[page]}"
     rows = []
     nav = []
     if page:
@@ -226,7 +236,8 @@ async def show_country_view(
         return
 
     country_record = snapshot["countries"][country_name]
-    country = build_country(country_record, active_spirits=_active_spirits(snapshot, country_name))
+    visible_spirits = _country_spirits(snapshot, country_name)
+    country = build_country(country_record, active_spirits=[s for s in visible_spirits if s["active"]])
     emoji_map = _resource_emojis(context)
     decisions = snapshot.get("control_decisions", {}).get(country_name, [])
     pending_choices = [view for view in resolution_workflow.ResolutionService(
@@ -240,6 +251,7 @@ async def show_country_view(
         effective_modifiers=resolve_effective_modifiers(snapshot, country_name),
         resource_emojis=emoji_map,
         translator=translate,
+        visible_spirits=visible_spirits,
     )
     war_lines = _format_war_lines(
         snapshot.get("wars", {}).values(),
@@ -262,7 +274,7 @@ async def show_country_view(
     flow_token = country_context.create(
         context, query, country=country_name,
         deals=tuple(deal.id for deal in country.deals),
-        spirits=tuple(spirit.id for spirit in country.active_spirits),
+        spirits=tuple(spirit["id"] for spirit in visible_spirits),
     )
     keyboard = _build_country_view_keyboard(
         config,
@@ -276,6 +288,7 @@ async def show_country_view(
         has_pending_choices=bool(pending_choices),
         flow_token=flow_token,
         snapshot=snapshot,
+        has_spirits=bool(visible_spirits),
     )
     if len(pages) > 1:
         navigation = []
@@ -307,6 +320,7 @@ def _build_country_view_keyboard(
     effective_modifiers: Optional[Dict[str, float]] = None,
     flow_token: str | None = None,
     snapshot: Optional[Dict[str, Any]] = None,
+    has_spirits: bool | None = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     disabled_resources = set(country.disabled_resources)
@@ -328,7 +342,7 @@ def _build_country_view_keyboard(
             text=translate("resolution", "inbox_button", default="🔀 Pending player choices"),
             callback_data=f"country:{flow_token}:pending" if flow_token else "r:i",
         )])
-    if country.active_spirits and flow_token:
+    if (has_spirits if has_spirits is not None else bool(country.active_spirits)) and flow_token:
         rows.append([InlineKeyboardButton(
             text=translate("country_view", "spirits_button", default="✨ National Spirits"),
             callback_data=f"country:{flow_token}:spirits:0",

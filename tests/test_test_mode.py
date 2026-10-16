@@ -214,7 +214,7 @@ async def test_accepted_pristine_reset_confirmation_backup_access_and_only_testi
     assert britain["resources"]["money"] == 150 and britain["resources"]["factories"] == 2
     assert britain["extra_resources"]["imperial_influence"] == 50
     assert baseline["trigger_definitions"]["usa-trade-unlock"]["source"] == {
-        "kind": "opening_move", "country": "США", "move": 4}
+        "kind": "opening_move", "country": "США", "move": 3}
     assert baseline["countries"]["США"]["can_trade"] is False
     assert baseline["control_decisions"]["Греція"][-1]["name"] == "Кумедні й лихі пригоди Алексіса Зорбаса"
     belgium = baseline["control_decisions"]["Бельгія"]

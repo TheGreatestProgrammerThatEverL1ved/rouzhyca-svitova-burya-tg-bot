@@ -11,7 +11,7 @@ from .domain.campaign_modifiers import MODIFIER_ALIASES, SUPPORTED_MODIFIER_KEYS
 from .i18n import I18nManager, Translator
 from .models import Country, Trade
 from .telegram_markdown import render_markdown_html
-from .player_presentation import manual_marker, country_label, global_label
+from .player_presentation import manual_marker, country_label, global_label, spirit_status_label
 from .utils import _format_trade_block, _resolved_resource_emojis, format_resource_label
 
 
@@ -120,6 +120,7 @@ def describe_country(
     i18n: Optional[I18nManager] = None,
     language: Optional[str] = None,
     effective_modifiers: Optional[Dict[str, float]] = None,
+    visible_spirits: Optional[List[dict]] = None,
 ) -> str:
     if translator is None and i18n is not None:
         translator = i18n.get_translator(language)
@@ -167,13 +168,17 @@ def describe_country(
         for key, value in global_vars.items()
     )
     spirits_text = ""
-    if country.active_spirits:
-        visible = country.active_spirits[:3]
-        names = "\n".join(f"• {escape(campaign_text(spirit.name, translator)[:30])}{manual_marker({'manual_action': spirit.manual_action})}" for spirit in visible)
-        if len(country.active_spirits) > len(visible):
-            names += f"\n• +{len(country.active_spirits) - len(visible)}"
+    if visible_spirits is None:
+        visible_spirits = [dict(name=s.name, active=True, manual_action=s.manual_action)
+                           for s in country.active_spirits]
+    if visible_spirits:
+        names = "\n".join(
+            f"• {escape(campaign_text(spirit['name'], translator))} — "
+            f"{escape(spirit_status_label(spirit['active'], translator))}{manual_marker(spirit)}"
+            for spirit in visible_spirits)
         spirits_text = (f"\n\n<b>{escape(label('country_view', 'spirits_heading', 'National Spirits'))}</b>:\n"
-                        f"{names}")
+                        f"{names}\n" + escape(label('country_view', 'spirits_details_hint',
+                            'Open National Spirits and choose a Spirit to read its complete rules.')))
     return (
         f"{escape(country.flag)} <b>{escape(country_label(country.name, {}, translator, flag=False) if translator else country.name)}</b>\n\n"
         f"<b>{label('country', 'national_goal_heading', 'National Goal')}</b>: {goal_text}\n\n"

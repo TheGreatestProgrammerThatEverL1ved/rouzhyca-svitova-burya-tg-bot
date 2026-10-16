@@ -117,7 +117,7 @@ actual committed outcome before applying it.
 | Britain Decision 2 **Реконструкція флоту** | Automated R5.2: one lifetime use creates one next-move choice, Exchange exactly 20 Ships → 50 Finances or Skip permanently with no resource changes. Selection/consumption require no Ships and transfer nothing. Exchange requires full payment from aggregate Ships (regular first, then cap-exempt); insufficiency transfers nothing and keeps the request pending for retry, without a separate deadline. Extra Ships never yield extra batches. Do not perform the exchange manually. UK: Після одноразового використання оберіть у боті один обмін 20 кораблів на 50 фінансів або пропуск назавжди. За нестачі кораблів запит залишається для повторної спроби. Не дублюйте вручну. |
 | Britain **Розвиток розвід-агенств** | Commander supplies intelligence; after two uses SysAdmin edits/handles later cost as 100 finances **AND** 10 Imperial Influence. Unlimited use is already configured; no automatic stepped pricing. |
 | Britain **Імперська рівновага**, **Блокада** | Judge colonies/autonomy/random events and open-ended reforms. For blockade choose target, apply its penalties and enforce sea access. Recurring numeric influence-band effects and fixed Deals are already automatic. |
-| USA **Арсенал демократії**, **За океаном** | Manually grant each factory's extra +10 steel / +10 oil per move. Factory-money multiplier and trade opening at the **opening of move 4** are automatic; trading is blocked during moves 1–3. Other isolation/war restrictions, including no war declarations before move 7, remain human. |
+| USA **Арсенал демократії**, **За океаном** | Manually grant each factory's extra +10 steel / +10 oil per move. Factory-money multiplier and trade opening at the **opening of move 3** are automatic; trading is blocked during moves 1–2. Other isolation/war restrictions, including no war declarations before move 6, remain human. |
 | France **Світовий лихвар**, **російські позики**; Serbia **Французьке фінансування** | Keep loan records, outstanding balances, cooldown/repayment deadlines, onward-loan bonuses and default sanctions; free-form terms remain outside bot accounting. Automatic approval rewards do not settle debts. |
 | France **Обвалити франк**; USA **Кредити**, **Масова торгівля**, culture conference; Bulgaria **Татковина**; Romania **Врожай**, **Торгівля — наше все**; Poland **А чоботи вам витерти?**; Portugal **Колоніальне постачання** | Choose eligible manual recipients and apply their stated effects/payment. Romania harvest has no automatic changes; its trade-count Decision automates the prerequisite/self effects, not the two recipient rewards. |
 | France colonial/occupation Spirits; Russia **Вєлікая Пабєда!**; Ottoman **Меч і півмісяць**; Greece **За нами Зевс!**; Belgium **Останні ресурси**, **Країна-мурашник**, reconstruction; Insurgent province Spirit | Adjudicate map/battle/goal-triggered outcomes and record the resulting rewards/losses. |
@@ -135,6 +135,11 @@ cost. Do not invent missing follow-up rewards. Their intentional no-effect/undef
 outcome boundaries were explicitly accepted, rather than pending automation.
 
 ## Applying confirmed corrections to an existing campaign
+
+The current USA timing correction supersedes the earlier fourth-move trade
+opening: trade opens at the beginning of move 3; war declarations are permitted
+from move 6, with the other Spirit conditions still adjudicated by the Commander.
+Decision 6 retains its existing text and effects.
 
 The five confirmed corrections update the dossier and `config.json` for a fresh
 bootstrap. Britain's starting finances are **150** and factories **2**; its other
@@ -156,15 +161,17 @@ or migrated for these corrections.
    upload the fresh config as a database.
 2. Through the existing Admin Decision editors, edit only the corrected text and
    UK/EN manual actions on `austria-hungary-decision-04`, `belgium-decision-10` and
-   `bulgaria-decision-09`. Edit only the trade timing sentence in the USA country
-   description and `usa-spirit-02` description/UK/EN manual action. Preserve IDs,
+   `bulgaria-decision-09`. Use the current dossier timing for `usa-spirit-02`:
+   trading opens on move 3 and war declarations are permitted from move 6.
+   Preserve independent country prose when updating the description and UK/EN
+   reporting instruction. Preserve IDs,
    numeric effects, active/enabled state and other fields; normal saves increment
    definition revisions. Accepted requests, Decision-use snapshots and histories
    retain their original content; do not rewrite them.
 3. In Admin **Triggers**, edit the existing `usa-trade-unlock`, using **Other source
-   JSON**: `{"kind":"opening_move","country":"США","move":4}`. Preserve its
+   JSON**: `{"kind":"opening_move","country":"США","move":3}`. Preserve its
    enabled state, conditions and `set_country_flag can_trade=true` action. Save
-   checks the current revision and changes future sources only. If move 4 has
+   checks the current revision and changes future sources only. If move 3 has
    already opened, this edit will not replay it; after reviewing progression and
    any deliberate trade override, separately authorize setting USA `can_trade`
    to true through Admin **Country trade access → USA → Restore trades** if a

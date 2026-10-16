@@ -20,12 +20,14 @@ reproduces the generic failure with an injected `TimedOut`; retrieval now has
 bounded network retries and explicit timeouts. This evidence does not establish
 live Telegram availability or perform the operator's upload.
 
-The resource-loss/payment correction updates only the player-free template and
-Testing seed. The separately accepted `database_with_players.json` remains frozen
+The resource-loss/payment, Spirit presentation and USA timing corrections update
+only the player-free template and Testing seed. The separately accepted `database_with_players.json` remains frozen
 with its earlier definitions and unchanged player assignments. Its routed upload
 and reload tests verify those exact published bytes; they do not establish that
-it contains the corrected underflow rules. Regeneration of that player artifact
-and any initialized campaign update require a separate authorized task. The
+it contains the corrected underflow rules, complete Spirit descriptions or the
+current USA move-3 trading / move-6 war schedule.
+Regeneration of that player artifact and any initialized campaign update require
+a separate authorized task. The
 player builder's default freshness check will report a difference until then.
 
 ## Storage and lifecycle evidence
@@ -41,7 +43,7 @@ not the launch directory. [DATABASE](DATABASE.md) describes the full schema.
 
 Normal actually initializes from the accepted `config.json` bootstrap, not by
 copying the tracked template. Both 1910 sources currently have SHA-256
-`a8afd92812cb8ac9b0384352ec82653229896285ba3ad64fce2b29beb3bbcf87`
+`9ad99e9e2ec891461b1de4874e1fd748003c69bbd4e62bcad62a1714b716617d`
 and receipt `svitova-burya-1910:v1`; Showcase has receipt `hogwarts-showcase-v2`.
 All three sources have move 1, zero progression, no opening rewards/facts,
 players, controllers, roles, password, pending work or consumed Decisions.

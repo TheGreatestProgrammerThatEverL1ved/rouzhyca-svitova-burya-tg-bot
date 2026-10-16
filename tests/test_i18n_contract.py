@@ -56,6 +56,9 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/player_presentation.py", "spirit_status_label", "country_view"): {
+        "spirit_active", "spirit_inactive",
+    },
     ("bot/telegram/sysadmin_test_mode.py", "active_mode_text", "database_modes"): {
         "normal", "testing", "showcase",
     },
