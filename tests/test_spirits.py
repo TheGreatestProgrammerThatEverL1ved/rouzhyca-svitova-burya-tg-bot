@@ -357,7 +357,8 @@ def test_production_cost_and_cap_consumers_use_spirit_snapshot(tmp_path):
     DecisionWarService(db).select_decision(country="A", number=1)
     move = MoveService(db).progress(
         caps={"divisions": {"per_resource": {"steel": 1}}}, expected_move=1)
-    assert move.state["countries"]["A"]["resources"]["money"] == 100
+    # The Decision deactivates the production bonus before this move's snapshot.
+    assert move.state["countries"]["A"]["resources"]["money"] == 50
     assert move.state["countries"]["A"]["resources"]["divisions"] == 10
     assert move.state["spirits"]["spirit-x"]["active"] is False
     assert resolve_effective_modifiers(db.snapshot(), "A")["factory_production"] == 1

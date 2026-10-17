@@ -172,7 +172,8 @@ def test_decision_and_scheduled_mandatory_losses_continue_move(tmp_path, resourc
     assert "A" in result.applied_decisions
     assert [entry["name"] for entry in result.applied_scheduled_effects] == ["Later loss", "Still applies"]
     assert db.snapshot()["countries"]["A"]["resources"][resource] == 0
-    assert db.snapshot()["countries"]["A"]["resources"]["money"] == 557
+    # A removed factory earns no income; the other building losses leave it active.
+    assert db.snapshot()["countries"]["A"]["resources"]["money"] == (507 if resource == "factories" else 557)
     assert db.snapshot()["global_variables"]["move_number"] == 2
 
 

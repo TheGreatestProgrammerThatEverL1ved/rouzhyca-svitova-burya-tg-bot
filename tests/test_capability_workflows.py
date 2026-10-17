@@ -245,7 +245,8 @@ def test_strict_typed_prerequisite_rejects_equality_and_has_only_declared_effect
     assert DecisionWarService(db).select_decision(country='Alpha', number=1).status == 'saved'
     advance(db, 2)
     state = db.snapshot()
-    assert resource(db, 'Alpha', 'money') == 397 and resource(db, 'Alpha', 'factories') == 1
+    # The granted factory produces immediately: 400 - 3 + 50.
+    assert resource(db, 'Alpha', 'money') == 447 and resource(db, 'Alpha', 'factories') == 1
     facts = [f for f in state['event_facts'].values() if f['source']['kind'] == 'decision_used']
     assert {f['country'] for f in facts} == {'Alpha'}
     assert {f['payload']['resource']: f['payload']['requested_delta'] for f in facts} == {

@@ -155,6 +155,12 @@ match. Matching reads identities, not balances. Only conjunction leaves are
 separated; OR/NOT expressions retain their original eligibility gate.
 `MoveService.progress` checks the expected move and atomically resolves selections,
 production, schedules, long-war penalties, Trigger dispatch and final caps.
+All countries' immediate Control Decision effects resolve before any country's
+production. Conditions and strict payments therefore use pre-production balances.
+Production uses the resulting infrastructure and one effective-modifier snapshot
+computed after all Decisions. Scheduled effects, deferred responses and later
+Trigger effects do not receive an extra production pass. Regression coverage is
+in `tests/test_move_decision_production.py`.
 Skipped/failed paths retain their defined history/consumption behavior.
 
 ## Resolutions and human responses

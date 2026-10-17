@@ -881,8 +881,10 @@ def run_game_simulation(
         "Decision and Scheduled Effect tension accounting changed",
     )
     primary_resources = final_state["countries"][_PRIMARY_COUNTRY]["resources"]
+    # Move 1 now produces 540 from six factories after mobilization;
+    # the five-factory result was 449 with the existing float/int formula.
     _require(
-        primary_resources["money"] == 2339,
+        primary_resources["money"] == 2430,
         "Aurelia purchase, decision, production, admin, and schedule accounting changed",
     )
     _require(

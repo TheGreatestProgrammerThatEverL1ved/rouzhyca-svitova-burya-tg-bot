@@ -413,7 +413,7 @@ async def test_admin_authored_multiplier_decision_deactivation_player_and_econom
     assert DecisionWarService(db).select_decision(country="A & B", number=1).status == "saved"
     move = MoveService(db).progress(
         caps={"divisions": {"per_resource": {"steel": 1}}}, expected_move=1)
-    assert move.state["countries"]["A & B"]["resources"]["money"] == 100
+    assert move.state["countries"]["A & B"]["resources"]["money"] == 50
     assert move.state["countries"]["A & B"]["resources"]["divisions"] == 10
     db = Database(path=db.path, remote_mirror=None)
     assert db.snapshot()["spirits"][spirit["id"]]["active"] is False

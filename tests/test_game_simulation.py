@@ -12,7 +12,7 @@ from bot.domain.campaign_modifiers import normalize_campaign_modifier
 
 
 FIXTURE = Path(__file__).parent / "data" / "e2e_game_initial.json"
-EXPECTED_STATE_DIGEST = "0bfc34479abf4b0f8235835e017132c6c6894973ccb36833ce8101a8d2b71451"
+EXPECTED_STATE_DIGEST = "8748e695ed87e0cea5fdc928756d3ef467b5a185f072acb167bfdc82f79d9ce8"
 R2_ENVIRONMENT = {
     "R2_ACCOUNT_ID": "phase4-production-account",
     "R2_ACCESS_KEY_ID": "phase4-production-access-key",
@@ -103,7 +103,7 @@ def test_simulation_is_repeatable_and_preserves_fixture(tmp_path: Path) -> None:
         "war_support": 55,
     }
     assert first.stable_projection["aurelia_resources"] == {
-        "money": 2339,
+        "money": 2430,
         "happiness": 75,
         "factories": 6,
         "military_factories": 2,

@@ -82,19 +82,8 @@ def resolve_move(
     globals_map = state.setdefault("global_variables", {})
     decisions = state.setdefault("control_decisions", {})
     choices = state.setdefault("control_decision_choices", {})
-    production_modifiers = resolve_all_effective_modifiers(state)
 
-    for name, info in countries.items():
-        money, divisions, ships = calculate_production(
-            _country(info, production_modifiers.get(name, {}))
-        )
-        for resource, delta in (("money", money), ("divisions", divisions), ("ships", ships)):
-            before = int(info.get("resources", {}).get(resource, 0))
-            apply_resource_change(info, resource, delta)
-            resource_change(state, source_kind="production", source_id=f"{move}:{name}:{resource}",
-                            cause_id=f"move:{move}", country=name, resource=resource,
-                            before=before, requested_delta=delta,
-                            after=int(info.get("resources", {}).get(resource, 0)))
+    for name in countries:
         selection = choices.get(name)
         if not selection or int(selection.get("move", 0)) != move:
             continue
@@ -162,6 +151,21 @@ def resolve_move(
                 result.applied_decisions[name]["choice_pending"] = True
             if "approval_stages" in entry:
                 result.applied_decisions[name]["approval_pending"] = True
+
+    # Finish every Decision before producing: effects can change foreign
+    # infrastructure or modifier eligibility. Freeze modifiers before any income.
+    production_modifiers = resolve_all_effective_modifiers(state)
+    for name, info in countries.items():
+        money, divisions, ships = calculate_production(
+            _country(info, production_modifiers.get(name, {}))
+        )
+        for resource, delta in (("money", money), ("divisions", divisions), ("ships", ships)):
+            before = int(info.get("resources", {}).get(resource, 0))
+            apply_resource_change(info, resource, delta)
+            resource_change(state, source_kind="production", source_id=f"{move}:{name}:{resource}",
+                            cause_id=f"move:{move}", country=name, resource=resource,
+                            before=before, requested_delta=delta,
+                            after=int(info.get("resources", {}).get(resource, 0)))
 
     scheduled_result = apply_scheduled_effects(
         state, move, state.get("scheduled_campaign_effects", [])

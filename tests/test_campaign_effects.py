@@ -364,7 +364,7 @@ def test_negative_target_and_missing_target_are_skipped_without_blocking_others(
     ]
 
 
-def test_move_order_is_production_then_decision_then_effect_then_caps():
+def test_move_order_is_decision_then_production_then_effect_then_caps():
     state = _state("A")
     state["countries"]["A"]["resources"]["factories"] = 1
     state["control_decisions"] = {
@@ -372,7 +372,7 @@ def test_move_order_is_production_then_decision_then_effect_then_caps():
             {
                 "number": 1,
                 "name": "Decision",
-                "conditions": ["money == 50"],
+                "conditions": ["money == 0"],
                 "resource_changes": {"money": 10},
             }
         ]

@@ -593,7 +593,7 @@ async def test_manual_action_explanation_uses_native_language_without_changing_a
     ('Slytherin',1, {'money':1410,'influence':26}),
     ('Slytherin',2, {'money':1570,'mana':10,'influence':14,'oil':22}),
     ('Ravenclaw',1, {'money':1264,'mana':40}),
-    ('Ravenclaw',2, {'money':1214,'mana':20,'factories':5}),
+    ('Ravenclaw',2, {'money':1280,'mana':20,'factories':5}),
     ('Hufflepuff',1, {'money':1470,'mana':16,'happiness':90}),
     ('Hufflepuff',2, {'money':1320,'mana':14,'oil':36,'exempt_ships':3}),
     ('Ministry of Magic',1, {'money':1550,'influence':25,'happiness':66}),

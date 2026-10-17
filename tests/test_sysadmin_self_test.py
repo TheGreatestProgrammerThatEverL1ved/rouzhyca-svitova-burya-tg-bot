@@ -551,7 +551,7 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
         assert "15 moves" in result
         assert "124 local saves" in result
         assert "remote uploads/downloads 0/0" in result
-        assert "0bfc34479abf4b" in result
+        assert "8748e695ed87e0" in result
         assert "Modern campaign: 4 countries / 5 players" in result
         assert len(result) <= 4096
 
