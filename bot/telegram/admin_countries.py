@@ -15,6 +15,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
+from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
 from ..application import OwnershipService
@@ -37,7 +38,7 @@ from ..domain.resources import (
     regular_balance, total_military_strength, is_reserved_pool_name,
 )
 from ..domain.wars import is_reserved_country_name
-from ..presentation import describe_country
+from ..presentation import describe_country, paginate_html
 from ..resource_filters import (
     all_resource_names as _all_resource_names,
     resource_list_for_country,
@@ -2632,8 +2633,33 @@ async def _admin_disabled_resources(query, params: List[str], context, config: B
     await query.answer()
 
 
+def _countries_table_pages(title: str, sections: List[str]) -> List[str]:
+    """Keep country blocks together, splitting only blocks too large for a page."""
+    limit = 3500
+    heading = title + "\n"
+    body_limit = limit - len(heading.encode("utf-16-le")) // 2
+    if body_limit < 32:
+        # An unusually long localized heading must itself be safely paginated.
+        return paginate_html(heading + "".join(sections), limit=limit)
+
+    pages: List[str] = []
+    body = ""
+    for section in sections:
+        if len((body + section).encode("utf-16-le")) // 2 <= body_limit:
+            body += section
+            continue
+        if body:
+            pages.append(heading + body)
+        chunks = paginate_html(section, limit=body_limit)
+        pages.extend(heading + chunk for chunk in chunks[:-1])
+        body = chunks[-1]
+    if body:
+        pages.append(heading + body)
+    return pages
+
+
 async def _admin_countries_table(
-    query, config: BotConfig, db: Database, context=None
+    query, config: BotConfig, db: Database, context=None, *, page: int = 0
 ) -> None:
     snapshot = db.snapshot()
     countries = _sorted_countries(snapshot)
@@ -2664,15 +2690,6 @@ async def _admin_countries_table(
         "No countries are currently registered.",
     )
     back_label = _translate("general", "back", "⬅️ Back")
-    if not countries:
-        await query.edit_message_text(
-            empty_state,
-            reply_markup=InlineKeyboardMarkup(
-                [[InlineKeyboardButton(text=back_label, callback_data="admin:panel:back")]]
-            ),
-        )
-        return
-
     if context is not None:
         emoji_map = _resource_emojis(context)
     else:
@@ -2687,7 +2704,7 @@ async def _admin_countries_table(
     title = _translate(
         "admin_countries_table", "title", "<b>Countries overview</b>"
     )
-    lines = [title or "<b>Countries overview</b>"]
+    sections = []
     for info in countries:
         name = info.get(
             "name",
@@ -2695,7 +2712,7 @@ async def _admin_countries_table(
         )
         flag = info.get("flag", "🏳️")
         resources = info.get("resources", {})
-        lines.append(f"{flag} <b>{escape(campaign_text(name, translator))}</b>")
+        lines = [f"{escape(flag)} <b>{escape(campaign_text(name, translator))}</b>"]
         summary_parts = []
         for res in resources:
             amount = resources.get(res, 0)
@@ -2709,7 +2726,7 @@ async def _admin_countries_table(
                     )
                     amount = f"{amount + exempt} ({breakdown})"
             summary_parts.append(
-                f"{escape(format_resource_label(res, emoji_map, translator=translator))}: {amount}"
+                f"{escape(format_resource_label(res, emoji_map, translator=translator))}: {escape(str(amount))}"
             )
         lines.append(" • ".join(summary_parts))
         disabled = set(info.get("disabled_resources", []))
@@ -2746,6 +2763,7 @@ async def _admin_countries_table(
             translator,
             country_flags=war_flags,
             current_move=int(snapshot["global_variables"]["move_number"]),
+            html_escape=True,
         )
         if active_wars:
             lines.append(
@@ -2756,14 +2774,29 @@ async def _admin_countries_table(
                     wars="; ".join(active_wars),
                 )
             )
-    text = "\n".join(lines)
-    await query.edit_message_text(
-        text,
-        parse_mode=ParseMode.HTML,
-        reply_markup=InlineKeyboardMarkup(
-            [[InlineKeyboardButton(text=back_label, callback_data="admin:panel:back")]]
-        ),
+        sections.append("\n".join(lines) + "\n")
+    pages = (
+        _countries_table_pages(title or "<b>Countries overview</b>", sections)
+        if countries else paginate_html(escape(empty_state))
     )
+    page = max(0, min(page, len(pages) - 1))
+    try:
+        await query.edit_message_text(
+            pages[page],
+            parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    _build_pagination_row(
+                        "admin:countries_table", page, len(pages), translate=translator,
+                    ),
+                    [InlineKeyboardButton(text=back_label, callback_data="admin:panel:back")],
+                ]
+            ),
+        )
+    except BadRequest as exc:
+        # Repeated clicks or clamped stale indices may select the current page.
+        if "message is not modified" not in str(exc).lower():
+            raise
 
 
 async def _admin_check_country(query, params: List[str], context, config: BotConfig, db: Database) -> None:
