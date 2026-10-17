@@ -1186,7 +1186,8 @@
     "self_test_running": "🧪 Self-test is running. The bot remains available.",
     "self_test_timeout": "⏱️ The self-test did not finish within {timeout_seconds} seconds. Its isolated worker may still be finishing; another self-test cannot start until it stops.",
     "self_test_move_timings": "mean {mean_ms} ms; max {max_ms} ms",
-    "self_test_modern": "Modern campaign: {countries} countries / {players} players; {checkpoints} checkpoints. Operations: {triggers} Trigger occurrences, {resolutions} Resolutions, {trades} trades."
+    "self_test_modern": "Modern campaign: {countries} countries / {players} players; {checkpoints} checkpoints. Operations: {triggers} Trigger occurrences, {resolutions} Resolutions, {trades} trades.",
+    "awaiting_decisions": "⏳ Awaiting Decisions"
   },
   "sysadmin_roles": {
     "admin_label": "Admin role",
@@ -1458,7 +1459,10 @@
     "action_country_approval": "Approval required from {responder}.",
     "action_admin_approval": "{responder} approval is required.",
     "action_fallback": "SysAdmin must respond because this country has no controllers.",
-    "action_open": "Open and respond"
+    "action_open": "Open and respond",
+    "inbox_stage": "{kind} · stage {current}/{total}",
+    "action_available": "Available now",
+    "action_later": "Available from move {move}"
   },
   "spirits": {
     "heading": "<b>National Spirits</b>",

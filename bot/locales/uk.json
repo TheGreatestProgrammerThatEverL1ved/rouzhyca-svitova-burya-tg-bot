@@ -1186,7 +1186,8 @@
     "self_test_running": "🧪 Самоперевірка виконується. Бот залишається доступним.",
     "self_test_timeout": "⏱️ Самоперевірка не завершилася за {timeout_seconds} с. Її ізольований робочий процес може ще виконуватися; нову самоперевірку не можна запустити до його завершення.",
     "self_test_move_timings": "середній {mean_ms} мс; максимум {max_ms} мс",
-    "self_test_modern": "Сучасна кампанія: {countries} країн / {players} гравців; {checkpoints} перевірок. Операції: {triggers} спрацьовувань тригерів, {resolutions} запитів вибору/погодження, {trades} угод."
+    "self_test_modern": "Сучасна кампанія: {countries} країн / {players} гравців; {checkpoints} перевірок. Операції: {triggers} спрацьовувань тригерів, {resolutions} запитів вибору/погодження, {trades} угод.",
+    "awaiting_decisions": "⏳ Очікують рішення"
   },
   "sysadmin_roles": {
     "admin_label": "Роль адміна",
@@ -1458,7 +1459,10 @@
     "action_country_approval": "Потрібне погодження: {responder}.",
     "action_admin_approval": "Потрібне погодження: {responder}.",
     "action_fallback": "Відповідає SysAdmin, оскільки країна не має гравців.",
-    "action_open": "Відкрити та відповісти"
+    "action_open": "Відкрити та відповісти",
+    "inbox_stage": "{kind} · етап {current}/{total}",
+    "action_available": "Доступно зараз",
+    "action_later": "Доступно з ходу {move}"
   },
   "spirits": {
     "heading": "<b>Національні духи</b>",

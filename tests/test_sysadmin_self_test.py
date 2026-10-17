@@ -551,7 +551,8 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
         assert "15 moves" in result
         assert "124 local saves" in result
         assert "remote uploads/downloads 0/0" in result
-        assert "8748e695ed87e0" in result
+        # The full-happiness factory rule changes the diagnostic campaign state.
+        assert "d5e7684127255a" in result
         assert "Modern campaign: 4 countries / 5 players" in result
         assert len(result) <= 4096
 
@@ -665,5 +666,7 @@ async def test_performance_result_refreshes_mode_and_language_after_switch(tmp_p
     await _await_controlled_task(context.application.created_tasks[-1])
     translate = context.application.bot_data["i18n"].get_translator("uk")
     assert query.edit_message_text.await_args.args[0] == sysadmin_self_test._pass_message(_report(), translate)
-    first = query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard[0][0]
-    assert first.text == translate("test_mode", "status_on")
+    rows = query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
+    mode_button = next(button for row in rows for button in row
+                       if button.callback_data == "sysadmin:test_mode")
+    assert mode_button.text == translate("test_mode", "status_on")

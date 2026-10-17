@@ -5,8 +5,10 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 from .state_changes import (
+    condition_key,
     conditions_pass,
     match_country,
+    parse_condition_comparison,
 )
 
 
@@ -185,6 +187,48 @@ def _static_base(modifiers: Mapping[str, Any], key: str) -> float:
     return base if math.isfinite(base) else 1.0
 
 
+def _full_happiness_condition(condition: str | Mapping[str, Any], country: str) -> bool:
+    """Recognize a standalone full-happiness guard, never a compound extra rule."""
+    if isinstance(condition, Mapping):
+        if set(condition) in ({"all"}, {"any"}):
+            children = next(iter(condition.values()))
+            return bool(children) and all(_full_happiness_condition(child, country) for child in children)
+        comparison = condition.get("compare", {})
+        left, op, right = (comparison.get(key) for key in ("left", "op", "right"))
+        if isinstance(left, Mapping) and set(left) == {"number"}:
+            left, right = right, left
+            op = {"<=": ">=", "<": ">", "==": "=="}.get(op)
+        if not isinstance(left, Mapping) or set(left) != {"resource"}:
+            return False
+        resource = left["resource"]
+        target = resource.get("country")
+        local = target == "acting" or (isinstance(target, Mapping)
+                                      and str(target.get("fixed", "")).casefold() == country.casefold())
+        if resource.get("name") != "happiness" or not local:
+            return False
+        value = right.get("number") if isinstance(right, Mapping) and set(right) == {"number"} else None
+    else:
+        comparison = parse_condition_comparison(condition)
+        if not comparison:
+            return False
+        left, op, right = comparison
+        try:
+            value = float(right)
+        except ValueError:
+            try:
+                value = float(left)
+            except ValueError:
+                return False
+            left, op = right, {"<=": ">=", "<": ">", "==": "=="}.get(op)
+        if "." in left:
+            target, left = left.rsplit(".", 1)
+            if target.strip().casefold() != country.casefold():
+                return False
+        if condition_key(left.strip()) != "happiness":
+            return False
+    return (op in {"==", ">="} and value == 100) or (op == ">" and value == 99)
+
+
 def resolve_effective_modifiers(
     state: Mapping[str, Any],
     country: str,
@@ -222,6 +266,7 @@ def _resolve_effective_modifiers_from_models(
     static_modifiers: Mapping[str, Any],
     modifiers: list[CampaignModifier],
     prepared_targets: Optional[Mapping[str, Optional[frozenset[Any]]]] = None,
+    *, for_production: bool = False,
 ) -> dict[str, float]:
     applicable: list[CampaignModifier] = []
     effective = {
@@ -244,6 +289,14 @@ def _resolve_effective_modifiers_from_models(
             continue
         applicable.append(modifier)
     for modifier in sorted(applicable, key=lambda item: item.id):
+        # calculate_production supplies the core x2. Equivalent configured x2
+        # rules represent that same bonus; retain every other multiplier.
+        if (for_production and modifier.modifier_key == "factory_production"
+                and modifier.multiplier == 2 and modifier.conditions
+                and state["countries"][resolved_country].get("resources", {}).get("happiness") == 100
+                and all(_full_happiness_condition(condition, resolved_country)
+                        for condition in modifier.conditions)):
+            continue
         effective[modifier.modifier_key] *= modifier.multiplier
     from .spirits import SpiritError, spirit_from_state
     spirits = state.get("spirits", {})
@@ -260,8 +313,9 @@ def _resolve_effective_modifiers_from_models(
 
 
 def resolve_all_effective_modifiers(
-    state: Mapping[str, Any], definitions: Any = None
+    state: Mapping[str, Any], definitions: Any = None, *, for_production: bool = False,
 ) -> dict[str, dict[str, float]]:
+    """Resolve configured factors; production excludes copies of the core happiness bonus."""
     countries = state.get("countries", {})
     if not isinstance(countries, Mapping):
         return {}
@@ -286,6 +340,7 @@ def resolve_all_effective_modifiers(
             info.get("modifiers", {}) if isinstance(info, Mapping) else {},
             modifiers,
             prepared_targets,
+            for_production=for_production,
         )
         for country, info in countries.items()
     }

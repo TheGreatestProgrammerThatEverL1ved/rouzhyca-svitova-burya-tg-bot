@@ -767,7 +767,9 @@ def run_current_campaign(initial: Mapping[str, Any], path: Path) -> dict[str, An
     select("Faron", 1)
     advance()
     _require(
-        balance("Cyrene", "money") - before_money == 122,
+        # Full happiness doubles the Spirit-adjusted 120 factory income;
+        # scheduled aid remains an independent +2.
+        balance("Cyrene", "money") - before_money == 242,
         "Modern Spirit production/scheduled aid",
     )
     _require(
@@ -811,7 +813,7 @@ def run_current_campaign(initial: Mapping[str, Any], path: Path) -> dict[str, An
     before_money = balance("Cyrene", "money")
     advance()
     _require(
-        balance("Cyrene", "money") - before_money == 120,
+        balance("Cyrene", "money") - before_money == 240,
         "Disabled schedule still paid aid",
     )
     _require(
@@ -828,7 +830,7 @@ def run_current_campaign(initial: Mapping[str, Any], path: Path) -> dict[str, An
     before_money = balance("Cyrene", "money")
     advance()
     _require(
-        balance("Cyrene", "money") - before_money == 122,
+        balance("Cyrene", "money") - before_money == 242,
         "Reactivated schedule did not pay aid",
     )
     signal("delayed", 2)

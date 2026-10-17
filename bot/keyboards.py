@@ -522,6 +522,10 @@ def sysadmin_panel_keyboard(
     return InlineKeyboardMarkup(
         [
             [InlineKeyboardButton(
+                text=_resolve_text(translate, "sysadmin_panel", "awaiting_decisions", "⏳ Awaiting Decisions"),
+                callback_data="r:i",
+            )],
+            [InlineKeyboardButton(
                 text=_resolve_text(translate, "test_mode", "status_on" if test_mode else "status_off",
                                    "🧪 Test mode: ON" if test_mode else "🧪 Test mode: OFF"),
                 callback_data="sysadmin:test_mode",
@@ -630,10 +634,6 @@ def sysadmin_panel_keyboard(
                     callback_data="sysadmin:app_logs",
                 ),
             ],
-            [InlineKeyboardButton(
-                text=_resolve_text(translate, "resolution", "fallback_button", "🔀 Pending player choices"),
-                callback_data="r:i",
-            )],
             [
                 InlineKeyboardButton(
                     text=_resolve_text(translate, "general", "back", "⬅️ Back"),

@@ -30,6 +30,31 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Campaign presentation | Semantic effects grouped by flagged/localized recipient and localized resources/globals; deferred consumed Decisions publish description and option labels without effects; terminal Decision resolutions (including Decision-sourced Triggers) publish only the chosen path and actual applied receipts to every player; ordinary Decisions retain public semantic effects; private responder detail retains effects and has safe HTML page navigation; Decisions/Spirits mark optional EN/UK manual instructions with 🟡; country view shows only nonneutral effective base × Spirit × Conditional modifiers |
 | EN/UK | Player, Admin, SysAdmin and Help localization, individual language choice and persisted defaults/overrides; callback/placeholder/size contracts |
 
+Factory income is `int(enabled_factories × 50 × effective_factory_production ×
+happiness_factor)`, with `happiness_factor = 2` only at exactly 100 happiness,
+otherwise 1. Every immediate Decision finishes before the shared production
+snapshot. Static/legacy `income_multiplier`, active Spirit and distinct campaign
+modifiers multiply normally; `factory_production` takes precedence over the legacy
+alias. The legacy `rules.double_money_on_full_happiness` record stays inert.
+
+For production only, enabled applicable configured ×2 factory modifiers guarded
+solely by the acting country's full happiness represent the same core bonus and
+are omitted from the configured product, even if several copies exist. Recognized
+guards are `happiness == 100`, `happiness >= 100`, `happiness > 99`, reversed
+comparisons, country-qualified equivalents and structured comparisons (including
+AND/OR wrappers of those same guards). Additional predicates, other countries'
+happiness, other multipliers and unconditional/Spirit productivity remain distinct
+and multiply with the core bonus. Definitions are preserved; no live migration or
+bootstrap is required. E.g. a separate ×1.5 productivity factor yields 150 per
+factory at 100 happiness; the USA's ×2 Spirit yields 200. Resource caps still apply.
+These semantics apply to existing initialized campaigns after code deployment.
+
+SysAdmin's first panel button **⏳ Awaiting Decisions / ⏳ Очікують рішення** opens
+the existing `r:i` inbox, including future requests. Each entry identifies the
+country, Decision, stage and whether it can be answered now. One current SysAdmin
+may resolve an Admin Approval without controlling its source country; regular
+Admins have no such authority. Effects remain deferred until terminal success.
+
 Backup-required database deletion and validated R2 restore preserve recovery
 safety; see [OPERATIONS](OPERATIONS.md).
 

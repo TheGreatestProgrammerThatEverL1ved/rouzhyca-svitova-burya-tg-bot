@@ -154,7 +154,7 @@ def resolve_move(
 
     # Finish every Decision before producing: effects can change foreign
     # infrastructure or modifier eligibility. Freeze modifiers before any income.
-    production_modifiers = resolve_all_effective_modifiers(state)
+    production_modifiers = resolve_all_effective_modifiers(state, for_production=True)
     for name, info in countries.items():
         money, divisions, ships = calculate_production(
             _country(info, production_modifiers.get(name, {}))

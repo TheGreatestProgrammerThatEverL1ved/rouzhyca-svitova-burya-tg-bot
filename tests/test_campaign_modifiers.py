@@ -317,7 +317,8 @@ def test_database_reload_drops_malformed_and_duplicate_campaign_modifiers(tmp_pa
 @pytest.mark.parametrize(
     ("modifier_key", "resource", "building", "expected"),
     [
-        ("factory_production", "money", "factories", 100),
+        # The configured x2 and the core full-happiness x2 are independent.
+        ("factory_production", "money", "factories", 200),
         (
             "military_factory_production",
             "divisions",
@@ -366,8 +367,9 @@ def test_production_conditions_use_one_pre_production_snapshot() -> None:
 
     result = resolve_move(state, caps={})
 
-    assert result.state["countries"]["A"]["resources"]["money"] == 100
-    assert result.state["countries"]["B"]["resources"]["money"] == 50
+    # Both have 100 happiness; B still cannot see A's new production income.
+    assert result.state["countries"]["A"]["resources"]["money"] == 200
+    assert result.state["countries"]["B"]["resources"]["money"] == 100
 
 
 @pytest.mark.parametrize(

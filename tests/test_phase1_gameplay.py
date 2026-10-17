@@ -291,7 +291,9 @@ async def test_move_ignores_legacy_campaign_fields_and_keeps_core_order(
 
     assert save.call_count == 1
     snapshot = database.snapshot()
-    assert snapshot["countries"]["A"]["resources"]["money"] == 60
+    # Core full-happiness income is 100 + immediate 10, capped at 70;
+    # the preserved legacy rule/passive records still execute no effects.
+    assert snapshot["countries"]["A"]["resources"]["money"] == 70
     assert snapshot["global_variables"]["tension"] == 2
     assert snapshot["global_variables"]["move_number"] == 2
     assert snapshot["control_decision_choices"] == {}

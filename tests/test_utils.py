@@ -59,7 +59,8 @@ def test_build_country_and_calculate_production() -> None:
     assert country.extra_resources == {"uranium": 3}
     assert country.disabled_resources == ["oil"]
 
-    assert utils_module.calculate_production(country) == (120, 30, 8)
+    # Full happiness doubles only factory money, including its x1.2 modifier.
+    assert utils_module.calculate_production(country) == (240, 30, 8)
 
 
 def test_legacy_income_multiplier_still_affects_factory_production() -> None:

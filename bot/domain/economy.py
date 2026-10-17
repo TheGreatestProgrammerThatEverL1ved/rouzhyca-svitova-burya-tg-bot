@@ -20,6 +20,8 @@ def calculate_production(country: CountryState) -> tuple[int, int, int]:
     production_multiplier = country.modifiers.get(
         "factory_production", country.modifiers.get("income_multiplier", 1.0)
     )
+    if country.resources.get("happiness", 0) == 100:
+        production_multiplier *= 2
     factories = 0 if "factories" in disabled else country.resources.get("factories", 0)
     money = float(factories * 50 * production_multiplier)
     military = 0 if "military_factories" in disabled else country.resources.get("military_factories", 0)

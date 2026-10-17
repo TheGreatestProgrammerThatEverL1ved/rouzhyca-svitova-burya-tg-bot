@@ -12,7 +12,8 @@ from bot.domain.campaign_modifiers import normalize_campaign_modifier
 
 
 FIXTURE = Path(__file__).parent / "data" / "e2e_game_initial.json"
-EXPECTED_STATE_DIGEST = "8748e695ed87e0cea5fdc928756d3ef467b5a185f072acb167bfdc82f79d9ce8"
+# Full happiness doubles Cyrene's factory income; all other invariants remain.
+EXPECTED_STATE_DIGEST = "d5e7684127255a4e407d3b113d3862916be0a5471fcaeb2a8391f76d0b58ef05"
 R2_ENVIRONMENT = {
     "R2_ACCOUNT_ID": "phase4-production-account",
     "R2_ACCESS_KEY_ID": "phase4-production-access-key",

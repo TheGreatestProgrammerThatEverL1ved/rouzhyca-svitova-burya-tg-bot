@@ -84,14 +84,24 @@ async def show_inbox(query, context, config: BotConfig, db: Database,
     views.sort(key=lambda view: (view["available_move"], view["source"]["country"], view["id"]))
     pages = max(1, (len(views) + 7) // 8)
     page = max(0, min(page, pages - 1))
+    context.user_data["resolution_inbox_page"] = page
     snapshot = db.snapshot()
     lines = [translate("resolution", "inbox_heading", default="<b>Pending resolutions</b>")]
     rows = []
     for view in views[page * 8:(page + 1) * 8]:
         target_country = view["stage"]["scope"].get("country")
         target = country_label(target_country, snapshot, translate) if target_country else translate("resolution", "sysadmin", default="SysAdmin")
-        label = f"{country_label(view['source']['country'], snapshot, translate)}: {campaign_text(view['title'], translate)} → {target}"
-        lines.append(f"• {escape(label)} — {translate('resolution', 'available_move', default='available move {move}', move=view['available_move'])}")
+        decision = view["decision"]
+        title = campaign_text(view["title"], translate)
+        if decision:
+            origin = f"#{decision['number']} {campaign_text(decision['name'], translate)}"
+            title = origin if view["source"]["kind"] == "control_decision" else f"{origin} · {title}"
+        label = f"{country_label(view['source']['country'], snapshot, translate)}: {title} → {target}"
+        stage = translate("resolution", "inbox_stage", kind=translate("resolution", view["stage"]["kind"]),
+                          current=len(view["responses"]) + 1, total=len(view["stages"]))
+        availability = translate("resolution", "action_available" if view["available"] else "action_later",
+                                 move=view["available_move"])
+        lines.append(f"• {escape(label)}\n{escape(stage)} · {escape(availability)}")
         rows.append([InlineKeyboardButton(text=label[:60], callback_data=f"r:v:{view['id']}")])
     if not views:
         lines.append(translate("resolution", "inbox_empty", default="No pending resolutions for you."))
@@ -107,7 +117,8 @@ async def show_inbox(query, context, config: BotConfig, db: Database,
                 callback_data=f"r:i:{page + 1}"))
         rows.append(navigation)
     rows.append([InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
-                                      callback_data="menu:main")])
+                                      callback_data=("sysadmin:panel" if actor_id in role_ids_from_state(
+                                          "sysadmin", config, snapshot) else "menu:main"))])
     await edit_html_pages(query, context, "\n".join(lines), reply_markup=InlineKeyboardMarkup(rows))
 
 
@@ -247,8 +258,9 @@ async def show_detail(query, context, config: BotConfig, db: Database,
                                               translate, emojis, outcomes=True))
         else:
             lines.append(translate("resolution", "no_effects", default="No numeric effects."))
+    inbox_page = context.user_data.get("resolution_inbox_page", 0)
     rows.append([InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
-                                      callback_data="r:i")])
+                                      callback_data=f"r:i:{inbox_page}" if inbox_page else "r:i")])
     if view["target_slots"]:
         rows.insert(-1, [InlineKeyboardButton(
             text=translate("admin_help", "button", default="❓ Help"),
