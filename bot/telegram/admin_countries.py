@@ -2694,13 +2694,6 @@ async def _admin_countries_table(
         emoji_map = _resource_emojis(context)
     else:
         emoji_map = dict(config.resource_emojis)
-    wars = snapshot.get("wars", {})
-    war_flags = {
-        name: info.get("flag", "🏳️")
-        for name, info in snapshot.get("countries", {}).items()
-        if isinstance(info, dict)
-    }
-
     title = _translate(
         "admin_countries_table", "title", "<b>Countries overview</b>"
     )
@@ -2755,23 +2748,6 @@ async def _admin_countries_table(
                     "disabled_label",
                     "Disabled: {resources}",
                     resources=disabled_text,
-                )
-            )
-        active_wars = _format_war_lines(
-            [entry for entry in wars.values() if entry.get("ended_at") is None],
-            name,
-            translator,
-            country_flags=war_flags,
-            current_move=int(snapshot["global_variables"]["move_number"]),
-            html_escape=True,
-        )
-        if active_wars:
-            lines.append(
-                _translate(
-                    "admin_countries_table",
-                    "wars_label",
-                    "Wars: {wars}",
-                    wars="; ".join(active_wars),
                 )
             )
         sections.append("\n".join(lines) + "\n")
@@ -2909,6 +2885,8 @@ async def _admin_check_country(query, params: List[str], context, config: BotCon
                     if isinstance(info, dict)
                 },
                 current_move=int(snapshot["global_variables"]["move_number"]),
+                include_timestamps=True,
+                html_escape=True,
             )
             if war_lines:
                 wars_heading = admin_translate(

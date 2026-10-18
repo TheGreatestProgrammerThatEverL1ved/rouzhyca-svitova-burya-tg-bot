@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from telegram.constants import ParseMode
+from telegram.error import BadRequest
 
 from ..application import CountryService
 from ..config import BotConfig
@@ -273,21 +274,21 @@ async def show_country_view(
         translator=translate,
         visible_spirits=visible_spirits,
     )
-    war_lines = _format_war_lines(
-        snapshot.get("wars", {}).values(),
-        country_name,
-        translate,
-        country_flags={
-            name: info.get("flag", "🏳️")
-            for name, info in snapshot.get("countries", {}).items()
-            if isinstance(info, dict)
-        },
-        current_move=int(snapshot["global_variables"]["move_number"]),
-    )
-    if war_lines:
-        war_heading = translate(
-            "country_view", "wars_heading", default="⚔️ War status"
-        )
+    # The country overview shows opponents only; full war details are in My Wars.
+    opponents = set()
+    for war in snapshot.get("wars", {}).values():
+        if not isinstance(war, dict) or war.get("ended_at") is not None:
+            continue
+        participants = war.get("countries", [])
+        if len(participants) != 2 or country_name not in participants:
+            continue
+        opponents.add(participants[0] if participants[1] == country_name else participants[1])
+    if opponents:
+        war_heading = translate("country_view", "wars_heading", default="⚔️ War status")
+        war_lines = []
+        for opponent in sorted(opponents, key=str.casefold):
+            flag = snapshot.get("countries", {}).get(opponent, {}).get("flag", "🏳️")
+            war_lines.append(f"• {escape(str(flag))} {escape(campaign_text(opponent, translate))}")
         text = f"{text}\n\n{war_heading}\n" + "\n".join(war_lines)
     pages = paginate_html(text)
     page = max(0, min(page, len(pages) - 1))
@@ -329,6 +330,67 @@ async def show_country_view(
     )
 
 
+async def _show_my_wars(query, context, db: Database, country_name: str, token: str, page: int) -> None:
+    """Read-only, session-bound war history for the selected player country."""
+    snapshot = db.snapshot()
+    translate = _get_translator(context, query.from_user.id)
+    wars = [
+        entry for entry in snapshot.get("wars", {}).values()
+        if isinstance(entry, dict) and country_name in entry.get("countries", [])
+    ]
+    wars.sort(key=lambda item: (
+        item.get("ended_at") is not None,
+        -(item.get("started_move") or 0),
+        str(item.get("id") or ""),
+    ))
+    war_lines = _format_war_lines(
+        wars, country_name, translate,
+        country_flags={
+            name: entry.get("flag", "🏳️")
+            for name, entry in snapshot.get("countries", {}).items()
+            if isinstance(entry, dict)
+        },
+        current_move=int(snapshot["global_variables"]["move_number"]),
+        html_escape=True,
+    )
+    title = escape(translate("country_view", "my_wars_title", default="My Wars"))
+    empty = escape(translate("country_view", "no_wars", default="No wars recorded for this country."))
+    body = f"<b>{title}</b>\n\n" + ("\n".join(war_lines) if war_lines else empty)
+    pages = paginate_html(body)
+    page = max(0, min(page, len(pages) - 1))
+    rows = []
+    if len(pages) > 1:
+        nav = []
+        if page:
+            nav.append(InlineKeyboardButton(
+                translate("admin_list_navigation", "prev", default="⬅️ Prev"),
+                callback_data=f"country:{token}:wars:{page - 1}",
+            ))
+        nav.append(InlineKeyboardButton(
+            translate("admin_list_navigation", "page_indicator", default="{current}/{total}",
+                      current=page + 1, total=len(pages)),
+            callback_data=f"country:{token}:wars_info",
+        ))
+        if page + 1 < len(pages):
+            nav.append(InlineKeyboardButton(
+                translate("admin_list_navigation", "next", default="Next ➡️"),
+                callback_data=f"country:{token}:wars:{page + 1}",
+            ))
+        rows.append(nav)
+    rows.append([InlineKeyboardButton(
+        translate("country_view", "back_button", default="⬅️ Back"),
+        callback_data=f"country:{token}:wars_back",
+    )])
+    try:
+        await query.edit_message_text(
+            pages[page], parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(rows),
+        )
+    except BadRequest as exc:
+        # Stale or repeated page clicks may point to the already-open page.
+        if "message is not modified" not in str(exc).lower():
+            raise
+
+
 def _build_country_view_keyboard(
     config: BotConfig,
     country: Country,
@@ -366,6 +428,11 @@ def _build_country_view_keyboard(
         rows.append([InlineKeyboardButton(
             text=translate("country_view", "spirits_button", default="✨ National Spirits"),
             callback_data=f"country:{flow_token}:spirits:0",
+        )])
+    if flow_token:
+        rows.append([InlineKeyboardButton(
+            text=translate("country_view", "my_wars_button", default="⚔️ My Wars"),
+            callback_data=f"country:{flow_token}:wars:0",
         )])
     for resource in PURCHASABLE_BUILDINGS:
         if resource in disabled_resources:
@@ -535,6 +602,19 @@ async def handle_country_actions(
             db,
             record_history=False,
         )
+        return
+    if action == "wars" and len(args) == 1:
+        try:
+            war_page = int(args[0])
+        except ValueError:
+            await _stale_country(query, context)
+            return
+        await _show_my_wars(query, context, db, country_name, token, page=war_page)
+        return
+    if action == "wars_info" and not args:
+        return
+    if action == "wars_back" and not args:
+        await show_country_view(query, context, config, db, country_name=country_name)
         return
     if action == "spirits_back":
         await show_country_view(query, context, config, db, country_name=country_name)
