@@ -86,8 +86,9 @@ def test_callback_data_expression_inventory():
     # Includes public country selectors, shared Spirit callbacks and the separate
     # Deal quantity Cancel/return routes covered by test_deal_quantity_cancel.
     # Resolution Back now retains its inbox page and returns SysAdmins to their panel.
-    assert len(expressions) == 386
-    assert fingerprint == "d82a77b5b0f56c6e68b9c9e50fccc7065ed1dde3573d96004288132b5cbbd3b2"
+    # Empty and populated Countries Tables share one unchanged Admin-panel Back.
+    assert len(expressions) == 385
+    assert fingerprint == "aff4c2d9c0668ab02a0f1155f2b11fcfad2372d777901d1f3daefd9bbc68723d"
 
 
 def test_domain_and_application_remain_telegram_independent():

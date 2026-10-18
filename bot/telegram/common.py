@@ -184,6 +184,7 @@ def format_war_lines(
     *,
     country_flags: Optional[Dict[str, str]] = None,
     current_move: int | None = None,
+    html_escape: bool = False,
 ) -> List[str]:
     lines: List[str] = []
     for entry in wars:
@@ -193,7 +194,8 @@ def format_war_lines(
         opponent = countries[0] if countries[1] == country_name else countries[1]
         flag = country_flags.get(opponent, "🏳️") if country_flags else "🏳️"
         opponent_label = f"{flag} {campaign_text(opponent, translator)}".strip()
-        identifier = f"{escape(str(entry['id']))} · " if entry.get("id") else ""
+        war_id = str(entry.get("id") or "")
+        identifier = f"{war_id if html_escape else escape(war_id)} · " if war_id else ""
         started_at = _format_timestamp(entry.get("started_at"))
         ended_at = _format_timestamp(entry.get("ended_at"))
         timing = format_war_timing(entry, current_move, translator)
@@ -238,7 +240,7 @@ def format_war_lines(
                 f"⚔️ {identifier}{versus} {opponent_label} "
                 f"({status}{f', {start_text}' if start_text else ''}{f', {timing}' if timing else ''})"
             )
-    return lines
+    return [escape(line) for line in lines] if html_escape else lines
 
 
 def format_war_status_lines(

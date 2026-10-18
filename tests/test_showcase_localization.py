@@ -322,6 +322,13 @@ async def test_admin_definition_country_views_and_dormant_spirit(tmp_path, langu
                 await _route(context, query, next(c for c in _callbacks(query) if ':countries' in c))
     rendered.clear()
     await _route(context, query, 'admin:countries_table')
+    while True:
+        forward = next((button.callback_data for row in query.edit_message_text.await_args.kwargs[
+            'reply_markup'].inline_keyboard for button in row
+            if button.text == get_translator(context, 91)('admin_list_navigation', 'next')), None)
+        if forward is None:
+            break
+        await _route(context, query, forward)
     text = _assert_language(rendered, language, seed)
     for faction in FACTIONS:
         assert seed['locale_overrides'][language]['countries'][faction] in text

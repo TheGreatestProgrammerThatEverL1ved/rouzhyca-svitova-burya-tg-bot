@@ -241,7 +241,13 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         return
 
     if command == "countries_table":
-        await _admin_countries_table(query, config, db, context)
+        page = 0
+        if len(parts) == 3 and parts[1] == "page":
+            try:
+                page = int(parts[2])
+            except ValueError:
+                pass
+        await _admin_countries_table(query, config, db, context, page=page)
         return
 
     if command == "check_country":
