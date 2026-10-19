@@ -1,5 +1,7 @@
 # Remaining UX work
 
+**Postgame scheduling:** These ideas are retained as lower-priority items UX-01–UX-13 in the [current post-game backlog](POSTGAME_BACKLOG.md), alongside player-reported issues. Audit current code before assuming any item still needs implementation. The historic 1910 automatable-feature wishlist is not active.
+
 These are unimplemented usability improvements, to be scoped and authorized as
 separate work. Evidence is current handlers, keyboards and Help; this is not a
 record of completed tasks. Preserve gameplay, permissions, recipients and schemas.
