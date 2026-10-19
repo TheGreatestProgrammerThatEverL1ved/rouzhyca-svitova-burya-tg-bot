@@ -69,7 +69,9 @@ live active/inactive status, full paginated rules and separate manual instructio
 It shares the private Spirit renderer but uses separate actor/message/database-bound
 callbacks; resources, Decisions, trades, controllers and pending work remain private.
 
-## Deferred
+## Historical 1910-only deferred work — parked, not an active backlog
+
+The completed 1910 game no longer requires these proposed Step: Last automations. The next campaign's rules are unknown, so **do not schedule or implement them** without new authorization. Retain these notes only as historical/manual context. The active task list is [POSTGAME_BACKLOG](POSTGAME_BACKLOG.md).
 
 - Russia **Колос на глиняних ногах**: generic max-two construction purchases per
   move remains manual until **Step: Last**; it is not a Deals limit.
