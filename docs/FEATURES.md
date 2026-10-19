@@ -23,7 +23,7 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Counter sources | Requested/applied positive resource gains with source/pool filters and per-move accumulation; cumulative actual construction and committed-trade counts; threshold repeats/once and durable cutovers |
 | Scheduled Effects | Inclusive start/end/every schedule, country one/selected/all or global scope, conditions and effects; create/edit/toggle/delete and inline input examples |
 | Conditional Modifiers | Live condition-based multiplication of eight production/cap/cost capabilities; separate from editable base modifiers; create/edit/toggle/delete |
-| Wars | Admin start/end, stable occurrence identity and move age, peace integration; automatic flat country happiness penalty from active move 4, without overlapping-war stacking |
+| Wars | Admin start/end, stable occurrence identity and move age, peace integration; player Country view shows only active opponents, with a session-bound paginated My Wars history showing move-based details, while Admin war views retain timestamps; automatic flat country happiness penalty from active move 4, without overlapping-war stacking |
 | WT / World War | Numeric tension, once-only threshold receipts and current-WT construction inflation; separately editable Admin 0/1 World War flag and manual political-rule guidance |
 | Campaign bootstrap | Validated complete fresh-state installation with atomic dataset receipt, existing-campaign refusal and no resurrection of deleted/edited definitions |
 | Diagnostics | Deterministic whole-system CLI and confirmed isolated SysAdmin Test Performance worker, same core/digest, timings/counts and remote activity checks |

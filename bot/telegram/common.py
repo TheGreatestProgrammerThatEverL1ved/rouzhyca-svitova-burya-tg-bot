@@ -185,7 +185,9 @@ def format_war_lines(
     country_flags: Optional[Dict[str, str]] = None,
     current_move: int | None = None,
     html_escape: bool = False,
+    include_timestamps: bool = False,
 ) -> List[str]:
+    """Format player-facing wars by move; admins may opt into clock timestamps."""
     lines: List[str] = []
     for entry in wars:
         countries = entry.get("countries", [])
@@ -194,51 +196,59 @@ def format_war_lines(
         opponent = countries[0] if countries[1] == country_name else countries[1]
         flag = country_flags.get(opponent, "🏳️") if country_flags else "🏳️"
         opponent_label = f"{flag} {campaign_text(opponent, translator)}".strip()
-        war_id = str(entry.get("id") or "")
-        identifier = f"{war_id if html_escape else escape(war_id)} · " if war_id else ""
-        started_at = _format_timestamp(entry.get("started_at"))
-        ended_at = _format_timestamp(entry.get("ended_at"))
+        war_key = str(entry.get("id") or "")
+        identifier = f"{war_key if html_escape else escape(war_key)} · " if war_key else ""
+        ended = entry.get("ended_at") is not None
         timing = format_war_timing(entry, current_move, translator)
         status = (
-            translator("wars", "status_active", default="Active")
-            if translator
-            else "Active"
+            translator("wars", "status_ended" if ended else "status_active",
+                       default="Ended" if ended else "Active")
+            if translator else ("Ended" if ended else "Active")
         )
         versus = translator("wars", "versus", default="vs") if translator else "vs"
-        if ended_at:
-            status = (
-                translator("wars", "status_ended", default="Ended")
-                if translator
-                else "Ended"
+
+        if include_timestamps:
+            started_at = _format_timestamp(entry.get("started_at"))
+            ended_at = _format_timestamp(entry.get("ended_at"))
+            start_text = (
+                translator("wars", "started", default="started {date}", date=started_at)
+                if translator and started_at
+                else (f"started {started_at}" if started_at else "")
             )
-        start_text = (
-            translator("wars", "started", default="started {date}", date=started_at)
-            if translator and started_at
-            else (f"started {started_at}" if started_at else "")
-        )
-        end_reason = entry.get("end_reason")
-        reason_text = (
-            translator("wars", "end_reason", default="Reason: {reason}", reason=end_reason)
-            if translator and end_reason
-            else (f"Reason: {end_reason}" if end_reason else "")
-        )
-        if ended_at:
             end_text = (
                 translator("wars", "ended", default="ended {date}", date=ended_at)
-                if translator
-                else f"ended {ended_at}"
+                if translator and ended_at
+                else (f"ended {ended_at}" if ended_at else "")
             )
-            meta = ", ".join(
-                part for part in (start_text, end_text, reason_text) if part
-            )
+        else:
+            started_move = entry.get("started_move")
+            ended_move = entry.get("ended_move")
+            start_text = (
+                translator("wars", "started_move", default="started move {move}",
+                           move=started_move) if translator else f"started move {started_move}"
+            ) if type(started_move) is int and started_move >= 1 else ""
+            end_text = (
+                translator("wars", "ended_move", default="ended move {move}",
+                           move=ended_move) if translator else f"ended move {ended_move}"
+            ) if type(ended_move) is int and ended_move >= 1 else ""
+
+        reason = entry.get("end_reason")
+        reason_text = (
+            translator("wars", "end_reason", default="Reason: {reason}", reason=reason)
+            if translator and reason
+            else (f"Reason: {reason}" if reason else "")
+        )
+        if ended:
+            meta = ", ".join(part for part in (start_text, end_text, reason_text) if part)
             lines.append(
                 f"🕊️ {identifier}{versus} {opponent_label} "
                 f"({status}{f', {meta}' if meta else ''})"
             )
         else:
+            meta = ", ".join(part for part in (start_text, timing) if part)
             lines.append(
                 f"⚔️ {identifier}{versus} {opponent_label} "
-                f"({status}{f', {start_text}' if start_text else ''}{f', {timing}' if timing else ''})"
+                f"({status}{f', {meta}' if meta else ''})"
             )
     return [escape(line) for line in lines] if html_escape else lines
 

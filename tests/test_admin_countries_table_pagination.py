@@ -184,26 +184,23 @@ async def test_oversized_unicode_sections_preserve_exact_information(tmp_path, l
 
 
 @pytest.mark.parametrize("language", ["en", "uk"])
-async def test_active_wars_are_complete_localized_and_escaped(tmp_path, language):
+async def test_wars_are_not_rendered_in_countries_table(tmp_path, language):
     db, context, query, translate = _setup(tmp_path, language)
     countries = _populate_large_table(db, count=2)
     first, second = countries
     db.update(lambda state: state.update(wars={
-        "active": {"id": "war <&lt;&> 🧭", "countries": [first, second],
+        "active": {"id": "war private marker", "countries": [first, second],
                    "started_at": 0, "started_move": 1, "ended_at": None},
         "ended": {"id": "ENDED-WAR", "countries": [first, second], "ended_at": 1},
     }))
     before, disk = db.snapshot(), db.path.read_bytes()
     pages = await _browse(context, query, translate)
     actual = "".join(_bodies(pages, translate))
-    timing = translate("wars", "timing", active_moves=1, next_move=2,
-                       eligibility=translate("wars", "not_eligible"))
-    for opponent in countries:
-        war = (f"⚔️ war <&lt;&> 🧭 · {translate('wars', 'versus')} 🏳️ <flag&> {opponent} "
-               f"({translate('wars', 'status_active')}, " + translate(
-                   "wars", "started", date="1970-01-01 00:00 UTC") + f", {timing})")
-        assert actual.count(translate("admin_countries_table", "wars_label", wars=war)) == 1
+    assert "war private marker" not in actual
     assert "ENDED-WAR" not in actual
+    assert translate("admin_countries_table", "wars_label", wars="") not in actual
+    for country in countries:
+        assert country in actual
     assert db.snapshot() == before and db.path.read_bytes() == disk
 
 
