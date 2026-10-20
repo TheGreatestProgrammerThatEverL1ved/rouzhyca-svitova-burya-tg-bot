@@ -1,0 +1,108 @@
+# Current bot backlog — post-game triage (2026-10-19)
+
+**Status: AUDITED; IMPLEMENTATION AWAITS APPROVAL.** See the [2026-10-20 implementation plan](POSTGAME_IMPLEMENTATION_PLAN.md) for current-main status, reproductions, closed subparts, priorities and bounded phases. This is the consolidated active task inventory for the generic bot after the successful 1910 game. It replaces the assumption that the remaining job is an exhaustive audit of `features-for-1910`. No item authorizes implementation, branch merge, deployment, production data edits, or raw-data upload. See the [sanitized game evidence](POSTGAME_EVIDENCE.md).
+
+## Operating priorities and definitions
+
+- **P0 = safety/correctness investigation** (must understand before next game); **P1 = concrete player/operator problem**; **P2 = remaining documented UX improvements**; **P3 = optional engineering cleanup**.
+- **Evidence labels:** `confirmed-in-code`, `supported-by-snapshot`, `reported`, `unverified-root-cause`. A report is not a proven bug, and a test existing is not proof it passed.
+- Prefer generally applicable game-bot behavior over special-case 1910 hard-coding. Maintain EN/UK, existing permissions, per-country visibility and non-leakage, callback/session validity, idempotency, event fact/reload safety, and Telegram limits.
+- **Critical database rule:** original uploaded Normal DB is evidence only. No writes to current/live database, server/R2, production or Test Mode. Use hermetic fixtures with `remote_mirror=None` for all reproductions.
+- **Delivery model:** first Codex phase is **READ-ONLY investigation and planning**. Propose bounded, independently testable `/goal` phases; do not implement the items merely because this backlog lists them. Mark an item `covered`, `partial`, `missing`, `cannot verify` with file:line evidence in the plan.
+
+## A. Post-game reports — active highest priority
+
+### PG-01 — Zero-resource white peace (P1; confirmed-in-code)
+**Report:** Peace trade cannot be sent when both sides offer zero resources; allow a pure white peace.  
+**Evidence:** Three gates reject empty offers: `bot/telegram/trades.py::_trade_send_enabled`, `bot/application/trades.py::TradeService.create`, and `bot/domain/trades.py::validate_trade`. Current paid peace permits no active war; war closure then does nothing. Existing lifecycle supports signature retraction and draft cancellation; terminal decline/withdrawal of a sent offer is not implemented and needs clarification before claiming the full acceptance below.
+**Acceptance:** An empty `peace` offer may be drafted, sent, signed/declined, expired/cancelled and completed by the existing eligible parties under existing trade-access, signatures and active-war rules. Completion transfers **zero** resources; if a corresponding active war exists, the existing peace war-ending behavior occurs atomically once. Empty `standard`/`silent` trades remain invalid. Confirm any no-active-war policy from current behavior before changing it. Test EN/UK, both empty dictionaries, reload and replay safety, stale callbacks and no extraneous event facts.
+
+### PG-02 — Explain World Tension threshold effects (P1; supported-by-snapshot)
+**Report:** Players lost money and other resources at WT thresholds without knowing why.  
+**Evidence:** `wt_threshold_receipts` in uploaded snapshot: WT 25 at move 6, WT 50/75/100 at move 7. `event_facts` carries actual requested/applied changes. See evidence report.  
+**Acceptance:** Notify each affected country's legitimate controllers when a threshold actually fires, with threshold, move, understandable source, exact **applied** resource deltas and relevant ongoing price rule; do not claim a full −100 if a floor applied only −30. Distinguish one-shot changes from continuous WT price inflation, and WT from World War. Only authorized recipients, no duplicates after rerun/restart, respect Telegram length/rate limits and localize EN/UK. Do not reapply any effect.
+
+### PG-03 — Show effective resource limits and editability clearly (P1; confirmed-in-code/supported-by-snapshot)
+**Report:** Resource caps were hidden/unclear; include them in the player Country overview/description, explain whether and when they can be disabled.  
+**Evidence:** `bot/presentation.py::describe_country` lists balances and disabled resources but not effective cap definitions; snapshot has global happiness 0..100, divisions/steel ratio and ships/oil ratio, plus Belgium steel max 100 and Hungary factories max 2. `CountryResourceCapService` and global cap service support authorized administrative editing/removal.  
+**Acceptance:** Render current effective fixed and ratio limits, source (global versus country override), regular versus cap-exempt pools, and an understandable **current limit** where calculable. Show constraints in Country screen as a dynamically rendered section, **not a hardcoded historical description**. Distinguish adjustable Admin policy from conditional auto-expiry: **do not invent conditional enable/disable or player overrides**. Surface changes after edits/reload and avoid leaking other countries' private balances. Test cap stacking/overrides, zero resource ratios, localizations, and pagination. Ask operator only about product-policy choices materially undefined by existing behavior.
+
+### PG-04 — Clearly show infrastructure purchase restrictions (P0 enforcement gap; P1 explanation)
+**Report:** Players could not tell why a building was unavailable.  
+**Evidence:** `bot/telegram/country.py::_build_country_view_keyboard` omits disabled-resource and unpriced purchases, but does not check funds or cap headroom before showing a buy button; `describe_country` does not explain purchasing restrictions. Hungary's factory cap and WT +50 base cost can affect eligibility. The audit additionally reproduced a generic global-only building-cap bypass: `CountryService._purchase_building` validates caps only when the country has nonempty overrides. A paid purchase exceeds a global building max=0 with no country overrides. Fixing that enforcement boundary is distinct from the display work and the unproved Greece report.
+**Acceptance:** Show at least one concise explanation for unavailable factory/military-factory/shipyard actions: resource disabled, fixed limit reached, insufficient funds, current WT surcharge, or other explicit restriction actually enforced by code. Distinguish **unaffordable now** from **forbidden** and **manual campaign rule**. Preserve existing purchase authorization and pricing; never show an enabled button for a forbidden purchase. Test active/disabled resources, caps, exemption, WT thresholds and changing money/conditions.
+
+### PG-05 — Attribute applied Spirit/Trigger changes to players (P1; supported-by-snapshot)
+**Report:** The bot silently changed balances through Triggers/National Spirits; players want messages such as “Нараховано 50 фінансів завдяки національному духу «Назва».”  
+**Evidence:** Snapshot: 38 Spirits, 55 Trigger occurrences (17 applied, 35 skipped, 2 dispatched, 1 pending), 18 direct resource-change facts from Trigger occurrences; existing recipient/notification paths may already cover some Decision/resolution effects.  
+**Acceptance:** After durable success, notify **only affected controllers** of actual granted/lost amounts, move, localized resources, and appropriate visible originating Spirit/Trigger/Decision label. Clearly distinguish instant, recurring and delayed resolution sources; aggregate or group messages to avoid spam. Do not report an unapplied/skipped requested delta, misattribute a trigger to an unrelated Spirit or notify twice after restart. No leaks from secret foreign conditions; preserve manual yellow markers separately. Audit current notification coverage before adding messages.
+
+### PG-06 — Actionable error alerts: relevant traceback tail (P1; confirmed-in-code)
+**Report:** Long framework and Python/Heroku stack heads obscure bot frames.  
+**Evidence:** `bot/telegram/error_alerts.py` uses complete `traceback.format_exception` and sends text capped by retaining the **head**, not necessarily the actionable tail.  
+**Acceptance:** SysAdmin-facing alerts retain exception type/message, relevant app-owned frames and a bounded traceback **tail**; retain full traceback in controlled server logs. Preserve safe update context, suppress repeated errors sensibly, redact passwords/tokens and potentially sensitive callback/user content, and keep messages valid HTML/text within limits. Show both deep and short traceback cases. Do not silently ignore genuine exceptions.
+
+### PG-07 — Clean timeout/transport error classification (P1; reported, not in supplied audit log)
+**Report:** Sometimes “Request timed out” appears while calculating; timeout alerts should contain just error type/message + chat/user/menu/button context, **no code traceback**.  
+**Evidence limitation:** Uploaded 30-event gameplay audit log contains **no application exceptions**, so cause and frequency are unverified. Investigate actual Telegram `TimedOut`/network exceptions, update-handler latency and slow compute separately.  
+**Acceptance:** Classify recognizable transient transport/timeouts; send concise sanitized context and useful error message to SysAdmins, suppress noisy stack for this class **only** (full details still in server logs), and do not swallow failed business operations or confuse remote network timeout with event-loop starvation. Bound callback/button payload summaries. Regression tests with injected transport failures and fake Telegram objects. Recommend measurement/profiling, not blind performance rewrites.
+
+### PG-08 — Greece alleged free military-factory exploit (P0 investigation; NOT PROVEN)
+**Report:** Greece players suspected that military factories could be bought for free.  
+**Evidence:** Persisted snapshot holds 97 successful construction groups, all with corresponding negative money; Greece's move-7 factory purchase (events `1003`–`1005`) charged 250. Later audit log 2026-10-18 16:15:37 Greece paid 300 (7→8 military factories; money 350→50); further attempts at 50 or 0 funds failed. DB snapshot appears earlier than those log actions. **No observed free success**, but records may be incomplete.  
+**Audit clarification:** The current paid service path passed synthetic race, replay, live-price and rollback probes. Configurable zero/negative price factors and positive float underflow can produce zero-cost construction; none is linked to Greece by the available evidence. Intentional zero-cost policy needs operator input before hardening. See the plan for reproduction setup and evidence limits.
+**Acceptance:** Trace purchase handler → service → atomic debit/credit, UI cost versus executed cost, modifiers/WT, callback replay, races/concurrent purchases, stale pricing, cross-DB mode and abnormal zero/negative costs. Test exploit hypotheses with temporary DB and reproducible concurrency/stale-flow cases. Establish whether a valid bug exists; **do not patch a guessed cause**. If not reproducible, document evidence gaps and request precise affected callback/app-error log.
+
+### PG-09 — Explain failed Control Decision prerequisites (P1; confirmed-in-code/partial)
+**Report:** In-game Decisions often failed without a useful instruction. Desired: “The conditions for this Control Decision are not met at this point. Satisfy the requirements or change the decision.”  
+**Evidence:** Decision list already marks some unavailable conditions; `bot/domain/moves.py` silently skips local failed preconditions, while some foreign/affordability failures are reported generically by `bot/telegram/admin_moves.py`.  
+**Historical contract:** Issue #223's accepted R3 explicitly chose silent local skips. The new request changes that feedback policy; it is not evidence of a new regression. Preserve foreign privacy and confirm the private/public audience in the implementation goal.
+**Acceptance:** Show a succinct localized actionable message at **the point of failed selection** and on **move consumption failure** when appropriate, identifying the country/Decision without leaking foreign resource balances or hidden constraints. Distinguish unmet prerequisites, insufficient payment, exhausted uses, disabled Decision and misconfigured branch; preserve intentional privacy behavior and atomic non-consumption. Provide a safe path to change selection if still available. Test local vs foreign/structured, selection vs consumption, delayed approval, and no false positive on success.
+
+### PG-10 — Freeze same-move Decision eligibility against cross-country effects (P0 correctness; confirmed-in-code risk)
+**Report:** A country had enough of a resource for its own Decision when selections were processed, but an earlier country's Decision subtracted it first and the later country's Decision then failed. Requested policy: eligibility must use the amount held **at the common processing boundary**, not be invalidated by earlier same-phase changes.  
+**Evidence:** `bot/domain/moves.py::resolve_move` iterates countries, checks local/foreign `condition_failures` and `projection_has_negative` against mutable `state`, and immediately applies earlier Decisions.  
+**Acceptance:** Explicitly define **pre-consumption snapshot** for *ordinary prerequisite evaluation of all selected Decisions* in that move; independently ensure later cross-country effects do not retroactively cancel valid choices. Preserve actual affordability/payment semantics (no magic/free transfers), order-independent validity, no negative balances, clamping only where existing rules authorize it, atomic source facts, deferred resolution/approval revalidation, and original effective ordering of infrastructure before production. Research conflicting simultaneous payments and ask the operator for a policy decision if required; **do not implement an arbitrary winner/order policy**. Regression fixtures: A and B both select valid Decisions at start; A takes B's qualifying resource; B's choice remains eligible under the accepted rule. Include reversed insertion order, insufficient total funds, local/foreign/structured predicates, reloaded states, and protected privacy.
+
+## B. Existing `docs/UX_BACKLOG.md` — retained and open; lower priority
+
+These 13 items are carried forward, not silently deleted. Codex must revalidate each against **current main** and mark already-completed portions closed rather than duplicating work:
+
+| ID | Priority | Open improvement | Grounding |
+| --- | --- | --- | --- |
+| UX-01 | P2 | Group SysAdmin operations and selected-country hub; show controller Add/Replace before/after; preserve direct routes | `docs/UX_BACKLOG.md` row 1 |
+| UX-02 | P2 | Pending response inbox Back retains originating country, pending count and one-responder vs trade-signature explanation | row 2 |
+| UX-03 | P2 | Guided `all/any/not` conditions, typed effects and option-field editing, keeping advanced grammar | row 3 |
+| UX-04 | P2 | Human-friendly non-Decision Trigger source, counter, country, Spirit selectors and previews | row 4 |
+| UX-05 | P2 | Friendly target-slot roles, cardinality and bound-effect previews | row 5 |
+| UX-06 | P2 | Resource adjustment formula Help with exact/delta/exempt requested→applied previews | row 6 |
+| UX-07 | P2 | Predict effective caps and composed modifiers, explain bound origin, caps/haircuts/inactive reasons | row 7; overlaps PG-03 and should be scoped together where sensible |
+| UX-08 | P2 | Scheduled/conditional timing and eligibility previews with retained drafts across Help | row 8 |
+| UX-09 | P2 | Distinguish immediate Spirit activation from unsaved draft controls | row 9 |
+| UX-10 | P2 | Break dense Help/errors into contextual localized copyable examples with return destinations | row 10; overlaps PG-09 |
+| UX-11 | P2 | Unified WT/World War/war overview, one-shot consequence previews and pricing | row 11; overlaps PG-02 |
+| UX-12 | P2 | Friendlier Deal/trade authoring, resource pickers and remaining-usage/regular-exempt previews | row 12; coordinate with PG-01 |
+| UX-13 | P2 | Locale key/placeholder consistency and consistent diagnostic naming/details | row 13 |
+
+## C. Maintenance and repository hygiene — backlog, not release blockers by default
+
+- **ENG-01 (P2):** Determine cause of long Telegram handlers and timeouts *with measurements* (relevant to PG-07), isolate CPU-bound calculation from HTTP/network timeout errors, and propose minimal performance fixes. No speculative caching or event-loop changes.
+- **ENG-02 (P3):** Review the documented test cleanup inventory `docs/TEST_REFACTOR_AUDIT.md` and `docs/test_refactor_candidates.csv` for worthwhile bounded generalization/merge; no blanket test deletion or broad cleanup. Preserve valuable campaign/test-mode regressions. These are historical candidates: current main already consolidated delivery/pagination and upload/player-snapshot families; the audit found four obsolete module paths and one missing function in surviving modules. Revalidate current coverage before scheduling any candidate.
+- **DOC-01 (P2):** Repair historical process pointers after transition to postgame work: `AGENTS.md` references the now-merged `features-for-1910` branch, and open GitHub issues [#222](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/222) and [#223](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/223) still describe an exhaustive pre-merge audit and old pre-production sequence. Mark them superseded/close only with operator-approved housekeeping; preserve useful history rather than letting their instructions govern new work. Align `docs/README.md`, `docs/FEATURES.md` and `docs/UX_BACKLOG.md` navigation with this active backlog.
+- **DOC-02 (P2):** Establish a canonical postgame incident-triage path for sanitized evidence, source-linked event facts, truncated audit-log caveats, and optional Heroku/application logs. Raw private snapshots/credentials should never enter Git history.
+
+## D. Explicitly PARKED — not active implementation work
+
+1. **Do not execute** the old exhaustive `features-for-1910` pre-merge audit (GitHub issue #222), or assume historical roadmap #223 mandates later implementation phases. The game ran and the feature branch was merged to `main`.
+2. **Scratch/park the proposed "Features that can be automated" list as future work.** The next Burya's rules are unknown. Old 1910-only `docs/FEATURES.md → Deferred` / Step: Last items (Russia construction counts; Serbia Spirit manual mechanics; 1910 production cutover) are historical, **not** approved generic implementation goals. Keep provenance/manual references, but remove them from active scheduling, prioritization and "do next" guidance. No automatic migration, rules inventing, or country-specific hard coding.
+3. Existing `docs/Games/Third-Svitova-Burya-1910/OPEN_QUESTIONS.md` and `MANUAL.md` remain historical 1910 interpretation/manual records, not an implementation checklist for the next game. Revisit only if separately requested.
+4. Do not initiate new campaign bootstrap, database reset, seed regeneration, mass test refactor, platform migration, game-mode overhaul or deployments from this backlog.
+5. Any future-game-specific automation is **TBD after new rules**; the operator will define it later.
+
+## E. First authorized next step — Codex read-only audit/plan
+
+1. Read `AGENTS.md`, this backlog, `docs/POSTGAME_EVIDENCE.md`, current code/tests and current GitHub issues. Treat **this user's latest postgame scope** as overriding obsolete 1910 branch/roadmap instructions; keep all safety/architecture rules.
+2. For every PG/UX/ENG/DOC item, produce an evidence table: status `covered | partial | confirmed-missing | unverified`; source file:line and tests; user impact; dependency/risk; reproducibility; concrete acceptance cases; whether a product decision is needed.
+3. Investigate PG-08 and PG-10 most deeply. The supplied materials may **not** show Heroku error logs or the purchase events after the DB snapshot; do not claim otherwise.
+4. Propose **small ordered bounded `/goal` tasks**, estimate test scope, and identify which issues can be combined without coupling unrelated work. Place PG-08 investigation and PG-10 semantics ahead of broad new UX features. Label read-only versus code-changing phases; separate merge/deploy authorization.
+5. Produce **one actionable plan document** on the active planning branch (or in the Codex result if writes aren't authorized), and a short ordered first `/goal` suggestion. No implementation, no deletions, no GitHub issue closures and no writes to live/test databases. Stop for operator approval.

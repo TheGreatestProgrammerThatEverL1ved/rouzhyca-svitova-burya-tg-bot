@@ -1,0 +1,687 @@
+# Postgame implementation plan
+
+Audit date: **2026-10-20**. Planning only; no fixes are implemented by this document.
+Inventory: [POSTGAME_BACKLOG](POSTGAME_BACKLOG.md). Historical evidence:
+[POSTGAME_EVIDENCE](POSTGAME_EVIDENCE.md). Engineering and validation contracts:
+[AGENTS](../AGENTS.md), [documentation hierarchy](README.md), [TESTING](TESTING.md).
+
+## Scope, evidence and recommendation
+
+All **27 active items** are assessed below: 10 PG, 13 UX, 2 ENG and 2 DOC.
+The full item remains open unless all its requested behavior exists. `partial`
+identifies existing mechanisms and the remaining work; `confirmed-missing`
+identifies a reproduced absent behavior; `unverified` identifies an unproved
+incident/root cause. A covered subtask is explicitly closed without closing its
+larger item. Test references establish coverage only for what their assertions
+exercise; executed checks are listed separately at the end.
+
+The fetched `main` is **18b715ccf1bb934e6285d4133ecb27c96c71a138**
+(2026-10-19). The starting planning branch is
+`1468e5433385ef47ef725fee6e5d40cc766a4f95`; its production code, tests and
+configuration equal this `main`. Only five Markdown documents differ. This audit
+used a separate worktree on `docs/postgame-triage-2026-10`; the original
+checkout's uncommitted country-rulebook/manual edits were left untouched.
+
+The raw final database and audit log were unavailable. Their counts, events and
+times below are **secondary evidence reported in POSTGAME_EVIDENCE**, not a new
+inspection of those attachments. No live application, Telegram, Heroku or R2
+inspection was performed. Synthetic reproductions use temporary JSON files,
+`remote_mirror=None`, fake actors and no developer credentials.
+
+**Recommended first implementation: G1, enforce global building caps at purchase
+time.** A synthetic purchase successfully exceeds a configured global building
+maximum when the country has no overrides. This is a confirmed generic accounting
+gap, has a small transaction boundary, and needs no new campaign rule. It is
+separate from Greece's unproved free-purchase report. Complete the PG-10 policy
+decision early; G4 remains a next-game correctness gate. G2 error diagnostics can
+proceed independently while that policy is decided. Each phase requires separate
+authorization and review; this plan authorizes none of them.
+
+## Current-main history and external backlog
+
+Read-only GitHub inspection found exactly two open issues on the audit date:
+[#222](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/222)
+(last updated 2026-10-08) and
+[#223](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/223)
+(2026-10-14). Both describe pre-production/pre-merge 1910 work; neither authorizes
+postgame implementation. No open PRs were returned. No issue was changed.
+
+Relevant history prevents duplicate work and mistaken regression claims:
+
+- `5f3920d` moves **all immediate Decisions before one production snapshot**;
+  it does not freeze Decision prerequisites. Keep its new-infrastructure production
+  timing and protection against spending later production.
+- `bb79851` restores full-happiness factory income and exposes the existing
+  SysAdmin pending inbox. Do not reopen these fixes as missing UX-02 work.
+- `67deed5` / merge `41adf6b` fixes Admin country-table pagination; `66f0ac0` /
+  merge `18b715c` adds compact active-opponent and move-based My Wars views.
+  These portions of UX-01/UX-11 are covered.
+- `975fc2c`, the strict-payment work and `bfaecdb` establish live deferred foreign
+  checks, full payments and clamped mandatory losses. Issue #223's accepted R3
+  note explicitly chose **silent local prerequisite skips**. PG-09 requests a
+  new feedback contract; the silence is not a newly discovered regression.
+- `7acba7f` and `ebd623c` already consolidate delivery/pagination and
+  upload/player-snapshot tests. The old refactor inventory cannot be executed
+  unchanged.
+
+These are current-source defects or requested improvements unless stated
+otherwise. Their presence in current code does not establish which version was
+deployed during the game, nor when an incident began.
+
+## Item-by-item assessment: gameplay reports
+
+References are repository-relative `file:line` at the audited production SHA.
+Test references identify the relevant existing test or family, not proposed
+coverage that has already passed.
+
+| Item / revised priority | Assessment and exact evidence | Remaining scope / dependency |
+| --- | --- | --- |
+| **PG-01 / P1** | **confirmed-missing** white peace. Three gates: `bot/telegram/trades.py:436` (`_trade_send_enabled`), `bot/application/trades.py:62` (`create`), **`bot/domain/trades.py:35` (`validate_trade`)**. Signatures/execution/ledger/war closure already exist at `bot/application/trades.py:94`, `:200`, `:270`. `tests/test_trade_multi_country.py:403` covers paid peace and repeated wars; `tests/test_trade_startup.py:163` covers expiry. Synthetic empty peace fails both service and domain. Sent-offer terminal decline/cancel is also absent: `bot/telegram/trades.py:404` cancels only a draft; `:419` and `bot/keyboards.py:235` offer sign/revoke. | G6: allow empty **peace** through all gates; preserve nonempty standard/silent and current no-active-war behavior (allowed; war closure is a no-op). Review caps/Trigger effects during zero-transfer completion. Q6 must resolve the backlog's explicit declined/cancelled lifecycle acceptance; do not silently substitute draft cancel/signature retraction for terminal sent-offer actions. |
+| **PG-02 / P1** | **partial**: consequences, once-only receipts and applied facts exist in `bot/domain/wt_rules.py:89`, `bot/domain/event_facts.py:104`; automatic crossings run through `bot/database.py:274`. `bot/telegram/admin_wt_rules.py:44` shows operator receipts, not private applied-delta notices. `bot/telegram/admin_moves.py:164` broadcasts Decisions/wars, not WT receipts. `tests/test_wt_rules.py:219` protects one-time concurrent crossings. | G9 then G10: private messages need durable delivery bookkeeping, actual applied deltas and live WT surcharge explanation. Receipts prevent reapplying consequences, **not** duplicate messaging. No notification backfill from historical receipts on load. |
+| **PG-03 / P1** | **partial**: `bot/presentation.py:114` renders resources, regular/exempt balances, disabled resources and effective multiplier values, but no cap section. Cap merge/calculation already live in `bot/domain/economy.py:103`, `:129`; admin editing in `bot/application/resource_caps.py:15`, `:34`. `tests/test_country_resource_caps.py:100`, `:126`, `:141`, `:345` cover bound inheritance, removal, reload and pools. | G7: dynamic player cap explanation reuses existing semantics; UX-07's cap portion is the same work. Clearing an override restores defaults; it does not remove a global bound. No expiry, political condition or player override is implied. |
+| **PG-04 / P0 for enforcement; P1 for explanation** | **partial**, with an additional reproduced enforcement gap. `bot/telegram/country.py:437` omits disabled/unpriced buildings but **does not test funds or cap headroom** before adding a buy button. Service live checks are at `bot/application/countries.py:108`, `:131`, `:134`; cap validation is conditional on nonempty country overrides. `tests/test_country_resource_caps.py:321` covers country-bound rejection, not global-only building bounds. | G1 fixes the global-only purchase path; G8 explains current price, restrictions and affordability after G7. Preserve live authorization and reject the whole capped purchase with no debit/facts. A visible button currently does not mean the purchase is allowed. |
+| **PG-05 / P1** | **partial**: committed Trigger effects/occurrences/facts already exist (`bot/application/triggers.py:145`, `:213`). Pending responder notifications exist (`bot/telegram/resolution_notifications.py:33`). Public terminal outcomes cover direct Decisions **and Decision-sourced Triggers** (`bot/telegram/resolutions.py:404`); ordinary move Decisions also broadcast (`bot/telegram/admin_moves.py:217`). `tests/test_admin_triggers.py:151`, `tests/test_admin_spirits.py:430`, `tests/test_action_delivery.py` protect parts of application/presentation. | G9 then G11 fills direct/non-Decision Trigger, delayed and recurring attribution gaps. A Spirit multiplier is not itself an additional resource grant; do not duplicate production or invent a Spirit relationship. Keep existing public recipients; new private delta notices only reach affected controllers. |
+| **PG-06 / P1, early security work** | **partial**: formatting/context/suppression already exist at `bot/telegram/error_alerts.py:33`, `:47`, `:120`; `:155` retains the **head** of long alerts. Raw callback data, whole keyboard and exception strings lack redaction (`:99`, `:113`, `:153`); full update is also logged (`:134`). `tests/test_main_helpers.py:81`, `:92`, `:108`, `:156` cover existing formatting/suppression/context and benign-error suppression, not safe tail retention. | G2: retain bounded app frames and exception tail with explicit sanitization; preserve full stack structure in controlled logs without secrets. Use `context.error` explicitly when logging so behavior also works outside an active `except`. Bound context before adding traceback. |
+| **PG-07 / P1; incident cause unverified** | **unverified** timeout cause/frequency; **confirmed-missing** concise transport classification in `bot/telegram/error_alerts.py:129` (only benign `BadRequest` gets special handling). Existing bounded transport retries at `bot/telegram/common.py:660` must be preserved. `tests/test_main_helpers.py` covers error helpers; `tests/test_action_delivery.py` covers delivery failures. Supplied gameplay excerpt has no exceptions. | G2 classifies known Telegram transport exceptions; G3 measures handler/queue/CPU/persistence/network latency before any optimization. Built-in/compute/deadline errors must not all be reclassified as harmless transport failures. Failed business operations remain visible. |
+| **PG-08 / P0 investigation** | **unverified historical exploit**; known-price free purchase **not reproduced**. Service recalculates cost and performs debit/credit/facts in one commit (`bot/application/countries.py:94–160`; `bot/database.py:257`). Paid, race, replay and stale-price probes are detailed below. **Confirmed configurable zero-cost paths** exist (`bot/domain/economy.py:34`, `bot/config.py:45`, `:69`, `bot/domain/campaign_modifiers.py:176`). Existing live-price protection: `tests/test_campaign_modifiers.py:537`, `:638`, `tests/test_wt_rules.py:177`, `:193`; ownership race: `tests/test_admin_multi_country_assignment.py:277`. | G3 can correlate new sanitized incident evidence; G3b hardening needs Q1 about intentional free construction. Do not label the Greece report false, fixed, or a confirmed player exploit. No evidence permits a country-specific patch or refund. |
+| **PG-09 / P1** | **partial**: local unavailable reasons and selection alerts already exist (`bot/telegram/decisions.py:75`, `:125`, `:296`; `bot/application/decisions.py:96`). Local consumption failures silently skip; foreign/affordability share a reasonless result (`bot/domain/moves.py:103`). Public move feedback labels both as foreign conditions (`bot/telegram/admin_moves.py:175–214`). Deferred retry feedback already exists (`bot/telegram/resolutions.py:389`). `tests/test_approval_contribution_timing.py:382`, `:404` protect intentional skip/projection timing; `tests/test_resolution_foreign_conditions.py:363` protects private retry. | G5: add typed private failure reasons without exposing foreign state or changing consumption/payment semantics. Selection remains replaceable during the open move; after progression offer next-move selection, not a refund/reopen promise. Preserve public summary scope. Q3 covers replacing the accepted silence policy. |
+| **PG-10 / P0 correctness** | **partial**: full move commit and pre-production phase already exist (`bot/application/moves.py:93`, `bot/domain/moves.py:155`), but prerequisite checks at `bot/domain/moves.py:103–107` use mutable state. Synthetic AB/BA fixtures reproduce different consumption. `tests/test_move_decision_production.py:161`, `:205`, `:223`, `:262`, `:292` protect production timing, atomic retry and concurrency; they do not prove frozen prerequisites. | G4a policy sign-off → G4b engine. Freeze ordinary eligibility at the common boundary, keep actual payment validation separate, preserve deferred live checks. Snapshot-only affordability is unsafe; see design below and Q2. |
+
+## Item-by-item assessment: older UX and engineering backlog
+
+The [older UX list](UX_BACKLOG.md) describes remaining ideas rather than a second
+implementation queue. Covered portions below should stay closed when scoping
+future goals. P2 work follows the gameplay defects; uncertainty about the next
+game does not prevent generic usability work.
+
+| Item / priority | Existing behavior, evidence and coverage | Open part and phase |
+| --- | --- | --- |
+| **UX-01 / P2 — partial** | Admin purpose groups/direct routes already exist (`bot/keyboards.py:308`, `:338`; `tests/test_alpha_navigation.py:18`). SysAdmin remains flat (`bot/keyboards.py:497`). Add/Replace is implemented (`bot/telegram/admin_countries.py:999`, `:1264`), and country inspection shows controllers (`:2778`; `tests/test_admin_resource_adjust.py:181`). `tests/test_admin_multi_country_assignment.py:62` covers both assignment modes. | G18: selected-country hub and purpose-based SysAdmin navigation; visible before/after assignment preview. Do not reimplement assignment semantics or country-table pagination. |
+| **UX-02 / P2 — partial** | Country pending button and filtered entry exist (`bot/telegram/country.py:422`; `bot/telegram/resolutions.py:76`). Inbox lists origin/stage/availability but stores only page and returns to panel/main (`:87`, `:119`). SysAdmin discovery is already fixed. One-responder/trade distinction already documented in Help (`bot/telegram/admin_help.py:126`). `tests/test_player_country_flows.py:144`, `tests/test_hotfix_1910_approvals.py` cover related routing. | G12: preserve originating country through inbox/detail/page/Back and show count/explanation in context, without extra responders or recipients. |
+| **UX-03 / P2 — partial** | Structured parser/renderer exists (`bot/telegram/admin_primitives.py:18`, `:169`); general all/any/not editor is missing. Optional Decision-field editor already exists (`bot/telegram/admin_decision_editor.py:24`; `tests/test_control_decision_edit_menu.py:62`, `:90`). Bound-effect pickers exist (`bot/telegram/admin_decision_bound_effects.py:36`); branch option editing/conditions already exist (`bot/telegram/admin_decision_branches.py:50`). | G16a guided predicates, then G16b remaining typed-effect/option-field editing. Preserve advanced parsers; do not redo the optional-field overview. |
+| **UX-04 / P2 — partial** | Decision-source/Spirit selectors and readable counter diagnostics exist. Non-Decision sources still render JSON and accept JSON (`bot/telegram/admin_triggers.py:375`, `:611`); counters already show progress/cutover (`:239`). `tests/test_admin_triggers.py:644`, `:677`, `:706`, `:736` cover transitions/opening/counter previews. | G17: source-kind-specific selectors and timing/pool/cause fields; retain diagnostics and source snapshots, avoid resetting receipts/counter cutovers. Reuse G16 predicates where applicable. |
+| **UX-05 / P2 — partial** | Target min/max/self buttons and bound target/resource/operation pickers exist (`bot/telegram/admin_decision_slots.py:29`, `:42`; `bot/telegram/admin_decision_bound_effects.py:52`). Summaries still expose `t1`-style bindings. `tests/test_admin_triggers.py:508`, `tests/test_decision_target_slots.py` cover authoring/runtime identity. | G17b: readable roles/examples and bound-effect previews; stable binding keys must survive. If persisted role labels are proposed, separately specify backward-compatible optional metadata. |
+| **UX-06 / P2 — partial** | Distinct adjustment parser exists (`bot/telegram/admin_countries.py:3728`, `:3781`, `:3833`); exempt pool exact-set prompt and pool counts exist (`:1855`), plus pool Help. Mutations apply from text (`:3998`) without a general requested→applied precommit preview. `tests/test_admin_resource_adjust.py:307`, `:365`, `tests/test_cap_exempt_units.py` protect notification/pool semantics. | G14: local identifiers/operators/rounding Help and truthful delta/set/exempt/recovery previews. Preserve the adjustment grammar separately from Decision conditions; protect against a stale preview changing the action. |
+| **UX-07 / P2 — partial** | Cap merge and current effective modifier calculation already exist (`bot/domain/economy.py:103`, `bot/domain/campaign_modifiers.py:263`); country shows only nonneutral products (`bot/presentation.py:155`). Admin cap detail exists (`bot/telegram/admin_economy.py:205`). `tests/test_country_resource_caps.py:100`, `tests/test_campaign_modifiers.py` protect composition. | Cap explanation is **G7 / PG-03**, not another feature. G15b adds source/product/inactive-reason explanation without private foreign predicate values. |
+| **UX-08 / P2 — partial** | Scheduled preview prints start/end/interval and conditions (`bot/telegram/admin_campaign_effects.py:71`, `:691`); modifier preview exists (`bot/telegram/admin_campaign_modifiers.py:560`). Inline schedule examples already parse (`tests/test_admin_campaign_effects.py:410`); Help/state routes already tested (`tests/test_admin_help.py:189`). | G15a: enumerate inclusive example moves, current matched targets/results and preserve the named field/draft through Help. Preview is read-only; it cannot emit facts or rewards. |
+| **UX-09 / P2 — partial** | Spirit metadata draft/save and immediate state operation are separate (`bot/telegram/admin_spirits.py:126`, `:347`, `:361`). State update retains edited draft values (`:373`); the timing distinction is not explicit enough. `tests/test_admin_spirits.py:98`, `:244`, `:279` cover lifecycle/stale/Back. | G13: label saved versus draft state and immediate activation. Keep transaction boundaries, unsaved fields and revision behavior. |
+| **UX-10 / P2 — partial** | Contextual topic Help, Back destinations and parseable examples exist (`bot/telegram/admin_help.py:12`, `:30`, `:251`; `tests/test_admin_help.py:94`, `:189`, `:358`, `tests/test_admin_triggers.py:616`). Some validation exposes raw parser exceptions (`bot/telegram/admin_triggers.py:660`); topics are rendered as a whole. | Action-failure text belongs to **G5 / PG-09**. G16c handles remaining short Help topics, actual sendable examples, localized validation and return context. Do not claim all current Help is broken. |
+| **UX-11 / P2 — partial** | Country active opponents and My Wars are implemented (`bot/telegram/country.py:333`, `:432`; `tests/test_player_wars_ui.py:35`, `:69`, `:92`). Operator WT overview and Fire once receipts exist (`bot/telegram/admin_wt_rules.py:44`; `tests/test_wt_rules.py`). | G10 includes affected-player WT explanation (PG-02). G11b adds unified world overview/consequence preview using those receipts; do not rebuild My Wars or infer World War from WT. |
+| **UX-12 / P2 — partial** | Player trade resource picker exists (`bot/keyboards.py:198`); proposal stays visible without recipient stocks (`tests/test_trade_creation.py:121`). Deal bundle summaries exist (`bot/telegram/admin_deals.py:35`); quantity/cancel is implemented (`bot/telegram/country.py:895`, `:1206`; `tests/test_deal_quantity_cancel.py`). | G6 handles white peace alone. G18b handles remaining Deal authoring resource/bundle pickers and optional field edits/remaining-limit previews; never reveal foreign balances. |
+| **UX-13 / P2 — partial** | Locale key/placeholder parity and override precedence are covered (`tests/test_i18n_contract.py:450`, `:466`, `:495`). Text editor shows raw keys/current template (`bot/telegram/admin_localization.py:762`). Diagnostic UI still says self-test (`bot/keyboards.py:563`, `bot/locales/en.json:1180`), whereas operations documentation says Test Performance; detailed timings already exist (`bot/telegram/sysadmin_self_test.py:103`). | G19: friendly placeholder-aware sample preview and consistent visible diagnostic naming, retaining routes, keys/override compatibility and timing detail. Existing contracts stay closed. |
+| **ENG-01 / P2 — unverified cause** | Runtime update lock serializes entire handlers (`bot/runtime_database.py:199–213`); compute/save inside an async handler can delay other updates, but this is a hypothesis, not measured root cause. Remote upload already has a worker (`bot/persistence.py:42`); diagnostic already runs off-thread (`bot/telegram/sysadmin_self_test.py:197`). `tests/test_sysadmin_self_test.py:306`, `:379` protect responsiveness/worker lifetime. | G3 measures before proposing any narrow optimization. Do not move DB work outside serialization, add speculative caching, or confuse a Telegram network timeout with CPU starvation. |
+| **ENG-02 / P3 — partial, historical candidates** | Read the complete historical audit/CSV; static recheck found **343 rows, four nonexistent module paths and one missing function in surviving modules**. Current replacements include `tests/test_action_delivery.py`, `tests/test_country_pagination.py`, `tests/test_database_upload.py`, `tests/test_player_snapshots.py`; current [TEST_SUITE](TEST_SUITE.md) records completed consolidation. | G21, optional: rebase a small candidate group against current tests, prove assertion parity and measure runtime. Old 2,736-case estimates do not describe current 3,144-case collection. No mass deletion or blanket cleanup. |
+| **DOC-01 / P2 — partial** | This branch's FEATURES and UX list already link/park postgame work. `AGENTS.md:18`, `docs/README.md:74` and FEATURES still have historical branch/cutover pointers. Open issues #222/#223 remain unchanged. Production history proves the merge. | G20: update current navigation/process wording; retain historical campaign provenance. Issue closure/editing requires operator-approved housekeeping and is excluded from implementation authorization. |
+| **DOC-02 / P2 — partial** | Sanitized evidence includes attachment digest, snapshot limits and time mismatch. `docs/OPERATIONS.md:183` distinguishes audit/app logs and privileged exports. `bot/telegram/sysadmin_logs.py` already provides operational export; it is not a public incident-sanitization workflow. No canonical incident intake template/correlation checklist exists. | G3: document capture SHA/mode/timezone/source IDs, requested/applied facts, truncation caveats and redacted optional app logs. Never commit raw snapshots, chat/user payloads, passwords or tokens. |
+
+## PG-08: purchase investigation and limits of the conclusion
+
+### Path and existing defenses
+
+The private-chat dispatcher calls the active database workflow. Country callbacks
+resolve actor/chat/message-bound tokens and live ownership
+(`bot/telegram/player_country_context.py:46`; `bot/telegram/country.py:532`).
+Runtime switching uses a shared lock, clears sessions and increments generation
+(`bot/runtime_database.py:168`, `:199`). The UI cost calls the same pure
+`purchase_cost` function as the service (`bot/telegram/country.py:509`).
+The handler permits only the three known building keys
+(`bot/telegram/country.py:716`); the callback does not supply an executable price.
+
+`_handle_country_purchase` computes a preliminary display cost, then delegates
+to `purchase_building_for_player` and renders **the returned cost**
+(`bot/telegram/country.py:755–784`). The service rechecks actor, quantity,
+disabled resource, effective modifiers, WT surcharge, money and applicable
+country caps inside `Database.commit`. Money debit, infrastructure credit,
+resource facts and construction fact are part of that same commit. The database
+uses an `RLock`, clones state, saves locally and restores memory on write failure
+(`bot/database.py:140`, `:257–315`). Repeating an authorized purchase is allowed;
+each success pays again. It is not a once-per-callback purchase contract.
+
+No Greece-specific branch was found in this execution path. The tracked defaults
+are military-factory base price 250 and global multiplier 1.0. Runtime definitions
+can differ from configuration; these defaults cannot prove deployed Greece costs.
+Deals, Decision awards and WT awards can also increase infrastructure, but they
+have separate source identities; an award is not proof of a construction debit
+failure. In particular the historical WT-100 rule grants a military factory.
+
+### Synthetic probes executed
+
+An external temporary Python harness ran the current services/domain functions
+against independent `TemporaryDirectory` databases with `remote_mirror=None`.
+It emitted **20 passing probe summaries** (one nonfinite summary covers two
+values). These are observed current behavior, not committed new regression tests.
+The setup recipes below are sufficient to port the probes into focused tests in
+an authorized implementation phase.
+
+| Setup / action | Observed result |
+| --- | --- |
+| A owns 350 money; buy military factory at WT 0, base 250, factors 1; buy again | First costs 250, leaves 100 and one factory; second is `insufficient`. |
+| Same at WT 68, default threshold definitions; set starting money to 350 **after** establishing WT | First costs 300, leaves 50; second is `insufficient`. Threshold setup losses are not confused with purchase cost. |
+| A has exactly 300 at WT 68; two threads start purchases at a barrier | One success, one insufficient; exactly one factory, no overspend. |
+| A has 600 at WT 68; repeat the same purchase twice | Two successes, total debit 600; no free replay. |
+| Calculate UI cost at WT 0, change WT to 68, restore 350 starting funds, execute purchase | Display was 250; service charges current 300. A stale screen does not freeze a cheaper price. |
+| Inject `_write` raising `OSError` during paid purchase | Error propagates; both in-memory snapshot and original JSON bytes unchanged. |
+| A has 0 money at WT 0; base 0 or −250, other factors 1 | Success costs 0. |
+| Same normal base 250; global factor 0 or −1 | Success costs 0. |
+| Same normal base/global factor; static country cost factor 0 or −1 | Success costs 0. |
+| Positive global factor `1e-200` × positive static factor `1e-200` | Float product underflows to zero; success costs 0. A finite-positive input validator alone is insufficient. |
+| Positive global factor `1e-6`, base 250 | Cost rounds up to 1. |
+| Global factor NaN / infinity | Value/overflow error propagates; state unchanged. This is an error-quality concern, not observed free success. |
+| Global cap `military_factories.max=0`, no country override; normal paid purchase | Success creates 1 factory: separate cap-enforcement gap (G1). |
+
+Existing routed tests additionally exercise conditional price changes, current
+WT keyboard/charge agreement, lost ownership and stale country flows. Core covers
+Normal/Testing/Showcase switch isolation. The harness does **not** prove delivery
+behavior for a real duplicated Telegram update or every possible price/Trigger
+composition. Promote its critical cases to permanent tests in G1/G3b.
+
+**Conclusion:** the secondary evidence reports 97 paid construction groups and a
+later Greece purchase charged 300, followed by insufficient-fund attempts. The
+current ordinary paid path survives the tested race/stale/replay hypotheses.
+The configurable zero-price behavior is real, but there is no evidence connecting
+any such setting to Greece. The supplied snapshot appears earlier than late audit
+actions, and neither contains application exceptions. Historical root cause stays
+unverified. If the operator has another specific success, request its UTC time,
+move, mode/deployed SHA, building, before/after amounts, source/cause IDs and
+redacted callback/application error excerpt. An unavailable log does not justify
+holding unrelated verified fixes.
+
+## PG-10: safe same-move design, pending policy approval
+
+### Reproduction and why a snapshot alone is insufficient
+
+Use two countries with no production, WT 0, move 1. B starts with 100 money.
+A's selected Decision removes 100 money from B. B's selected Decision requires
+`money >= 100` and grants B one steel **without spending money**. Both are
+eligible at the common boundary. `resolve_move` consumes only A for country order
+AB, but consumes both for BA. B's local failure is silent. This harness used
+legacy `country_resource_changes`/`resource_changes`; typed and structured variants
+belong in implementation regression coverage.
+
+Now replace B's grant with **a strict 100-money payment and a benefit**. Freezing
+only the predicate and the individual affordability projection would let both
+requests pass despite insufficient funds after A's loss. Ignoring the live
+projection, silently flooring a strict payment or granting B's benefit anyway
+would create the very free-payment bug the task prohibits. Production/incoming
+money must not implicitly fund costs merely because moves are processed in a
+different order.
+
+### Proposed bounded contract
+
+1. Inside the existing serialized move transaction, check Admin authority and
+   expected move, repair infrastructure as currently required, then freeze **S0
+   immediately before the first Decision is consumed**. Selection time, the
+   previous move and post-production state are not this boundary.
+2. Build plans for all selected definitions using S0: stable identity/current
+   revision, enabled/usage status, ordinary local/foreign/global/structured
+   predicates, Spirit/history predicates and approval-condition partitioning.
+   Preserve foreign-selection privacy. Conditions true only because an earlier
+   Decision grants resources do not become eligible in this move.
+3. Distinguish prerequisite eligibility from spending. Run the existing effect
+   engine on scratch state to validate full bundles, strict payments, explicit
+   mandatory-loss clamps, exact sets, pools and caps. Do not infer payment from
+   a `resource >= N` condition; only the declared effects spend. Preserve valid
+   within-bundle operation sequencing and explicit gains; prohibit using later
+   production to pay. Do not net aggregate positive/negative deltas in a way
+   that hides an underfunded earlier strict operation.
+4. **Recommended conflict policy for approval:** if initially eligible bundles
+   cannot all settle their required immediate operations, or settlement success
+   depends on country insertion order, reject the whole move transaction with
+   a private, sanitized Admin conflict. Preserve move, choices, uses, facts,
+   occurrences, receipts, JSON and production for correction/retry. In ordinary
+   prerequisite-only conflicts, execute both eligible Decisions. This gives no
+   arbitrary country a winner position and makes no payment free.
+5. Scratch validation must cover cross-country writes, repeated payments from
+   the same pool, mandatory losses competing with strict costs, exact assignments,
+   immediate Spirit/global/WT changes and their cascades. Use shared engine
+   semantics, not a second simplified arithmetic engine. For noncommuting effects
+   whose resource result differs but all payments remain valid, retain existing
+   execution order unless Q2 explicitly changes it; the requested invariance is
+   **eligibility**, not an invented universal simultaneous-effect algebra.
+   A concrete conservative detector can derive resource read/write footprints
+   from normalized operations, expanding regular/aggregate/exempt aliases and
+   implicit WT/Trigger effects. If another plan writes a pool used by a strict
+   debit or a funding-sensitive exact set, require a shared-engine proof that
+   every obligation is funded independently of application order; otherwise
+   hold the whole move. Unknown/cascading footprints also hold rather than
+   guessing. This conservative policy can hold overlapping valid operations;
+   that tradeoff must be accepted in G4a. The first implementation must reject
+   unresolved payment-order conflicts; reversed-order tests alone are not a
+   general conflict detector.
+6. Only after successful preflight append uses/apply effects/create immutable
+   follow-ups, finish all immediate Decisions, freeze production modifiers,
+   produce, run scheduled effects/caps/opening work and dispatch due Triggers at
+   their current boundaries. All persist in the existing single local commit;
+   notifications follow durable success. Preserve requested/applied attribution.
+7. **Deferred requests remain live:** do not persist S0 as permission to bypass
+   terminal foreign checks, target/actor/revision checks or full approval payments
+   (`bot/application/resolutions.py:388–456`). Accept-only contributions remain
+   deferred; blocked terminal effects stay pending/retryable. S0 does not reserve
+   funds across future moves. Do not replay the original Decision for a
+   non-Decision Trigger.
+
+Q2 must settle whether to adopt this all-or-nothing conflict hold, or to reserve
+strict costs ahead of imposed losses (which changes those losses' timing/applied
+amounts). It must also settle whether same-phase incoming gains may fund another
+Decision lacking its own starting funds. Preserve current effect semantics until
+that answer; do not choose alphabetical/insertion-order winners. If approved
+policy requires a broader settlement model than a bounded G4b can safely deliver,
+return a concrete split design for approval rather than implementing only the
+snapshot half and calling PG-10 fixed.
+
+Required fixtures: AB and BA (then three-country competing payments); local,
+foreign and mixed all/any/not conditions; initially false→true remains ineligible;
+condition-only resource removal does not revoke eligibility; insufficient total
+funding; mandatory loss versus strict cost; two strict payments; exact sets and
+exempt pools; WT/Spirit/counter cascades; branch failure; delayed approvals and
+reload; disk-failure retry; competing move requests. Retain all
+`tests/test_move_decision_production.py` timing cases and foreign/privacy/payment
+suites. Never reveal foreign balances or hidden failed predicates in player text.
+
+## Notification design shared by PG-02 and PG-05
+
+Reuse committed event facts, immutable source definitions/occurrences and current
+recipient checks. A notification is a report of an applied effect, not an engine
+effect or Trigger. Capture the final committed fact range, after cap reconciliation
+and chained dispatch, for **all mutation entrypoints**, not just Next Move:
+admin WT edits/manual Fire once, Decisions, terminal responses, Spirit state
+changes, purchases/trades that trigger counters, and opening/delayed/recurring
+dispatch. Determine affected countries from actual resource facts, not only the
+acting country. Join Spirit attribution only through a real source relationship;
+use a safe generic label if a private predicate/source must stay hidden.
+
+Propose a small versioned notification record/cursor with stable event/group,
+recipient and database-instance identity, created transactionally with the
+committed event boundary. Preserve unknown fields/legacy JSON/reload. Coalesce
+source/country/resource/move without merging unrelated causes or dropping
+opposing deltas. Resolve current legitimate controllers and language again before
+delivery. Worker sends outside the runtime update lock with generation/DB checks;
+it must not send a Normal receipt while Testing/Showcase is active. Start a
+prospective cutover; loading/importing an old database must neither emit old
+messages nor replay effects. Recovery/export/reset needs an explicit record
+policy. Existing public Decision outcomes and responder prompts retain their
+current recipients and do not get duplicated by the private channel.
+
+**Delivery limitation requiring Q4:** local JSON and Telegram `send_message` do
+not share a transaction/idempotency key. A crash or timeout after Telegram accepts
+a message but before local acknowledgement makes exactly-once delivery
+unprovable. Recommend **at-most-once automatic attempts** for this backlog's
+no-duplicate requirement: durably claim a recipient/group before sending, record
+acknowledged/unknown/failed status, do not automatically resend ambiguous claims
+on restart, and retain an inspectable incident record. This can lose an alert;
+operator-authorized recovery must make possible duplication explicit. An
+at-least-once retry policy instead permits duplicates. Do not promise both no
+loss and no duplicates, or mistake WT gameplay receipts for delivery receipts.
+Known pre-send rate limiting can be handled separately without replaying effects.
+
+## Product decisions and risks
+
+| Decision | Concrete choice needing operator input | Blocks |
+| --- | --- | --- |
+| **Q1: intentional free construction** | Are base/final zero costs a supported generic admin policy? Recommend rejecting negative/nonfinite settings, distinguishing explicitly intentional zero from underflow, and enforcing minimum 1 for positive priced purchases. Do not silently invalidate an existing intentional zero configuration or change prices without approval. Compatibility behavior for malformed persisted values must be explicit and nonmutating on rejection. | G3b only; not G1 or the conclusion about Greece. |
+| **Q2: simultaneous funding conflicts** | Approve the G4 conflict hold, strict-payment reservation priority, or another explicit policy; decide cross-Decision incoming funding. No arbitrary winner or new clamp. | G4b; ordinary snapshot semantics alone are insufficient for completion. |
+| **Q3: Decision failure audience** | New report overrides historically accepted local silence. Recommend detailed safe actionable feedback privately to affected controllers, retaining the existing public summary contract and generic foreign failures. Do not silently change public disclosure. | G5 final copy/audience contract. |
+| **Q4: ambiguous notification delivery** | Choose at-most-once attempts with inspectable unknowns (recommended for no duplicates) versus retry with possible duplicates; approve prospective cutover and no historical backfill. | G9–G11. |
+| **Q5: historical issue housekeeping** | Whether to mark #222/#223 superseded or close them; approve exact edits separately. | Issue mutations only; local G20 documentation need not wait. |
+| **Q6: sent peace decline/cancel** | The acceptance explicitly names decline/cancel, but current code has only signature revoke and draft cancellation. Confirm whether those existing actions satisfy the intended lifecycle or whether a sent offer must be terminally declined/withdrawn. If terminal actions are wanted, specify eligible actor(s), multi-controller consent and signature-race behavior in a separate bounded G6b. Retain this acceptance as unresolved until answered. | Full PG-01 closure; the zero-offer fix can be independently reviewed. |
+
+The original Greece callback/application exception evidence and actual timeout
+logs are **missing evidence**, not a product preference. G3 can progress with
+synthetic measurements while recording that limit. Friendly target-role metadata
+and an eventual menu arrangement can be resolved as ordinary reversible UI
+choices if no schema/permission contract changes.
+
+Material risks across phases: alert/context secret leakage; foreign balance
+inference from availability/failure/preview; stale ownership or DB-mode delivery;
+double grants from notification/reload work; strict costs becoming clamped;
+cap-exempt strength accidentally paying regular-only costs; changing accepted
+resolution snapshots/definition IDs; and long message/callback overflow. Existing
+core tests are guardrails, not evidence that missing behavior is implemented.
+
+## Bounded `/goal` sequence
+
+Priority is a dependency order, not permission to start the next phase. Each
+code phase ends with reviewed diff, focused tests, the appropriate broader
+hermetic suite and a small coherent commit. No phase includes merge, deployment,
+production import/reset, issue edits, a new game bootstrap or campaign automation.
+Any new schema needs reload/compatibility/failure proof. UI work always includes
+EN/UK, per-player defaults/overrides, Back/Cancel, live authority/stale revision,
+private/public recipient checks and 4096/200/64 Telegram limits. These shared
+acceptance requirements apply to every phase below.
+
+### G1 — Building cap enforcement (P0, code; recommended first)
+
+`/goal`: Make building purchases honor effective global and country limits in
+the existing atomic CountryService transaction even when country overrides are
+empty. No pricing, unrelated cap timing or country-rule changes.
+
+Acceptance: a global max=0 blocks purchase with unchanged money/infrastructure,
+facts and disk; below-bound success; override precedence, min/max plus ratio
+bounds, disabled resource and unaffordable cases; quantity and concurrent
+purchases; failed save and reload. Extend
+`tests/test_country_resource_caps.py:321`, application/event-fact tests; run Core.
+Risk: globally enforcing unrelated resources could introduce legacy haircuts;
+keep the purchase validation narrow and preserve existing cap reconciliation.
+
+### G2 — Sanitized actionable errors (P1, code; independent of Q1/Q2)
+
+`/goal`: Refine only error presentation/classification for PG-06/07. Preserve full
+stack structure in controlled logs, with redacted sensitive values; bounded app
+frames and tail for business/programming exceptions; concise sanitized context
+without traceback for recognized Telegram transport timeouts/network failures.
+
+Acceptance: long/short/chained exceptions, deep framework stack, exception tail,
+token-bearing URL, password input, callback/keyboard redaction, both languages,
+200/4096 limits as applicable, suppression/recovery on alert-send failure and
+explicit `context.error` logging outside `except`. Inject `TimedOut`, other
+network failures, `RetryAfter`, genuine `ValueError` and benign not-modified.
+Extend `tests/test_main_helpers.py`, delivery and log tests; run Core. Risk:
+overbroad classification hides real failures; do not auto-retry mutations.
+
+### G3 / G3b — Incident evidence, then approved price hardening
+
+**G3 (P0 investigation / P2 measurement, read-only)**: Canonical sanitized intake
+for PG-08, PG-07, ENG-01 and DOC-02. Correlate optional supplied source/cause IDs,
+timestamps, SHA and mode; profile a synthetic representative slow handler at
+lock wait, compute, commit/save, send and network boundaries. Acceptance: repeatable
+commands, observed timings and uncertainty; no raw data in Git and no claimed
+production reproduction. Compare existing isolated diagnostic worker and remote
+worker before proposing changes. No speculative performance implementation.
+
+**G3b (P0 before next game, code only after Q1)**: Guard the proven price-input /
+float-underflow paths according to approved free-cost policy. Preserve positive
+round-up and WT-before-multiplier calculation. Acceptance: seven zero-path probes,
+tiny positive, NaN/inf, live conditional/Spirit factors, reload/legacy rejection,
+no debit/credit/facts on failure, and UI/executed cost agreement. Extend economy,
+config, modifier, WT and purchase tests; run Core and full suite for validation
+changes. Risk: breaking legitimate free definitions; no live migration or guessed
+Greece repair.
+
+### G4a / G4b — Common Decision boundary (P0)
+
+**G4a (read-only)**: Resolve Q2 with worked condition-only and competing-payment
+examples and an implementable conflict-detection design. Acceptance is an explicit
+operator-approved settlement/eligibility contract; silence is not approval.
+
+**G4b (code, depends on G4a)**: Implement that complete contract in domain planning
+and the existing transactional MoveService. Acceptance: all PG-10 fixtures above,
+common S0 prerequisites in both country orders, no new eligibility from same-phase
+gains, full lawful spending, atomic conflict hold, unchanged production timing,
+deferred live approvals and privacy. Run move, payment, approval, foreign-condition,
+Trigger, cap suites, then full hermetic pytest. Risk: snapshot affordability
+creating free benefits, exact-set conflict semantics, Trigger/WT order drift.
+Do not ship a predicate-only half fix under this goal's acceptance label.
+
+### G5 — Decision rejection feedback (P1, code after Q3; follow G4b)
+
+`/goal`: Structured reasons for disabled/exhausted/local-prerequisite/payment/
+misconfigured Decision failures; existing selection and consumption paths share
+localized actionable presentation without exposing foreign values. Preserve
+non-consumption, clear choices only at the accepted boundary and distinguish
+pending deferred retries from failed move selection.
+
+Acceptance: local/foreign/mixed conditions at selection and consumption,
+configuration/payment failures, success has no false alert, changing choice while
+move open, next-move path after close, no duplicate private notice. Extend
+selection-privacy, contribution-timing, admin-move delivery and deferred retry
+tests; run Core. Risk: reversing the accepted silence/disclosure policy by accident.
+
+### G6 — White peace (P1, code; independent of Decision policy)
+
+`/goal`: Admit `{}`/`{}` only for `peace` in UI, create and domain validation.
+Preserve current active-war and no-active-war completion, electorate and trade
+access. Keep transfer loops empty and skip exchange-related cap enforcement when
+no resources are exchanged, so an empty offer cannot shave unrelated balances.
+Configured completion effects still use their own existing cap boundaries.
+
+Acceptance: send/sign/revoke/draft-cancel/expire under existing workflow,
+multi-controller/dual-country signer, lost ownership/access, duplicate/stale
+callbacks, restart and expired timer, exactly one ledger/war ending, no fabricated
+resource-change fact. A deliberately configured completion Trigger may still run
+once with its own source; no unrequested new reward. Standard/silent empty offers
+still fail. Extend trade creation/domain/multi-country/startup/notification tests;
+run Core. Risk: widening all empty trades or losing completion-source semantics.
+
+**G6b (only if Q6 requires new terminal actions):** Add the approved terminal
+decline/withdraw workflow for sent peace offers, with live party authorization,
+durable terminal identity and localized notification updates. Acceptance: decline/
+cancel races with final signature and expiry, multi-controller/dual-country actor,
+restart/replay, no completed-trade or war-ended fact on rejection, atomic failure,
+stale callback and mode isolation. Run trade/ownership/startup/delivery tests and
+Core. Risk: one actor terminating an offer without the approved party authority.
+PG-01 is not fully accepted merely because the G6 zero-offer path passes.
+
+### G7 — Player effective limits (P1, code; PG-03 + cap part of UX-07)
+
+`/goal`: Add dynamic Country cap section using shared effective-bound semantics.
+Explain global/override/inherited bound origin, fixed/ratio ceiling, current
+regular headroom, exempt pools and administrative editability.
+
+Acceptance: fixed override replaces only matching bound; ratios combine by
+tightest ceiling; zero steel/oil and multiple ratios; clearing restores defaults;
+reload/active-mode edits immediately appear; disabled resources; long EN/UK pages;
+no foreign balance disclosure. Extend cap tests, country rendering/pagination and
+player-flow tests; run Core. Risk: displaying aggregate military strength as the
+regular limit or promising automatic expiry/player override.
+
+### G8 — Purchase availability explanations (P1, code; depends on G1/G7)
+
+`/goal`: Present authoritative disabled/capped/unpriced/unaffordable/current-price
+reasons for all three building types; show WT surcharge separately from one-shot
+losses. Use a read-only shared purchase assessment rather than duplicated pricing.
+
+Acceptance: current cap/price/funds/Spirit changes, stale callback live rejection,
+no active action for a forbidden purchase, clear unaffordable versus forbidden,
+no inferred manual construction-rule enforcement. Extend player flow, modifier,
+WT, cap and keyboard tests; run Core. Risk: preview drift or introducing a new
+purchase rule while explaining existing restrictions.
+
+### G9 — Private delivery contract (P1, read-only design after Q4)
+
+`/goal`: Specify the small durable notification envelope/cutover and delivery
+policy described above, covering every mutation ingress and existing broadcasts.
+Acceptance: example facts with floors/caps and chained sources; recipient/restart/
+ambiguous-send state machine; backward-compatible schema/reset/import/mode plan;
+no side effects from loading. No generic notification framework or new engine.
+Risk: an outbox designed only around Next Move misses counter/WT/admin paths.
+
+### G10 — WT applied-delta notices (P1, code; depends on G9)
+
+`/goal`: Implement the approved prospective delivery mechanism for WT thresholds
+first. Include threshold/move/source, actual applied changes, live surcharge and
+explicit independent World War meaning; batch per affected controller safely.
+
+Acceptance: several thresholds in one move, floor −30 versus requested −100,
+ratio/fixed cap reconciliation, automatic/manual firing, falling/rising WT,
+reload/retry/concurrent fire and send timeout/crash under Q4, lost/new controller,
+mode switch and i18n limits. Extend WT/fact/persistence/runtime tests and fake
+delivery tests; run full suite for the new persisted delivery data. Risk: duplicate
+effects, historical backfill, or recording delivery before local gameplay success.
+
+### G11 / G11b — Other source notices, then world overview
+
+**G11 (P1, code after G10)**: Apply the same mechanism to direct, delayed,
+recurring and non-Decision Trigger/Spirit-related effects. Acceptance: skipped
+occurrence emits nothing, only actual deltas, precise source relationship,
+immutable label/revision evidence, distinct counter causes, no duplicate existing
+Decision public outcomes or responder prompts, same Q4/mode/recipient/failure
+matrix. Run Trigger/Spirit/resolution/source/counter/delivery tests and Core;
+full suite if schema changes. Risk: private predicate leakage and attributing all
+production to a Spirit.
+
+**G11b (P2, code after G10)**: Combine existing WT receipts/pricing, independent
+World War state and links to existing My Wars. Acceptance: one-shot versus ongoing
+rules, not-yet-fired preview, no Fire once for ordinary players, EN/UK and long
+lists. Run WT/player-war/auth/pagination tests and Core. Risk: duplicating My Wars
+or implying combat adjudication.
+
+### G12 — Country return context (P2, code)
+
+`/goal`: Carry country and page through pending inbox/detail/help/Back, show
+pending count and one-responder versus signatures explanation. Acceptance:
+multiple controlled countries, forwarded/stale messages, changed ownership,
+SysAdmin/global entry, future availability, reload/mode invalidation, no extra
+responders. Run player-flow/resolution/approval/role tests and Core. Risk: confusing
+source country with responding country or persisting a session token as an ID.
+
+### G13 — Spirit saved/draft state (P2, code)
+
+`/goal`: Explicitly label immediate activation and saved versus unsaved fields;
+preserve draft metadata across the immediate transaction. Acceptance: activation
+with unsaved description/modifier, save/Back/cancel, stale revision/lost Admin,
+write failure/reload, EN/UK. Run admin-Spirit/state-source tests and Core. Risk:
+accidentally saving metadata or deferring a state change that currently commits.
+
+### G14 — Adjustment guidance and preview (P2, code)
+
+`/goal`: Add formula-local Help and requested→applied preview for delta/exact set,
+regular/exempt pools and caps/recovery. Any confirm step binds reviewed inputs
+to current state and requires refresh if its calculation changed.
+
+Acceptance: actual parser examples/operators/rounding, single/bulk/disabled/extra
+resources, cap haircut, no rewards from recovery, stale authority/balance and
+atomic failure. Run adjustment/cap-exempt/Help/permission tests and Core. Risk:
+merging distinct grammars or previewing a draft then executing a different amount.
+
+### G15a / G15b — Schedule and modifier explanation (P2, separate code goals)
+
+**G15a:** Expand existing schedule/conditional previews into inclusive sample
+moves and currently matched targets/results; retain field and draft across Help.
+Acceptance: start/end/interval boundary, no-end, now inactive, mode/language changes,
+no emitted facts or consumed receipts. Run campaign-effect/modifier/Help tests and
+Core. Risk: a preview accidentally runs real scheduled effects.
+
+**G15b (after G7):** Explain effective modifier contributor product and safe
+inactive reasons. Acceptance: base × Spirit × conditional, aliases/full-happiness
+deduplication, hidden foreign guards, overrides and reload. Run modifier/happiness/
+privacy/country-display tests and Core. Risk: double-counting the core bonus or
+revealing foreign predicate values.
+
+### G16a / G16b / G16c — Authoring and Help (P2, separate code goals)
+
+**G16a:** Guided all/any/not condition editor using the existing AST and advanced
+input. Acceptance: nested Boolean trees, local/global/foreign/Spirit predicates,
+roundtrip/empty/invalid input, draft preservation, no selection privacy leak.
+Run structured-condition/primitive/authoring/Help tests and Core. Risk: silently
+rewriting OR/NOT or approval-payment partitioning.
+
+**G16b:** Remaining typed-effect and optional option-field pickers using existing
+schemas; keep existing optional Decision overview/bound selectors. Acceptance:
+add/set/flags/Spirit effects, branch option edits/reorder/removal, stable IDs,
+invalid input and stale save. Run typed-effect/branch/editor tests and Core.
+Risk: editing immutable accepted requests or changing strict/clamped defaults.
+
+**G16c:** Split remaining dense Help into contextual bounded topics and localize
+validation summaries. Acceptance: every example parses in its actual grammar,
+Back resumes named field/draft, no long alert overflow. Run actual Help parser,
+route/locale tests and Core. Risk: presenting unsendable raw schema as an example.
+
+### G17 / G17b — Trigger sources and target roles (P2, separate code goals)
+
+**G17 (after G16a where reused):** Guided non-Decision source/counter fields.
+Acceptance: opening/transition/Spirit/country/resource source kinds, requested
+versus applied pools/cause filters and cutover preview, edit retains once receipts,
+JSON remains available. Run source/counter/admin-Trigger tests and Core. Risk:
+retroactive rewards from redefining a source.
+
+**G17b:** Friendly target role labels/cardinality/self examples and bound-effect
+previews. Acceptance: optional/multiple/self targets, renamed visible roles keep
+binding IDs, stale/reloaded accepted proposals unaffected, old JSON still loads.
+Run target-slot/branch/Trigger-authoring tests and Core; add reload/compatibility
+checks for any approved metadata. Risk: display labels accidentally become IDs.
+
+### G18 / G18b — Operator menus and Deal editing (P2, separate code goals)
+
+**G18:** Purpose-based SysAdmin menu and selected-country hub, controller roster
+and Add/Replace before→after preview. Acceptance: direct legacy routes, zero/one/
+many countries/controllers, before/after live authority/stale check, Back, existing
+country-table pages. Run navigation/ownership/admin-selector/role tests and Core.
+Risk: confusing Admin and SysAdmin capabilities or retargeting a stale country.
+
+**G18b:** Deal bundle/resource pickers and optional field editing; show scaled
+quantity/remaining usage and regular/exempt output. Acceptance: free transfer
+versus empty white peace remains distinct, per-move limits, reload/revision change,
+quantity cancel, recipient privacy and atomic capped rejection. Run fixed/exempt
+Deal/trade-creation/player-flow tests and Core. Risk: changing usage units or
+allowing exempt inputs to fund regular costs.
+
+### G19 — Text previews and diagnostic naming (P2, code)
+
+`/goal`: Friendly template samples with placeholder guidance and one consistent
+visible diagnostic name. Keep callback routes, stored locale overrides and keys
+compatible; preserve timing detail. Acceptance: EN/UK placeholder parity, malformed
+override handling without leaking data, sample versus actual value distinction,
+language defaults and diagnostic mode-switch completion. Run i18n/editor/diagnostic
+tests and Core. Risk: key renaming invalidates stored user/operator preferences.
+
+### G20 / G21 — Documentation transition, optional test maintenance
+
+**G20 (P2, docs; can be independently authorized early):** Reconcile current
+AGENTS/README/FEATURES/UX navigation and release pointers with postgame work, using
+this plan's closed subparts. Acceptance: link/source checker, no instruction to
+restart 1910 automation/pre-merge audit, historical evidence retained. Q5 issue
+edits remain separate. Risk: erasing source provenance or weakening safety rules.
+
+**G21 (P3, optional separate test-only goal):** Refresh one bounded refactor family
+against actual collected nodes, retained functional assertions and measured
+fixture costs. Acceptance: old→new behavior ledger, no missing permission/reload/
+atomicity/concurrency coverage, test-mode union checker and full suite. Risk:
+following stale CSV paths/estimates or deleting country-named generic regressions.
+
+## Explicitly excluded scheduling
+
+Backlog D's five parked categories remain parked: #222's exhaustive pre-merge
+audit; all historical “Features that can be automated” / Step: Last proposals;
+1910 MANUAL/OPEN_QUESTIONS as an implementation queue; campaign bootstrap/reset/
+seed regeneration/platform or game-mode overhauls/deployment; and any new-game
+automation before new rules exist. Russia construction counts, Serbia Spirit
+mechanics, 1910 cutover and unresolved country effects are **not** phases here.
+Generic G1 infrastructure bounds do not implement the parked per-move construction
+count. Reading campaign rules to interpret historical evidence does not approve
+another rule import or fidelity-fixture update.
+
+## Validation actually executed
+
+All commands ran in the planning worktree using the installed Python 3.12 venv
+from the original checkout; no packages were installed. The following are audit
+checks of current behavior, not acceptance of future code:
+
+- Focused pytest, four workers: **573 passed in 16.62 s**. Exact module selection:
+  `test_application_services`, `test_move_decision_production`,
+  `test_campaign_modifiers`, `test_wt_rules`, `test_country_resource_caps`,
+  `test_strict_payments`, `test_approval_contribution_timing`,
+  `test_resolution_foreign_conditions`, `test_trade_multi_country`,
+  `test_trade_creation`, `test_main_helpers`, `test_admin_help`,
+  `test_admin_triggers`, `test_admin_spirits`, `test_player_wars_ui`,
+  `test_control_decision_edit_menu`, `test_i18n_contract` (all under `tests/`,
+  with `.py`). Command form: `python -m pytest -q -n 4 --dist=load <modules>`.
+- Broader hermetic Core: `python -m pytest -q -m core -n 4 --dist=load`:
+  **1,006 passed in 61.32 s**. This overlaps the focused run; counts are not
+  disjoint. Edge/full runtime suite was **not** run for this documentation task.
+- `python scripts/check_test_modes.py`: **PASS**, 1,006 Core + 2,138 Edge =
+  3,144 collected cases, no overlap/stale entries. Collection is not an Edge pass.
+- Temporary service/domain harness: **20 passing probe summaries**, as described
+  above plus AB/BA Decision reproduction, both empty-peace validators and
+  successful paid peace with no active war. No runtime test/data files are part
+  of the planning commit.
+- Static CSV/AST reconciliation: four missing historical module paths and one
+  missing function in surviving modules; this identifies stale planning inputs,
+  not five safe test deletions.
+  The absent function is
+  `tests/test_italy_futurism_deadline.py::test_selected_but_unaffordable_at_consumption_still_receives_deadline_penalty`;
+  inspect its current replacement before reusing that CSV row.
+- GitHub issues/open PRs and fetched `main` were inspected read-only. Web page
+  access was unavailable; authenticated `gh` responses supplied issue evidence.
+
+- `python scripts/check_documentation.py`: **PASS**, 25 Markdown documents,
+  234 internal links/anchors and 136 source references. Before the plan existed,
+  this check reported the audit prompt's missing plan target; creation resolved it.
+- Inventory/reference check: **PASS**, all 27 item rows exactly once and all
+  explicit source file:line targets exist within their files. This structural
+  check supplements the source review; it does not validate the meaning of a claim.
+- `git diff --cached --check`: **PASS** after removing trailing spaces on edited
+  backlog lines. Staged scope contains only this plan and necessary backlog
+  corrections.
+
+No live Telegram smoke, production log inspection, real R2/Heroku check, full raw
+snapshot audit, new-campaign import or release readiness claim was made.
