@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Mapping, MutableMapping, Optional, Protocol
+from typing import Any, Collection, Mapping, MutableMapping, Optional, Protocol
 
 from .resources import (
     INFRASTRUCTURE_RESOURCES, resource_storage, resource_value, is_reserved_pool_name,
@@ -130,7 +130,9 @@ def enforce_caps(
     country: MutableMapping[str, Any],
     caps: Mapping[str, Any],
     modifiers: Optional[Mapping[str, Any]] = None,
+    *, resources: Optional[Collection[str]] = None,
 ) -> None:
+    """Apply effective bounds, optionally only to the selected resources."""
     effective_modifiers = (
         modifiers if modifiers is not None else country.get("modifiers", {})
     )
@@ -141,6 +143,8 @@ def enforce_caps(
         entries = sorted(entries, key=lambda item: bool(item[1].get("per_resource"))
                          if isinstance(item[1], Mapping) else False)
     for resource, config in entries:
+        if resources is not None and resource not in resources:
+            continue
         if is_reserved_pool_name(resource):
             continue
         if not isinstance(config, Mapping):
