@@ -1,6 +1,7 @@
 import importlib
 import logging
 import sys
+import traceback
 from collections import deque
 from pathlib import Path
 from types import SimpleNamespace
@@ -80,7 +81,11 @@ def test_read_application_logs_falls_back_to_buffer(
 def test_exception_helpers() -> None:
     error = ValueError("boom")
 
-    assert error_alerts._exception_signature(error) == "ValueError:boom"
+    signature = error_alerts._exception_signature(error)
+    assert signature.startswith("ValueError:")
+    assert "boom" not in signature
+    assert signature == error_alerts._exception_signature(ValueError("boom"))
+    assert signature != error_alerts._exception_signature(ValueError("other"))
     assert error_alerts._exception_signature(None) == "unknown"
 
     formatted = error_alerts._format_exception_details(error)
@@ -124,12 +129,14 @@ def test_summarize_update_for_alert() -> None:
 
     summary = error_alerts._summarize_update_for_alert(update)
 
-    assert "callback_data: yes" in summary
-    assert "from_user: 42 (@alice)" in summary
+    assert "callback: [route omitted] (bytes=3; payload omitted)" in summary
+    assert "user_id=42" in summary
+    assert "alice" not in summary
     assert "chat_id=123" in summary
     assert "message_id=456" in summary
-    assert '"text": "Yes"' in summary
-    assert '"callback_data": "no"' in summary
+    assert "rows=1 buttons=2 matched=1:1" in summary
+    assert '"position": "1:2"' in summary
+    assert "Yes" not in summary
 
     uk_translate = main.I18nManager(
         main.BotConfig(bot_token="token", enable_i18n=True)
@@ -148,7 +155,7 @@ async def test_application_error_wrapper_uses_sysadmin_language(tmp_path: Path) 
         enable_i18n=True,
         default_language="en",
     )
-    db = main.Database(path=tmp_path / "db.json")
+    db = main.Database(path=tmp_path / "db.json", remote_mirror=None)
     db.register_player(sysadmin_id, name="Сисадмін")
     db.set_player_language(sysadmin_id, "uk")
     send_message = AsyncMock()
@@ -185,15 +192,15 @@ async def test_application_error_wrapper_uses_sysadmin_language(tmp_path: Path) 
 
     await error_alerts.handle_application_error(update, context)
 
-    assert send_message.await_args.kwargs["text"] == (
-        "Сталася помилка\n\n"
-        "Зведення про оновлення:\n"
-        "callback_data: confirm:42\n"
-        "from_user: 42 (@alice)\n"
-        "message: chat_id=-100 message_id=7\n"
-        'reply_markup: [[{"text": "Confirm", "callback_data": "confirm:42"}]]'
-        "\n\nRuntimeError: boom"
-    )
+    alert = send_message.await_args.kwargs["text"]
+    assert alert.startswith("Сталася помилка\n\nЗведення про оновлення:")
+    assert "user_id=42 chat_id=-100 message_id=7" in alert
+    assert "buttons=1 matched=1:1" in alert
+    assert alert.endswith("RuntimeError: boom")
+    assert "confirm:42" not in alert
+    assert "Confirm" not in alert
+    assert "alice" not in alert
+
 
 
 def test_keyboard_token_helpers() -> None:
@@ -266,3 +273,337 @@ def test_resource_cap_formatting_helpers() -> None:
     assert "ratios:" in line
     assert "🔩" in line
     assert "1.5" in line
+
+
+# Error diagnostics use synthetic stacks and fake transports only.
+def _diagnostic_error(error=None, *, deep=False):
+    error = error or ValueError("actionable failure at the tail")
+    namespace = {"failure": error}
+    exec(compile("def failure_site():\n    raise failure\n", "/framework/failure_site.py", "exec"), namespace)
+    next_call = namespace["failure_site"]
+    count = 70 if deep else 1
+    for index in range(count):
+        name = f"framework_{index}"
+        # This app frame is deliberately followed by many framework frames.
+        filename = str(PROJECT_ROOT / "bot" / "application" / "actionable.py") if index == 30 else f"/framework/dispatch_{index}.py"
+        scope = {"next_call": next_call}
+        exec(compile(f"def {name}():\n    return next_call()\n", filename, "exec"), scope)
+        next_call = scope[name]
+    try:
+        next_call()
+    except Exception as caught:
+        return caught
+    raise AssertionError("synthetic failure did not raise")
+
+
+def _diagnostic_context(tmp_path, error, *, language="en", sysadmins=(77,)):
+    config = main.BotConfig(bot_token="test-bot-credential", sysadmins=list(sysadmins), enable_i18n=True)
+    db = main.Database(path=tmp_path / "diagnostic.json", remote_mirror=None)
+    for recipient in sysadmins:
+        db.register_player(recipient, name="Operator")
+        db.set_player_language(recipient, language)
+    return SimpleNamespace(
+        application=SimpleNamespace(bot_data={"config": config, "db": db, "i18n": main.I18nManager(config)}),
+        bot=SimpleNamespace(send_message=AsyncMock()), error=error,
+    )
+
+
+def _diagnostic_update(*, text=None, callback="admin:control_decisions:opaque-private-suffix", rows=1):
+    button = SimpleNamespace(text="private button label", callback_data=callback)
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=-100), message_id=123, text=text,
+        caption="private caption", reply_markup=SimpleNamespace(inline_keyboard=[[button] * 8 for _ in range(rows)]),
+    )
+    user = SimpleNamespace(id=42, username="private_username")
+    return SimpleNamespace(
+        effective_message=message, effective_user=user,
+        callback_query=SimpleNamespace(data=callback, from_user=user, message=message),
+    )
+
+
+@pytest.mark.parametrize("deep", [False, True])
+def test_exception_frames_and_tail_are_preserved(deep):
+    error = _diagnostic_error(deep=deep)
+    full = error_alerts._format_exception_details(error)
+    alert = error_alerts._format_exception_details(error, limit=2400)
+    assert "ValueError: actionable failure at the tail" in alert
+    assert 'in failure_site' in alert
+    assert 'Traceback (most recent call last)' in full
+    if deep:
+        assert 'in framework_30' in alert  # bot frame, despite a long framework tail
+        assert 'in framework_69' not in alert
+        assert '[diagnostic details omitted]' in alert
+        # No server-side stack truncation, including frames omitted from the alert.
+        assert all(f'in framework_{i}\n' in full for i in range(70))
+    else:
+        assert "diagnostic details omitted" not in alert
+    assert len(alert.encode("utf-16-le")) // 2 <= 2400
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+@pytest.mark.parametrize("long", [True, False])
+def test_exception_chain_keeps_failure_and_cause(explicit, long):
+    try:
+        try:
+            raise _diagnostic_error(KeyError("root cause"), deep=long)
+        except KeyError as cause:
+            if explicit:
+                raise RuntimeError("outer failure " + "x" * (5000 if long else 1)) from cause
+            raise RuntimeError("outer failure " + "x" * (5000 if long else 1))
+    except RuntimeError as error:
+        full = error_alerts._format_exception_details(error)
+        alert = error_alerts._format_exception_details(error, limit=2400)
+    assert "RuntimeError: outer failure" in alert
+    assert "KeyError: 'root cause'" in alert
+    assert "direct cause" in full if explicit else "During handling" in full
+    if long:
+        assert "Caused by:" in alert if explicit else "During handling of:" in alert
+        assert "in framework_30" in alert
+        assert "omitted" in alert
+    assert len(alert.encode("utf-16-le")) // 2 <= 2400
+
+
+@pytest.mark.anyio("asyncio")
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("kind", ["timeout", "network", "rate", "value", "builtin_timeout", "bad_request", "programming", "wrapped"])
+async def test_application_error_classification_context_and_logging(tmp_path, caplog, language, kind):
+    from telegram.error import BadRequest, NetworkError, RetryAfter, TimedOut
+    failures = {
+        "timeout": TimedOut(), "network": NetworkError("connection reset"),
+        "rate": RetryAfter(12), "value": ValueError("calculation timeout"),
+        "builtin_timeout": TimeoutError("compute deadline"), "bad_request": BadRequest("invalid callback"),
+        "programming": AttributeError("missing calculation field"), "wrapped": RuntimeError("business failure"),
+    }
+    error = _diagnostic_error(failures[kind], deep=True)
+    if kind == "wrapped":
+        error.__cause__ = TimedOut()
+    context = _diagnostic_context(tmp_path, error, language=language)
+    update = _diagnostic_update()
+    error_alerts._LAST_ERROR_ALERTS.clear()
+    with caplog.at_level(logging.ERROR):
+        # The exception was caught earlier: no active except block here.
+        await error_alerts.handle_application_error(update, context)
+    alert = context.bot.send_message.await_args.kwargs["text"]
+    assert ("There's an error" if language == "en" else "Сталася помилка") in alert
+    assert ("Update summary:" if language == "en" else "Зведення про оновлення:") in alert
+    assert "user_id=42 chat_id=-100 message_id=123" in alert
+    assert "admin:control_decisions" in alert
+    assert "matched=1:1,1:2,1:3,1:4" in alert
+    assert type(error).__name__ + ":" in alert
+    assert "private" not in alert
+    assert len(alert.encode("utf-16-le")) // 2 <= 4096
+    if kind in {"timeout", "network", "rate"}:
+        assert "File " not in alert
+        assert "Traceback" not in alert
+        assert "framework_30" not in alert
+        assert ("may be incomplete" if language == "en" else "могло бути не завершено") in alert
+    else:
+        assert "framework_30" in alert
+        assert "failure_site" in alert
+    assert "Traceback (most recent call last)" in caplog.text
+    assert 'in framework_69' in caplog.text
+    assert type(error).__name__ + ":" in caplog.text
+    assert "NoneType: None" not in caplog.text
+    assert all(record.exc_info is None for record in caplog.records)
+
+
+@pytest.mark.anyio("asyncio")
+@pytest.mark.parametrize("separator", [" ", "\t"])
+async def test_error_alerts_redact_credentials_input_and_source(tmp_path, monkeypatch, caplog, separator):
+    from urllib.parse import quote
+    from bot.telegram.sysadmin_logs import _BufferingLogHandler
+    from bot.telegram.error_diagnostics import DiagnosticRedactor
+    secret = "123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789"
+    password = "unlabelled stored password"
+    input_text = f"/password{separator}wrong submitted credential"
+    update = _diagnostic_update(text=input_text)
+    context = _diagnostic_context(tmp_path, None)
+    context.application.bot_data["db"].set_registration_password(password)
+    monkeypatch.setenv("G2_API_KEY", " environment-credential ")
+    payload = "\n".join([
+        secret, password, input_text, "wrong submitted credential", "private caption", "private button label",
+        update.callback_query.data, "test-bot-credential", "environment-credential",
+        quote(password), "https://user:pass@example.test/path?secret=private-query",
+        "password='multi word unknown credential'", 'secret="another unknown credential"',
+        "Authorization: Bearer unknown-bearer", "api_key=unknown-key",
+    ])
+    scope = {}
+    # Literal source must never be rendered, even if the message itself is safe.
+    source = "def literal_failure():\n    raise ValueError('literal source credential')\n"
+    source_path = tmp_path / "literal.py"
+    source_path.write_text(source)
+    exec(compile(source, str(source_path), "exec"), scope)
+    try:
+        scope["literal_failure"]()
+    except ValueError as error:
+        error.args = (payload,)
+        context.error = error
+    assert "raise ValueError('literal source credential')" in "".join(traceback.format_exception(context.error))
+    buffer = deque()
+    handler = _BufferingLogHandler(buffer)
+    logging.getLogger().addHandler(handler)
+    error_alerts._LAST_ERROR_ALERTS.clear()
+    try:
+        await error_alerts.handle_application_error(update, context)
+    finally:
+        logging.getLogger().removeHandler(handler)
+    alert = context.bot.send_message.await_args.kwargs["text"]
+    combined = alert + caplog.text + "\n".join(buffer)
+    for private in [secret, password, input_text, "wrong submitted credential", "private caption",
+                    "private button label", "opaque-private-suffix", "private_username", "test-bot-credential",
+                    "environment-credential", quote(password), "user:pass", "private-query",
+                    "multi word unknown credential", "another unknown credential", "unknown-bearer",
+                    "unknown-key", "literal source credential"]:
+        assert private not in combined
+    assert "ValueError:" in combined
+    assert "literal_failure" in combined
+    assert "[REDACTED]" in combined
+    assert '"text"' not in combined
+    assert DiagnosticRedactor()('redis://name:password@host/0') == '[REDACTED_URL]'
+    assert all("opaque-private-suffix" not in key for key in error_alerts._LAST_ERROR_ALERTS)
+
+
+@pytest.mark.anyio("asyncio")
+@pytest.mark.parametrize("language", ["en", "uk"])
+async def test_oversized_emoji_keyboard_callback_and_exception_stay_bounded(tmp_path, language):
+    update = _diagnostic_update(callback="admin:control_decisions:" + "🔒" * 8000, rows=200)
+    error = _diagnostic_error(ValueError("message beginning " + "🔥" * 12000 + " actionable ending"), deep=True)
+    context = _diagnostic_context(tmp_path, error, language=language)
+    error_alerts._LAST_ERROR_ALERTS.clear()
+    await error_alerts.handle_application_error(update, context)
+    alert = context.bot.send_message.await_args.kwargs["text"]
+    assert "user_id=42 chat_id=-100 message_id=123" in alert
+    assert "rows=200 buttons=1600" in alert
+    assert "ValueError: message beginning" in alert
+    assert "actionable ending" in alert
+    assert "framework_30" in alert
+    assert "failure_site" in alert
+    assert ("details omitted" if language == "en" else "частину діагностики пропущено") in alert
+    assert "🔒" not in alert
+    assert len(alert.encode("utf-16-le")) // 2 <= 4000
+
+
+@pytest.mark.anyio("asyncio")
+async def test_duplicates_still_log_and_only_alert_sysadmins(tmp_path, caplog, monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(error_alerts.time, "monotonic", lambda: clock[0])
+    context = _diagnostic_context(tmp_path, _diagnostic_error(), sysadmins=(77, 78))
+    context.application.bot_data["config"].admins = [99]
+    error_alerts._LAST_ERROR_ALERTS.clear()
+    for _ in range(2):
+        await error_alerts.handle_application_error(None, context)
+    assert {call.kwargs['chat_id'] for call in context.bot.send_message.await_args_list} == {77, 78}
+    assert context.bot.send_message.await_count == 2
+    assert caplog.text.count("Unhandled application exception") == 2
+    clock[0] += error_alerts.ERROR_ALERT_SUPPRESSION_SECONDS + 1
+    await error_alerts.handle_application_error(None, context)
+    assert context.bot.send_message.await_count == 4
+
+
+@pytest.mark.anyio("asyncio")
+@pytest.mark.parametrize("failure_scope", ["all", "partial", "wrapper"])
+async def test_error_alert_send_failures_are_sanitized_and_recover(tmp_path, caplog, monkeypatch, failure_scope):
+    from telegram.error import NetworkError
+    context = _diagnostic_context(tmp_path, _diagnostic_error(), sysadmins=(77, 78))
+    update = _diagnostic_update(text="sensitive submitted input")
+    failure = NetworkError("send failed https://token:credential@example.test/ sensitive submitted input")
+    real_alert = error_alerts._alert_sysadmins
+    if failure_scope == "wrapper":
+        monkeypatch.setattr(error_alerts, "_alert_sysadmins", AsyncMock(side_effect=failure))
+    elif failure_scope == "partial":
+        context.bot.send_message.side_effect = [failure, None]
+    else:
+        context.bot.send_message.side_effect = failure
+    error_alerts._LAST_ERROR_ALERTS.clear()
+    await error_alerts.handle_application_error(update, context)
+    assert "token:credential" not in caplog.text
+    assert "sensitive submitted input" not in caplog.text
+    assert "NetworkError: send failed" in caplog.text
+    assert "Failed to" in caplog.text
+    assert bool(error_alerts._LAST_ERROR_ALERTS) == (failure_scope == "partial")
+    monkeypatch.setattr(error_alerts, "_alert_sysadmins", real_alert)
+    context.bot.send_message.reset_mock(side_effect=True)
+    await error_alerts.handle_application_error(update, context)
+    assert context.bot.send_message.await_count == (0 if failure_scope == "partial" else 2)
+
+
+@pytest.mark.anyio("asyncio")
+async def test_benign_not_modified_stays_quiet(tmp_path, caplog):
+    from telegram.error import BadRequest
+    context = _diagnostic_context(tmp_path, BadRequest("Message is not modified"))
+    error_alerts._LAST_ERROR_ALERTS.clear()
+    with caplog.at_level(logging.INFO):
+        await error_alerts.handle_application_error(_diagnostic_update(), context)
+    context.bot.send_message.assert_not_awaited()
+    assert "Ignoring BadRequest" in caplog.text
+    assert "Traceback" not in caplog.text
+    assert not error_alerts._LAST_ERROR_ALERTS
+
+
+@pytest.mark.anyio("asyncio")
+async def test_message_input_context_without_callback_excludes_draft(tmp_path):
+    update = _diagnostic_update(text="private draft input")
+    update.callback_query = None
+    update.effective_message.reply_markup = None
+    context = _diagnostic_context(tmp_path, ValueError("private draft input"))
+    context.user_data = {
+        "menu_history": ["main", "sysadmin:change_password:private-menu-suffix"],
+        "awaiting_input": {"flow": "sysadmin", "handler": "registration_password", "draft": "private draft input"},
+        "sysadmin_state": {"new_password": "private draft password"},
+    }
+    error_alerts._LAST_ERROR_ALERTS.clear()
+    await error_alerts.handle_application_error(update, context)
+    alert = context.bot.send_message.await_args.kwargs["text"]
+    assert "user_id=42 chat_id=-100 message_id=123" in alert
+    assert "menu: sysadmin:change_password" in alert
+    assert "input_flow=sysadmin" in alert
+    assert "private" not in alert
+    assert "callback: -" in alert
+
+
+def test_chains_beyond_alert_budget_and_suppressed_context():
+    error = ValueError("oldest diagnostic")
+    for index in range(8):
+        outer = RuntimeError(f"layer {index} " + "x" * 1500)
+        outer.__cause__ = error
+        error = outer
+    full = error_alerts._format_exception_details(error)
+    alert = error_alerts._format_exception_details(error, limit=2400)
+    assert "RuntimeError: layer 7" in alert
+    assert "RuntimeError: layer 6" in alert
+    assert "oldest diagnostic" not in alert
+    assert "oldest diagnostic" in full
+    assert "diagnostic details omitted" in alert
+    assert len(alert.encode("utf-16-le")) // 2 <= 2400
+    error.__cause__ = None
+    error.__context__ = ValueError("suppressed context")
+    error.__suppress_context__ = True
+    assert "suppressed context" not in error_alerts._format_exception_details(error)
+
+
+def test_selected_button_outside_keyboard_sample_and_hostile_routes():
+    update = _diagnostic_update(callback="password=private-credential", rows=30)
+    for row in update.effective_message.reply_markup.inline_keyboard:
+        row[:] = [SimpleNamespace(text="secret label", callback_data="other-private-payload")]
+    update.effective_message.reply_markup.inline_keyboard[-1] = [
+        SimpleNamespace(text="selected secret label", callback_data=update.callback_query.data),
+    ]
+    summary = error_alerts._summarize_update_for_alert(update)
+    assert "rows=30 buttons=30 matched=30:1" in summary
+    assert "[route omitted]" in summary
+    assert "private" not in summary
+    assert "secret label" not in summary
+    assert "additional context omitted" in summary
+    assert len(summary.encode("utf-16-le")) // 2 <= 1200
+
+
+@pytest.mark.anyio("asyncio")
+async def test_absent_sysadmins_does_not_suppress_future_alert(tmp_path):
+    context = _diagnostic_context(tmp_path, ValueError("operator unavailable"), sysadmins=())
+    error_alerts._LAST_ERROR_ALERTS.clear()
+    await error_alerts.handle_application_error(None, context)
+    context.bot.send_message.assert_not_awaited()
+    assert not error_alerts._LAST_ERROR_ALERTS
+    context.application.bot_data['config'].sysadmins = [77]
+    await error_alerts.handle_application_error(None, context)
+    context.bot.send_message.assert_awaited_once()

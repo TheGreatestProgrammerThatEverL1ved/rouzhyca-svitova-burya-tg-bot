@@ -188,6 +188,25 @@ separate. Supported application-log path environment overrides are `APP_LOG_PATH
 privileged operational inspection. Telegram notification/audit delivery is not the
 persisted event-fact ledger used by Triggers.
 
+Unhandled-error SysAdmin alerts retain exception messages and recent traceback
+locations, prioritizing bot code and marking omitted detail. Recognized Telegram
+network/rate-limit failures use a concise alert without a traceback; failed
+operations are not retried by the error handler. Bad requests and computation
+timeouts retain ordinary exception diagnostics. Alerts use each SysAdmin's EN/UK
+preference and stay below 4000 UTF-16 units.
+
+These diagnostics log complete sanitized exception stacks/chains even when alert
+duplicates are suppressed for five minutes. They omit source lines, locals, update
+text, usernames, button labels and callback payloads; context includes numeric
+chat/user/message IDs, fixed route vocabulary, keyboard counts and matched button
+positions. Known configured/environment credentials, current input, token
+patterns and URLs are redacted before logging or sending. Alert-send failures
+use the same sanitizer; if no recipient receives an alert, the next occurrence
+can alert again. Partial delivery keeps duplicate suppression. This protection
+is scoped to unhandled-error reporting and alert delivery, not all application
+logging. Arbitrary private values unrelated to known credentials or current input
+cannot be identified reliably; avoid putting private values in exception messages.
+
 SysAdmin **Test Performance** runs the isolated simulator after confirmation; it
 does not mutate the active campaign. A PASS validates diagnostic fixture
 invariants, not hosting, production readiness or real Telegram/R2 delivery.

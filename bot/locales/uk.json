@@ -1040,7 +1040,10 @@
   "error_alerts": {
     "heading": "Сталася помилка",
     "summary_heading": "Зведення про оновлення:",
-    "summary_unavailable": "недоступне"
+    "summary_unavailable": "недоступне",
+    "details_omitted": "[частину діагностики пропущено]",
+    "context_omitted": "[додатковий контекст пропущено]",
+    "transport_failure": "Помилка з’єднання з Telegram або обмеження частоти; операцію могло бути не завершено."
   },
   "general": {
     "help": "❓ Довідка",

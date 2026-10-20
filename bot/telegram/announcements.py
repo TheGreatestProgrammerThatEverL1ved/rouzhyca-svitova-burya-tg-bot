@@ -19,6 +19,7 @@ from .admin_common import (
 )
 from .auth import role_ids
 from .common import _all_player_ids, _set_awaiting_input
+from .error_diagnostics import log_exception
 
 
 logger = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ async def _broadcast_message(
     text: str | Callable[[int], str],
     *,
     label: str,
+    error_redactor=None,
 ) -> int:
     sent = 0
     for chat_id in set(recipients):
@@ -43,8 +45,8 @@ async def _broadcast_message(
             message = text(chat_id) if callable(text) else text
             await context.bot.send_message(chat_id=chat_id, text=message)
             sent += 1
-        except Exception:
-            logger.exception("Failed to send %s", label, exc_info=True)
+        except Exception as error:
+            log_exception(logger, f"Failed to send {label}", error, error_redactor)
     return sent
 
 
@@ -53,7 +55,8 @@ async def _alert_sysadmins(
     message: str | Callable[[int], str],
     *,
     label: str = "sysadmin alert",
-) -> None:
+    error_redactor=None,
+) -> int:
     config: BotConfig | None = context.application.bot_data.get("config")
     sysadmins: Iterable[int] = getattr(config, "sysadmins", []) if config else []
     recipients: List[int] = []
@@ -63,8 +66,10 @@ async def _alert_sysadmins(
         except Exception:
             continue
     if not recipients:
-        return
-    await _broadcast_message(context, recipients, message, label=label)
+        return 0
+    return await _broadcast_message(
+        context, recipients, message, label=label, error_redactor=error_redactor,
+    )
 
 
 SYSADMIN_ANNOUNCEMENT_ROLES: list[tuple[str, str]] = [

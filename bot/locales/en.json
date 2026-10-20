@@ -1040,7 +1040,10 @@
   "error_alerts": {
     "heading": "There's an error",
     "summary_heading": "Update summary:",
-    "summary_unavailable": "unavailable"
+    "summary_unavailable": "unavailable",
+    "details_omitted": "[diagnostic details omitted]",
+    "context_omitted": "[additional context omitted]",
+    "transport_failure": "Telegram transport/rate-limit failure; the operation may be incomplete."
   },
   "general": {
     "help": "❓ Help",
