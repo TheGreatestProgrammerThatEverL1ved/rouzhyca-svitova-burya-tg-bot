@@ -1,5 +1,8 @@
 """Country fixed caps share the existing resource-cap enforcement boundary."""
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+from pathlib import Path
+from threading import Barrier
 
 import pytest
 
@@ -88,6 +91,225 @@ def edit(db, country_name="B", resource="steel", bounds=None, actor=10, **expect
 
 def balance(db, name, resource="steel"):
     return db.snapshot()["countries"][name]["resources"][resource]
+
+
+BUILDING_MODIFIERS = {
+    "factories": "factory_cost_multiplier",
+    "military_factories": "military_factory_cost_multiplier",
+    "shipyards": "shipyard_cost_multiplier",
+}
+
+
+def buy_building(db, resource, *, for_player=True, **options):
+    arguments = dict(country="D", resource=resource, quantity=1,
+                     base_prices={resource: 50}, global_modifiers={},
+                     modifier_key=BUILDING_MODIFIERS[resource])
+    arguments.update(options)
+    service = CountryService(db)
+    if for_player:
+        arguments.setdefault("actor_user_id", ord("D"))
+        return service.purchase_building_for_player(**arguments)
+    return service.purchase_building(**arguments)
+
+
+@pytest.mark.core
+@pytest.mark.parametrize("resource", BUILDING_MODIFIERS)
+@pytest.mark.parametrize("for_player", [True, False], ids=["player", "trusted"])
+@pytest.mark.parametrize("country_caps", [None, {}], ids=["legacy-absent", "empty"])
+def test_global_zero_building_cap_rejects_without_country_overrides(
+    tmp_path, resource, for_player, country_caps
+):
+    db = world(tmp_path, defaults={resource: {"max": 0}}, overrides=False)
+    db.update_global({"tension": 25})
+
+    def configure(state):
+        record = state["countries"]["D"]
+        if country_caps is None:
+            record.pop("resource_caps", None)
+        else:
+            record["resource_caps"] = country_caps
+
+    db.commit(configure)
+    saved, disk = db.snapshot(), db.path.read_bytes()
+    assert saved["event_facts"] and saved["wt_threshold_receipts"]
+
+    result = buy_building(db, resource, for_player=for_player)
+
+    assert (result.status, result.quantity, result.cost) == ("capped", 1, 50)
+    assert result.before == result.after == {"money": 900, resource: 0}
+    assert db.snapshot() == saved
+    assert db.path.read_bytes() == disk
+    assert Database(path=db.path, remote_mirror=None).snapshot() == saved
+
+
+@pytest.mark.core
+@pytest.mark.parametrize("resource", BUILDING_MODIFIERS)
+@pytest.mark.parametrize("country_override", [False, True], ids=["global-only", "country-policy"])
+@pytest.mark.parametrize("quantity,status", [(1, "success"), (3, "success"), (4, "capped")],
+                         ids=["below", "exact", "excess"])
+def test_building_headroom_preserves_unrelated_balances_and_records_exact_facts(
+    tmp_path, resource, country_override, quantity, status
+):
+    defaults = {**CAPS, **{key: {"max": 0} for key in BUILDING_MODIFIERS},
+                resource: {"max": 4}, "money": {"min": 1000},
+                "steel": {"max": 10}, "ore": {"max": 3}}
+    db = world(tmp_path, defaults=defaults, overrides=False)
+
+    def configure(state):
+        record = state["countries"]["D"]
+        record["resources"].update({key: 3 for key in BUILDING_MODIFIERS})
+        record["resources"][resource] = 1
+        record["extra_resources"] = {"ore": 20}
+        record["cap_exempt"] = {"divisions": 70, "ships": 80}
+        if country_override:
+            record["resource_caps"] = {"steel": {"max": 15}}
+
+    db.commit(configure)
+    saved, disk = db.snapshot(), db.path.read_bytes()
+    result = buy_building(db, resource, quantity=quantity)
+    assert (result.status, result.quantity, result.cost) == (status, quantity, 50 * quantity)
+    assert result.before == {"money": 1000, resource: 1}
+    if status == "capped":
+        assert result.after == result.before
+        assert db.snapshot() == saved
+        assert db.path.read_bytes() == disk
+        return
+
+    after = db.snapshot()
+    expected = deepcopy(saved)
+    expected["countries"]["D"]["resources"].update(
+        {"money": 1000 - 50 * quantity, resource: 1 + quantity})
+    assert result.after == {"money": 1000 - 50 * quantity, resource: 1 + quantity}
+    facts = list(after["event_facts"].values())
+    assert len(facts) == 3
+    assert all(fact["country"] == "D" and fact["source"]["kind"] == "building_purchase"
+               for fact in facts)
+    assert len({fact["cause_id"] for fact in facts}) == 1
+    assert [fact["payload"] for fact in facts] == [
+        {"resource": "money", "pool": "regular", "before": 1000,
+         "requested_delta": -50 * quantity, "applied_delta": -50 * quantity,
+         "after": 1000 - 50 * quantity},
+        {"resource": resource, "pool": "regular", "before": 1,
+         "requested_delta": quantity, "applied_delta": quantity, "after": 1 + quantity},
+        {"resource": resource, "quantity": quantity},
+    ]
+    expected["event_facts"] = after["event_facts"]
+    expected["sequence"]["event_fact_id"] += 3
+    assert after == expected
+    assert Database(path=db.path, remote_mirror=None).snapshot() == after
+
+
+@pytest.mark.core
+@pytest.mark.parametrize("resource", BUILDING_MODIFIERS)
+@pytest.mark.parametrize("global_bounds,override,quantity,status", [
+    ({"min": 2, "max": 5}, None, 1, "capped"),
+    ({"min": 2, "max": 5}, None, 2, "success"),
+    ({"max": 0}, {"max": 4}, 4, "success"),
+    ({"max": 5}, {"max": 2}, 3, "capped"),
+    ({"min": 2, "max": 5}, {"max": 4}, 1, "capped"),
+    ({"min": 2, "max": 5}, {"min": 0}, 1, "success"),
+    ({"max": 6, "per_resource": {"steel": .1, "oil": .1}}, None, 3, "capped"),
+    ({"max": 6, "per_resource": {"steel": .1, "oil": .1}}, {"max": 9}, 2, "success"),
+    ({"max": 6, "per_resource": {"steel": .1, "oil": .1}}, {"max": 9}, 3, "capped"),
+    ({"per_resource": {"money": .01}}, None, 7, "capped"),
+], ids=["global-min", "exact-min", "override-raises-max", "override-lowers-max",
+        "inherited-min", "overridden-min", "tightest-ratio", "ratio-exact-with-override",
+        "ratio-kept-with-override", "ratio-after-full-payment"])
+def test_building_purchase_uses_shared_fixed_and_ratio_bounds(
+    tmp_path, resource, global_bounds, override, quantity, status
+):
+    db = world(tmp_path, defaults={resource: global_bounds}, overrides=False)
+    if override is not None:
+        db.commit(lambda state: state["countries"]["D"].update(resource_caps={resource: override}))
+    saved, disk = db.snapshot(), db.path.read_bytes()
+
+    result = buy_building(db, resource, quantity=quantity)
+
+    assert result.status == status
+    if status == "success":
+        assert result.after == {"money": 1000 - 50 * quantity, resource: quantity}
+    else:
+        assert result.after == result.before
+        assert db.snapshot() == saved
+        assert db.path.read_bytes() == disk
+
+
+@pytest.mark.core
+@pytest.mark.parametrize("case,options,status", [
+    ("disabled", {}, "disabled"),
+    ("unaffordable", {"quantity": 21}, "insufficient"),
+    ("unauthorized", {"actor_user_id": 123456}, "unauthorized"),
+    ("zero", {"quantity": 0}, "invalid"),
+    ("negative", {"quantity": -1}, "invalid"),
+    ("boolean", {"quantity": True}, "invalid"),
+    ("fraction", {"quantity": 1.5}, "invalid"),
+    ("unpriced", {"base_prices": {}}, "unavailable"),
+    ("missing", {"country": "missing", "for_player": False}, "missing"),
+])
+def test_building_cap_check_preserves_existing_rejection_status_and_complete_state(
+    tmp_path, case, options, status
+):
+    db = world(tmp_path, defaults={"factories": {"max": 0}}, overrides=False)
+    if case == "disabled":
+        db.commit(lambda state: state["countries"]["D"].update(disabled_resources=["factories"]))
+    saved, disk = db.snapshot(), db.path.read_bytes()
+
+    assert buy_building(db, "factories", **options).status == status
+    assert db.snapshot() == saved
+    assert db.path.read_bytes() == disk
+
+
+@pytest.mark.core
+@pytest.mark.parametrize("resource", BUILDING_MODIFIERS)
+def test_concurrent_building_purchases_share_remaining_cap_headroom(tmp_path, resource):
+    db = world(tmp_path, defaults={resource: {"max": 3}}, overrides=False)
+    ready = Barrier(2)
+
+    def purchase(_):
+        ready.wait(timeout=5)
+        return buy_building(db, resource, quantity=2)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(purchase, range(2)))
+
+    assert sorted(result.status for result in results) == ["capped", "success"]
+    assert balance(db, "D", resource) == 2
+    assert balance(db, "D", "money") == 900
+    assert len(db.snapshot()["event_facts"]) == 3
+    assert Database(path=db.path, remote_mirror=None).snapshot() == db.snapshot()
+
+
+@pytest.mark.core
+@pytest.mark.parametrize("resource", BUILDING_MODIFIERS)
+def test_building_purchase_atomic_write_failure_and_retry(tmp_path, monkeypatch, resource):
+    db = world(tmp_path, defaults={resource: {"max": 2}}, overrides=False)
+    saved, disk = db.snapshot(), db.path.read_bytes()
+    replace = Path.replace
+
+    def fail_database_replacement(path, target):
+        if Path(target) == db.path:
+            raise OSError("disk full")
+        return replace(path, target)
+
+    with monkeypatch.context() as failure:
+        failure.setattr(Path, "replace", fail_database_replacement)
+        with pytest.raises(OSError, match="disk full"):
+            buy_building(db, resource, quantity=2)
+
+    assert db.snapshot() == saved
+    assert db.path.read_bytes() == disk
+    assert not list(tmp_path.glob(".db.json.*.tmp"))
+    assert Database(path=db.path, remote_mirror=None).snapshot() == saved
+    assert buy_building(db, resource, quantity=2).status == "success"
+    accepted, accepted_disk = db.snapshot(), db.path.read_bytes()
+    assert balance(db, "D", resource) == 2
+    assert balance(db, "D", "money") == 900
+    assert len(accepted["event_facts"]) == 3
+    reloaded = Database(path=db.path, remote_mirror=None)
+    assert reloaded.snapshot() == accepted
+    assert buy_building(reloaded, resource).status == "capped"
+    assert reloaded.snapshot() == accepted
+    assert db.path.read_bytes() == accepted_disk
 
 
 def test_austria_belgium_poland_maxima_coexist_and_fourth_country_is_unaffected(tmp_path):

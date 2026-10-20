@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from bot.application.countries import CountryService
+from bot.application.spirits import SpiritService
 from bot.config import BotConfig
 from bot.database import Database
 from bot.domain.campaign_modifiers import (
@@ -576,6 +577,55 @@ def test_building_purchase_recalculates_conditional_cost_from_current_state(tmp_
 
     assert purchased.cost == 200
     assert db.snapshot()["countries"]["A"]["resources"]["money"] == 800
+
+
+@pytest.mark.core
+@pytest.mark.parametrize("resource,modifier_key", [
+    ("factories", "factory_cost_multiplier"),
+    ("military_factories", "military_factory_cost_multiplier"),
+    ("shipyards", "shipyard_cost_multiplier"),
+])
+def test_global_building_caps_preserve_wt_and_effective_construction_prices(
+    tmp_path, resource, modifier_key
+):
+    db = Database(path=tmp_path / "database.json", remote_mirror=None)
+    record = _country(money=1000, modifiers={modifier_key: 1.5})
+    record["name"] = "A"
+    db.create_country("A", record)
+    db.update_global({"tension": 50})
+    db.set_resource_cap(resource, {"max": 3})
+    db.create_campaign_modifier({key: value for key, value in _modifier(
+        modifier_key=modifier_key, multiplier=.5, conditions=["happiness >= 80"]
+    ).items() if key != "id"})
+    db.add_admin(10)
+    assert SpiritService(db).save(actor_user_id=10, candidate={
+        "id": "construction", "country": "A", "name": "Construction",
+        "description": "Manual consequences remain manual.", "active": True,
+        "modifiers": {modifier_key: .5},
+    }).status == "created"
+    saved = db.snapshot()
+    arguments = dict(country="A", resource=resource, base_prices={resource: 50},
+                     global_modifiers={resource: 1.2}, modifier_key=modifier_key)
+
+    purchased = CountryService(db).purchase_building(**arguments, quantity=2)
+
+    # WT's +50 is applied before global, static, conditional and Spirit factors.
+    assert (purchased.status, purchased.quantity, purchased.cost) == ("success", 2, 90)
+    assert purchased.after == {"money": 810, resource: 3}
+    accepted = db.snapshot()
+    expected_country = deepcopy(saved["countries"]["A"])
+    expected_country["resources"].update({"money": 810, resource: 3})
+    assert accepted["countries"]["A"] == expected_country
+    assert accepted["wt_threshold_receipts"] == saved["wt_threshold_receipts"]
+    assert Database(path=db.path, remote_mirror=None).snapshot() == accepted
+
+    # Live conditional changes still affect the calculated price on a capped retry.
+    db.commit(lambda state: state["countries"]["A"]["resources"].update(happiness=79))
+    before, disk = db.snapshot(), db.path.read_bytes()
+    rejected = CountryService(db).purchase_building(**arguments)
+    assert (rejected.status, rejected.cost) == ("capped", 90)
+    assert db.snapshot() == before
+    assert db.path.read_bytes() == disk
 
 
 def test_admin_cap_edit_reenforcement_uses_effective_campaign_modifiers(tmp_path) -> None:

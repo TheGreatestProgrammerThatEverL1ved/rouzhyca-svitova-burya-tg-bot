@@ -131,17 +131,17 @@ class CountryService:
             if money < cost:
                 result = PurchaseResult("insufficient", country, resource, quantity, cost, before, before)
                 return
-            staged = deepcopy(record) if record.get("resource_caps") else record
+            staged = deepcopy(record)
             staged.setdefault("resources", {})["money"] = money - cost
             resource_storage(staged, resource)[resource] = amount + quantity
-            if record.get("resource_caps"):
-                enforce_caps(staged, state.get("resource_caps", {}), effective)
-                if resource_value(staged, resource) != amount + quantity:
-                    result = PurchaseResult("capped", country, resource, quantity, cost, before, before)
-                    return
-            if staged is not record:
-                record.clear()
-                record.update(staged)
+            # A purchase validates its output without reconciling unrelated balances.
+            enforce_caps(staged, state.get("resource_caps", {}), effective,
+                         resources={resource})
+            if resource_value(staged, resource) != amount + quantity:
+                result = PurchaseResult("capped", country, resource, quantity, cost, before, before)
+                return
+            record.setdefault("resources", {})["money"] = money - cost
+            resource_storage(record, resource)[resource] = amount + quantity
             after = {"money": resource_value(record, "money"),
                      resource: resource_value(record, resource)}
             cause = f"purchase:{country}:{resource}:{current_move(state)}:{state['sequence'].get('event_fact_id', 0) + 1}"
