@@ -7,6 +7,7 @@ from .resources import (
     INFRASTRUCTURE_RESOURCES, resource_storage, resource_value, is_reserved_pool_name,
 )
 from .wt_rules import building_base_increment
+from .pricing import InvalidPrice, pricing_number, pricing_product
 
 
 class CountryState(Protocol):
@@ -35,16 +36,25 @@ def purchase_cost(
     base_prices: Mapping[str, Any], global_modifiers: Mapping[str, Any],
     country_modifiers: Mapping[str, Any], resource: str,
     modifier_key: Optional[str] = None,
-    *, state: Optional[Mapping[str, Any]] = None,
+    *, state: Optional[Mapping[str, Any]] = None, country: str | None = None,
 ) -> Optional[int]:
     if resource not in base_prices:
         return None
-    modifier = float(global_modifiers.get(resource, 1.0))
-    if modifier_key:
-        modifier *= float(country_modifiers.get(modifier_key, 1.0))
-    increment = building_base_increment(state, resource) if state is not None else 0
-    cost = (float(base_prices[resource]) + increment) * modifier
-    return 0 if cost <= 0 else max(1, math.ceil(cost))
+    if modifier_key and not isinstance(country_modifiers, Mapping):
+        return None
+    try:
+        base = pricing_number(base_prices[resource])
+        factor = country_modifiers.get(modifier_key, 1.0) if modifier_key else 1.0
+        if state is not None and country is not None and modifier_key:
+            from .campaign_modifiers import resolve_purchase_modifier
+            factor = resolve_purchase_modifier(state, country, modifier_key)
+        modifier = pricing_product([global_modifiers.get(resource, 1.0), factor])
+        increment = building_base_increment(state, resource) if state is not None else 0
+        effective_base = pricing_number(base + pricing_number(increment))
+        cost = pricing_product([effective_base, modifier])
+        return 0 if cost == 0 else max(1, math.ceil(cost))
+    except InvalidPrice:
+        return None
 
 
 def deal_purchase_error(

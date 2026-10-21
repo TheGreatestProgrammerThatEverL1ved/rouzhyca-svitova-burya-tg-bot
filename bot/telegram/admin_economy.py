@@ -1,6 +1,9 @@
 """Admin resource-cap and country-modifier workflows."""
 from __future__ import annotations
 
+from ..domain.campaign_modifiers import PURCHASE_MODIFIER_KEYS
+from ..domain.pricing import InvalidPrice, pricing_number
+
 from ..campaign_localization import campaign_text
 
 from html import escape
@@ -1612,7 +1615,7 @@ async def _apply_resource_cap_ratio_update(
 
 
 async def _apply_modifier_update(
-    context, config: BotConfig, db: Database, value: float, user_message=None
+    context, config: BotConfig, db: Database, value: float | str, user_message=None
 ) -> None:
     state = _admin_state(context)
     country = state.get("country")
@@ -1632,6 +1635,19 @@ async def _apply_modifier_update(
             )
         _clear_admin_state(context)
         return
+
+    if canonical_modifier in PURCHASE_MODIFIER_KEYS:
+        try:
+            value = pricing_number(value)
+        except InvalidPrice:
+            if user_message is not None:
+                await user_message.reply_text(translate(
+                    "admin_modifiers", "invalid_price_factor",
+                    default="Construction multipliers must be finite and nonnegative. Zero allows free construction.",
+                ))
+            return
+    else:
+        value = float(value)
 
     def mutator(data: Dict[str, Dict]) -> None:
         country_data = data.get("countries", {}).get(country)

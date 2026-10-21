@@ -526,6 +526,7 @@ def _calculate_purchase_cost(
         resource,
         meta.get("modifier_key"),
         state=snapshot,
+        country=country.name,
     )
 
 
@@ -851,7 +852,7 @@ async def _handle_country_purchase(
         await query.answer(translate("country_purchase", "purchase_capped",
                                     default="This purchase would exceed a resource limit."),
                            show_alert=True)
-    elif status == "disabled":
+    elif status in {"disabled", "unavailable"}:
         await query.answer(
             translate(
                 "country_purchase",

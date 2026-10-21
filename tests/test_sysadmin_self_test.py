@@ -549,7 +549,8 @@ async def test_callback_self_test_never_touches_live_database_or_r2(
         assert "PASS" in result
         assert "25 countries / 50 players" in result
         assert "15 moves" in result
-        assert "124 local saves" in result
+        # Rejected building purchases no longer produce four no-op saves.
+        assert "120 local saves" in result
         assert "remote uploads/downloads 0/0" in result
         # The full-happiness factory rule changes the diagnostic campaign state.
         assert "d5e7684127255a" in result

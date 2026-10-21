@@ -17,6 +17,10 @@ from ..domain.resources import (
 from ..domain.event_facts import append_fact, resource_change
 
 
+class _RejectedBuildingPurchase(Exception):
+    """Abort a read-only rejection before commit effects or persistence."""
+
+
 @dataclass(frozen=True)
 class PurchaseResult:
     status: str
@@ -108,16 +112,14 @@ class CountryService:
             if resource in set(record.get("disabled_resources", [])):
                 result = PurchaseResult("disabled", country, resource, quantity, 0, {}, {})
                 return
-            effective = resolve_effective_modifiers(
-                state, country, record.get("modifiers", {})
-            )
             cost = purchase_cost(
                 base_prices,
                 global_modifiers,
-                effective,
+                record.get("modifiers", {}),
                 resource,
                 modifier_key,
                 state=state,
+                country=country,
             )
             if cost is None:
                 result = PurchaseResult(
@@ -125,6 +127,7 @@ class CountryService:
                 )
                 return
             cost *= quantity
+            effective = resolve_effective_modifiers(state, country, record.get("modifiers", {}))
             money = resource_value(record, "money")
             amount = resource_value(record, resource)
             before = {"money": money, resource: amount}
@@ -157,7 +160,15 @@ class CountryService:
                             payload={"resource": resource, "quantity": quantity})
             result = PurchaseResult("success", country, resource, quantity, cost, before, after)
 
-        self._database.commit(mutate)
+        def checked_mutate(state: dict[str, Any]) -> None:
+            mutate(state)
+            if result is not None and result.status != "success":
+                raise _RejectedBuildingPurchase
+
+        try:
+            self._database.commit(checked_mutate)
+        except _RejectedBuildingPurchase:
+            pass
         assert result is not None
         return result
 

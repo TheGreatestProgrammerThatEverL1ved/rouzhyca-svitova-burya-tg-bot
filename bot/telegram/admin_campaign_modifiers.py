@@ -484,7 +484,7 @@ async def _prompt_multiplier(context, state: Dict[str, Any], *, query=None) -> N
     header = _tr(
         state["translator"],
         "prompt_multiplier",
-        "Enter a positive multiplier: 2 doubles, 0.5 halves, 1 is unchanged (current: {current}).",
+        "Enter a finite multiplier: 2 doubles, 0.5 halves, 1 is unchanged. Construction costs also allow 0 (free). Current: {current}.",
         current=state["draft"].get("multiplier", 1.0),
     )
     state.update(
@@ -622,7 +622,7 @@ async def _apply_campaign_modifier_name(
 
 
 async def _apply_campaign_modifier_multiplier(
-    context, db: Database, value: float, user_message=None
+    context, db: Database, value: float | str, user_message=None
 ) -> None:
     state = _admin_state(context)
     draft = _active_draft(state)
@@ -633,7 +633,7 @@ async def _apply_campaign_modifier_multiplier(
     candidate.setdefault("id", "preview")
     candidate["multiplier"] = value
     try:
-        CampaignModifier.from_mapping(candidate)
+        value = CampaignModifier.from_mapping(candidate).multiplier
     except ValueError:
         await _invalid_input(
             context,
@@ -641,7 +641,7 @@ async def _apply_campaign_modifier_multiplier(
             _tr(
                 state["translator"],
                 "invalid_multiplier",
-                "Enter a positive finite multiplier.",
+                "Enter a finite multiplier: nonnegative for construction costs, positive for other modifiers.",
             ),
             user_message,
         )

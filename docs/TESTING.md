@@ -62,6 +62,7 @@ while editing as before:
 
 ```bash
 .venv/bin/python scripts/check_documentation.py
+.venv/bin/python -m pytest -q tests/test_building_pricing.py
 .venv/bin/python -m pytest -q tests/test_admin_selector_identity.py tests/test_admin_tokens.py tests/test_main_helpers.py
 .venv/bin/python -m pytest -q tests/test_private_chat_boundary.py tests/test_admin_selector_identity.py tests/test_sandbox_role_isolation.py
 .venv/bin/python -m pytest -q tests/test_p0_safety_and_details.py
@@ -201,6 +202,13 @@ resources, caps/ratios, static modifiers, globals/localization/text keys, Decisi
 wars, Deals, trade access, Spirits (including authoring pickers), Triggers,
 scheduled effects and campaign modifiers. Direct-builder regressions complement
 the routed workflows and the existing authoring suites.
+
+`test_building_pricing.py` covers G3b / Option B: explicit zero prices and cost
+factors, WT-before-multiplication, malformed legacy rejection without writes,
+nonfinite inputs/compositions, subnormal products and later recovery, live
+UI/transaction changes, authoring validation in EN/UK, caps, concurrent/repeated
+purchases, rollback/reload, exact facts and free construction Trigger effects.
+Critical seven-probe, underflow, live-state and free-Trigger cases join Core.
 
 `test_resource_cap_safety.py` checks finite ratios at the model, serialization,
 Database, legacy flattened, load/import and real Admin ADD/UPDATE boundaries.

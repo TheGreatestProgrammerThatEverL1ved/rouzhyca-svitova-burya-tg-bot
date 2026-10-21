@@ -461,10 +461,32 @@ Scheduled Effects have stable ID/name/enabled, country/global scope, target mode
 one/selected/all, inclusive start/end and `every_moves` relative to start.
 Global scope has no country targets/resource effects and cannot change move number.
 Conditional Modifiers have target selection, enabled/name/ID, one supported
-capability, a positive finite multiplier and country conditions; no schedule.
+capability, a finite multiplier and country conditions; no schedule. Construction
+cost multipliers allow explicit zero; other capabilities require positive values.
 Effective multipliers remain separate from base values. Use authorized Admin
 workflows; inspect the normalizers for exact current fields rather than copying
 an entire schema from documentation.
+
+Building purchases follow the approved **G3b / Q1 Option B** policy. Base prices
+and global/static/conditional/active Spirit construction multipliers must be
+finite and nonnegative. Explicit zero supports free construction. The live WT
+increment is added to the base before multiplying, so a zero base with WT +50
+still costs 50 at neutral multipliers. A zero applicable multiplier makes that
+purchase free. Ordinary positive prices retain the existing float operation
+order and round upward per building; any mathematically positive result costs
+at least 1 finance. Positive products entering the subnormal range use exact
+binary fractions through the remaining calculation, including recovery by later
+large factors. Nonfinite inputs or overflowing intermediate/final values make
+the purchase unavailable.
+
+The country keyboard and transactional service use the same pricing policy;
+execution recalculates current conditions, Spirits and WT under the database
+lock. Invalid pricing rejects without writing, changing balances or producing
+facts/occurrences. Malformed legacy construction modifier definitions are retained
+for validation rather than silently dropped or repaired. No historical records
+are migrated. Successful explicit free purchases retain quantity, ownership,
+disabled-resource and global/country cap checks, construction facts and Triggers;
+a zero debit creates no money-change fact.
 
 ## One-time bootstrap
 

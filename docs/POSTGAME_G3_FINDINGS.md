@@ -7,6 +7,52 @@ No gameplay, error-reporting implementation, schemas, rulebook, runtime database
 or services were changed. No deployment, merge, live Telegram, Heroku or R2
 operation was performed. Subsequent phases require separate authorization.
 
+**G3b follow-up (2026-10-21):** Q1 Option B was independently approved and
+implemented on the same refinement branch. Explicit zero construction prices or
+cost multipliers (including conditional/Spirit cost factors) remain supported;
+negative/malformed/nonfinite values and overflowing compositions reject safely.
+Positive underflow cannot authorize free construction. UI and execution share
+strict pricing with exact binary fractions for subnormal products and retain
+ordinary float rounding and live WT order. See [DATABASE](DATABASE.md) for the
+current policy and `tests/test_building_pricing.py` for permanent regressions.
+The investigation tables and executable appendix below describe the original
+G3 source, not the hardened behavior. This generic fix does **not** establish or
+fix the historical Greece incident. G4 and other phases remain separately gated.
+
+### G3b validation
+
+All gameplay checks used temporary databases, fake transports and no live remote
+mirror. Final checks on 2026-10-21:
+
+| Command | Result |
+| --- | --- |
+| Focused command below | **680 passed**, 11.70 s |
+| `.venv/bin/python -m pytest -q -m core` | **1133 passed**, 2328 deselected, 115.86 s |
+| `.venv/bin/python -m pytest -q` | **3460 passed, 1 pre-existing failure**, 403.68 s |
+| `.venv/bin/python -m pytest -q tests/test_game_simulation.py tests/test_sysadmin_self_test.py` | **26 passed**, 18.31 s |
+| `.venv/bin/python scripts/check_test_modes.py` | **PASS**, 1133 Core + 2328 Edge = 3461; no overlap/stale entries |
+| `.venv/bin/python scripts/check_documentation.py` | **PASS**, 26 Markdown files, 243 internal links/anchors, 138 source references |
+| `git diff --cached --check` | **PASS** |
+
+```bash
+.venv/bin/python -m pytest -q tests/test_building_pricing.py tests/test_domain_rules.py tests/test_application_services.py tests/test_campaign_modifiers.py tests/test_spirits.py tests/test_spirit_authoring.py tests/test_admin_spirits.py tests/test_admin_campaign_modifiers.py tests/test_wt_rules.py tests/test_resource_caps.py tests/test_country_resource_caps.py tests/test_resource_cap_safety.py tests/test_admin_modifiers.py tests/test_player_country_flows.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_event_facts.py tests/test_trigger_counters.py tests/test_i18n_contract.py
+```
+
+The new pricing module contains **204 regression cases**. Simulation fixture and
+final-state digest assertions are unchanged. Its exact save expectations changed
+from 124 to 120 because four rejected construction attempts (insufficient funds,
+cap, disabled resource, ownership) now avoid writes.
+
+The full-suite failure is
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+its snapshot expects 385 callback expressions, while untouched starting HEAD
+`42981b6b6c11bdf732d7f13accf79688a1a8c18d` and G3b both contain **390 identical
+expressions**. Running that test and
+`tests/test_game_simulation.py::test_simulation_is_repeatable_and_preserves_fixture`
+in a temporary archive of starting HEAD produced **1 failed, 1 passed** (5.25 s).
+The callback snapshot remains unchanged; no callback routes were added or edited.
+This known baseline failure means the complete suite is **not green**.
+
 ## Evidence matrix and confidence
 
 | Item | Current evidence and actual result | Confidence / disposition |

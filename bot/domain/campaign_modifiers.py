@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Any, Mapping, Optional
+
+from .pricing import InvalidPrice, pricing_number, pricing_product
 
 from .state_changes import (
     condition_key,
@@ -23,6 +26,9 @@ SUPPORTED_MODIFIER_KEYS = (
     "shipyard_cost_multiplier",
 )
 MODIFIER_ALIASES = {"income_multiplier": "factory_production"}
+PURCHASE_MODIFIER_KEYS = frozenset({
+    "factory_cost_multiplier", "military_factory_cost_multiplier", "shipyard_cost_multiplier",
+})
 TARGET_MODES = {"one", "selected", "all"}
 
 
@@ -53,7 +59,9 @@ def _conditions(value: Any) -> tuple[str | dict[str, Any], ...]:
     return tuple(normalize_conditions(value))
 
 
-def _multiplier(value: Any) -> float:
+def _multiplier(value: Any, *, allow_zero: bool = False) -> float:
+    if allow_zero:
+        return pricing_number(value)
     if isinstance(value, bool):
         raise ValueError("multiplier must be numeric")
     try:
@@ -113,7 +121,7 @@ class CampaignModifier:
             target_mode=target_mode,
             target_countries=targets,
             modifier_key=modifier_key,
-            multiplier=_multiplier(raw.get("multiplier")),
+            multiplier=_multiplier(raw.get("multiplier"), allow_zero=modifier_key in PURCHASE_MODIFIER_KEYS),
             conditions=_conditions(raw.get("conditions", [])),
             revision=revision,
         )
@@ -156,7 +164,77 @@ def _modifier_models(raw: Any) -> list[CampaignModifier]:
 
 
 def normalize_campaign_modifiers(raw: Any) -> list[dict[str, Any]]:
-    return [modifier.to_dict() for modifier in _modifier_models(raw)]
+    result = []
+    seen = set()
+    for entry in raw if isinstance(raw, list) else []:
+        if not isinstance(entry, Mapping):
+            continue
+        try:
+            modifier = CampaignModifier.from_mapping(entry)
+        except (TypeError, ValueError):
+            # Keep invalid price definitions visible to purchase validation.
+            # Dropping them on reload would silently authorize a different price.
+            key = entry.get("modifier_key")
+            if isinstance(key, str) and key in PURCHASE_MODIFIER_KEYS:
+                result.append(dict(entry))
+            continue
+        if modifier.id not in seen:
+            result.append(modifier.to_dict())
+            seen.add(modifier.id)
+    return result
+
+
+def resolve_purchase_modifier(
+    state: Mapping[str, Any], country: str, key: str,
+) -> float | Fraction:
+    """Resolve one construction factor without legacy skip/default fallbacks."""
+    resolved = match_country(state, country)
+    record = state.get("countries", {}).get(resolved, {})
+    static = record.get("modifiers", {})
+    if not isinstance(static, Mapping):
+        raise InvalidPrice("invalid static construction modifiers")
+    factors = [static.get(key, 1.0)]
+    applicable = []
+    seen = set()
+    definitions = state.get("campaign_modifiers", [])
+    if not isinstance(definitions, list):
+        raise InvalidPrice("invalid construction campaign modifiers")
+    for raw in definitions:
+        if not isinstance(raw, Mapping) or raw.get("modifier_key") != key:
+            continue
+        if raw.get("enabled") is False:
+            continue
+        try:
+            # Resolve targeting/conditions before inspecting the actual factor.
+            scope = CampaignModifier.from_mapping({**raw, "multiplier": 1.0})
+            if not _targets_country(scope, state, country):
+                continue
+            if not conditions_pass(scope.to_dict(), state, resolved):
+                continue
+            modifier = CampaignModifier.from_mapping(raw)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise InvalidPrice("invalid construction campaign modifier") from exc
+        if modifier.id not in seen:
+            applicable.append(modifier)
+            seen.add(modifier.id)
+    factors.extend(item.multiplier for item in sorted(applicable, key=lambda item: item.id))
+    from .spirits import spirit_from_state
+    spirits = state.get("spirits", {})
+    if not isinstance(spirits, Mapping):
+        raise InvalidPrice("invalid construction Spirits")
+    for ident in sorted(ident for ident in spirits if isinstance(ident, str)):
+        raw = spirits[ident]
+        if not isinstance(raw, Mapping) or raw.get("country") != resolved or raw.get("active") is False:
+            continue
+        modifiers = raw.get("modifiers", {})
+        if isinstance(modifiers, Mapping) and key not in modifiers:
+            continue
+        try:
+            spirit = spirit_from_state(state, ident)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise InvalidPrice("invalid construction Spirit") from exc
+        factors.append(spirit["modifiers"][key])
+    return pricing_product(factors)
 
 
 def _targets_country(
@@ -174,6 +252,8 @@ def _targets_country(
 
 
 def _static_base(modifiers: Mapping[str, Any], key: str) -> float:
+    if not isinstance(modifiers, Mapping):
+        return 1.0
     if key in modifiers:
         raw_value = modifiers[key]
     elif key == "factory_production" and "income_multiplier" in modifiers:
@@ -182,7 +262,7 @@ def _static_base(modifiers: Mapping[str, Any], key: str) -> float:
         return 1.0
     try:
         base = float(raw_value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 1.0
     return base if math.isfinite(base) else 1.0
 

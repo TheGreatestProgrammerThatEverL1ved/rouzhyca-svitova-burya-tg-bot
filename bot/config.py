@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, StrictBool, StrictStr, ValidationError, r
 from .domain.campaign_modifiers import SUPPORTED_MODIFIER_KEYS
 from .domain.deals import normalize_deal
 from .domain.economy import finite_cap_ratio
+from .domain.pricing import pricing_number
 from .domain.wars import require_playable_country_name
 from .models import DEFAULT_TRADABLE_RESOURCES
 
@@ -32,6 +33,11 @@ class CountryModifiers(BaseModel):
     military_factory_cost_multiplier: float = 1.0
     shipyard_cost_multiplier: float = 1.0
 
+    @validator("factory_cost_multiplier", "military_factory_cost_multiplier",
+               "shipyard_cost_multiplier", pre=True)
+    def _validate_price_factor(cls, value: Any) -> float:
+        return pricing_number(value)
+
     @root_validator(pre=True)
     def _alias_income_multiplier(cls, values: Any) -> Any:
         if not isinstance(values, dict):
@@ -48,6 +54,13 @@ class PurchasePrices(BaseModel):
     factories: int = 200
     military_factories: int = 250
     shipyards: int = 250
+
+    @validator("factories", "military_factories", "shipyards", pre=True)
+    def _validate_price(cls, value: Any) -> Any:
+        number = pricing_number(value)
+        if number != int(number):
+            raise ValueError("base building price must be an integer")
+        return value
 
 
 class DealConfig(BaseModel):
@@ -72,6 +85,10 @@ class PurchasePriceModifiers(BaseModel):
     factories: float = 1.0
     military_factories: float = 1.0
     shipyards: float = 1.0
+
+    @validator("factories", "military_factories", "shipyards", pre=True)
+    def _validate_price_factor(cls, value: Any) -> float:
+        return pricing_number(value)
 
 
 class PlayerSeed(BaseModel):

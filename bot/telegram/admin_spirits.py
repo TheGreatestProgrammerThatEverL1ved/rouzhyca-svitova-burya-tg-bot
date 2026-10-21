@@ -11,7 +11,7 @@ from telegram import InlineKeyboardButton as Button, InlineKeyboardMarkup as Mar
 from telegram.constants import ParseMode
 
 from ..application.spirits import SpiritService
-from ..domain.campaign_modifiers import SUPPORTED_MODIFIER_KEYS
+from ..domain.campaign_modifiers import PURCHASE_MODIFIER_KEYS, SUPPORTED_MODIFIER_KEYS
 from ..domain.spirits import SpiritError, normalize_spirit
 from ..presentation import modifier_label, paginate_markdown_html
 from .admin_common import (_admin_state, _build_list_keyboard, _clear_awaiting_input,
@@ -421,7 +421,8 @@ async def apply_spirit_input(context, db, value, message):
         else:
             try:
                 from ..domain.campaign_modifiers import _multiplier
-                draft["modifiers"][key] = _multiplier(float(value.replace(",", ".")))
+                draft["modifiers"][key] = _multiplier(
+                    value.replace(",", "."), allow_zero=key in PURCHASE_MODIFIER_KEYS)
             except (ValueError, TypeError, OverflowError):
                 await message.reply_text(_tr(state, "invalid_multiplier"))
                 return

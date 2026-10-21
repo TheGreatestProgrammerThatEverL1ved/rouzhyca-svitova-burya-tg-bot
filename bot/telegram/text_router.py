@@ -216,7 +216,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             await _apply_resource_cap_ratio_update(context, config, db, float(parsed_value), message)
             return
         if handler == "modifier_value":
-            await _apply_modifier_update(context, config, db, float(parsed_value), message)
+            await _apply_modifier_update(context, config, db, text_value.replace(",", "."), message)
             return
         if handler == "extra_resources":
             await _apply_extra_resources(context, config, db, text_value, message)
@@ -307,7 +307,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             return
         if handler == "campaign_modifier_multiplier":
             await _apply_campaign_modifier_multiplier(
-                context, db, float(parsed_value), message
+                context, db, text_value.replace(",", "."), message
             )
             return
         if handler == "campaign_modifier_conditions":

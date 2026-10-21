@@ -121,8 +121,9 @@ def test_simulation_is_repeatable_and_preserves_fixture(tmp_path: Path) -> None:
         "global-tension-pulse": 3,
     }
     assert first.operation_counts["telegram_updates"] == 60
-    # Final signature and transfer now share one durable save.
-    assert first.operation_counts["local_database_saves"] == 124
+    # Signature/transfer share one save; the four rejected construction attempts
+    # (insufficient, capped, disabled, unauthorized) now perform no writes.
+    assert first.operation_counts["local_database_saves"] == 120
     assert first.operation_counts["remote_downloads"] == 0
     assert first.operation_counts["remote_uploads"] == 0
     assert first.total_duration_ns > 0

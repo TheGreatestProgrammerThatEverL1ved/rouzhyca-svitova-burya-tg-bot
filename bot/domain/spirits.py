@@ -4,7 +4,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Mapping
 
-from .campaign_modifiers import SUPPORTED_MODIFIER_KEYS, _multiplier
+from .campaign_modifiers import PURCHASE_MODIFIER_KEYS, SUPPORTED_MODIFIER_KEYS, _multiplier
 from .manual_actions import recover_manual_action
 
 
@@ -30,7 +30,8 @@ def normalize_spirit(raw: Any) -> dict[str, Any]:
     if not isinstance(modifiers, Mapping) or any(key not in SUPPORTED_MODIFIER_KEYS for key in modifiers):
         raise SpiritError("unsupported Spirit modifier")
     try:
-        parsed = {key: _multiplier(value) for key, value in modifiers.items()}
+        parsed = {key: _multiplier(value, allow_zero=key in PURCHASE_MODIFIER_KEYS)
+                  for key, value in modifiers.items()}
     except ValueError as exc:
         raise SpiritError(str(exc)) from exc
     from .manual_actions import normalize_manual_action
