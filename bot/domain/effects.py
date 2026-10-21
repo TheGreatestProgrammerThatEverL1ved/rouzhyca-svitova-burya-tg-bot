@@ -26,6 +26,14 @@ class EffectError(ValueError):
     pass
 
 
+class ResourceShortfallError(EffectError):
+    """A strict resource operation cannot be paid in full."""
+
+
+class InvalidResourceAssignmentError(EffectError):
+    """An absolute resource assignment requests an invalid negative value."""
+
+
 def normalize_effects(raw: Any) -> list[dict[str, Any]]:
     if not isinstance(raw, list):
         raise EffectError("effects must be a list")
@@ -254,7 +262,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
         applied_value = value
         if (kind == "add_resource" and operation.get("clamp_at_zero") is False
                 and after < 0 and not policy.permits_debt(resource)):
-            raise EffectError(f"negative resource: {country}.{resource}")
+            raise ResourceShortfallError(f"negative resource: {country}.{resource}")
         # Foreign happiness/support consequences are imposed losses, not the
         # acting country's payment. Resolve this at execution so accepted pending
         # requests retain their original snapshots and work after ordinary reload.
@@ -266,7 +274,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
             after = max(0, after)
             applied_value = after - before
         if kind in {"set_resource", "set_cap_exempt"} and after < 0:
-            raise EffectError(f"negative resource: {country}.{resource}")
+            raise InvalidResourceAssignmentError(f"negative resource: {country}.{resource}")
         if kind in {"set_resource", "set_cap_exempt"}:
             key = country, resource, kind
             if key in assignments:
@@ -283,7 +291,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                 else:
                     apply_resource_change(record, resource, applied_value)
             except ValueError as exc:
-                raise EffectError(f"negative resource: {country}.{resource}") from exc
+                raise ResourceShortfallError(f"negative resource: {country}.{resource}") from exc
         changed_countries.add(country)
         fact_sequence = staged.get("sequence", {}).get("event_fact_id", 0)
         if source_kind is not None:
@@ -305,7 +313,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
         balance = (total_military_strength(record, resource) if resource in MILITARY_RESOURCES
                    else resource_value(record, resource))
         if balance < 0 and not policy.permits_debt(resource):
-            raise EffectError(f"negative resource: {country}.{resource}")
+            raise ResourceShortfallError(f"negative resource: {country}.{resource}")
     # Moves defer caps to their established boundary. Outside moves, opted-in
     # countries enforce their policy without changing legacy uncapped bundles.
     if caps is not None and any(staged["countries"][name].get("resource_caps")

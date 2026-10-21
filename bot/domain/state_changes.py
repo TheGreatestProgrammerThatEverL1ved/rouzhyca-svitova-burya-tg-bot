@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import operator
 import re
+from enum import Enum
 from functools import lru_cache
 from typing import Any, Mapping, Optional
 
@@ -299,6 +300,31 @@ def strict_conditions_pass(
     return all(results)
 
 
+def condition_has_foreign_dependency(entry: str | Mapping[str, Any], state: Mapping[str, Any],
+                                     context: EvaluationContext) -> bool:
+    """Inspect identities only, including foreign predicates that currently pass."""
+    if isinstance(entry, Mapping):
+        return has_foreign_dependency(entry, state, context)
+    war = _WAR.match(entry)
+    comparison = parse_condition_comparison(entry)
+    targets = []
+    if war and war.group(1):
+        target = war.group(1).strip()
+        if target.casefold() != NON_PLAYER_COUNTRY.casefold():
+            targets.append(target)
+    elif comparison:
+        for token in (comparison[0], comparison[2]):
+            try:
+                float(token.strip())
+                continue
+            except ValueError:
+                pass
+            if "." in token and not re.match(r"^global[\s.-]+", token.strip(), re.IGNORECASE):
+                targets.append(token.split(".", 1)[0].strip())
+    return any((match_country(state, target) or target).casefold()
+               != str(context.acting_country).casefold() for target in targets)
+
+
 def foreign_conditions_pass(definition: Mapping[str, Any], state: Mapping[str, Any],
                             context: EvaluationContext) -> bool:
     """Recheck explicit foreign prerequisites, keeping mixed trees intact.
@@ -307,31 +333,8 @@ def foreign_conditions_pass(definition: Mapping[str, Any], state: Mapping[str, A
     are not new gates on a deferred response. Trigger callers supply the accepted
     occurrence, rather than its scheduling source or associated Decision.
     """
-    applicable = []
-    for entry in conditions(definition.get("conditions")):
-        if isinstance(entry, Mapping):
-            foreign = has_foreign_dependency(entry, state, context)
-        else:
-            war = _WAR.match(entry)
-            comparison = parse_condition_comparison(entry)
-            targets = []
-            if war and war.group(1):
-                target = war.group(1).strip()
-                if target.casefold() != NON_PLAYER_COUNTRY.casefold():
-                    targets.append(target)
-            elif comparison:
-                for token in (comparison[0], comparison[2]):
-                    try:
-                        float(token.strip())
-                        continue
-                    except ValueError:
-                        pass
-                    if "." in token and not re.match(r"^global[\s.-]+", token.strip(), re.IGNORECASE):
-                        targets.append(token.split(".", 1)[0].strip())
-            foreign = any((match_country(state, target) or target).casefold()
-                          != str(context.acting_country).casefold() for target in targets)
-        if foreign:
-            applicable.append(entry)
+    applicable = [entry for entry in conditions(definition.get("conditions"))
+                  if condition_has_foreign_dependency(entry, state, context)]
     return strict_conditions_pass({"conditions": applicable}, state, context)
 
 
@@ -353,11 +356,16 @@ def country_changes(raw: Any) -> dict[str, dict[str, int]]:
     return result
 
 
-def projection_has_negative(
+class ProjectionFailure(str, Enum):
+    PAYMENT = "payment"
+    INVALID_ASSIGNMENT = "invalid_assignment"
+
+
+def projection_failure(
     state: Mapping[str, Any], country: str, definition: Mapping[str, Any],
     *, selection: bool = False,
     policy: EffectExecutionPolicy = EffectExecutionPolicy.STRICT,
-) -> bool:
+) -> ProjectionFailure | None:
     """Check full execution affordability, or only visible local payments at selection.
 
     Foreign resource operations cannot affect local balances. Omit them from the
@@ -367,7 +375,8 @@ def projection_has_negative(
     """
     if definition.get("effects"):
         from copy import deepcopy
-        from .effects import apply_effects, EffectError, normalize_effects
+        from .effects import (apply_effects, EffectError, normalize_effects,
+                              InvalidResourceAssignmentError, ResourceShortfallError)
         from .structured_conditions import resolve_country
         try:
             move = int(state.get("global_variables", {}).get("move_number", 1))
@@ -391,11 +400,11 @@ def projection_has_negative(
             apply_effects(deepcopy({key: value for key, value in state.items()
                                     if key != "event_facts"}),
                           definition, context, policy=policy)
-        except EffectError as exc:
-            if str(exc).startswith("negative resource:"):
-                return True
-            raise
-        return False
+        except InvalidResourceAssignmentError:
+            return ProjectionFailure.INVALID_ASSIGNMENT
+        except ResourceShortfallError:
+            return ProjectionFailure.PAYMENT
+        return None
     changes = {country: dict(definition.get("resource_changes", {}))}
     for target, values in country_changes(
         definition.get("country_resource_changes")
@@ -414,8 +423,17 @@ def projection_has_negative(
             if not mandatory_loss_resource(resource, target, country, info.get("extra_resources", {}))
             and not policy.permits_debt(resource)
         ):
-            return True
-    return False
+            return ProjectionFailure.PAYMENT
+    return None
+
+
+def projection_has_negative(
+    state: Mapping[str, Any], country: str, definition: Mapping[str, Any],
+    *, selection: bool = False,
+    policy: EffectExecutionPolicy = EffectExecutionPolicy.STRICT,
+) -> bool:
+    """Compatibility predicate for existing eligibility and execution callers."""
+    return projection_failure(state, country, definition, selection=selection, policy=policy) is not None
 
 
 def apply_changes(

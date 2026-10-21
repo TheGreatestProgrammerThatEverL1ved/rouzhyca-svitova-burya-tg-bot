@@ -1,5 +1,8 @@
 # Postgame implementation plan
 
+G5 / PG-09 implements the separately approved **Q3 Option A** on **2026-10-21**.
+See [TESTING](TESTING.md#private-decision-failure-feedback-g5) for validation and the known pre-existing inventory failure. Stop after G5 for independent review; do not start G6, merge or deploy.
+
 Audit date: **2026-10-20**. G4b implementation updated **2026-10-21** under the
 separately authorized financial-debt task; see the
 [G4a/G4b contract](POSTGAME_G4A_DEBT_DESIGN.md). Original audit evidence below is
@@ -90,8 +93,8 @@ coverage that has already passed.
 | **PG-06 / P1, early security work** | **partial**: formatting/context/suppression already exist at `bot/telegram/error_alerts.py:33`, `:47`, `:120`; `:155` retains the **head** of long alerts. Raw callback data, whole keyboard and exception strings lack redaction (`:99`, `:113`, `:153`); full update is also logged (`:134`). `tests/test_main_helpers.py:81`, `:92`, `:108`, `:156` cover existing formatting/suppression/context and benign-error suppression, not safe tail retention. | G2: retain bounded app frames and exception tail with explicit sanitization; preserve full stack structure in controlled logs without secrets. Use `context.error` explicitly when logging so behavior also works outside an active `except`. Bound context before adding traceback. |
 | **PG-07 / P1; incident cause unverified** | **unverified** timeout cause/frequency; **confirmed-missing** concise transport classification in `bot/telegram/error_alerts.py:129` (only benign `BadRequest` gets special handling). Existing bounded transport retries at `bot/telegram/common.py:660` must be preserved. `tests/test_main_helpers.py` covers error helpers; `tests/test_action_delivery.py` covers delivery failures. Supplied gameplay excerpt has no exceptions. | G2 classifies known Telegram transport exceptions; G3 measures handler/queue/CPU/persistence/network latency before any optimization. Built-in/compute/deadline errors must not all be reclassified as harmless transport failures. Failed business operations remain visible. |
 | **PG-08 / P0 investigation** | **unverified historical exploit**; known-price free purchase **not reproduced**. Service recalculates cost and performs debit/credit/facts in one commit (`bot/application/countries.py:94–160`; `bot/database.py:257`). Paid, race, replay and stale-price probes are detailed below. **Confirmed configurable zero-cost paths** exist (`bot/domain/economy.py:34`, `bot/config.py:45`, `:69`, `bot/domain/campaign_modifiers.py:176`). Existing live-price protection: `tests/test_campaign_modifiers.py:537`, `:638`, `tests/test_wt_rules.py:177`, `:193`; ownership race: `tests/test_admin_multi_country_assignment.py:277`. | G3 can correlate new sanitized incident evidence; G3b hardening needs Q1 about intentional free construction. Do not label the Greece report false, fixed, or a confirmed player exploit. No evidence permits a country-specific patch or refund. |
-| **PG-09 / P1** | **partial**: local unavailable reasons and selection alerts already exist (`bot/telegram/decisions.py:75`, `:125`, `:296`; `bot/application/decisions.py:96`). Local consumption failures silently skip; foreign/affordability share a reasonless result (`bot/domain/moves.py:103`). Public move feedback labels both as foreign conditions (`bot/telegram/admin_moves.py:175–214`). Deferred retry feedback already exists (`bot/telegram/resolutions.py:389`). `tests/test_approval_contribution_timing.py:382`, `:404` protect intentional skip/projection timing; `tests/test_resolution_foreign_conditions.py:363` protects private retry. | G5: add typed private failure reasons without exposing foreign state or changing consumption/payment semantics. Selection remains replaceable during the open move; after progression offer next-move selection, not a refund/reopen promise. Preserve public summary scope. Q3 covers replacing the accepted silence policy. |
-| **PG-10 / P0 correctness — implemented G4b** | `bot/domain/moves.py` plans all ordinary prerequisites from S0 after repair, then settles in existing order. Explicit `bot/domain/effect_policy.py` authorizes only immediate Decision money debt, including selection/status and branch preview. `tests/test_frozen_decision_debt.py` covers the approved matrix, signed facts, downstream strictness and transaction/persistence boundaries. | Independent review required before any further phase. Existing WT/true-clamp/mandatory floors and financial caps/reconciliation are deliberately unchanged compatibility limits; nonfinancial contention retains atomic non-consumption. G5 feedback and possible future Admin diagnostic alerts are not implemented. See the [implemented contract](POSTGAME_G4A_DEBT_DESIGN.md). |
+| **PG-09 / P1 — implemented G5** | `MoveResult.decision_failures` holds typed private outcomes independently of historical public `failed_decisions`. Selection alerts distinguish requirements/resources/configuration. The Telegram adapter sends localized post-commit feedback to current registered controllers, checking canonical ownership and active DB identity before delivery. S0, strict nonfinancial settlement and pending deferred responses remain distinct. | Q3 Option A approved and implemented. Exact EN/UK public-message/recipient snapshots from `da1a5f3` cover success, local/foreign/payment/branch/approval/target/scheduling failure, unselected countries and pending Resolutions. See TESTING for full validation and transport limitations. Independent review is next; G6 remains unauthorized. |
+| **PG-10 / P0 correctness — implemented G4b** | `bot/domain/moves.py` plans all ordinary prerequisites from S0 after repair, then settles in existing order. Explicit `bot/domain/effect_policy.py` authorizes only immediate Decision money debt, including selection/status and branch preview. `tests/test_frozen_decision_debt.py` covers the approved matrix, signed facts, downstream strictness and transaction/persistence boundaries. | Independent review required before any further phase. Existing WT/true-clamp/mandatory floors and financial caps/reconciliation are deliberately unchanged compatibility limits; nonfinancial contention retains atomic non-consumption. G5 feedback is implemented separately; possible future Admin diagnostic alerts remain unimplemented. See the [implemented contract](POSTGAME_G4A_DEBT_DESIGN.md). |
 
 ## Item-by-item assessment: older UX and engineering backlog
 
@@ -294,7 +297,7 @@ Known pre-send rate limiting can be handled separately without replaying effects
 | --- | --- | --- |
 | **Q1: intentional free construction — approved Option B** | Explicit zero base prices or applicable construction multipliers support free purchases. Reject negative, malformed and nonfinite inputs and nonfinite compositions without mutation or repair. Positive results cost at least 1, including underflow; preserve WT-before-multiplier order and ordinary rounding. Cost-specific conditional/Spirit factors permit zero; other modifier capabilities retain their positive-only contract. | G3b only; not G1 or the conclusion about Greece. |
 | **Q2: simultaneous funding conflicts — implemented G4b** | Common S0 ordinary eligibility plus full immediate Decision money payments/debt, selection/preview parity and signed facts. D1/D2 retain existing WT/clamp/cap behavior and attribution limitations; D3 permits explicit false money deductions into debt; D4 preserves atomic nonfinancial failures. Deferred execution stays strict. | G4a accepted; separately authorized G4b implemented on this branch. Stop for independent review. No G5/merge/deployment authorization follows. |
-| **Q3: Decision failure audience** | New report overrides historically accepted local silence. Recommend detailed safe actionable feedback privately to affected controllers, retaining the existing public summary contract and generic foreign failures. Do not silently change public disclosure. | G5 final copy/audience contract. |
+| **Q3: Decision failure audience — approved Option A, implemented G5** | Safe actionable feedback goes privately to affected countries' current registered controllers. Historical public summaries retain exact content, ordering and recipients, including generic foreign/payment failure wording and local silence. | G5 validated with private delivery/privacy and pre-G5 public snapshots; independent review remains. No persistent notification machinery or new Admin alerts. |
 | **Q4: ambiguous notification delivery** | Choose at-most-once attempts with inspectable unknowns (recommended for no duplicates) versus retry with possible duplicates; approve prospective cutover and no historical backfill. | G9–G11. |
 | **Q5: historical issue housekeeping** | Whether to mark #222/#223 superseded or close them; approve exact edits separately. | Issue mutations only; local G20 documentation need not wait. |
 | **Q6: sent peace decline/cancel** | The acceptance explicitly names decline/cancel, but current code has only signature revoke and draft cancellation. Confirm whether those existing actions satisfy the intended lifecycle or whether a sent offer must be terminally declined/withdrawn. If terminal actions are wanted, specify eligible actor(s), multi-controller consent and signature-race behavior in a separate bounded G6b. Retain this acceptance as unresolved until answered. | Full PG-01 closure; the zero-offer fix can be independently reviewed. |
@@ -390,19 +393,38 @@ matrix and focused/full validation are recorded in the
 [G4b contract](POSTGAME_G4A_DEBT_DESIGN.md) and [TESTING](TESTING.md).
 Stop after G4b. G5, merge and deployment require separate authorization.
 
-### G5 — Decision rejection feedback (P1, code after Q3; follow G4b)
+### G5 — Decision rejection feedback (implemented; independent review next)
 
-`/goal`: Structured reasons for disabled/exhausted/local-prerequisite/payment/
-misconfigured Decision failures; existing selection and consumption paths share
-localized actionable presentation without exposing foreign values. Preserve
-non-consumption, clear choices only at the accepted boundary and distinguish
-pending deferred retries from failed move selection.
+Q3 Option A is approved and implemented. Private `DecisionFailure` values carry
+only reason, number and safely resolvable current name. The resolver records the
+actual S0/settlement/configuration/scheduling outcome without changing the public
+`failed_decisions` collection or rechecking conditions after production. Typed
+resource errors distinguish strict shortfalls from invalid negative assignments;
+the existing Boolean projection API and rejection behavior remain compatible.
 
-Acceptance: local/foreign/mixed conditions at selection and consumption,
-configuration/payment failures, success has no false alert, changing choice while
-move open, next-move path after close, no duplicate private notice. Extend
-selection-privacy, contribution-timing, admin-move delivery and deferred retry
-tests; run Core. Risk: reversing the accepted silence/disclosure policy by accident.
+Selection feedback preserves three-valued foreign eligibility, callback routes,
+pagination, Help/Back and open-move replacement/clearing. After successful durable
+Next Move, current canonical registered controllers receive EN/UK feedback with
+country, Decision identity where available, processed move and a next-move action.
+Configuration/scheduling failures suggest contacting an Admin. Names are escaped,
+long messages paginated, and ownership and active DB generation checked before
+each page. Delivery failures do not undo moves or block other controllers or
+pending Resolution notices. No unselected-country or consumed/pending-approval
+failure notice is emitted. Existing number-based current-definition behavior is
+unchanged; no selection/schema migration was added.
+
+`tests/test_decision_failure_feedback.py` covers classification, S0, financial
+debt, strict payments, private ownership/language/mode/escaping/length/failure
+boundaries and deferred retries. `tests/test_decision_failure_public_compatibility.py`
+compares 20 exact public outputs/recipient sets against starting HEAD `da1a5f3`.
+See [TESTING](TESTING.md#private-decision-failure-feedback-g5) for executed gates.
+
+Deduplication is within one country/move delivery operation, including multiple
+controllers/countries. Transport timeouts or process crashes still prevent an
+exactly-once guarantee. No persistent records, worker, retry/startup replay or new
+Admin notification exists. **Possible future Admin-only diagnostics for unusual
+nonfinancial conflicts remain a separate improvement.** Stop after G5; G6 and
+later phases retain separate authorization and review gates.
 
 ### G6 — White peace (P1, code; independent of Decision policy)
 

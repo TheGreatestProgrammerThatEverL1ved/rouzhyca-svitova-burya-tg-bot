@@ -9,8 +9,9 @@ from typing import Any, Dict, List
 from ..application import DecisionWarService
 from ..config import BotConfig
 from ..database import Database
-from ..domain.state_changes import condition_failures, projection_has_negative
+from ..domain.state_changes import condition_failures, projection_failure, ProjectionFailure
 from ..domain.effect_policy import EffectExecutionPolicy
+from ..domain.decision_failures import DecisionFailureReason
 from ..domain.ownership import player_controls_country
 from ..keyboards import control_decision_player_keyboard
 from ..player_presentation import (decision_effects_html, player_condition_text, country_label,
@@ -78,10 +79,11 @@ async def show_country_decisions(
             local_failed, _ = condition_failures(
                 entry, snapshot, country_name, selection=True
             )
-            resource_failed = not local_failed and projection_has_negative(
+            payment_issue = None if local_failed else projection_failure(
                 snapshot, country_name, entry, selection=True,
                 policy=EffectExecutionPolicy.IMMEDIATE_DECISION_MONEY_DEBT,
             )
+            resource_failed = payment_issue is not None
             available = _control_decision_is_available(entry, usage_counts)
             selectable = not local_failed and not resource_failed and available
             if entry.get("enabled", True) is False:
@@ -136,6 +138,9 @@ async def show_country_decisions(
                 elif remaining is not None and remaining <= 0:
                     reason_key = "unavailable_reason_used"
                     reason_default = "Already used"
+                elif payment_issue == ProjectionFailure.INVALID_ASSIGNMENT:
+                    reason_key = "configuration_not_met"
+                    reason_default = "This Decision's setup is unavailable. Contact an Admin or choose another Decision."
                 elif resource_failed:
                     reason_key = "unavailable_reason_resources"
                     reason_default = "Not enough resources"
@@ -297,12 +302,18 @@ async def select_country_decision(
             ),
             show_alert=True,
         )
+    elif result.status == "conditions_not_met" and result.reason == DecisionFailureReason.CONFIGURATION:
+        await query.answer(translate("control_decisions", "configuration_not_met",
+            default="This Decision's setup is unavailable. Contact an Admin or choose another Decision."),
+            show_alert=True)
     elif result.status == "conditions_not_met":
         await query.answer(
             translate(
                 "control_decisions",
-                "conditions_not_met",
-                default="This decision is not available right now.",
+                "resources_not_met" if result.reason == DecisionFailureReason.NONFINANCIAL_PAYMENT else "conditions_not_met",
+                default=("You do not have the required resources for this Decision."
+                         if result.reason == DecisionFailureReason.NONFINANCIAL_PAYMENT else
+                         "This Decision's requirements are not met. Review its conditions or choose another Decision."),
             ),
             show_alert=True,
         )
@@ -311,7 +322,7 @@ async def select_country_decision(
             translate(
                 "control_decisions",
                 "decision_disabled",
-                default="This decision is currently disabled.",
+                default="This Decision is currently disabled by Admins.",
             ),
             show_alert=True,
         )

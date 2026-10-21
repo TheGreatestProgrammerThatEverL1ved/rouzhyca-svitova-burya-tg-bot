@@ -56,6 +56,11 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/telegram/decision_notifications.py", "notification_html", "control_decisions"): {
+        "failure_local_requirements", "failure_hidden_requirements", "failure_nonfinancial_payment",
+        "failure_disabled", "failure_exhausted", "failure_unavailable", "failure_configuration",
+        "failure_scheduling",
+    },
     ("bot/telegram/resolutions.py", "show_inbox", "resolution"): {
         "choice", "country_approval", "admin_approval", "action_available", "action_later",
     },
@@ -223,6 +228,7 @@ DYNAMIC_KEYS_BY_SLOT = {
         "unavailable_reason_disabled",
         "unavailable_reason_resources",
         "unavailable_reason_used",
+        "configuration_not_met",
     },
     ("bot/telegram/registration.py", "password", "registration"): {
         "already_registered",

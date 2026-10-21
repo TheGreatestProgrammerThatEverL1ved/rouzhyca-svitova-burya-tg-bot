@@ -6,7 +6,8 @@ from typing import Any, Callable, Mapping
 
 from .campaign_effects import apply_scheduled_effects
 from .campaign_modifiers import resolve_all_effective_modifiers
-from .state_changes import apply_changes, condition_failures, projection_has_negative
+from .state_changes import (apply_changes, condition_failures, conditions, projection_failure,
+                            ProjectionFailure, condition_has_foreign_dependency)
 from .economy import calculate_production, enforce_caps
 from .resources import BASE_RESOURCES, apply_resource_change, resource_value, repair_infrastructure
 from .decision_history import append_use, count as decision_use_count, legacy_definition_id
@@ -17,6 +18,7 @@ from .triggers import decision_use_scheduling_issue, schedule_decision_use
 from .wars import apply_long_war_penalty
 from .event_facts import append_fact, reconcile_caps, resource_change
 from .effect_policy import EffectExecutionPolicy
+from .decision_failures import DecisionFailure, DecisionFailureReason
 
 
 @dataclass
@@ -26,6 +28,9 @@ class MoveResult:
     before_resources: dict[str, dict[str, int]] = field(default_factory=dict)
     applied_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
     failed_decisions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Historical failed_decisions owns public announcements. Private diagnostics
+    # also include silent skips and must never broaden that public contract.
+    decision_failures: dict[str, DecisionFailure] = field(default_factory=dict)
     applied_decision_uses: dict[str, dict[str, Any]] = field(default_factory=dict)
     branch_uses: list[dict[str, Any]] = field(default_factory=list)
     created_trigger_ids: list[str] = field(default_factory=list)
@@ -95,20 +100,30 @@ def resolve_move(
         try:
             number = int(selection.get("number"))
         except (TypeError, ValueError):
+            result.decision_failures[name] = DecisionFailure(DecisionFailureReason.UNAVAILABLE, None)
             continue
         entry = next((item for item in eligibility_state["control_decisions"].get(name, [])
                       if int(item.get("number", -1)) == number), None)
         if not entry:
+            result.decision_failures[name] = DecisionFailure(DecisionFailureReason.UNAVAILABLE, number)
             continue
         if not entry.get("enabled", True):
+            result.decision_failures[name] = DecisionFailure(DecisionFailureReason.DISABLED, number, entry.get("name"))
             continue
         definition_id = entry.get("id") or legacy_definition_id(name, number)
         maximum = int(entry.get("max_uses", 1))
         if maximum > 0 and decision_use_count(eligibility_state, name, number, definition_id=definition_id) >= maximum:
+            result.decision_failures[name] = DecisionFailure(DecisionFailureReason.EXHAUSTED, number, entry.get("name"))
             continue
         ordinary, _, _ = partition_approval_conditions(entry, eligibility_state, EvaluationContext(name, move))
         local_failed, foreign_failed = condition_failures({"conditions": ordinary}, eligibility_state, name)
         if local_failed or foreign_failed:
+            hidden = foreign_failed or any(
+                condition_has_foreign_dependency(condition, eligibility_state, EvaluationContext(name, move))
+                for condition in conditions(ordinary))
+            result.decision_failures[name] = DecisionFailure(
+                DecisionFailureReason.HIDDEN_REQUIREMENTS if hidden else DecisionFailureReason.LOCAL_REQUIREMENTS,
+                number, entry.get("name"))
             if foreign_failed:
                 result.failed_decisions[name] = {"number": entry.get("number"), "name": entry.get("name")}
             continue
@@ -117,8 +132,12 @@ def resolve_move(
     for name, entry, definition_id in eligible:
         # Settlement still uses evolving balances: nonfinancial contention keeps
         # its existing atomic non-consumption behavior, without sibling rewards.
-        if projection_has_negative(state, name, entry,
-                                   policy=EffectExecutionPolicy.IMMEDIATE_DECISION_MONEY_DEBT):
+        payment_failure = projection_failure(state, name, entry,
+                                            policy=EffectExecutionPolicy.IMMEDIATE_DECISION_MONEY_DEBT)
+        if payment_failure:
+            result.decision_failures[name] = DecisionFailure(
+                DecisionFailureReason.CONFIGURATION if payment_failure == ProjectionFailure.INVALID_ASSIGNMENT
+                else DecisionFailureReason.NONFINANCIAL_PAYMENT, entry.get("number"), entry.get("name"))
             result.failed_decisions[name] = {"number": entry.get("number"), "name": entry.get("name")}
             continue
         if any(key in entry for key in ("player_branch", "approval_stages", "target_slots")):
@@ -128,6 +147,8 @@ def resolve_move(
             except (TypeError, ValueError) as exc:
                 issue = str(exc)
             if issue:
+                result.decision_failures[name] = DecisionFailure(
+                    DecisionFailureReason.CONFIGURATION, entry.get("number"), entry.get("name"))
                 result.failed_decisions[name] = {
                     "number": entry.get("number"), "name": entry.get("name"),
                     "reason": "invalid_branch", "detail": issue,
@@ -136,6 +157,8 @@ def resolve_move(
                 continue
         scheduling_issue = decision_use_scheduling_issue(state, name, definition_id)
         if scheduling_issue:
+            result.decision_failures[name] = DecisionFailure(
+                DecisionFailureReason.SCHEDULING, entry.get("number"), entry.get("name"))
             result.failed_decisions[name] = {
                 "number": entry.get("number"), "name": entry.get("name"),
                 "reason": "trigger_scheduling_unavailable", "detail": scheduling_issue,

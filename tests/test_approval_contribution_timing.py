@@ -390,8 +390,8 @@ def test_move_projection_is_computed_once_and_keeps_failure_reporting(tmp_path, 
     db.upsert_control_decision("A", {"number": 1, "name": "Projection", "conditions": []})
     assert DecisionWarService(db).select_decision(country="A", number=1).status == "saved"
     db.upsert_control_decision("A", {"number": 1, "name": "Projection", "conditions": conditions})
-    projection = Mock(return_value=unaffordable)
-    monkeypatch.setattr(moves, "projection_has_negative", projection)
+    projection = Mock(return_value=moves.ProjectionFailure.PAYMENT if unaffordable else None)
+    monkeypatch.setattr(moves, "projection_failure", projection)
     result = MoveService(db).progress(caps={}, expected_move=1)
     assert projection.call_count == (0 if local_fail or foreign_fail else 1)
     assert bool(result.failed_decisions) == (foreign_fail or (not local_fail and unaffordable))
@@ -415,10 +415,10 @@ def test_ineligible_decision_never_runs_a_failing_affordability_projection(tmp_p
     # would raise, but a failed prerequisite must keep execution away from it.
     before, disk = db.snapshot(), db.path.read_bytes()
     with pytest.raises(EffectError, match="unknown resource: A.missing_pool"):
-        moves.projection_has_negative(before, "A", definition)
+        moves.projection_failure(before, "A", definition)
     assert db.snapshot() == before and db.path.read_bytes() == disk
-    projection = Mock(wraps=moves.projection_has_negative)
-    monkeypatch.setattr(moves, "projection_has_negative", projection)
+    projection = Mock(wraps=moves.projection_failure)
+    monkeypatch.setattr(moves, "projection_failure", projection)
     result = MoveService(db).progress(caps={}, expected_move=1)
     projection.assert_not_called()
     assert not result.applied_decisions and not uses(db.snapshot(), country="A")

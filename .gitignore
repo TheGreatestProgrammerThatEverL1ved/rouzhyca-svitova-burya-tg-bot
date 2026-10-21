@@ -27,6 +27,7 @@ data/seeds/**
 !bot/locales/uk.json
 !bot/locales/international.json
 !tests/data/e2e_game_initial.json
+!tests/data/g5_public_move_broadcasts.json
 !tests/fixtures/campaign_bootstrap.json
 !tests/fixtures/database_current.json
 !tests/fixtures/database_legacy.json

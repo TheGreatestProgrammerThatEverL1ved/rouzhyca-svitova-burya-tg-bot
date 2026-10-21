@@ -10,8 +10,9 @@ from ..roles import role_ids_from_state
 from ..domain.moves import current_move
 from ..domain.decision_history import count as decision_use_count, legacy_definition_id
 from ..domain.ownership import player_controls_country
-from ..domain.state_changes import condition_failures, projection_has_negative
+from ..domain.state_changes import condition_failures, projection_failure, ProjectionFailure
 from ..domain.effect_policy import EffectExecutionPolicy
+from ..domain.decision_failures import DecisionFailureReason
 from ..domain.wars import end_war as end_war_in_state, start_war as start_war_in_state
 
 
@@ -20,6 +21,7 @@ class DecisionResult:
     status: str
     country: str
     number: int | None = None
+    reason: DecisionFailureReason | None = None
 
 
 class DecisionWarService:
@@ -102,11 +104,18 @@ class DecisionWarService:
                 result = DecisionResult("disabled", country, number)
                 return
             local_failed, _ = condition_failures(decision, state, country, selection=True)
-            if local_failed or projection_has_negative(
+            if local_failed:
+                result = DecisionResult("conditions_not_met", country, number,
+                                        DecisionFailureReason.LOCAL_REQUIREMENTS)
+                return
+            payment_failure = projection_failure(
                 state, country, decision, selection=True,
                 policy=EffectExecutionPolicy.IMMEDIATE_DECISION_MONEY_DEBT,
-            ):
-                result = DecisionResult("conditions_not_met", country, number)
+            )
+            if payment_failure:
+                result = DecisionResult("conditions_not_met", country, number,
+                    DecisionFailureReason.CONFIGURATION if payment_failure == ProjectionFailure.INVALID_ASSIGNMENT
+                    else DecisionFailureReason.NONFINANCIAL_PAYMENT)
                 return
             count = decision_use_count(state, country, number, definition_id=decision.get("id") or legacy_definition_id(country, number))
             maximum = _integer(decision.get("max_uses"), 1)

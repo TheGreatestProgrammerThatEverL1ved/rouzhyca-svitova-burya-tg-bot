@@ -1,0 +1,342 @@
+{
+  "success:en": [
+    {
+      "chat_id": 11,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nImmediate when consumed:\n\n🏳️ Alpha\n\n💰 Money +5\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nImmediate when consumed:\n\n🏳️ Alpha\n\n💰 Money +5\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nImmediate when consumed:\n\n🏳️ Alpha\n\n💰 Money +5\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    }
+  ],
+  "success:uk": [
+    {
+      "chat_id": 11,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nНегайно під час використання:\n\n🏳️ Alpha\n\n💰 Фінанси +5\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nНегайно під час використання:\n\n🏳️ Alpha\n\n💰 Фінанси +5\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nНегайно під час використання:\n\n🏳️ Alpha\n\n💰 Фінанси +5\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    }
+  ],
+  "local:en": [
+    {
+      "chat_id": 11,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) didn't perform any control decision this move\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) didn't perform any control decision this move\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) didn't perform any control decision this move\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    }
+  ],
+  "local:uk": [
+    {
+      "chat_id": 11,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) цього ходу не виконала жодного контрольного рішення\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) цього ходу не виконала жодного контрольного рішення\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) цього ходу не виконала жодного контрольного рішення\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    }
+  ],
+  "foreign:en": [
+    {
+      "chat_id": 11,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) control decision failed due to unmet foreign conditions\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) control decision failed due to unmet foreign conditions\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) control decision failed due to unmet foreign conditions\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    }
+  ],
+  "foreign:uk": [
+    {
+      "chat_id": 11,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не виконала контрольне рішення через невиконані іноземні умови\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не виконала контрольне рішення через невиконані іноземні умови\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не виконала контрольне рішення через невиконані іноземні умови\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    }
+  ],
+  "payment:en": [
+    {
+      "chat_id": 11,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) control decision failed due to unmet foreign conditions\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) control decision failed due to unmet foreign conditions\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) control decision failed due to unmet foreign conditions\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    }
+  ],
+  "payment:uk": [
+    {
+      "chat_id": 11,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не виконала контрольне рішення через невиконані іноземні умови\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не виконала контрольне рішення через невиконані іноземні умови\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не виконала контрольне рішення через невиконані іноземні умови\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    }
+  ],
+  "branch:en": [
+    {
+      "chat_id": 11,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    }
+  ],
+  "branch:uk": [
+    {
+      "chat_id": 11,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення через помилку налаштування вибору гравця; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення через помилку налаштування вибору гравця; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення через помилку налаштування вибору гравця; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    }
+  ],
+  "approval:en": [
+    {
+      "chat_id": 11,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because an approval is misconfigured; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because an approval is misconfigured; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because an approval is misconfigured; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    }
+  ],
+  "approval:uk": [
+    {
+      "chat_id": 11,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення через помилку налаштування погодження; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення через помилку налаштування погодження; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення через помилку налаштування погодження; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    }
+  ],
+  "target:en": [
+    {
+      "chat_id": 11,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because the player choice is misconfigured; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    }
+  ],
+  "target:uk": [
+    {
+      "chat_id": 11,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення через помилку налаштування вибору гравця; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення через помилку налаштування вибору гравця; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення через помилку налаштування вибору гравця; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    }
+  ],
+  "scheduling:en": [
+    {
+      "chat_id": 11,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because delayed follow-ups cannot be saved; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because delayed follow-ups cannot be saved; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) could not consume its Control Decision because delayed follow-ups cannot be saved; contact an Admin.\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    }
+  ],
+  "scheduling:uk": [
+    {
+      "chat_id": 11,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення, оскільки відкладені наслідки неможливо зберегти; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення, оскільки відкладені наслідки неможливо зберегти; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) не змогла використати контрольне рішення, оскільки відкладені наслідки неможливо зберегти; зверніться до Адміністратора.\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    }
+  ],
+  "unselected:en": [
+    {
+      "chat_id": 11,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) didn't perform any control decision this move\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) didn't perform any control decision this move\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\nCountry (🏳️ Alpha) didn't perform any control decision this move\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    }
+  ],
+  "unselected:uk": [
+    {
+      "chat_id": 11,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) цього ходу не виконала жодного контрольного рішення\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) цього ходу не виконала жодного контрольного рішення\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\nКраїна (🏳️ Alpha) цього ходу не виконала жодного контрольного рішення\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    }
+  ],
+  "pending:en": [
+    {
+      "chat_id": 11,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nOptions:\n\n• Continue\n\n• Skip\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nOptions:\n\n• Continue\n\n• Skip\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Move 1 Control Decisions · Part 1/1</b>\n\nMove 1 control decisions:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nOptions:\n\n• Continue\n\n• Skip\n\nCountry (🏳️ Beta) didn't perform any control decision this move",
+      "parse_mode": "HTML"
+    }
+  ],
+  "pending:uk": [
+    {
+      "chat_id": 11,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nВаріанти:\n\n• Continue\n\n• Skip\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 22,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nВаріанти:\n\n• Continue\n\n• Skip\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    },
+    {
+      "chat_id": 33,
+      "text": "<b>Хід 1 · Контрольні рішення · Частина 1/1</b>\n\nКонтрольні рішення ходу 1:\n\n\n<b>🏳️ Alpha · #4 Chosen &lt;Decision&gt; &amp; example</b>\n\nPublic description\n\nВаріанти:\n\n• Continue\n\n• Skip\n\nКраїна (🏳️ Beta) цього ходу не виконала жодного контрольного рішення",
+      "parse_mode": "HTML"
+    }
+  ]
+}

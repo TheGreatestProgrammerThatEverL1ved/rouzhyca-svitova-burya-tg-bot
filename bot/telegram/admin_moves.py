@@ -27,6 +27,7 @@ from .branch_presentation import branch_summary, target_summary
 from .approval_presentation import approval_summary
 from .common import send_html_pages
 from .resolution_notifications import notify_resolution
+from .decision_notifications import notify_decision_failures
 from .auth import is_admin, is_sysadmin
 from .common import (
     _broadcast_to_all_players,
@@ -307,5 +308,8 @@ async def perform_next_move(context, config: BotConfig, db: Database, *, expecte
     try:
         await trade_workflow.broadcast_standard_trades(context, db, final_snapshot)
     finally:
-        for resolution_id in move_result.created_resolution_ids:
-            await notify_resolution(context, config, db, resolution_id)
+        try:
+            await notify_decision_failures(context, db, move_result)
+        finally:
+            for resolution_id in move_result.created_resolution_ids:
+                await notify_resolution(context, config, db, resolution_id)

@@ -180,6 +180,28 @@ Trigger effects do not receive an extra production pass. Regression coverage is
 in `tests/test_move_decision_production.py` and `tests/test_frozen_decision_debt.py`.
 Skipped/failed paths retain their defined history/consumption behavior.
 
+G5 keeps private consumption diagnostics in `MoveResult.decision_failures`,
+separate from historical public `failed_decisions`. The compact enum/identity
+contract contains no conditions, balances or exception details. S0 failures,
+strict nonfinancial settlement failures and configuration/scheduling failures
+are recorded at the actual rejection point. Invalid negative assignments use a
+typed effect error distinct from payment shortfalls; Boolean projection callers
+retain their existing behavior. Number-based selections still use the current
+definition after edits/replacement; missing selected definitions get a safe
+unavailable identity, without inventing an immutable selection snapshot.
+
+Selection callbacks explain visible local rejection without reading foreign
+truth values. After durable move progression, `decision_notifications` privately
+notifies current registered controllers using canonical ownership, per-player
+language/overrides and escaped paginated HTML. It rechecks ownership and active DB
+generation before each page; routed updates retain runtime switch serialization.
+One delivery operation deduplicates by country, move and controller. Telegram
+failure neither rolls back gameplay nor prevents other recipients or pending
+Resolution notices. Public move summaries retain their exact prior scope and
+copy. Successful consumption with a pending or retryable deferred Resolution is
+not an immediate failure. No persistent delivery state, retry or replay exists;
+transport/crash exactly-once delivery remains outside G5.
+
 ## Resolutions and human responses
 
 `resolutions` persists accepted source snapshots, source use/occurrence, available

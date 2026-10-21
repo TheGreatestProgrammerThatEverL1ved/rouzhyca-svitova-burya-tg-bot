@@ -463,3 +463,75 @@ below are existing high-level suites, run by the full hermetic test gate.
 | Formula rendering, localized text overrides, keyboard/command surface | Broad rendering and route contracts complement representative actual views; no separate game-state primitive | `test_player_adapters.py`, `test_admin_resource_adjust.py`, `test_admin_help.py`, `test_resource_formatting.py`, `test_runtime_config.py`, `test_keyboards.py`, `test_i18n_contract.py`, `test_phase6_architecture.py` |
 | Campaign import schema and reusable mechanics | Compact diagnostics do not verify country prose or adjudicate human rules | `test_artifact_schema.py`, `test_capability_workflows.py`, `test_capability_e2e.py`, `test_campaign_bootstrap.py` |
 | Human diplomacy/combat/fronts and deferred Russia/Serbia mechanics | No automated primitive exists or is requested; manual until Step: Last | [campaign MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md) |
+
+## Private Decision failure feedback (G5)
+
+Q3 Option A is approved. Selection callbacks explain visible local requirements,
+resource shortage, disabled/exhausted uses and invalid configuration while
+preserving unknown foreign selection semantics and existing change/clear flows.
+After durable Next Move commit, private diagnostics identify the actual rejected
+S0 requirement, strict nonfinancial settlement, unavailable definition or
+configuration/scheduling outcome. They do not use final balances. Current
+registered controllers receive only their affected country's escaped EN/UK
+feedback with the processed move and next available move; foreign/mixed conditions
+never expose balances or predicate truth. Pending or retryable deferred approvals
+remain independent and do not produce immediate Decision failure messages.
+
+Both new regression modules are Core. The public compatibility fixture
+`tests/data/g5_public_move_broadcasts.json` contains only synthetic output. It was
+captured by executing `bot/domain/moves.py` and `bot/telegram/admin_moves.py` from
+starting HEAD `da1a5f3677ee66401b7ca4ae25ba625c7cc9428b` against the scenarios in
+`public_world`, using temporary databases, fake transport and no remote mirror.
+Twenty cases (ten scenarios × EN/UK) compare exact public text, HTML, ordering,
+numbered envelopes and recipients, including an unassigned registered player.
+They cover success, local/foreign/payment/branch/approval/target/scheduling
+failures, unselected countries and pending Resolutions. Historical public payment
+failure wording remains generic even though the new private reason is accurate.
+
+The private matrix covers multiple controllers/countries, changed/revoked and
+unregistered/removed ownership, a stale reverse roster, Normal/Testing/Showcase
+isolation, language defaults/preferences/overrides, HTML/length, partial transport
+failure, failed authorization/write, stale/repeated Next Move and independent
+public/trade/Resolution delivery. Existing G4b and deferred suites protect history,
+facts, debt, production timing, Trigger scheduling and retryable approval state.
+The existing timing spies now observe the structured projection function, keeping
+the same once-only/skipped-projection and public-outcome assertions.
+
+Delivery is best effort and deduplicated within one operation for each
+country/move/controller; a long logical message may use several pages. There are
+no persistent notification records, retry worker or startup replay. Transport
+ambiguity/process crashes still prevent an exactly-once guarantee. Possible
+Admin-only alerts for unusual nonfinancial conflicts remain future work.
+
+Run the focused gate exactly as follows:
+
+```bash
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_decision_failure_feedback.py tests/test_decision_failure_public_compatibility.py tests/test_decision_selection_privacy.py tests/test_frozen_decision_debt.py tests/test_action_delivery.py tests/test_resolution_foreign_conditions.py tests/test_resolutions.py tests/test_decision_branches.py tests/test_decision_approvals.py tests/test_decision_target_slots.py tests/test_approval_contribution_timing.py tests/test_move_decision_production.py tests/test_strict_payments.py tests/test_decision_history_moves.py tests/test_triggers.py tests/test_trigger_sources.py tests/test_i18n_contract.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+Final G5 validation on 2026-10-21, using the exact commands above:
+
+| Gate | Result |
+| --- | --- |
+| Focused gate | **795 passed**, 7.35 s |
+| Full Core | **1,387 passed**, 27.08 s |
+| Full hermetic suite | **3,714 passed, 1 failed**, 93.85 s |
+| Test-mode classification | **PASS**: 1,387 Core + 2,328 Edge = 3,715; no overlap or stale entries |
+| Documentation | **PASS**: 27 Markdown files, 261 internal links/anchors, 149 source references |
+| `git diff --check` and `git diff --cached --check` | **PASS** |
+
+The sole full-suite failure is the explicitly excluded, pre-existing
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+**390 actual versus 385 expected**. Its snapshot remains unchanged. An AST
+comparison with `da1a5f3` also proves that all 390 callback expressions are
+identical (sorted-expression SHA256
+`30bfe3d0256fa20630819582a5c5413536bb33aed91c10c307de774e00e95e1a`).
+The full suite is therefore reported as failing, separately from the passing G5
+behavior and G4b/deferred regressions. No live Telegram, production database,
+Heroku, R2 or deployment validation was performed. Stop after G5 for independent
+review; G6 and new Admin diagnostics remain outside this change.
