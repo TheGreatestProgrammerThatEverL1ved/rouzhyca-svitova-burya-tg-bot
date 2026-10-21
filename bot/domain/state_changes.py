@@ -14,6 +14,7 @@ from .structured_conditions import (ConditionError, EvaluationContext, evaluate_
                                     has_foreign_dependency)
 from .wars import NON_PLAYER_COUNTRY
 from .wt_rules import global_values
+from .effect_policy import EffectExecutionPolicy
 
 _OPERATORS = {
     ">": operator.gt,
@@ -355,6 +356,7 @@ def country_changes(raw: Any) -> dict[str, dict[str, int]]:
 def projection_has_negative(
     state: Mapping[str, Any], country: str, definition: Mapping[str, Any],
     *, selection: bool = False,
+    policy: EffectExecutionPolicy = EffectExecutionPolicy.STRICT,
 ) -> bool:
     """Check full execution affordability, or only visible local payments at selection.
 
@@ -388,7 +390,7 @@ def projection_has_negative(
                 })
             apply_effects(deepcopy({key: value for key, value in state.items()
                                     if key != "event_facts"}),
-                          definition, context)
+                          definition, context, policy=policy)
         except EffectError as exc:
             if str(exc).startswith("negative resource:"):
                 return True
@@ -410,6 +412,7 @@ def projection_has_negative(
             else resource_value(info, resource)) + int(delta) < 0
             for resource, delta in values.items()
             if not mandatory_loss_resource(resource, target, country, info.get("extra_resources", {}))
+            and not policy.permits_debt(resource)
         ):
             return True
     return False
@@ -419,11 +422,13 @@ def apply_changes(
     state: dict[str, Any], country: str, definition: Mapping[str, Any], *,
     source_kind: str | None = None, source_id: str | None = None,
     cause_id: str | None = None,
+    policy: EffectExecutionPolicy = EffectExecutionPolicy.STRICT,
 ) -> list[dict[str, Any]]:
     from .effects import apply_effects
     move = int(state.get("global_variables", {}).get("move_number", 1))
     return apply_effects(state, definition, EvaluationContext(country, move),
-                         source_kind=source_kind, source_id=source_id, cause_id=cause_id)
+                         source_kind=source_kind, source_id=source_id, cause_id=cause_id,
+                         policy=policy)
 
 
 def apply_global_changes(

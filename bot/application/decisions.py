@@ -11,6 +11,7 @@ from ..domain.moves import current_move
 from ..domain.decision_history import count as decision_use_count, legacy_definition_id
 from ..domain.ownership import player_controls_country
 from ..domain.state_changes import condition_failures, projection_has_negative
+from ..domain.effect_policy import EffectExecutionPolicy
 from ..domain.wars import end_war as end_war_in_state, start_war as start_war_in_state
 
 
@@ -101,7 +102,10 @@ class DecisionWarService:
                 result = DecisionResult("disabled", country, number)
                 return
             local_failed, _ = condition_failures(decision, state, country, selection=True)
-            if local_failed or projection_has_negative(state, country, decision, selection=True):
+            if local_failed or projection_has_negative(
+                state, country, decision, selection=True,
+                policy=EffectExecutionPolicy.IMMEDIATE_DECISION_MONEY_DEBT,
+            ):
                 result = DecisionResult("conditions_not_met", country, number)
                 return
             count = decision_use_count(state, country, number, definition_id=decision.get("id") or legacy_definition_id(country, number))

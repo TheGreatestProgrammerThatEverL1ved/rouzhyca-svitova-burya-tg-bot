@@ -10,6 +10,7 @@ from ..application import DecisionWarService
 from ..config import BotConfig
 from ..database import Database
 from ..domain.state_changes import condition_failures, projection_has_negative
+from ..domain.effect_policy import EffectExecutionPolicy
 from ..domain.ownership import player_controls_country
 from ..keyboards import control_decision_player_keyboard
 from ..player_presentation import (decision_effects_html, player_condition_text, country_label,
@@ -77,7 +78,10 @@ async def show_country_decisions(
             local_failed, _ = condition_failures(
                 entry, snapshot, country_name, selection=True
             )
-            resource_failed = projection_has_negative(snapshot, country_name, entry, selection=True)
+            resource_failed = not local_failed and projection_has_negative(
+                snapshot, country_name, entry, selection=True,
+                policy=EffectExecutionPolicy.IMMEDIATE_DECISION_MONEY_DEBT,
+            )
             available = _control_decision_is_available(entry, usage_counts)
             selectable = not local_failed and not resource_failed and available
             if entry.get("enabled", True) is False:

@@ -4,6 +4,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Mapping
 
+from .effect_policy import EffectExecutionPolicy
 from .resources import (
     BASE_RESOURCES, MILITARY_RESOURCES,
     apply_resource_change, cap_exempt_balance,
@@ -103,7 +104,8 @@ def _legacy_operations(definition: Mapping[str, Any]) -> list[dict[str, Any]]:
 def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                   context: EvaluationContext, *, source_kind: str | None = None,
                   source_id: str | None = None, cause_id: str | None = None,
-                  caps: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+                  caps: Mapping[str, Any] | None = None,
+                  policy: EffectExecutionPolicy = EffectExecutionPolicy.STRICT) -> list[dict[str, Any]]:
     """Validate against current state and publish the complete bundle only on success.
 
     Legacy deltas precede typed operations. Typed operations then run in list order;
@@ -250,7 +252,8 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                       else int(storage_values[resource]))
         after = value if kind in {"set_resource", "set_cap_exempt"} else before + value
         applied_value = value
-        if kind == "add_resource" and operation.get("clamp_at_zero") is False and after < 0:
+        if (kind == "add_resource" and operation.get("clamp_at_zero") is False
+                and after < 0 and not policy.permits_debt(resource)):
             raise EffectError(f"negative resource: {country}.{resource}")
         # Foreign happiness/support consequences are imposed losses, not the
         # acting country's payment. Resolve this at execution so accepted pending
@@ -301,7 +304,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
         record = staged["countries"][country]
         balance = (total_military_strength(record, resource) if resource in MILITARY_RESOURCES
                    else resource_value(record, resource))
-        if balance < 0:
+        if balance < 0 and not policy.permits_debt(resource):
             raise EffectError(f"negative resource: {country}.{resource}")
     # Moves defer caps to their established boundary. Outside moves, opted-in
     # countries enforce their policy without changing legacy uncapped bundles.

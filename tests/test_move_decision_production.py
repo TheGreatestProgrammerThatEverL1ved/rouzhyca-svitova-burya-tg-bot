@@ -220,7 +220,7 @@ def test_foreign_condition_cannot_use_later_production(order):
 @pytest.mark.parametrize("order", [("A", "B"), ("B", "A")])
 @pytest.mark.parametrize("payer", ["A", "B"])
 @pytest.mark.parametrize("typed", [False, True])
-def test_later_production_cannot_pay_for_decision(order, payer, typed):
+def test_immediate_payment_creates_debt_before_later_production(order, payer, typed):
     state = _state(order)
     state["countries"][payer]["resources"]["factories"] = 1
     payment = (_change("add_resource", payer, "money", -50) if typed
@@ -231,11 +231,16 @@ def test_later_production_cannot_pay_for_decision(order, payer, typed):
 
     result = resolve_move(state, caps={})
 
-    assert result.applied_decisions == {}
-    assert result.failed_decisions["A"]["number"] == 1
-    assert result.state["countries"][payer]["resources"]["money"] == 50
-    assert result.state["countries"]["A"]["resources"]["factories"] == (1 if payer == "A" else 0)
-    assert count(result.state, "A", 1) == 0
+    assert set(result.applied_decisions) == {"A"}
+    assert not result.failed_decisions
+    assert result.state["countries"][payer]["resources"]["money"] == (50 if payer == "A" else 0)
+    assert result.state["countries"]["A"]["resources"]["factories"] == (2 if payer == "A" else 1)
+    assert count(result.state, "A", 1) == 1
+    payment_fact = next(f for f in result.state["event_facts"].values()
+                        if f["source"]["kind"] == "decision_used" and f["payload"].get("resource") == "money")
+    assert payment_fact["payload"]["before"] == 0
+    assert payment_fact["payload"]["after"] == -50
+    assert payment_fact["payload"]["applied_delta"] == -50
 
 
 def _database(tmp_path):

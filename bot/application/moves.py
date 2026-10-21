@@ -11,6 +11,7 @@ from ..roles import role_ids_from_state
 from ..domain.moves import MoveResult, current_move, resolve_move
 from ..domain.decision_history import legacy_definition_id
 from ..domain.state_changes import apply_changes
+from ..domain.effect_policy import EffectExecutionPolicy
 from ..domain.campaign_modifiers import resolve_all_effective_modifiers
 from ..domain.economy import enforce_caps
 from ..domain.event_facts import reconcile_caps
@@ -73,7 +74,8 @@ def _branch_creation_issue(state: dict[str, Any], country: str,
                            entry: Mapping[str, Any], move: int) -> str | None:
     trial = deepcopy(state)
     try:
-        apply_changes(trial, country, entry)
+        apply_changes(trial, country, entry,
+                      policy=EffectExecutionPolicy.IMMEDIATE_DECISION_MONEY_DEBT)
         preview = create_resolution_in_state(
             trial, _branch_request(entry, country, move, uuid4().hex, time()))
     except (KeyError, TypeError, ValueError) as exc:

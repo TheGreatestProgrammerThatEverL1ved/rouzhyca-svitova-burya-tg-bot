@@ -1,8 +1,10 @@
 # Postgame implementation plan
 
-Audit date: **2026-10-20**. Q2/G4 design updated **2026-10-21** under the approved
-financial-debt policy; see [G4a design](POSTGAME_G4A_DEBT_DESIGN.md). Planning only;
-no fixes are implemented by this document.
+Audit date: **2026-10-20**. G4b implementation updated **2026-10-21** under the
+separately authorized financial-debt task; see the
+[G4a/G4b contract](POSTGAME_G4A_DEBT_DESIGN.md). Original audit evidence below is
+historical; the PG-10 status records the implemented branch behavior. Other phases
+retain their independent authorization/review gates.
 Inventory: [POSTGAME_BACKLOG](POSTGAME_BACKLOG.md). Historical evidence:
 [POSTGAME_EVIDENCE](POSTGAME_EVIDENCE.md). Engineering and validation contracts:
 [AGENTS](../AGENTS.md), [documentation hierarchy](README.md), [TESTING](TESTING.md).
@@ -35,9 +37,9 @@ time.** A synthetic purchase successfully exceeds a configured global building
 maximum when the country has no overrides. This is a confirmed generic accounting
 gap, has a small transaction boundary, and needs no new campaign rule. It is
 separate from Greece's unproved free-purchase report. Q2 now approves financial
-debt for immediate Control Decisions; G4 remains a
-next-game correctness gate. G4a documents the complete design and narrow remaining
-clamp/cap/nonfinancial questions; G4b still requires separate authorization. G2
+debt for immediate Control Decisions. G4a was reviewed and accepted; G4b now
+implements frozen eligibility and immediate money debt on this branch. Independent
+review remains the next gate; existing clamp/WT/cap limitations are documented. G2
 error diagnostics are independent of that design review. Each phase requires separate
 authorization and review; this plan authorizes none of them.
 
@@ -53,8 +55,8 @@ postgame implementation. No open PRs were returned. No issue was changed.
 Relevant history prevents duplicate work and mistaken regression claims:
 
 - `5f3920d` moves **all immediate Decisions before one production snapshot**;
-  it does not freeze Decision prerequisites. Keep its new-infrastructure production
-  timing and protection against spending later production.
+  it did not freeze Decision prerequisites. G4b retains its new-infrastructure
+  production timing while intentionally permitting immediate financial debt.
 - `bb79851` restores full-happiness factory income and exposes the existing
   SysAdmin pending inbox. Do not reopen these fixes as missing UX-02 work.
 - `67deed5` / merge `41adf6b` fixes Admin country-table pagination; `66f0ac0` /
@@ -89,7 +91,7 @@ coverage that has already passed.
 | **PG-07 / P1; incident cause unverified** | **unverified** timeout cause/frequency; **confirmed-missing** concise transport classification in `bot/telegram/error_alerts.py:129` (only benign `BadRequest` gets special handling). Existing bounded transport retries at `bot/telegram/common.py:660` must be preserved. `tests/test_main_helpers.py` covers error helpers; `tests/test_action_delivery.py` covers delivery failures. Supplied gameplay excerpt has no exceptions. | G2 classifies known Telegram transport exceptions; G3 measures handler/queue/CPU/persistence/network latency before any optimization. Built-in/compute/deadline errors must not all be reclassified as harmless transport failures. Failed business operations remain visible. |
 | **PG-08 / P0 investigation** | **unverified historical exploit**; known-price free purchase **not reproduced**. Service recalculates cost and performs debit/credit/facts in one commit (`bot/application/countries.py:94–160`; `bot/database.py:257`). Paid, race, replay and stale-price probes are detailed below. **Confirmed configurable zero-cost paths** exist (`bot/domain/economy.py:34`, `bot/config.py:45`, `:69`, `bot/domain/campaign_modifiers.py:176`). Existing live-price protection: `tests/test_campaign_modifiers.py:537`, `:638`, `tests/test_wt_rules.py:177`, `:193`; ownership race: `tests/test_admin_multi_country_assignment.py:277`. | G3 can correlate new sanitized incident evidence; G3b hardening needs Q1 about intentional free construction. Do not label the Greece report false, fixed, or a confirmed player exploit. No evidence permits a country-specific patch or refund. |
 | **PG-09 / P1** | **partial**: local unavailable reasons and selection alerts already exist (`bot/telegram/decisions.py:75`, `:125`, `:296`; `bot/application/decisions.py:96`). Local consumption failures silently skip; foreign/affordability share a reasonless result (`bot/domain/moves.py:103`). Public move feedback labels both as foreign conditions (`bot/telegram/admin_moves.py:175–214`). Deferred retry feedback already exists (`bot/telegram/resolutions.py:389`). `tests/test_approval_contribution_timing.py:382`, `:404` protect intentional skip/projection timing; `tests/test_resolution_foreign_conditions.py:363` protects private retry. | G5: add typed private failure reasons without exposing foreign state or changing consumption/payment semantics. Selection remains replaceable during the open move; after progression offer next-move selection, not a refund/reopen promise. Preserve public summary scope. Q3 covers replacing the accepted silence policy. |
-| **PG-10 / P0 correctness** | **partial**: full move commit and pre-production phase already exist (`bot/application/moves.py:93`, `bot/domain/moves.py:155`), but prerequisite checks at `bot/domain/moves.py:103–107` use mutable state. Synthetic AB/BA fixtures reproduce different consumption. `tests/test_move_decision_production.py:161`, `:205`, `:223`, `:262`, `:292` protect production timing, atomic retry and concurrency; they do not prove frozen prerequisites. | G4a design/review → separately authorized G4b engine. Q2 approves common S0 ordinary eligibility plus full immediate money deductions that may create persistent debt. Preserve nonfinancial restrictions, explicit clamps/caps and deferred live checks; see the [G4a design](POSTGAME_G4A_DEBT_DESIGN.md) for every additional boundary and remaining edge questions. |
+| **PG-10 / P0 correctness — implemented G4b** | `bot/domain/moves.py` plans all ordinary prerequisites from S0 after repair, then settles in existing order. Explicit `bot/domain/effect_policy.py` authorizes only immediate Decision money debt, including selection/status and branch preview. `tests/test_frozen_decision_debt.py` covers the approved matrix, signed facts, downstream strictness and transaction/persistence boundaries. | Independent review required before any further phase. Existing WT/true-clamp/mandatory floors and financial caps/reconciliation are deliberately unchanged compatibility limits; nonfinancial contention retains atomic non-consumption. G5 feedback and possible future Admin diagnostic alerts are not implemented. See the [implemented contract](POSTGAME_G4A_DEBT_DESIGN.md). |
 
 ## Item-by-item assessment: older UX and engineering backlog
 
@@ -190,20 +192,20 @@ move, mode/deployed SHA, building, before/after amounts, source/cause IDs and
 redacted callback/application error excerpt. An unavailable log does not justify
 holding unrelated verified fixes.
 
-## PG-10: approved financial-debt policy; G4a design for review
+## PG-10: implemented frozen eligibility and immediate financial debt
 
 The operator rejected the earlier no-negative-finances / whole-move conflict hold.
-The current approved contract and complete code-path inventory, AB/BA scenarios,
-compatibility probes, required G4b files/tests and remaining narrow policy
-questions are in [POSTGAME_G4A_DEBT_DESIGN](POSTGAME_G4A_DEBT_DESIGN.md).
-G4a is documentation and read-only investigation; no debt-aware code is shipped.
+The accepted design and separately authorized G4b implementation are documented
+in [POSTGAME_G4A_DEBT_DESIGN](POSTGAME_G4A_DEBT_DESIGN.md). All immediate validation
+boundaries now use an explicit money-only policy, and ordinary prerequisites use
+a common S0. Permanent tests cover the design matrix and preserved strict paths.
 
 ### Reproduction and retained historical reasoning
 
 With no production, WT 0, move 1 and B.money=100, A deducts 100 from B while
 B's condition-only Decision requires `money >= 100` and grants one steel.
-Current `resolve_move` consumes only A in AB order and both in BA order. Conversely,
-an earlier grant can make a previously false condition pass in current code.
+Before G4b, `resolve_move` consumed only A in AB order and both in BA order.
+An earlier grant could also make a previously false condition pass.
 The shared S0 gate fixes both directions, including global/Spirit/history gates.
 
 The previous proposal considered rejecting the entire move when all eligible
@@ -231,8 +233,8 @@ conflict hold. A missing operator reply never approved it.
    including projection, player selection/status and branch preview as well as
    actual execution. No global negative-resource bypass. Other resources/pools,
    exact assignments, explicit clamps, mandatory losses and cap boundaries retain
-   their constraints; the design records demonstrated negative-input floor
-   conflicts for further operator decisions, rather than silently changing them.
+   their constraints. D1/D2 expressly retain existing negative-input WT/clamp and
+   configured-minimum behavior, including existing cap attribution limitations.
 4. Preserve existing within-Decision and country settlement order. Eligibility and
    additive money accounting are invariant; exact sets/clamps and other
    noncommuting operations can produce different balances. Do not invent universal
@@ -242,12 +244,13 @@ conflict hold. A missing operator reply never approved it.
    boundaries. Deferred Resolutions/approvals revalidate live and remain strict;
    trades, construction, Deals, Trigger rewards and schedules gain no overdraft.
 
-The G4a design does not reopen ordinary Q2 financial competition. Its material
-review questions concern existing-debt clamps/WT, explicitly configured money
-minima and their facts, the current strict meaning of explicit false money flags,
-and the distinction between frozen prerequisites and nonfinancial settlement
-contention. G4b must resolve those before claiming the complete PG-10 contract;
-shipping only a predicate snapshot is insufficient.
+The operator resolved D1–D4 in the G4b task: retain existing WT/true-clamp/
+mandatory-loss and financial-cap implementations; explicit false immediate money
+deductions apply in full; nonfinancial contention keeps atomic failure/non-consumption.
+Debt can therefore still be raised by explicit floors/minima. Deferred positive
+money rewards can fail while the balance remains negative. Admins manage debt
+through existing tools; possible Admin-only diagnostic alerts remain future UX.
+No notifications, migration or unrelated backlog work is included.
 
 ## Notification design shared by PG-02 and PG-05
 
@@ -290,7 +293,7 @@ Known pre-send rate limiting can be handled separately without replaying effects
 | Decision | Concrete choice needing operator input | Blocks |
 | --- | --- | --- |
 | **Q1: intentional free construction — approved Option B** | Explicit zero base prices or applicable construction multipliers support free purchases. Reject negative, malformed and nonfinite inputs and nonfinite compositions without mutation or repair. Positive results cost at least 1, including underflow; preserve WT-before-multiplier order and ordinary rounding. Cost-specific conditional/Spirit factors permit zero; other modifier capabilities retain their positive-only contract. | G3b only; not G1 or the conclusion about Greece. |
-| **Q2: simultaneous funding conflicts — financial debt approved** | All selected ordinary prerequisites use common S0. Otherwise eligible immediate Decision money payments apply in full and may create persistent debt; incoming money contributes actual gains without retroactive eligibility. No financial whole-move conflict hold, partial/free payment or automatic forgiveness. Preserve nonfinancial restrictions and deferred strict payments. See [G4a design](POSTGAME_G4A_DEBT_DESIGN.md) for demonstrated clamp/minimum/explicit-flag/nonfinancial edge questions. | G4a independent review → separately authorized G4b. Policy is approved; gameplay implementation remains absent. |
+| **Q2: simultaneous funding conflicts — implemented G4b** | Common S0 ordinary eligibility plus full immediate Decision money payments/debt, selection/preview parity and signed facts. D1/D2 retain existing WT/clamp/cap behavior and attribution limitations; D3 permits explicit false money deductions into debt; D4 preserves atomic nonfinancial failures. Deferred execution stays strict. | G4a accepted; separately authorized G4b implemented on this branch. Stop for independent review. No G5/merge/deployment authorization follows. |
 | **Q3: Decision failure audience** | New report overrides historically accepted local silence. Recommend detailed safe actionable feedback privately to affected controllers, retaining the existing public summary contract and generic foreign failures. Do not silently change public disclosure. | G5 final copy/audience contract. |
 | **Q4: ambiguous notification delivery** | Choose at-most-once attempts with inspectable unknowns (recommended for no duplicates) versus retry with possible duplicates; approve prospective cutover and no historical backfill. | G9–G11. |
 | **Q5: historical issue housekeeping** | Whether to mark #222/#223 superseded or close them; approve exact edits separately. | Issue mutations only; local G20 documentation need not wait. |
@@ -377,17 +380,15 @@ actual baseline reproductions, persistence/Admin compatibility, required G4b fil
 and tests, and exact material edge questions. Update this plan/backlog, validate,
 commit/push on `post-2026-1910-refinement`, then stop for independent review.
 
-**G4b (code; separate authorization after G4a review)**: Implement the complete
-reviewed contract in domain planning and the existing transactional MoveService.
-Acceptance: frozen S0 prerequisites in both country orders, no new eligibility
-from same-phase gains, full immediate money payments/debt and truthful facts,
-selection/branch-preview parity, preserved nonfinancial restrictions and explicit
-loss/cap decisions, unchanged production timing, deferred live approvals/privacy.
-Do not implement the rejected financial conflict hold. Run move, effect, payment,
-approval, foreign-condition, Trigger, cap, persistence/mode suites, then full
-hermetic pytest and documentation checks. Risks: negative-input floors forgiving
-debt, cap reconciliation misattributing payments, context leaking to deferred work,
-and exact-set/WT ordering. G4a does not authorize G4b or G5.
+**G4b (implemented under its separate task; independent review pending)**:
+Common S0 prerequisites, explicit immediate money-debt execution policy, full
+ordered payments/facts, selection/branch-preview parity and unchanged post-Decision
+production are implemented. Nonfinancial and deferred settlement stays strict.
+Existing WT/clamp/cap floors and reconciliation are documented compatibility
+limits under D1/D2; no correction mechanics or alerts are added. The permanent
+matrix and focused/full validation are recorded in the
+[G4b contract](POSTGAME_G4A_DEBT_DESIGN.md) and [TESTING](TESTING.md).
+Stop after G4b. G5, merge and deployment require separate authorization.
 
 ### G5 — Decision rejection feedback (P1, code after Q3; follow G4b)
 

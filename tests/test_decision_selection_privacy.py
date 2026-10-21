@@ -184,11 +184,17 @@ def test_foreign_payments_are_hidden_at_selection_and_atomic_at_consumption(tmp_
     assert DecisionWarService(db).select_decision(country="Alpha", number=1).status == "saved"
     result = MoveService(db).progress(caps={}, expected_move=1)
     reloaded = Database(path=db.path, remote_mirror=None).snapshot()
-    assert "Alpha" in result.failed_decisions and not result.applied_decisions
-    assert reloaded["countries"] == state["countries"]
-    assert reloaded["global_variables"]["tension"] == 0
-    assert count(reloaded, "Alpha", 1) == 0
-    assert not any(f["source"]["kind"] == "decision_used" for f in reloaded["event_facts"].values())
+    money_payment = "country_resource_changes" in payment or payment["effects"][0]["resource"] == "money"
+    assert bool(result.applied_decisions) is money_payment
+    assert bool(result.failed_decisions) is not money_payment
+    assert reloaded["global_variables"]["tension"] == int(money_payment)
+    assert count(reloaded, "Alpha", 1) == int(money_payment)
+    if money_payment:
+        assert reloaded["countries"]["Alpha"]["resources"]["money"] == 13
+        assert reloaded["countries"]["Bravo"]["resources"]["money"] == (-20 if "country_resource_changes" in payment else -5)
+    else:
+        assert reloaded["countries"] == state["countries"]
+    assert any(f["source"]["kind"] == "decision_used" for f in reloaded["event_facts"].values()) is money_payment
 
 
 @pytest.mark.parametrize("balance,success", [(0, False), (37, True)])
@@ -237,13 +243,14 @@ def test_strict_foreign_payment_save_failure_rolls_back_and_retry_consumes_once(
     {"effects": [effect(-11), effect(-5, {"fixed": "Bravo"}, "money")]},
     {"effects": [effect(-11, {"fixed": "aLpHa"})]},
 ])
-def test_local_failures_block_selection_even_with_hidden_foreign_failure(tmp_path, local):
+def test_local_conditions_block_but_money_payments_allow_selection_with_hidden_foreign_failure(tmp_path, local):
     db = world(tmp_path)
     for balance in (0, 37):
         db.commit(lambda s: s["countries"]["Bravo"]["resources"].update(money=balance))
         db.upsert_control_decision("Alpha", {"number": 1, "name": "Local", **local})
-        assert DecisionWarService(db).select_decision(country="Alpha", number=1).status == "conditions_not_met"
-        assert not db.snapshot()["control_decision_choices"]
+        expected = "conditions_not_met" if "conditions" in local else "saved"
+        assert DecisionWarService(db).select_decision(country="Alpha", number=1).status == expected
+        assert bool(db.snapshot()["control_decision_choices"]) is (expected == "saved")
 
 
 def test_selection_projection_preserves_legacy_typed_order_and_assignment(tmp_path):
@@ -321,23 +328,18 @@ async def test_player_views_previews_and_callback_responses_are_foreign_balance_
         await decisions.show_country_decisions(query, context, config, db, **kwargs)
         initial = query.edit_message_text.await_args
         await decisions.select_country_decision(query, "1", context, config, db, **kwargs)
-        if local_payment == -2:
-            assert db.snapshot()["control_decision_choices"]["Alpha"]["number"] == 1
-        else:
-            assert not db.snapshot()["control_decision_choices"]
+        assert db.snapshot()["control_decision_choices"]["Alpha"]["number"] == 1
         observed.append((initial, query.edit_message_text.await_args, query.answer.await_args_list))
         text = initial.args[0]
         assert "Bravo" in text and "Tokens" in text and "&gt;= 5" in text
         assert "37" not in text
         buttons = [b for row in initial.kwargs["reply_markup"].inline_keyboard for b in row]
-        assert any(b.text.startswith("⚪️" if local_payment == -2 else "🔴")
+        assert any(b.text.startswith("⚪️")
                    for b in buttons if ":decision_select:" in b.callback_data)
         assert all(len(b.callback_data.encode()) <= 64 for b in buttons)
         assert len(text) <= 4096
         assert all(len(call.args[0]) <= 200 for call in query.answer.await_args_list)
     assert observed[0] == observed[1]
     expected = ("Decision saved for the current move." if language == "en" else
-                "Рішення збережено для поточного ходу.") if local_payment == -2 else (
-                "This decision is not available right now." if language == "en" else
-                "Це рішення зараз недоступне.")
+                "Рішення збережено для поточного ходу.")
     assert observed[0][2][0].args[0] == expected

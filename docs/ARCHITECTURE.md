@@ -128,8 +128,10 @@ non-infrastructure additions can opt into a mandatory zero clamp.
 
 Payment balances are ordinary Decision/option conditions, with no separate payment
 field. Checking a balance never spends it; configured effects own deductions
-and their timing. Strict payment effects use `clamp_at_zero: false`, mandatory
-penalties may use `true`, and existing unflagged loss defaults remain compatible.
+and their timing. Deferred and nonfinancial strict payment effects use `clamp_at_zero: false`;
+immediate Decision money payments with false apply in full, including into debt.
+Mandatory penalties may use `true`, and existing unflagged loss defaults remain
+compatible.
 
 Player-branch and Resolution options accept optional conditions in the existing
 grammar. A response checks the chosen option inside the transaction. Terminal
@@ -144,8 +146,22 @@ immutable use records are separate from display numbers and pending selections.
 Selection treats foreign predicates as unknown using three-valued AND/OR/NOT
 logic, and checks only local resource affordability. Player previews show defined
 conditions/effects without foreign balances or their current truth/affordability.
-At Next Move, ordinary conditions and strict immediate payments are checked
-against the transaction's current state before consumption or any bundle effects.
+At Next Move, after current Admin/expected-move checks and infrastructure repair,
+all selected Decisions' ordinary prerequisites use one complete S0 snapshot before
+any use/effect. Enabled state, current identity/revision, uses and whole predicate
+trees are frozen at that boundary. Same-phase effects cannot revoke or create
+ordinary eligibility. Settlement then uses evolving balances in existing order.
+An explicit `EffectExecutionPolicy` permits only immediate Decision money additions
+to create/deepen debt or repay it partially. Selection/status and immediate branch
+preview use the same policy; explicit money prerequisites still apply. The policy
+is never persisted or placed in reusable evaluation context, and no source ID
+confers it. Nonfinancial failures retain atomic non-consumption without sibling
+benefits. Deferred effects, Triggers, schedules, construction, trades and Deals
+keep their existing strict checks. Existing WT/true-clamp/mandatory-loss floors
+and configured money minima can still raise debt; cap reconciliation retains its
+existing attribution limitations. Admin debt management remains manual through
+existing tools. See the [G4b contract](POSTGAME_G4A_DEBT_DESIGN.md) for limitations
+and the permanent transition matrix.
 An inclusive positive literal balance prerequisite can instead belong to a
 foreign country's accept-only contribution: its actual country/resource must
 match the country-approval scope and the complete negative accept amount (per
@@ -156,11 +172,12 @@ separated; OR/NOT expressions retain their original eligibility gate.
 `MoveService.progress` checks the expected move and atomically resolves selections,
 production, schedules, long-war penalties, Trigger dispatch and final caps.
 All countries' immediate Control Decision effects resolve before any country's
-production. Conditions and strict payments therefore use pre-production balances.
+production. Ordinary conditions use S0; settlement precedes production, whose
+signed income offsets remaining debt normally.
 Production uses the resulting infrastructure and one effective-modifier snapshot
 computed after all Decisions. Scheduled effects, deferred responses and later
 Trigger effects do not receive an extra production pass. Regression coverage is
-in `tests/test_move_decision_production.py`.
+in `tests/test_move_decision_production.py` and `tests/test_frozen_decision_debt.py`.
 Skipped/failed paths retain their defined history/consumption behavior.
 
 ## Resolutions and human responses

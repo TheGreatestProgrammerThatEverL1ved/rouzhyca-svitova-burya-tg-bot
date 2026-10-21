@@ -30,6 +30,16 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Campaign presentation | Semantic effects grouped by flagged/localized recipient and localized resources/globals; deferred consumed Decisions publish description and option labels without effects; terminal Decision resolutions (including Decision-sourced Triggers) publish only the chosen path and actual applied receipts to every player; ordinary Decisions retain public semantic effects; private responder detail retains effects and has safe HTML page navigation; Decisions/Spirits mark optional EN/UK manual instructions with 🟡; country view shows only nonneutral effective base × Spirit × Conditional modifiers |
 | EN/UK | Player, Admin, SysAdmin and Help localization, individual language choice and persisted defaults/overrides; callback/placeholder/size contracts |
 
+All selected Decisions' ordinary prerequisites use one common snapshot after
+infrastructure repair and before consumption. Eligible immediate money payments
+apply in full and may create debt, including explicit false-clamp deductions;
+explicit balance prerequisites still apply. Immediate incoming money and
+production offset debt arithmetically. Nonfinancial and deferred payments remain
+strict. Existing WT, mandatory-loss/true-clamp floors and configured minima can
+still raise debt to zero or a bound; Admins manage debt through existing tools.
+No new ledger, notifications or automatic debt management is added. Details and
+regressions: [G4b contract](POSTGAME_G4A_DEBT_DESIGN.md).
+
 Factory income is `int(enabled_factories × 50 × effective_factory_production ×
 happiness_factor)`, with `happiness_factor = 2` only at exactly 100 happiness,
 otherwise 1. Every immediate Decision finishes before the shared production

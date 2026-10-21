@@ -416,6 +416,34 @@ Checkpoint names are in `modern_projection.checkpoints`; `load_state` and
 | Modern Admin and SysAdmin routing | Trigger/cap/global and country table/detail/goal/description views, real Spirit edit, SysAdmin confirmation | Real dispatcher and emitted callbacks; expected mutation, permissions and confirmation without recursive simulation |
 | Digest / isolation / meaningful failures | Two complete runs; linked/colliding path probes; six deliberately broken mechanics | Source/live sentinel unchanged, zero R2 discovery/worker/activity even with credentials; full game values and reference graph affect digest |
 
+## Frozen Decision eligibility and financial debt (G4b)
+
+`tests/test_frozen_decision_debt.py` is in Core and the complete suite. It implements
+the ten approved design rows in AB/BA order and legacy/typed/mixed formats, all six
+three-country payment orders, whole prerequisite/Spirit/history boundaries,
+ordered financial facts and repayment/production, nonfinancial/military rejection,
+selection/current-definition revalidation, branches/approvals/targets, downstream
+strictness, counters, persistence/export/import/mode isolation and write/concurrency
+failures. `tests/test_decision_selection_privacy.py` retains EN/UK player list and
+callback privacy coverage with immediate money payments now selectable.
+
+Compatibility tests deliberately assert existing WT/true-clamp negative-input
+floors, configured financial minima and cap attribution, legacy foreign extras
+and negative ratio bases. These are preserved limitations, not new debt management.
+Deferred positive rewards can still fail below zero. The full scope and matrix
+are in the [G4b contract](POSTGAME_G4A_DEBT_DESIGN.md).
+
+Run the new regression module directly with:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_frozen_decision_debt.py
+```
+
+The pre-existing callback expression inventory mismatch is **390 actual versus
+385 expected** in `test_phase6_architecture.py`. G4b leaves that snapshot unchanged;
+a full run with that failure must be reported as failing, separately from gameplay
+regressions. Exact G4b validation commands and results are recorded in the contract.
+
 ## Features tested outside the trajectory
 
 These are precise boundaries, not omissions of modern game primitives. Paths

@@ -16,6 +16,7 @@ from .target_slots import normalize_runtime_definition
 from .triggers import decision_use_scheduling_issue, schedule_decision_use
 from .wars import apply_long_war_penalty
 from .event_facts import append_fact, reconcile_caps, resource_change
+from .effect_policy import EffectExecutionPolicy
 
 
 @dataclass
@@ -79,35 +80,46 @@ def resolve_move(
                           for name, info in state.get("countries", {}).items()},
     )
     countries = state.setdefault("countries", {})
-    globals_map = state.setdefault("global_variables", {})
-    decisions = state.setdefault("control_decisions", {})
+    state.setdefault("global_variables", {})
+    state.setdefault("control_decisions", {})
     choices = state.setdefault("control_decision_choices", {})
 
-    for name in countries:
-        selection = choices.get(name)
+    # S0 follows infrastructure repair and precedes every use/effect. Ordinary
+    # predicates (including approval partitioning) never see same-phase changes.
+    eligibility_state = deepcopy(state)
+    eligible: list[tuple[str, dict[str, Any], str]] = []
+    for name in eligibility_state["countries"]:
+        selection = eligibility_state["control_decision_choices"].get(name)
         if not selection or int(selection.get("move", 0)) != move:
             continue
         try:
             number = int(selection.get("number"))
         except (TypeError, ValueError):
             continue
-        entry = next((item for item in decisions.get(name, []) if int(item.get("number", -1)) == number), None)
+        entry = next((item for item in eligibility_state["control_decisions"].get(name, [])
+                      if int(item.get("number", -1)) == number), None)
         if not entry:
             continue
         if not entry.get("enabled", True):
             continue
         definition_id = entry.get("id") or legacy_definition_id(name, number)
         maximum = int(entry.get("max_uses", 1))
-        if maximum > 0 and decision_use_count(state, name, number, definition_id=definition_id) >= maximum:
+        if maximum > 0 and decision_use_count(eligibility_state, name, number, definition_id=definition_id) >= maximum:
             continue
-        ordinary, _, _ = partition_approval_conditions(entry, state, EvaluationContext(name, move))
-        local_failed, foreign_failed = condition_failures({"conditions": ordinary}, state, name)
-        # Failed prerequisites must not trigger effect validation or a separate
-        # affordability failure. Project only otherwise eligible Decisions.
-        unaffordable = not (local_failed or foreign_failed) and projection_has_negative(state, name, entry)
-        if local_failed or foreign_failed or unaffordable:
-            if foreign_failed or unaffordable:
+        ordinary, _, _ = partition_approval_conditions(entry, eligibility_state, EvaluationContext(name, move))
+        local_failed, foreign_failed = condition_failures({"conditions": ordinary}, eligibility_state, name)
+        if local_failed or foreign_failed:
+            if foreign_failed:
                 result.failed_decisions[name] = {"number": entry.get("number"), "name": entry.get("name")}
+            continue
+        eligible.append((name, entry, definition_id))
+
+    for name, entry, definition_id in eligible:
+        # Settlement still uses evolving balances: nonfinancial contention keeps
+        # its existing atomic non-consumption behavior, without sibling rewards.
+        if projection_has_negative(state, name, entry,
+                                   policy=EffectExecutionPolicy.IMMEDIATE_DECISION_MONEY_DEBT):
+            result.failed_decisions[name] = {"number": entry.get("number"), "name": entry.get("name")}
             continue
         if any(key in entry for key in ("player_branch", "approval_stages", "target_slots")):
             try:
@@ -132,7 +144,8 @@ def resolve_move(
         use = append_use(state, name, entry, move)
         result.applied_decision_uses[name] = deepcopy(use)
         apply_changes(state, name, entry, source_kind="decision_used",
-                      source_id=use["id"], cause_id=use["id"])
+                      source_id=use["id"], cause_id=use["id"],
+                      policy=EffectExecutionPolicy.IMMEDIATE_DECISION_MONEY_DEBT)
         result.created_trigger_ids.extend(
             occurrence["id"] for occurrence in schedule_decision_use(state, use)
         )
