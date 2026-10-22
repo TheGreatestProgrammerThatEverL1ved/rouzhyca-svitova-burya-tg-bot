@@ -11,7 +11,7 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Admin / SysAdmin | Grouped Admin menus for countries, economy, mechanics and world/settings actions; privileged role/settings/announcements/logs and database recovery; private-chat-only interaction and live authorization checks; stale selectors retain definition identity |
 | Runtime modes | SysAdmin-confirmed Normal/Testing/Showcase switches, sandbox role edits isolated from deployment authority, separate persistent local sandboxes, independent pristine reset/backups, session/timer invalidation, EN/UK mode/Help and active-DB export/recovery |
 | Showcase | Six fictional wizarding factions; pristine versioned seed with working Decisions/branches/approvals/targets, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exemptions, trade access and war/WT examples; ordinary registration/assignment |
-| Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps with finite-ratio validation and atomic policy/balance edits; separate untradable cap-exempt military pools |
+| Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps with finite-ratio validation and atomic policy/balance edits; separate untradable cap-exempt military pools; private My Country effective limits, bound origins and current regular headroom |
 | Trades and access | Standard/silent/peace offers, including zero-resource peace; current ownership and all required controller signatures, retraction, unsent draft cancellation, terminal Peace rejection/withdrawal, expiry and committed history; pending expiry restored at restart from original deadlines; Admin `can_trade` blocks both sending and signing; explanatory blocked-state UI |
 | Deals | Fixed positive input/output bundles, quantity scaling and per-move limits (0 unlimited); regular and cap-exempt military outputs; atomic affordability/cap checks; EN/UK quantity Cancel bound to the pending player/country, prompt and database session, with a return to the country menu |
 | Control Decisions | Current-country selection/replacement, one normal slot per move, finite/unlimited lifetime uses, full descriptions/history; localized selection rejection reasons and private post-move failures for current registered controllers, preserving public summaries and foreign privacy; optional-field atomic Edit overview with explicit Save/discard; deletion confirmation bound to stable ID/revision and the exact reviewed definition |
@@ -29,6 +29,16 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Diagnostics | Deterministic whole-system CLI and confirmed isolated SysAdmin Test Performance worker, same core/digest, timings/counts and remote activity checks |
 | Campaign presentation | Semantic effects grouped by flagged/localized recipient and localized resources/globals; deferred consumed Decisions publish description and option labels without effects; terminal Decision resolutions (including Decision-sourced Triggers) publish only the chosen path and actual applied receipts to every player; ordinary Decisions retain public semantic effects; private responder detail retains effects and has safe HTML page navigation; Decisions/Spirits mark optional EN/UK manual instructions with 🟡; country view shows only nonneutral effective base × Spirit × Conditional modifiers |
 | EN/UK | Player, Admin, SysAdmin and Help localization, individual language choice and persisted defaults/overrides; callback/placeholder/size contracts |
+
+G7 adds a live **Resource Limits** section to private My Country, using saved
+global policy, country fixed overrides and effective modifiers. It distinguishes
+inherited/overridden fixed bounds, inherited ratios, calculated ceilings,
+unbounded sides, regular headroom and separate exempt/total military strength.
+Saved balances above a ceiling are explained without adjustment; disabled resources
+retain a labeled cap entry. Authorized Admin tools configure policy; deleting a
+country override restores its global counterpart. No expiry or player editing is
+implied. These are current accounting limits, not future purchase affordability;
+purchase explanations remain G8. See [validation](TESTING.md#effective-resource-limits-g7).
 
 G6a permits a Peace offer with two explicitly empty resource dictionaries through
 the existing draft, Send, signing and completion flow. Both countries and “Nothing

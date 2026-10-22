@@ -56,6 +56,14 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/presentation.py", "message", "country"): {
+        "limits_infrastructure", "limits_heading", "limits_balance", "limits_regular", "limits_pools",
+        "limits_disabled", "limits_min", "limits_max", "limits_override",
+        "limits_country", "limits_global", "limits_ratio", "limits_projected",
+        "limits_range", "limits_unbounded", "limits_regular_headroom", "limits_headroom",
+        "limits_above", "limits_below", "limits_ordering", "limits_admin",
+        "limits_dynamic",
+    },
     ("bot/telegram/trades.py", "terminate_peace_offer", "trade_notifications"): {
         "rejected", "withdrawn",
     },

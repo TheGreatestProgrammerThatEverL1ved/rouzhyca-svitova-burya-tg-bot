@@ -45,6 +45,10 @@ def game(tmp_path):
     db, config = make_world(tmp_path / 'pagination.json')
     own(db)
     db.set_country_description(COUNTRY, DESCRIPTION)
+    db.set_resource_cap('divisions', {'per_resource': {'steel': 1}})
+    db.set_resource_cap('influence', {'min': 0, 'max': 8})
+    db.commit(lambda state: state['countries']['Beta'].update(
+        cap_exempt={'divisions': 120, 'ships': 0}, resource_caps={'influence': {'max': 6}}))
     return db, config
 
 
@@ -73,7 +77,7 @@ def expected_country(db, context, language):
     state = db.snapshot()
     return describe_country(
         build_country(state['countries'][COUNTRY], active_spirits=_active_spirits(state, COUNTRY)),
-        global_values(state), effective_modifiers=resolve_effective_modifiers(state, COUNTRY),
+        global_values(state), global_caps=state.get('resource_caps', {}), effective_modifiers=resolve_effective_modifiers(state, COUNTRY),
         translator=context.application.bot_data['i18n'].get_translator(language))
 
 
@@ -161,6 +165,8 @@ async def test_complete_country_pages_previous_next_and_stale_authority(game, la
         await route(context, query, next_button)
     assert len(pages) >= 3
     assert ''.join(pages) == expected
+    assert translate('country', 'limits_heading') in expected
+    assert translate('country', 'limits_pools', exempt=120, total=130) in expected
     assert ''.join(pages).count('FINAL-SENTINEL') == 1
     assert_table(''.join(pages))
     assert db.snapshot() == before and db.path.read_bytes() == disk

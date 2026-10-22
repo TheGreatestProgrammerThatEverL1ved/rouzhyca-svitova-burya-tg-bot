@@ -105,6 +105,41 @@ resources are excluded from relevant UI/production. Infrastructure never becomes
 negative. Mandatory infrastructure losses clamp at zero; explicit strict costs,
 Deals and trades must be fully affordable or fail atomically.
 
+### Read-only effective limits (G7)
+
+`bot/domain/economy.py::assess_resource_limits` returns immutable `ResourceLimit`
+and `RatioLimit` values from current country state, global caps and effective
+modifiers. It shares `_cap_entries` and `_calculate_resource_limit` with
+`enforce_caps`; it does not call enforcement or mutate saved resource maps. Only
+private map copies project preceding bounds for later ratio bases. No persistence,
+normalization, event facts, rewards or exemption changes occur while viewing.
+
+Each country `min`/`max` replaces only its matching global fixed bound; an absent,
+null or empty bound inherits. Global `per_resource` ratios survive fixed overrides.
+Fixed bounds use `int(float(value))`; balances use `resource_value` before the
+same float/int conversion. Every ratio must be finite. Its base is converted to
+float, multiplied by the ratio, checked for overflow, floored at zero, multiplied
+by the effective division/ship cap multiplier when applicable, checked again and
+truncated with `int`. The tightest ratio and fixed maximum combine. Enforcement
+applies minimum, then maximum, then the infrastructure zero floor. Assessment
+retains configured bounds separately from the resulting effective floor/ceiling;
+headroom is `max(0, ceiling - saved_regular_balance)`, or absent if unbounded.
+Errors and rounding retain enforcement semantics, including legacy negative ratios.
+
+With country overrides present, fixed-only entries run before ratio entries;
+otherwise saved insertion order remains authoritative. Thus a later ratio may use
+a base already limited by an earlier entry. The display shows both saved and
+projected base values when they differ, without changing the saved balance.
+Disabled resources still have saved limits; their status is labeled. Military
+ceilings count only regular units; exempt and total strength are shown separately.
+
+`show_country_view` supplies caps from the same active snapshot as the owned
+country and effective modifiers. `describe_country` opts into the cap section only
+when passed `global_caps`; existing HTML pagination and private ownership/session
+checks apply. Resource labels/emojis and all new text use EN/UK and stored overrides.
+No callback routes or Admin capabilities change. Limits describe current accounting
+constraints; future purchase affordability and restrictions belong to G8.
+
 Static country modifiers, active Spirit modifiers and enabled conditional
 modifiers compose into effective multipliers for production, caps and construction
 costs. Effective values are not written over base modifiers. WT's live base-price

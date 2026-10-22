@@ -1,6 +1,6 @@
 # Current bot backlog — post-game triage (2026-10-19)
 
-**Status: PG-01 / G6a + G6b IMPLEMENTED ON BRANCH; INDEPENDENT REVIEW PENDING.** Other items retain their separate authorization gates. See the [2026-10-20 implementation plan](POSTGAME_IMPLEMENTATION_PLAN.md) for current-main status, reproductions, closed subparts, priorities and bounded phases. This is the consolidated active task inventory for the generic bot after the successful 1910 game. It replaces the assumption that the remaining job is an exhaustive audit of `features-for-1910`. No item authorizes implementation, branch merge, deployment, production data edits, or raw-data upload. See the [sanitized game evidence](POSTGAME_EVIDENCE.md).
+**Status: PG-03 / G7 and PG-01 / G6a + G6b IMPLEMENTED ON BRANCH; INDEPENDENT REVIEW PENDING.** Other items retain their separate authorization gates. See the [2026-10-20 implementation plan](POSTGAME_IMPLEMENTATION_PLAN.md) for current-main status, reproductions, closed subparts, priorities and bounded phases. This is the consolidated active task inventory for the generic bot after the successful 1910 game. It replaces the assumption that the remaining job is an exhaustive audit of `features-for-1910`. No item authorizes implementation, branch merge, deployment, production data edits, or raw-data upload. See the [sanitized game evidence](POSTGAME_EVIDENCE.md).
 
 ## Operating priorities and definitions
 
@@ -28,10 +28,11 @@ review. See [G6b validation](TESTING.md#terminal-peace-offers-g6b).
 **Evidence:** `wt_threshold_receipts` in uploaded snapshot: WT 25 at move 6, WT 50/75/100 at move 7. `event_facts` carries actual requested/applied changes. See evidence report.  
 **Acceptance:** Notify each affected country's legitimate controllers when a threshold actually fires, with threshold, move, understandable source, exact **applied** resource deltas and relevant ongoing price rule; do not claim a full −100 if a floor applied only −30. Distinguish one-shot changes from continuous WT price inflation, and WT from World War. Only authorized recipients, no duplicates after rerun/restart, respect Telegram length/rate limits and localize EN/UK. Do not reapply any effect.
 
-### PG-03 — Show effective resource limits and editability clearly (P1; confirmed-in-code/supported-by-snapshot)
+### PG-03 — Show effective resource limits and editability clearly (P1; G7 implemented)
 **Report:** Resource caps were hidden/unclear; include them in the player Country overview/description, explain whether and when they can be disabled.  
-**Evidence:** `bot/presentation.py::describe_country` lists balances and disabled resources but not effective cap definitions; snapshot has global happiness 0..100, divisions/steel ratio and ships/oil ratio, plus Belgium steel max 100 and Hungary factories max 2. `CountryResourceCapService` and global cap service support authorized administrative editing/removal.  
-**Acceptance:** Render current effective fixed and ratio limits, source (global versus country override), regular versus cap-exempt pools, and an understandable **current limit** where calculable. Show constraints in Country screen as a dynamically rendered section, **not a hardcoded historical description**. Distinguish adjustable Admin policy from conditional auto-expiry: **do not invent conditional enable/disable or player overrides**. Surface changes after edits/reload and avoid leaking other countries' private balances. Test cap stacking/overrides, zero resource ratios, localizations, and pagination. Ask operator only about product-policy choices materially undefined by existing behavior.
+**Implemented:** My Country renders current saved global/country fixed bounds, inherited ratios, source, effective floor/ceiling and regular headroom through shared enforcement calculations. Regular, exempt and total military strength remain distinct. Unbounded sides, disabled resources and saved balances outside limits are explicit; viewing never repairs balances. Country overrides replace only matching fixed bounds; clearing restores defaults. Existing authorized Admin controls configure policy, with no player editing or automatic expiry. Live edits, resource/modifier changes and reload update the view. Current limits do not predict purchase affordability (G8).
+
+**Validation:** [G7 tests and outcomes](TESTING.md#effective-resource-limits-g7) cover arithmetic/parity, global/country edits, multiple ratios, zero values, exemption, EN/UK/overrides, long pages/selectors, stale authority, private balances and all three modes. Full suite retains only the pre-existing callback inventory failure; no callback expressions changed. Stop after G7 for independent review; G8 requires separate authorization.
 
 ### PG-04 — Clearly show infrastructure purchase restrictions (P0 enforcement gap; P1 explanation)
 **Report:** Players could not tell why a building was unavailable.  
@@ -86,7 +87,7 @@ These 13 items are carried forward, not silently deleted. Codex must revalidate 
 | UX-04 | P2 | Human-friendly non-Decision Trigger source, counter, country, Spirit selectors and previews | row 4 |
 | UX-05 | P2 | Friendly target-slot roles, cardinality and bound-effect previews | row 5 |
 | UX-06 | P2 | Resource adjustment formula Help with exact/delta/exempt requested→applied previews | row 6 |
-| UX-07 | P2 | Predict effective caps and composed modifiers, explain bound origin, caps/haircuts/inactive reasons | row 7; overlaps PG-03 and should be scoped together where sensible |
+| UX-07 | P2 | Effective caps and bound origins implemented in G7 / PG-03; composed modifier sources/haircuts/inactive reasons remain open | row 7; remaining modifier explanation belongs to G15b |
 | UX-08 | P2 | Scheduled/conditional timing and eligibility previews with retained drafts across Help | row 8 |
 | UX-09 | P2 | Distinguish immediate Spirit activation from unsaved draft controls | row 9 |
 | UX-10 | P2 | Break dense Help/errors into contextual localized copyable examples with return destinations | row 10; overlaps PG-09 |

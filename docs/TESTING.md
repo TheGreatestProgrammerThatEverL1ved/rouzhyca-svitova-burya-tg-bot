@@ -680,3 +680,96 @@ for the approved Reject/Withdraw buttons. The current sorted-expression SHA256 i
 The stale inventory assertion/snapshot was not weakened or updated. All executed
 behavioral regressions pass. Runs overlapped on this host, so these durations are
 validation evidence rather than controlled performance measurements.
+
+## Effective resource limits (G7)
+
+`tests/test_effective_resource_limits.py` permanently covers fixed min/max,
+matching override/inheritance/clearing, multiple and fixed-plus-ratio ceilings,
+effective military multipliers, zero bases/ratios/multipliers, negative legacy
+ratios, extra resources/bases, one-sided/unbounded limits, above-limit saved
+balances, fractional boundaries, large finite values, conversion/overflow parity,
+minimum-before-maximum ordering and infrastructure's final zero floor. Explicit
+expected values independently protect arithmetic; each representative assessment
+also matches `enforce_caps` on a deep copy. A separate deterministic comparison of
+1,500 synthetic cases against starting HEAD `692b21b` matched complete state and
+exceptions, including selected-resource enforcement and preceding base limits.
+
+The same module covers regular/exempt divisions and ships, total strength above
+regular caps, zero regular/nonzero exempt, headroom, disabled resources, EN/UK,
+resource emojis, HTML/template escaping, translation overrides, live Admin global
+and country policy edits/clearing, resource/effective modifier changes and reload.
+`tests/test_country_pagination.py` now carries live caps and exempt pools through
+long balanced HTML pages, previous/next, multi-country selectors and stolen,
+revoked and expired sessions. `tests/test_private_chat_boundary.py` routes the
+new view in all three modes and EN/UK, checking private-only delivery, distinct
+mode balances/ceilings, privileged nonowner rejection, generation invalidation
+and no foreign balance/cap disclosure. Whole snapshots and file bytes prove views
+leave balances, receipts, facts and inactive modes unchanged. The new assessment,
+pagination and routed mode cases join Core; no existing assertion was weakened.
+
+Commands (temporary databases, disabled/fake mirrors and fake transports only):
+
+```bash
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_effective_resource_limits.py tests/test_country_resource_caps.py tests/test_resource_caps.py tests/test_resource_cap_safety.py tests/test_admin_country_caps.py tests/test_country_pagination.py tests/test_player_country_flows.py tests/test_player_snapshots.py tests/test_ownership.py tests/test_alpha_navigation.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_campaign_modifiers.py tests/test_cap_exempt_units.py tests/test_cap_exempt_queries.py tests/test_cap_exempt_deals.py tests/test_private_chat_boundary.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_sandbox_role_isolation.py tests/test_building_pricing.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+Final validation on 2026-10-22:
+
+| Gate | Result |
+| --- | --- |
+| Focused cap/Country/i18n/mode gate (22 modules) | **923 passed**, 34.61 s |
+| Full Core | **1,667 passed**, 49.89 s |
+| Full hermetic suite | **4,006 passed, 1 failed**, 121.10 s |
+| Test-mode classification | **PASS**: 1,667 Core + 2,340 Edge = 4,007; no overlap or stale entries |
+| Documentation and diff whitespace | **PASS**: 27 Markdown files, 267 internal links/anchors, 155 source references; working and staged diff checks |
+
+The full suite is **not green**: its sole failure is the pre-existing
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`
+(391 actual versus 385 expected). AST comparison against `692b21b` proves every
+existing callback expression is unchanged and none was added; sorted-expression
+SHA256 remains `a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+The callback assertion/snapshot was not changed. The finite new translation-key
+set is explicitly added to the EN/UK i18n contract inventory.
+
+Actual excerpts from a synthetic fixture with 60 steel, 40 oil, 50 regular/20
+exempt divisions and 30 regular/15 exempt ships; global ratios are 1 and the steel
+country maximum 90 overrides global maximum 100:
+
+```text
+EN
+• 🔩 Steel: Current balance: 60
+Fixed maximum: 90 — Country setting overrides the matching global bound.
+• 🪖 Divisions: Regular: 50
+Cap-exempt: 20; total strength: 70
+Inherited global ratio: 🔩 Steel 60 × 1.0 × 1.0 cap multiplier → ceiling 60
+Effective minimum: unbounded; current ceiling: 60
+Regular headroom: 10
+• 🚢 Ships: Regular: 30
+Cap-exempt: 15; total strength: 45
+Effective minimum: unbounded; current ceiling: 40
+Regular headroom: 10
+
+UK
+• 🔩 Сталь: Поточний баланс: 60
+Фіксований максимум: 90 — Налаштування країни замінює відповідну глобальну межу.
+• 🪖 Дивізії: Звичайні: 50
+Поза лімітом: 20; загальна сила: 70
+Успадковане глобальне співвідношення: 🔩 Сталь 60 × 1.0 × 1.0 множник ліміту → межа 60
+Дієвий мінімум: без обмеження; поточна верхня межа: 60
+Запас для звичайних сил: 10
+• 🚢 Кораблі: Звичайні: 30
+Поза лімітом: 15; загальна сила: 45
+Дієвий мінімум: без обмеження; поточна верхня межа: 40
+Запас для звичайних сил: 10
+```
+
+The section also explains authorized Admin editability, inherited global ratios,
+changing base resources/modifiers and unchanged above-limit saved balances. These
+are actual current ceilings, not future purchase affordability; G8 remains separate.
+No campaign dataset, live service, production database or deployment was touched.
+Independent review is next; no later goal was started.

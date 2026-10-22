@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from typing import Any, Collection, Mapping, MutableMapping, Optional, Protocol
 
 from .resources import (
@@ -136,6 +137,128 @@ def validate_cap_limits(
         enforce_caps(deepcopy(country), caps, effective_modifiers.get(name, {}))
 
 
+@dataclass(frozen=True)
+class RatioLimit:
+    resource: str
+    balance: int
+    ratio: float
+    multiplier: float
+    maximum: int
+
+
+@dataclass(frozen=True)
+class ResourceLimit:
+    resource: str
+    current: int
+    minimum: int | None
+    fixed_maximum: int | None
+    maximum: int | None
+    ratios: tuple[RatioLimit, ...]
+    bounded: int
+
+    @property
+    def floor(self) -> int | None:
+        floor = self.minimum
+        if floor is not None and self.maximum is not None:
+            floor = min(floor, self.maximum)
+        if self.resource in INFRASTRUCTURE_RESOURCES:
+            floor = max(0, floor) if floor is not None else 0
+        return floor
+
+    @property
+    def ceiling(self) -> int | None:
+        if self.maximum is not None and self.resource in INFRASTRUCTURE_RESOURCES:
+            return max(0, self.maximum)
+        return self.maximum
+
+    @property
+    def headroom(self) -> int | None:
+        return None if self.ceiling is None else max(0, self.ceiling - self.current)
+
+
+def _cap_entries(country: Mapping[str, Any], caps: Mapping[str, Any]):
+    entries = effective_resource_caps(country, caps).items()
+    if country.get("resource_caps"):
+        entries = sorted(entries, key=lambda item: bool(item[1].get("per_resource"))
+                         if isinstance(item[1], Mapping) else False)
+    return entries
+
+
+def _calculate_resource_limit(
+    country: Mapping[str, Any], resource: str, config: Mapping[str, Any],
+    effective_modifiers: Mapping[str, Any],
+) -> ResourceLimit | None:
+    current = _number(resource_value(country, resource), lambda value: int(float(value)))
+    if current is None:
+        return None
+    original = resource_value(country, resource)
+    minimum = _number(config.get("min"), lambda value: int(float(value)))
+    maximum = _number(config.get("max"), lambda value: int(float(value)))
+    dynamic = []
+    ratio_limits = []
+    ratios = config.get("per_resource")
+    if isinstance(ratios, Mapping):
+        for base, ratio_raw in ratios.items():
+            ratio = finite_cap_ratio(ratio_raw)
+            try:
+                limit = float(resource_value(country, base)) * ratio
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ResourceCapValueError("resource cap limit is not finite") from exc
+            if not math.isfinite(limit):
+                raise ResourceCapValueError("resource cap limit is not finite")
+            limit = max(0.0, limit)
+            key = _CAP_MULTIPLIERS.get(resource)
+            try:
+                multiplier = _number(effective_modifiers.get(key), float) if key else None
+            except OverflowError as exc:
+                raise ResourceCapValueError("resource cap multiplier is not finite") from exc
+            if multiplier is not None:
+                limit *= multiplier
+            if not math.isfinite(limit):
+                raise ResourceCapValueError("resource cap limit is not finite")
+            dynamic.append(int(limit))
+            ratio_limits.append(RatioLimit(base, resource_value(country, base), ratio,
+                                           multiplier if multiplier is not None else 1.0, int(limit)))
+    fixed_maximum = maximum
+    if dynamic:
+        maximum = min(dynamic) if maximum is None else min(maximum, min(dynamic))
+    if minimum is not None:
+        current = max(current, minimum)
+    if maximum is not None:
+        current = min(current, maximum)
+    bounded = max(0, current) if resource in INFRASTRUCTURE_RESOURCES else current
+    return ResourceLimit(resource, original, minimum, fixed_maximum, maximum,
+                         tuple(ratio_limits), bounded)
+
+
+def assess_resource_limits(
+    country: Mapping[str, Any], caps: Mapping[str, Any],
+    modifiers: Optional[Mapping[str, Any]] = None,
+) -> tuple[ResourceLimit, ...]:
+    """Read-only limits using enforcement order and projected preceding bounds.
+
+    A prior capped base can affect a later ratio. Only private copies of the
+    resource maps are projected; saved balances and exempt pools stay untouched.
+    """
+    projected = dict(country)
+    for field in ("resources", "extra_resources"):
+        projected[field] = dict(country.get(field, {}))
+    effective_modifiers = modifiers if modifiers is not None else country.get("modifiers", {})
+    result = []
+    for resource, config in _cap_entries(country, caps):
+        if is_reserved_pool_name(resource) or not isinstance(config, Mapping):
+            continue
+        storage = resource_storage(projected, resource, normalize=False)
+        if resource not in storage:
+            continue
+        limit = _calculate_resource_limit(projected, resource, config, effective_modifiers)
+        if limit is not None:
+            storage[resource] = limit.bounded
+            if limit.minimum is not None or limit.maximum is not None:
+                result.append(limit)
+    return tuple(result)
+
+
 def enforce_caps(
     country: MutableMapping[str, Any],
     caps: Mapping[str, Any],
@@ -146,12 +269,8 @@ def enforce_caps(
     effective_modifiers = (
         modifiers if modifiers is not None else country.get("modifiers", {})
     )
-    caps = effective_resource_caps(country, caps)
-    # Apply fixed-only limits before resource-derived ceilings.
-    entries = caps.items()
-    if country.get("resource_caps"):
-        entries = sorted(entries, key=lambda item: bool(item[1].get("per_resource"))
-                         if isinstance(item[1], Mapping) else False)
+    # Apply fixed-only limits before resource-derived ceilings when overridden.
+    entries = _cap_entries(country, caps)
     for resource, config in entries:
         if resources is not None and resource not in resources:
             continue
@@ -162,37 +281,6 @@ def enforce_caps(
         storage = resource_storage(country, resource, normalize=False)
         if resource not in storage:
             continue
-        current = _number(resource_value(country, resource), lambda value: int(float(value)))
-        if current is None:
-            continue
-        minimum = _number(config.get("min"), lambda value: int(float(value)))
-        maximum = _number(config.get("max"), lambda value: int(float(value)))
-        dynamic = []
-        ratios = config.get("per_resource")
-        if isinstance(ratios, Mapping):
-            for base, ratio_raw in ratios.items():
-                ratio = finite_cap_ratio(ratio_raw)
-                try:
-                    limit = float(resource_value(country, base)) * ratio
-                except (TypeError, ValueError, OverflowError) as exc:
-                    raise ResourceCapValueError("resource cap limit is not finite") from exc
-                if not math.isfinite(limit):
-                    raise ResourceCapValueError("resource cap limit is not finite")
-                limit = max(0.0, limit)
-                key = _CAP_MULTIPLIERS.get(resource)
-                try:
-                    multiplier = _number(effective_modifiers.get(key), float) if key else None
-                except OverflowError as exc:
-                    raise ResourceCapValueError("resource cap multiplier is not finite") from exc
-                if multiplier is not None:
-                    limit *= multiplier
-                if not math.isfinite(limit):
-                    raise ResourceCapValueError("resource cap limit is not finite")
-                dynamic.append(int(limit))
-        if dynamic:
-            maximum = min(dynamic) if maximum is None else min(maximum, min(dynamic))
-        if minimum is not None:
-            current = max(current, minimum)
-        if maximum is not None:
-            current = min(current, maximum)
-        storage[resource] = max(0, current) if resource in INFRASTRUCTURE_RESOURCES else current
+        limit = _calculate_resource_limit(country, resource, config, effective_modifiers)
+        if limit is not None:
+            storage[resource] = limit.bounded

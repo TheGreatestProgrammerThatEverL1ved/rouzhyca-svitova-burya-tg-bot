@@ -489,3 +489,69 @@ async def test_terminal_peace_routed_authority_and_mode_isolation(routed, langua
     assert all(after[other] == before[other] for other in MODES if other != mode)
     await app.process_update(_update(app, actor=actor, callback=callback))
     assert _stored(env) == after and env.transport["edit_message_text"].await_count == 2
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("mode", MODES)
+async def test_effective_limits_private_routed_read_only_and_mode_isolation(routed, language, mode):
+    from telegram_html_assertions import assert_telegram_html
+    env, app, manager = routed, routed.app, routed.manager
+    # Each mode has distinct policy and balances. No live files or mirrors exist.
+    for index, target in enumerate(MODES):
+        if manager.mode != target:
+            manager.switch(app, mode=target, actor_user_id=200)
+        db = manager.active
+        db.set_player_language(11, language)
+        db.create_country("Foreign", {"resources": {"money": 123456789},
+                                      "resource_caps": {"money": {"max": 87654321}}})
+        db.commit(lambda state: state["countries"]["Sentinel"].update(
+            resources={"divisions": 50, "steel": 60 + index},
+            cap_exempt={"divisions": 20, "ships": 0},
+            description="**Long country** " + "🧭 <cell> & " * 400,
+            resource_caps={"divisions": {"max": 80}}))
+        db.set_resource_cap("divisions", {"max": 90, "per_resource": {"steel": 1}})
+    if manager.mode != mode:
+        manager.switch(app, mode=mode, actor_user_id=200)
+    before = _stored(env)
+    translate = get_translator(CallbackContext(app, user_id=11), 11)
+    _reset_transport(env)
+    await app.process_update(_update(app, actor=11, callback="menu:my_country"))
+    first_next = next(value for value in _callbacks(env) if ":page:" in value)
+    pages = []
+    while True:
+        call = env.transport["edit_message_text"].await_args.kwargs
+        assert call["chat_id"] == 11
+        pages.append(assert_telegram_html(call["text"], limit=3500))
+        buttons = [button for row in call["reply_markup"].inline_keyboard for button in row]
+        assert all(len(button.callback_data.encode()) <= 64 for button in buttons)
+        forward = next((button.callback_data for button in buttons
+                        if ":page:" in button.callback_data
+                        and button.text == translate("admin_list_navigation", "next")), None)
+        if forward is None:
+            break
+        await app.process_update(_update(app, actor=11, callback=forward))
+    visible = "".join(pages)
+    assert len(pages) > 1
+    assert translate("country", "limits_heading") in visible
+    assert translate("country", "limits_range", minimum=translate("country", "limits_unbounded"),
+                     maximum=60 + MODES.index(mode)) in visible
+    assert translate("country", "limits_pools", exempt=20, total=70) in visible
+    assert translate("country", "limits_regular_headroom", value=10 + MODES.index(mode)) in visible
+    assert "123456789" not in visible and "87654321" not in visible
+    assert _stored(env) == before  # Includes all facts, receipts and all three files.
+
+    # Even privileged nonowners cannot use the private token. Shared ingress
+    # cannot expose the owner's page, and a mode round-trip invalidates it.
+    for actor, chat_type in ((100, "private"), (200, "private"), (11, "supergroup")):
+        _reset_transport(env)
+        await app.process_update(_update(app, actor=actor, chat_type=chat_type, callback=first_next))
+        env.transport["edit_message_text"].assert_not_awaited()
+        assert _stored(env) == before
+    other = next(value for value in MODES if value != mode)
+    manager.switch(app, mode=other, actor_user_id=200)
+    manager.switch(app, mode=mode, actor_user_id=200)
+    _reset_transport(env)
+    await app.process_update(_update(app, actor=11, callback=first_next))
+    env.transport["edit_message_text"].assert_not_awaited()
+    assert _stored(env) == before

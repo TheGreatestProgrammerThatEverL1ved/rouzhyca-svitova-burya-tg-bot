@@ -273,6 +273,7 @@ async def show_country_view(
         resource_emojis=emoji_map,
         translator=translate,
         visible_spirits=visible_spirits,
+        global_caps=snapshot.get("resource_caps", {}),
     )
     # The country overview shows opponents only; full war details are in My Wars.
     opponents = set()

@@ -8,6 +8,8 @@ import re
 from typing import Dict, List, Optional
 
 from .domain.campaign_modifiers import MODIFIER_ALIASES, SUPPORTED_MODIFIER_KEYS
+from .domain.economy import assess_resource_limits
+from .domain.resources import INFRASTRUCTURE_RESOURCES, MILITARY_RESOURCES, resource_value
 from .i18n import I18nManager, Translator
 from .models import Country, Trade
 from .telegram_markdown import render_markdown_html
@@ -111,6 +113,98 @@ def modifier_label(modifier: str, translator: Optional[Translator] = None) -> st
     return f"{emoji} {label}" if emoji else label
 
 
+_RESOURCE_LIMIT_TEXT = {
+    'heading': 'Resource Limits',
+    'balance': 'Current balance: {current}',
+    'regular': 'Regular: {current}',
+    'pools': 'Cap-exempt: {exempt}; total strength: {total}',
+    'disabled': 'Resource disabled; saved limits still apply to its regular balance.',
+    'min': 'Fixed minimum: {value} — {source}',
+    'max': 'Fixed maximum: {value} — {source}',
+    'override': 'Country setting overrides the matching global bound.',
+    'country': 'Country-specific setting.',
+    'global': 'Global policy (inherited).',
+    'ratio': 'Inherited global ratio: {base} {balance} × {ratio} × {multiplier} cap multiplier → ceiling {maximum}',
+    'projected': '{base}: saved balance {current}; ratio uses {balance} after preceding limits, in enforcement order.',
+    'range': 'Effective minimum: {minimum}; current ceiling: {maximum}',
+    'unbounded': 'unbounded',
+    'regular_headroom': 'Regular headroom: {value}',
+    'headroom': 'Headroom: {value}',
+    'above': 'Saved balance exceeds the current ceiling by {value}; viewing does not adjust it.',
+    'below': 'Saved balance is below the minimum by {value}; viewing does not adjust it.',
+    'ordering': 'The ceiling is tighter than the minimum; enforcement applies the minimum first, then the ceiling.',
+    'admin': 'Authorized Admins can edit global policy and country fixed overrides. Clearing an override restores the global bound.',
+    'dynamic': 'Ratio ceilings use the tightest result and change with their base resources and effective military cap multipliers. Headroom is not purchase affordability.',
+    'infrastructure': 'Infrastructure has a built-in zero floor, applied after configured bounds.',
+}
+
+
+def describe_resource_limits(
+    country: Country, global_caps: dict, effective_modifiers: Dict[str, float],
+    resource_emojis: Optional[Dict[str, str]], translator: Optional[Translator],
+) -> str:
+    record = {"resources": country.resources, "extra_resources": country.extra_resources,
+              "resource_caps": country.resource_caps, "modifiers": country.modifiers}
+    limits = assess_resource_limits(record, global_caps, effective_modifiers)
+    if not limits:
+        return ""
+
+    def message(key, **values):
+        default = _RESOURCE_LIMIT_TEXT[key]
+        return (translator("country", "limits_" + key, default=default, **values)
+                if translator else default.format(**values))
+
+    def text(key, **values):
+        # Escape the completed message, including translated templates and names.
+        return escape(message(key, **values))
+
+    def resource_label(resource):
+        return format_resource_label(resource, resource_emojis, translator=translator)
+
+    lines = ["<b>" + text("heading") + "</b>"]
+    for limit in limits:
+        resource = limit.resource
+        military = resource in MILITARY_RESOURCES
+        lines.append("• <b>" + escape(resource_label(resource)) + "</b>: "
+                     + text("regular" if military else "balance", current=limit.current))
+        if military:
+            exempt = country.cap_exempt.get(resource, 0)
+            lines.append(text("pools", exempt=exempt, total=limit.current + exempt))
+        if resource in country.disabled_resources:
+            lines.append(text("disabled"))
+        for bound, value in (("min", limit.minimum), ("max", limit.fixed_maximum)):
+            if value is None:
+                continue
+            local = country.resource_caps.get(resource, {}).get(bound) not in (None, "")
+            default = global_caps.get(resource, {}).get(bound)
+            source = ("override" if default not in (None, "") else "country") if local else "global"
+            lines.append(text(bound, value=value, source=message(source)))
+        for ratio in limit.ratios:
+            # Values reflect preceding cap operations in the authoritative order.
+            lines.append(text("ratio", base=resource_label(ratio.resource), balance=ratio.balance,
+                              ratio=str(ratio.ratio), multiplier=str(ratio.multiplier),
+                              maximum=ratio.maximum))
+            if ratio.balance != resource_value(record, ratio.resource):
+                lines.append(text("projected", base=resource_label(ratio.resource),
+                                  current=resource_value(record, ratio.resource), balance=ratio.balance))
+        lines.append(text("range", minimum=limit.floor if limit.floor is not None else message("unbounded"),
+                          maximum=limit.ceiling if limit.ceiling is not None else message("unbounded")))
+        if resource in INFRASTRUCTURE_RESOURCES:
+            lines.append(text("infrastructure"))
+        if limit.maximum is not None:
+            lines.append(text("regular_headroom" if military else "headroom", value=limit.headroom))
+            if limit.current > limit.ceiling:
+                lines.append(text("above", value=limit.current - limit.ceiling))
+        if limit.minimum is not None and limit.current < limit.minimum:
+            lines.append(text("below", value=limit.minimum - limit.current))
+        if limit.minimum is not None and limit.maximum is not None and limit.minimum > limit.maximum:
+            lines.append(text("ordering"))
+    lines.append(text("admin"))
+    if any(limit.ratios for limit in limits):
+        lines.append(text("dynamic"))
+    return "\n".join(lines) + "\n\n"
+
+
 def describe_country(
     country: Country,
     global_vars: Dict[str, int],
@@ -121,6 +215,7 @@ def describe_country(
     language: Optional[str] = None,
     effective_modifiers: Optional[Dict[str, float]] = None,
     visible_spirits: Optional[List[dict]] = None,
+    global_caps: Optional[dict] = None,
 ) -> str:
     if translator is None and i18n is not None:
         translator = i18n.get_translator(language)
@@ -163,6 +258,8 @@ def describe_country(
     )
     modifier_section = (f"<b>{label('country', 'modifiers_heading', 'Modifiers')}</b>:\n{modifiers}\n\n"
                         if modifiers else "")
+    limit_section = (describe_resource_limits(country, global_caps, values, resource_emojis, translator)
+                     if global_caps is not None else "")
     globals_text = "\n".join(
         f"{escape(global_label(key, translator) if translator else key.replace('_', ' ').title())}: {value}"
         for key, value in global_vars.items()
@@ -189,7 +286,7 @@ def describe_country(
         + "\n".join(resource_lines)
         + "\n\n"
         f"<b>{label('country', 'disabled_resources_heading', 'Disabled Resources')}</b>: {disabled_text}\n\n"
-        f"{modifier_section}"
+        f"{limit_section}{modifier_section}"
         f"<b>{label('country', 'global_variables_heading', 'Global Variables')}</b>:\n{globals_text}"
         f"{spirits_text}"
     )

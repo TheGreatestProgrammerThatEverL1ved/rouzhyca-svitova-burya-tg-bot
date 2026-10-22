@@ -1,5 +1,10 @@
 # Postgame implementation plan
 
+G7 / PG-03 and the cap portion of UX-07 are implemented on **2026-10-22**,
+separately authorized on `post-2026-1910-refinement` from `692b21b`.
+See [G7 validation](TESTING.md#effective-resource-limits-g7). Stop for independent
+review; G8, merge, deployment and live database changes remain outside this task.
+
 G6b / PG-01 implements terminal Peace Reject/Withdraw on **2026-10-22**, separately
 authorized on `post-2026-1910-refinement` from `e1eda4d`, preserving G6a white peace.
 PG-01 implementation is complete on this branch; **stop for independent review**.
@@ -92,7 +97,7 @@ coverage that has already passed.
 | --- | --- | --- |
 | **PG-01 / P1 — implemented G6a + G6b** | Empty Peace and approved receiving-controller Reject / proposing-controller Withdraw use the existing trade workflow. First committed terminal action wins; durable identity, current ownership, localized private updates and reload/mode/race coverage are implemented. No completion effects follow terminal rejection/withdrawal. | Independent review remains. No later-phase, merge, deployment or live-data authorization follows. |
 | **PG-02 / P1** | **partial**: consequences, once-only receipts and applied facts exist in `bot/domain/wt_rules.py:89`, `bot/domain/event_facts.py:104`; automatic crossings run through `bot/database.py:274`. `bot/telegram/admin_wt_rules.py:44` shows operator receipts, not private applied-delta notices. `bot/telegram/admin_moves.py:164` broadcasts Decisions/wars, not WT receipts. `tests/test_wt_rules.py:219` protects one-time concurrent crossings. | G9 then G10: private messages need durable delivery bookkeeping, actual applied deltas and live WT surcharge explanation. Receipts prevent reapplying consequences, **not** duplicate messaging. No notification backfill from historical receipts on load. |
-| **PG-03 / P1** | **partial**: `bot/presentation.py:114` renders resources, regular/exempt balances, disabled resources and effective multiplier values, but no cap section. Cap merge/calculation already live in `bot/domain/economy.py:103`, `:129`; admin editing in `bot/application/resource_caps.py:15`, `:34`. `tests/test_country_resource_caps.py:100`, `:126`, `:141`, `:345` cover bound inheritance, removal, reload and pools. | G7: dynamic player cap explanation reuses existing semantics; UX-07's cap portion is the same work. Clearing an override restores defaults; it does not remove a global bound. No expiry, political condition or player override is implied. |
+| **PG-03 / P1 — implemented G7** | Private My Country renders saved global/country bounds and inherited ratios via `assess_resource_limits`, sharing calculation/order with enforcement. It shows effective floor/ceiling, current regular headroom, exempt/total strength, sources, disabled resources and Admin editability. EN/UK, overrides, live edits/reload, ownership, pagination and mode isolation are tested. | Stop for independent review. Clearing an override restores the matching global bound. No automatic expiry, player override or purchase-affordability prediction; the latter remains G8. See TESTING for executed gates and the unchanged inventory failure. |
 | **PG-04 / P0 for enforcement; P1 for explanation** | **partial**, with an additional reproduced enforcement gap. `bot/telegram/country.py:437` omits disabled/unpriced buildings but **does not test funds or cap headroom** before adding a buy button. Service live checks are at `bot/application/countries.py:108`, `:131`, `:134`; cap validation is conditional on nonempty country overrides. `tests/test_country_resource_caps.py:321` covers country-bound rejection, not global-only building bounds. | G1 fixes the global-only purchase path; G8 explains current price, restrictions and affordability after G7. Preserve live authorization and reject the whole capped purchase with no debit/facts. A visible button currently does not mean the purchase is allowed. |
 | **PG-05 / P1** | **partial**: committed Trigger effects/occurrences/facts already exist (`bot/application/triggers.py:145`, `:213`). Pending responder notifications exist (`bot/telegram/resolution_notifications.py:33`). Public terminal outcomes cover direct Decisions **and Decision-sourced Triggers** (`bot/telegram/resolutions.py:404`); ordinary move Decisions also broadcast (`bot/telegram/admin_moves.py:217`). `tests/test_admin_triggers.py:151`, `tests/test_admin_spirits.py:430`, `tests/test_action_delivery.py` protect parts of application/presentation. | G9 then G11 fills direct/non-Decision Trigger, delayed and recurring attribution gaps. A Spirit multiplier is not itself an additional resource grant; do not duplicate production or invent a Spirit relationship. Keep existing public recipients; new private delta notices only reach affected controllers. |
 | **PG-06 / P1, early security work** | **partial**: formatting/context/suppression already exist at `bot/telegram/error_alerts.py:33`, `:47`, `:120`; `:155` retains the **head** of long alerts. Raw callback data, whole keyboard and exception strings lack redaction (`:99`, `:113`, `:153`); full update is also logged (`:134`). `tests/test_main_helpers.py:81`, `:92`, `:108`, `:156` cover existing formatting/suppression/context and benign-error suppression, not safe tail retention. | G2: retain bounded app frames and exception tail with explicit sanitization; preserve full stack structure in controlled logs without secrets. Use `context.error` explicitly when logging so behavior also works outside an active `except`. Bound context before adding traceback. |
@@ -116,7 +121,7 @@ game does not prevent generic usability work.
 | **UX-04 / P2 — partial** | Decision-source/Spirit selectors and readable counter diagnostics exist. Non-Decision sources still render JSON and accept JSON (`bot/telegram/admin_triggers.py:375`, `:611`); counters already show progress/cutover (`:239`). `tests/test_admin_triggers.py:644`, `:677`, `:706`, `:736` cover transitions/opening/counter previews. | G17: source-kind-specific selectors and timing/pool/cause fields; retain diagnostics and source snapshots, avoid resetting receipts/counter cutovers. Reuse G16 predicates where applicable. |
 | **UX-05 / P2 — partial** | Target min/max/self buttons and bound target/resource/operation pickers exist (`bot/telegram/admin_decision_slots.py:29`, `:42`; `bot/telegram/admin_decision_bound_effects.py:52`). Summaries still expose `t1`-style bindings. `tests/test_admin_triggers.py:508`, `tests/test_decision_target_slots.py` cover authoring/runtime identity. | G17b: readable roles/examples and bound-effect previews; stable binding keys must survive. If persisted role labels are proposed, separately specify backward-compatible optional metadata. |
 | **UX-06 / P2 — partial** | Distinct adjustment parser exists (`bot/telegram/admin_countries.py:3728`, `:3781`, `:3833`); exempt pool exact-set prompt and pool counts exist (`:1855`), plus pool Help. Mutations apply from text (`:3998`) without a general requested→applied precommit preview. `tests/test_admin_resource_adjust.py:307`, `:365`, `tests/test_cap_exempt_units.py` protect notification/pool semantics. | G14: local identifiers/operators/rounding Help and truthful delta/set/exempt/recovery previews. Preserve the adjustment grammar separately from Decision conditions; protect against a stale preview changing the action. |
-| **UX-07 / P2 — partial** | Cap merge and current effective modifier calculation already exist (`bot/domain/economy.py:103`, `bot/domain/campaign_modifiers.py:263`); country shows only nonneutral products (`bot/presentation.py:155`). Admin cap detail exists (`bot/telegram/admin_economy.py:205`). `tests/test_country_resource_caps.py:100`, `tests/test_campaign_modifiers.py` protect composition. | Cap explanation is **G7 / PG-03**, not another feature. G15b adds source/product/inactive-reason explanation without private foreign predicate values. |
+| **UX-07 / P2 — partial; caps implemented G7** | G7 / PG-03 explains effective caps, origins and regular headroom from current state with shared enforcement arithmetic. Effective modifier products remain visible, as before. | G15b still owns modifier contributor/product/inactive-reason explanation without private foreign predicate values. Current cap headroom is not purchase affordability (G8). |
 | **UX-08 / P2 — partial** | Scheduled preview prints start/end/interval and conditions (`bot/telegram/admin_campaign_effects.py:71`, `:691`); modifier preview exists (`bot/telegram/admin_campaign_modifiers.py:560`). Inline schedule examples already parse (`tests/test_admin_campaign_effects.py:410`); Help/state routes already tested (`tests/test_admin_help.py:189`). | G15a: enumerate inclusive example moves, current matched targets/results and preserve the named field/draft through Help. Preview is read-only; it cannot emit facts or rewards. |
 | **UX-09 / P2 — partial** | Spirit metadata draft/save and immediate state operation are separate (`bot/telegram/admin_spirits.py:126`, `:347`, `:361`). State update retains edited draft values (`:373`); the timing distinction is not explicit enough. `tests/test_admin_spirits.py:98`, `:244`, `:279` cover lifecycle/stale/Back. | G13: label saved versus draft state and immediate activation. Keep transaction boundaries, unsaved fields and revision behavior. |
 | **UX-10 / P2 — partial** | Contextual topic Help, Back destinations and parseable examples exist (`bot/telegram/admin_help.py:12`, `:30`, `:251`; `tests/test_admin_help.py:94`, `:189`, `:358`, `tests/test_admin_triggers.py:616`). Some validation exposes raw parser exceptions (`bot/telegram/admin_triggers.py:660`); topics are rendered as a whole. | Action-failure text belongs to **G5 / PG-09**. G16c handles remaining short Help topics, actual sendable examples, localized validation and return context. Do not claim all current Help is broken. |
@@ -466,18 +471,22 @@ PG-01 is not fully accepted merely because the G6a zero-offer path passes.
 G6a is preserved; G6b completes PG-01 implementation. Stop for independent review;
 do not begin later phases, merge, deploy or change live data.
 
-### G7 — Player effective limits (P1, code; PG-03 + cap part of UX-07)
+### G7 — Player effective limits (P1, implemented; PG-03 + cap part of UX-07)
 
-`/goal`: Add dynamic Country cap section using shared effective-bound semantics.
-Explain global/override/inherited bound origin, fixed/ratio ceiling, current
-regular headroom, exempt pools and administrative editability.
+Implemented a dynamic private My Country section through the existing
+`show_country_view` / `describe_country` and pagination/session architecture.
+The read-only assessment shares cap ordering/calculation with enforcement and
+preserves saved balances, facts and exempt pools. It explains fixed/ratio bounds,
+matching overrides/inheritance, effective floor/ceiling, regular headroom, separate
+exempt/total strength, disabled resources, outside-bound saved values and existing
+Admin editability. Earlier base clamping is projected only in private copies and
+explained explicitly. No purchasing, enforcement, definitions or persistence change.
 
-Acceptance: fixed override replaces only matching bound; ratios combine by
-tightest ceiling; zero steel/oil and multiple ratios; clearing restores defaults;
-reload/active-mode edits immediately appear; disabled resources; long EN/UK pages;
-no foreign balance disclosure. Extend cap tests, country rendering/pagination and
-player-flow tests; run Core. Risk: displaying aggregate military strength as the
-regular limit or promising automatic expiry/player override.
+[Validation and synthetic EN/UK output](TESTING.md#effective-resource-limits-g7)
+cover the acceptance matrix and all required gates. All 391 callback expressions
+are unchanged from starting HEAD; the known inventory test still expects 385.
+PG-03 and UX-07's cap portion are implemented; other modifier explanations remain
+G15b and future purchase affordability remains G8. Stop for independent review.
 
 ### G8 — Purchase availability explanations (P1, code; depends on G1/G7)
 
