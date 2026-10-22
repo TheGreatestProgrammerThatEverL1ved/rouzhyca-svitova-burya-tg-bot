@@ -426,3 +426,66 @@ async def test_white_peace_private_route_and_database_isolation(routed, language
     for other in MODES:
         if other != mode:
             assert after[other] == before[other]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("action,actor", [("reject", 100), ("withdraw", 11)])
+@pytest.mark.parametrize("paid", [False, True])
+async def test_terminal_peace_routed_authority_and_mode_isolation(routed, language, mode, action, actor, paid):
+    from bot.application.trades import TradeService
+    from bot.telegram.trades import broadcast_trade
+
+    env, app, manager = routed, routed.app, routed.manager
+    if manager.mode != mode:
+        manager.switch(app, mode=mode, actor_user_id=200)
+    db = manager.active
+    for player in (11, 100):
+        db.set_player_language(player, language)
+    db.create_country("Peer", {"name": "Peer", "resources": {"money": 77}})
+    db.add_player_country(100, "Peer")
+    db.commit(lambda s: s["countries"]["Sentinel"]["resources"].update(money=50))
+    trade = TradeService(db).create(actor_user_id=11, from_country="Sentinel", to_country="Peer",
+                                   offer_from={"money": 3} if paid else {}, offer_to={},
+                                   trade_type="peace", timeout_seconds=300)
+    await broadcast_trade(CallbackContext(app, user_id=actor), trade, db.snapshot())
+    before = _stored(env)
+    callback = f"trade:{action}:{trade.trade_id}"
+    for chat_type in SHARED_TYPES:
+        _reset_transport(env)
+        await app.process_update(_update(app, actor=actor, chat_type=chat_type, callback=callback))
+        _assert_silent(env)
+        assert _stored(env) == before
+    for unauthorized in (200, 11 if actor == 100 else 100):
+        await app.process_update(_update(app, actor=unauthorized, callback=callback))
+        assert _stored(env) == before
+    # A callback from a previous database generation cannot touch a colliding ID.
+    old = _update(app, actor=actor, callback=callback)
+    other_mode = next(value for value in MODES if value != mode)
+    manager.switch(app, mode=other_mode, actor_user_id=200)
+    manager.switch(app, mode=mode, actor_user_id=200)
+    manager.changed_at = old.callback_query.message.date.timestamp() + 0.1
+    await app.process_update(old)
+    assert _stored(env) == before
+    _reset_transport(env)
+    current = _update(app, actor=actor, callback=callback)
+    manager.changed_at = current.callback_query.message.date.timestamp() - 0.1
+    await app.process_update(current)
+    state = db.snapshot()
+    assert not state["trades"] and not state["completed_trades"]
+    status = "rejected" if action == "reject" else "withdrawn"
+    assert state["terminated_peace_offers"][trade.trade_id]["status"] == status
+    for key in ("countries", "event_facts", "wars"):
+        assert state.get(key) == before[mode][0].get(key)
+    edits = env.transport["edit_message_text"].await_args_list
+    assert {call.kwargs["chat_id"] for call in edits} == {11, 100}
+    for call in edits:
+        assert call.kwargs["reply_markup"] is None
+        assert get_translator(CallbackContext(app), call.kwargs["chat_id"])(
+            "trade_notifications", status) in call.kwargs["text"]
+    assert Database(path=db.path, remote_mirror=None).snapshot() == state
+    after = _stored(env)
+    assert all(after[other] == before[other] for other in MODES if other != mode)
+    await app.process_update(_update(app, actor=actor, callback=callback))
+    assert _stored(env) == after and env.transport["edit_message_text"].await_count == 2

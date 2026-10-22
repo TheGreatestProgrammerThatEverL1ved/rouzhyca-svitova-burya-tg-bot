@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from math import isfinite
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
@@ -32,6 +33,12 @@ class TradeSignatureResult:
     status: str
     trade: Trade | None = None
     execution: TradeExecutionResult | None = None
+
+
+@dataclass(frozen=True)
+class PeaceOfferTerminalResult:
+    status: str
+    trade: Trade | None = None
 
 
 class TradeService:
@@ -73,7 +80,9 @@ class TradeService:
                 raise ValueError("empty_electorate")
             sequence = state.setdefault("sequence", {})
             next_id = int(sequence.setdefault("trade_id", 1))
-            while str(next_id) in state.get("completed_trades", {}) or str(next_id) in state.get("trades", {}):
+            while any(str(next_id) in state.get(key, {}) for key in (
+                "completed_trades", "trades", "terminated_peace_offers"
+            )):
                 next_id += 1
             trade_id = str(next_id)
             sequence["trade_id"] = next_id + 1
@@ -87,6 +96,54 @@ class TradeService:
         self._database.commit(mutate)
         assert trade is not None
         return trade
+
+    def terminate_peace_offer(
+        self, *, trade_id: str, user_id: int, action: str,
+    ) -> PeaceOfferTerminalResult:
+        result = PeaceOfferTerminalResult("missing")
+
+        def mutate(state: dict[str, Any]) -> None:
+            nonlocal result
+            if action not in ("reject", "withdraw"):
+                result = PeaceOfferTerminalResult("invalid_action")
+                return
+            record = state.get("trades", {}).get(trade_id)
+            if record is None:
+                return
+            trade = trade_from_record(record)
+            if trade.trade_type != "peace":
+                result = PeaceOfferTerminalResult("not_peace", trade)
+                return
+            now = self._clock()
+            if ("expires_at" not in record or isinstance(record["expires_at"], bool)
+                    or not isfinite(trade.expires_at) or not isfinite(now)):
+                result = PeaceOfferTerminalResult("invalid_trade", trade)
+                return
+            if now >= trade.expires_at:
+                state["trades"].pop(trade_id)
+                result = PeaceOfferTerminalResult("expired", trade)
+                return
+            if any(country not in state.get("countries", {})
+                   for country in (trade.from_country, trade.to_country)):
+                result = PeaceOfferTerminalResult("missing_country", trade)
+                return
+            country = trade.to_country if action == "reject" else trade.from_country
+            # Terminal authority follows current ownership, independently of the
+            # offer's historical signer list and current permission to trade.
+            if not player_controls_country(state, user_id, country):
+                result = PeaceOfferTerminalResult("not_authorized", trade)
+                return
+            status = "rejected" if action == "reject" else "withdrawn"
+            state.setdefault("terminated_peace_offers", {})[trade_id] = {
+                "trade_id": trade_id, "from_country": trade.from_country,
+                "to_country": trade.to_country, "status": status,
+                "actor_user_id": user_id, "terminated_at": now,
+            }
+            state["trades"].pop(trade_id)
+            result = PeaceOfferTerminalResult(status, trade)
+
+        self._database.commit(mutate)
+        return result
 
     def set_signature(
         self, *, trade_id: str, user_id: int, signed: bool,
@@ -197,6 +254,9 @@ class TradeService:
     def _execute_in_state(
         self, state: dict[str, Any], trade: Trade, caps: Mapping[str, Any]
     ) -> TradeExecutionResult:
+        if trade.trade_type == "peace" and self._clock() >= trade.expires_at:
+            state["trades"].pop(trade.trade_id, None)
+            return TradeExecutionResult("expired", trade, {}, {})
         if not trade.has_valid_electorate():
             return TradeExecutionResult("stale_electorate", trade, {}, {})
         if not trade.is_fully_signed():

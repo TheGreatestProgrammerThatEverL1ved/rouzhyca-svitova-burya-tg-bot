@@ -1224,6 +1224,8 @@
     "sysadmin_label": "SysAdmin role"
   },
   "trade": {
+    "reject_peace": "❌ Reject Peace Offer",
+    "withdraw_peace": "↩️ Withdraw Peace Offer",
     "blocked_pending": "⛔ Pending: {countries} cannot trade. Signatures remain until expiry; an Admin can restore access.",
     "input_amount_side": "✏️ Side {side} — {country}: enter the amount of {resource}.",
     "input_amount_regular": "Input the amount. {country} has {available} regular {resource} available for trade.",
@@ -1263,6 +1265,8 @@
     "unknown_country": "Unknown"
   },
   "trade_errors": {
+    "peace_action_not_authorized": "You must currently control the receiving country to reject, or the proposing country to withdraw.",
+    "not_peace": "Only Peace offers can be rejected or withdrawn.",
     "origin_blocked": "Your country cannot create trades. Ask an Admin to restore trade access.",
     "target_blocked": "This country cannot trade. An Admin can restore its access.",
     "trade_blocked": "Trade access is blocked for one of these countries. An Admin can restore access.",
@@ -1284,6 +1288,8 @@
     "resource_added": "Added {amount} {resource_label} to side {side}."
   },
   "trade_notifications": {
+    "rejected": "Peace offer rejected. No exchange was made; wars remain unchanged.",
+    "withdrawn": "Peace offer withdrawn. No exchange was made; wars remain unchanged.",
     "blocked_pending": "Trade is pending because a country cannot trade. An Admin can restore access before expiry.",
     "executed_peace": "Peace deal executed.",
     "executed_peace_war_ended": "Peace deal executed; war concluded.",

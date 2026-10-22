@@ -237,6 +237,9 @@ def trade_notification_keyboard(
     has_signed: bool,
     player_buttons: List[InlineKeyboardButton],
     translate: Optional[Translator] = None,
+    *,
+    can_sign: bool = True,
+    peace_actions: tuple[str, ...] = (),
 ) -> InlineKeyboardMarkup:
     action_label = (
         _resolve_text(translate, "trade", "retract_signature", "↩️ Retract Signature")
@@ -245,7 +248,17 @@ def trade_notification_keyboard(
     )
     keyboard_rows = [player_buttons]
     action = "revoke" if has_signed else "sign"
-    keyboard_rows.append([InlineKeyboardButton(text=action_label, callback_data=f"trade:{action}:{trade_id}")])
+    if can_sign:
+        keyboard_rows.append([InlineKeyboardButton(text=action_label, callback_data=f"trade:{action}:{trade_id}")])
+    for terminal_action in peace_actions:
+        label = (
+            _resolve_text(translate, "trade", "reject_peace", "❌ Reject Peace Offer")
+            if terminal_action == "reject" else
+            _resolve_text(translate, "trade", "withdraw_peace", "↩️ Withdraw Peace Offer")
+        )
+        keyboard_rows.append([InlineKeyboardButton(
+            text=label, callback_data=f"trade:{terminal_action}:{trade_id}",
+        )])
     return InlineKeyboardMarkup(keyboard_rows)
 
 

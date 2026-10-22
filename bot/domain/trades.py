@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Any, Mapping, Protocol
 
 from .resources import MILITARY_RESOURCES, apply_resource_change, regular_balance, is_reserved_pool_name
@@ -13,6 +14,33 @@ class TradeState(Protocol):
     to_country: str
     offer_from: dict[str, int]
     offer_to: dict[str, int]
+
+
+def validate_peace_offer_terminals(state: Mapping[str, Any]) -> None:
+    """Terminal identities cannot reappear in pending or completed trades."""
+    records = state.get("terminated_peace_offers", {})
+    if not isinstance(records, dict):
+        raise ValueError("invalid peace offer terminals")
+    for trade_id, entry in records.items():
+        if (not isinstance(trade_id, str) or not trade_id or not isinstance(entry, dict)
+                or entry.get("trade_id") != trade_id
+                or entry.get("status") not in ("rejected", "withdrawn")
+                or any(not isinstance(entry.get(key), str) or not entry[key]
+                       for key in ("from_country", "to_country"))
+                or entry["from_country"] == entry["to_country"]
+                or type(entry.get("actor_user_id")) is not int or entry["actor_user_id"] <= 0
+                or type(entry.get("terminated_at")) not in (int, float)
+                or not math.isfinite(entry["terminated_at"])
+                or any(trade_id in state.get(key, {}) for key in ("trades", "completed_trades"))):
+            raise ValueError("invalid peace offer terminal")
+
+
+def peace_offer_actions(state: Mapping[str, Any], trade: Any, user_id: int) -> tuple[str, ...]:
+    if trade.trade_type != "peace":
+        return ()
+    return tuple(action for action, country in (
+        ("reject", trade.to_country), ("withdraw", trade.from_country)
+    ) if player_controls_country(state, user_id, country))
 
 
 def valid_trade_offers(offer_from: Any, offer_to: Any, trade_type: str) -> bool:

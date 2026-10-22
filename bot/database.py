@@ -44,6 +44,7 @@ from .domain.resources import (
     validate_reserved_resource_names,
 )
 from .domain.country_flags import trade_access
+from .domain.trades import validate_peace_offer_terminals
 from .domain.wt_rules import (DEFAULT_THRESHOLDS, apply_wt_transition,
                               validate_receipts, validate_thresholds)
 from .domain.wars import (active_war, end_war as end_war_in_state,
@@ -260,6 +261,7 @@ class Database:
             previous_data = self._data
             next_data = deepcopy(previous_data)
             mutator(next_data)
+            validate_peace_offer_terminals(next_data)
             caps_changed = next_data.get("resource_caps") != previous_data.get("resource_caps")
             if caps_changed:
                 next_data["resource_caps"] = resource_caps_to_dict(

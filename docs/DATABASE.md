@@ -192,6 +192,7 @@ use Unix seconds. Base resource amounts and formal effect values are integers.
 | --- | --- |
 | `countries`, `players` | Country records and canonical multi-country ownership, with consistent reverse player index |
 | `trades`, `trade_history`, `completed_trades`, `completed_trade_coverage` | Pending offers, display history, authoritative committed trades/zero-resource peace and legacy coverage/cutover |
+| `terminated_peace_offers` (optional) | Durable rejected/withdrawn Peace identities, parties, actor and commit timestamp; separate from completion history |
 | `deal_purchases` | Country → move string → Deal ID → purchased quantity |
 | `global_variables`, `world_war` | Numeric globals including tension/move; separate top-level World War 0/1 |
 | `resource_caps`, `wt_thresholds`, `wt_threshold_receipts` | Global caps and configured once-only WT consequences/receipts |
@@ -384,9 +385,22 @@ Valid committed entries retain the trade ID, both countries, move/time, provenan
 and completion sequence across reload. They count in peace/counterparty predicates
 and provide one ordinary `trade_completed` source. Legacy migration still accepts
 only proven nonempty Standard trades; it does not turn old empty records into
-committed peace. No migration/schema or terminal-action storage is introduced.
+committed peace. G6a itself introduced no terminal-action storage.
 Empty completion changes no balances or exchange-related caps/facts. Configured
 Trigger effects remain separate sources with their existing accounting behavior.
+
+G6b creates optional `terminated_peace_offers` only on the first successful Reject
+or Withdraw. Each trade-ID-keyed receipt contains `trade_id`, `from_country`,
+`to_country`, `status` (`rejected` / `withdrawn`), `actor_user_id` and `terminated_at`
+(Unix seconds). Removal from `trades` and receipt creation share one local atomic
+commit. No `Trade` model/serialization change is needed: existing pending records
+and deadlines load unchanged, and missing receipts mean an empty collection.
+Load/import and commit validate receipt structure and prohibit overlap with pending
+or completed IDs. Creation skips terminal IDs even if the trade sequence was reset.
+Receipts retain historical parties/actor even if ownership changes or a country is
+later deleted. They are neither completion facts nor a notification outbox; load
+and startup create no rewards, Trigger sources or delivery attempts. Timers scan
+only pending trades; already queued terminal-offer timers are harmless no-ops.
 
 ## Representative authoring formats
 

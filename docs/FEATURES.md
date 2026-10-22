@@ -12,7 +12,7 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Runtime modes | SysAdmin-confirmed Normal/Testing/Showcase switches, sandbox role edits isolated from deployment authority, separate persistent local sandboxes, independent pristine reset/backups, session/timer invalidation, EN/UK mode/Help and active-DB export/recovery |
 | Showcase | Six fictional wizarding factions; pristine versioned seed with working Decisions/branches/approvals/targets, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exemptions, trade access and war/WT examples; ordinary registration/assignment |
 | Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps with finite-ratio validation and atomic policy/balance edits; separate untradable cap-exempt military pools |
-| Trades and access | Standard/silent/peace offers, including zero-resource peace; current ownership and all required controller signatures, retraction, unsent draft cancellation, expiry and committed history; pending expiry restored at restart from original deadlines; Admin `can_trade` blocks both sending and signing; explanatory blocked-state UI |
+| Trades and access | Standard/silent/peace offers, including zero-resource peace; current ownership and all required controller signatures, retraction, unsent draft cancellation, terminal Peace rejection/withdrawal, expiry and committed history; pending expiry restored at restart from original deadlines; Admin `can_trade` blocks both sending and signing; explanatory blocked-state UI |
 | Deals | Fixed positive input/output bundles, quantity scaling and per-move limits (0 unlimited); regular and cap-exempt military outputs; atomic affordability/cap checks; EN/UK quantity Cancel bound to the pending player/country, prompt and database session, with a return to the country menu |
 | Control Decisions | Current-country selection/replacement, one normal slot per move, finite/unlimited lifetime uses, full descriptions/history; localized selection rejection reasons and private post-move failures for current registered controllers, preserving public summaries and foreign privacy; optional-field atomic Edit overview with explicit Save/discard; deletion confirmation bound to stable ID/revision and the exact reviewed definition |
 | Conditions and effects | Simple comparisons/foreign war/resource checks and structured AND/OR/NOT, history, Spirit, trade-count and war-duration predicates; ordinary/global/foreign deltas, exact assignments, exemptions, Spirit/flag effects |
@@ -41,10 +41,17 @@ performs no resource transfer, exchange cap enforcement or resource-change facts
 independently configured Triggers retain their existing effects/cap rules. Empty
 Standard/Silent and malformed offers remain invalid.
 
-Q6 Option B is approved for the **next separately authorized G6b**: one authorized
-receiving-country controller may Reject a sent peace offer, and one proposing-country
-controller may Withdraw it; the first committed terminal action wins. These actions
-and their persistence/buttons are pending. G6a does not complete all of PG-01.
+G6b implements approved Q6 Option B for both empty and paid Peace offers. One
+currently registered receiving-country controller may **Reject**; one proposing-country
+controller may **Withdraw**, regardless of historical signatures or blocked trade
+access. A dual-country controller chooses either action explicitly. Replacement
+controllers can find/open the pending offer without acquiring signature authority.
+The first committed terminal action wins against final signing, competing terminal
+actions and expiry. Atomic removal plus a durable terminal receipt prevent reuse;
+there is no exchange, war ending, completion ledger entry or completion Trigger.
+Private offer messages lose their buttons and show the localized outcome, with
+best-effort delivery and no replay on startup. Standard/Silent retain their lifecycle.
+PG-01 is implemented on this branch; independent review remains the next gate.
 
 All selected Decisions' ordinary prerequisites use one common snapshot after
 infrastructure repair and before consumption. Eligible immediate money payments

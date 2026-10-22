@@ -343,7 +343,11 @@ async def test_empty_draft_send_and_localized_lifecycle(tmp_path, language, trad
         translate = trade_workflow._get_translator(context, call.kwargs["chat_id"])
         assert call.kwargs["text"].count(translate("trade_templates", "nothing")) == 2
         callbacks = [b.callback_data for row in call.kwargs["reply_markup"].inline_keyboard for b in row]
-        assert callbacks == ["trade:noop", "trade:noop", "trade:noop", f"trade:sign:{trade_id}"]
+        actor = call.kwargs["chat_id"]
+        terminal = ["reject", "withdraw"] if actor == 1 else (["withdraw"] if actor == 2 else ["reject"])
+        assert callbacks == ["trade:noop", "trade:noop", "trade:noop", f"trade:sign:{trade_id}"] + [
+            f"trade:{action}:{trade_id}" for action in terminal
+        ]
     # Retract and replay through the same Telegram callbacks before reload.
     for action in ("sign", "sign", "revoke", "revoke", "sign"):
         await trade_workflow.handle_trade_actions(query, [action, trade_id], context, config, db)

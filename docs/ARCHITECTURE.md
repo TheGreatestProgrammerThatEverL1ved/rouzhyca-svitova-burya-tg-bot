@@ -342,8 +342,23 @@ their regular/exempt accounting and cap behavior. No active war is required;
 `end_war` is a no-op when none exists. The original signing, retraction, unsent
 draft cancellation, expiry, notification and restart paths are shared.
 
-Q6 Option B is approved but belongs to pending G6b: one live receiving/proposing
-controller may respectively Reject/Withdraw a sent peace offer, with the first
-committed terminal action winning. No new terminal state, callback or persistence
-is implemented in G6a. See [the plan](POSTGAME_IMPLEMENTATION_PLAN.md#g6a--white-peace-p1-implemented)
-for the separate authorization/review gate.
+G6b implements Q6 Option B in `TradeService.terminate_peace_offer`: one live
+receiving/proposing controller can respectively Reject/Withdraw a pending Peace
+offer. Checks for pending identity, Peace type, original deadline, both countries
+and current canonical registered ownership run inside `Database.commit`. Historical
+signatures and `can_trade` do not grant or block terminal authority. The operation
+removes the offer and stores a separate `terminated_peace_offers` receipt atomically;
+it never calls the exchange/war/completion engine. The shared lock serializes it
+against final signing and expiry. Direct Peace execution also checks the deadline.
+The normalizer and transaction boundary reject terminal-ID overlap with pending or
+completed records; ID allocation skips terminal receipts.
+
+Existing private notifications and keyboard rendering expose side-specific actions;
+new controllers can list/open Peace without joining its original electorate. A
+controller owning both parties gets both explicit buttons. On success, stored offer
+messages show the localized terminal outcome and lose all actions. Oversized terminal
+notices retain the outcome before a bounded plain-text summary; callback answers
+are bounded too. Delivery remains best effort, with no durable retries or startup
+replay. Runtime generation checks, private ingress and the shared mode-switch lock
+are unchanged. Standard/Silent have no terminal actions. See
+[validation](TESTING.md#terminal-peace-offers-g6b).

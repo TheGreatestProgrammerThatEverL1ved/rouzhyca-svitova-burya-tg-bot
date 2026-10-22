@@ -587,7 +587,8 @@ Telegram transports. The known pre-existing callback-expression inventory mismat
 (390 actual versus 385 expected) remains a separate full-suite failure; neither
 its snapshot nor its assertion is changed. Q6 Option B is approved, but terminal
 Reject/Withdraw and terminal-action persistence/buttons belong to the next
-separately authorized G6b. Stop after G6a review; PG-01 remains partial.
+separately authorized G6b. At G6a delivery, PG-01 remained partial; the G6b
+section below records its subsequent completion.
 
 Final G6a validation on 2026-10-22 uses the exact commands above. The focused gate
 covers 23 modules; no assertion or callback inventory snapshot was weakened.
@@ -612,3 +613,70 @@ validation is performed.
 The full suite remains failing solely on the pre-existing callback inventory
 check described above (390 actual versus 385 expected). Its snapshot and assertion
 are unchanged; all executed G6a and existing behavioral regressions pass.
+
+## Terminal Peace offers (G6b)
+
+Q6 Option B adds Reject by one current receiving-country controller and Withdraw
+by one current proposing-country controller, for empty and paid Peace. The Core
+module `test_peace_offer_terminals.py` covers single/dual/replacement controllers,
+old signatures and stale reverse rosters, revoked/unregistered/removed actors,
+wrong sides, missing parties, blocked trading, explicit actions and original
+deadlines. Validation is also exercised with state changed inside the commit
+boundary. Whole-state comparisons with a configured completion counter protect
+resources, wars, ledger, facts, Trigger occurrences/progress and public broadcasts.
+
+Concurrency covers Reject/Withdraw against one another, duplicate terminal calls,
+final signing and expiry, plus deterministic checks of each winning outcome.
+Failed local writes preserve memory/disk and permit retry. Reload preserves receipts;
+stale object execution, replays and manual pending resurrection cannot complete a
+terminal ID. ID allocation skips terminal IDs after a reset sequence. Receipt
+validation is checked during both commit and load. G6a/Standard/Silent regressions
+retain the original exchange, completion and signature behavior.
+
+EN/UK tests cover initial, opened and refreshed buttons, current replacement
+controllers without signer authority, per-player language, overrides, private
+terminal edits with removed markup, callback/message limits and partial transport
+failure without replay. `test_private_chat_boundary.py` routes both actions for
+empty/paid Peace in all three modes, refusing shared chats, privileged nonowners,
+wrong sides and prior-generation messages while preserving inactive files.
+`test_trade_startup.py` checks terminal offers are not restored after restart and
+old timers produce no expiry/reward/notification. Existing mode and generation
+suites protect switching separately. All transports/mirrors are fake or disabled.
+
+Run the focused gate, then the complete gates:
+
+```bash
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_peace_offer_terminals.py tests/test_trade_creation.py tests/test_domain_rules.py tests/test_application_services.py tests/test_trade_multi_country.py tests/test_completed_trades.py tests/test_trade_access.py tests/test_war_occurrences.py tests/test_trigger_sources.py tests/test_trigger_counters.py tests/test_triggers.py tests/test_trade_startup.py tests/test_trade_notifications.py tests/test_trade_logging.py tests/test_showcase_trades.py tests/test_private_chat_boundary.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_utils.py tests/test_cap_exempt_units.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+No live Telegram, production database, R2, Heroku or deployment validation is
+performed. Delivery remains best effort; a failed edit may leave a stale button,
+but every subsequent mutation is rejected by authoritative pending identity.
+Independent review is the next gate; no later phase is included.
+
+Final G6b validation on 2026-10-22 used the exact commands above:
+
+| Gate | Result |
+| --- | --- |
+| Focused trade/integration gate (24 modules) | **743 passed**, 67.59 s |
+| Full Core | **1,611 passed**, 97.08 s |
+| Full hermetic suite | **3,958 passed, 1 failed**, 230.11 s |
+| Test-mode classification | **PASS**: 1,611 Core + 2,348 Edge = 3,959; no overlap or stale entries |
+| Documentation | **PASS**: 27 Markdown files, 263 internal links/anchors, 155 source references |
+| `git diff --check` and `git diff --cached --check` | **PASS** |
+
+The full suite remains **failing** on
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`.
+Its unchanged assertion expects 385 expressions; starting HEAD `e1eda4d` has 390,
+and G6b has 391. AST comparison proves all existing 390 expressions are retained
+unchanged, with only the new `trade:{terminal_action}:{trade_id}` expression added
+for the approved Reject/Withdraw buttons. The current sorted-expression SHA256 is
+`a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+The stale inventory assertion/snapshot was not weakened or updated. All executed
+behavioral regressions pass. Runs overlapped on this host, so these durations are
+validation evidence rather than controlled performance measurements.

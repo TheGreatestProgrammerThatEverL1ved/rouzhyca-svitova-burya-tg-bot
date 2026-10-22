@@ -24,6 +24,7 @@ from .domain.decision_approvals import normalize_approval_stages
 from .domain.target_slots import normalize_runtime_definition
 from .domain.resources import normalize_cap_exempt, validate_reserved_resource_names, repair_infrastructure
 from .domain.country_flags import trade_access
+from .domain.trades import validate_peace_offer_terminals
 from .domain.completed_trades import migrate_legacy, valid_completion
 from .domain.event_facts import valid_fact
 from .domain.deals import normalize_deal
@@ -463,6 +464,7 @@ class DatabaseNormalizer:
             sequence["trade_completion_id"] = 0
             pending_write = True
         data["completed_trades"] = records
+        validate_peace_offer_terminals(data)
 
         global_vars = data.setdefault("global_variables", {})
         move_value = global_vars.get("move_number")

@@ -38,7 +38,7 @@ from ..utils import (
     trade_from_record,
 )
 from ..domain.ownership import player_countries, player_controls_country, is_registered_player
-from ..domain.trades import participating_signature_sides, valid_trade_offers
+from ..domain.trades import participating_signature_sides, peace_offer_actions, valid_trade_offers
 from ..domain.country_flags import trade_access
 from ..domain.resources import regular_balance
 from .common import get_translator as _get_translator
@@ -57,6 +57,13 @@ from .common import (
 
 logger = logging.getLogger(__name__)
 game_logger = get_game_logger()
+
+
+def _bounded_plain_text(text: str, limit: int) -> str:
+    encoded = text.encode("utf-16-le")
+    if len(encoded) <= limit * 2:
+        return text
+    return encoded[:(limit - 1) * 2].decode("utf-16-le", errors="ignore") + "…"
 
 
 def _blocked_trade_notice(snapshot: Dict, trade: Trade, translate: Translator) -> str:
@@ -275,7 +282,8 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
 
         trade = trade_from_record(trade_record)
         sides = participating_signature_sides(snapshot, trade, user_id)
-        if not sides:
+        terminal_actions = peace_offer_actions(snapshot, trade, user_id)
+        if not sides and not terminal_actions:
             await query.answer(
                 translate(
                     "trade_errors",
@@ -286,7 +294,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             )
             return
 
-        user_signature = all(trade.signatures[country][user_id] for country in sides)
+        user_signature = bool(sides) and all(trade.signatures[country][user_id] for country in sides)
 
         players_lookup = _collect_player_names(snapshot)
         country_flags = _collect_country_flags(snapshot)
@@ -309,6 +317,8 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
                 user_signature,
                 player_buttons,
                 translate,
+                can_sign=bool(sides),
+                peace_actions=terminal_actions,
             ),
         )
 
@@ -419,6 +429,10 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
     if action in {"sign", "revoke"} and len(parts) > 1:
         trade_id = parts[1]
         await set_trade_signature(query, context, config, db, trade_id, signed=action == "sign")
+        return
+
+    if action in {"reject", "withdraw"} and len(parts) == 2:
+        await terminate_peace_offer(query, context, db, parts[1], action=action)
         return
 
     if action == "noop":
@@ -638,6 +652,7 @@ async def broadcast_trade(context, trade: Trade, snapshot: Dict) -> None:
                     all(players[player_id] for players in current_trade.signatures.values() if player_id in players),
                     signature_buttons(current_trade.signatures, players_lookup),
                     translator,
+                    peace_actions=peace_offer_actions(db.snapshot(), current_trade, player_id),
                 ),
             )
             TradeService(db).add_notification(trade.trade_id, chat_id=message.chat.id, message_id=message.message_id)
@@ -845,10 +860,16 @@ async def notify_trade_state(
                 resource_emojis=emoji_map,
                 translator=translator,
             )
+            text = f"{summary_text}\n\n{message}"
+            if message_key in {"rejected", "withdrawn"} and len(text.encode("utf-16-le")) > 4096 * 2:
+                # Keep the terminal outcome visible even if names or overrides
+                # have grown since the original offer was delivered.
+                text = _bounded_plain_text(f"{message}\n\n{summary_text}", 4096)
             await context.bot.edit_message_text(
                 chat_id=notification["chat_id"],
                 message_id=notification["message_id"],
-                text=f"{summary_text}\n\n{message}",
+                text=text,
+                reply_markup=None,
             )
         except Exception as exc:  # pragma: no cover
             logger.warning("Failed to edit message for trade %s: %s", trade.trade_id, exc)
@@ -874,7 +895,8 @@ async def show_current_trades(query, context, snapshot: Dict) -> None:
     emoji_map = _resource_emojis(context)
     for trade_record in snapshot.get("trades", {}).values():
         trade = trade_from_record(trade_record)
-        if participating_signature_sides(snapshot, trade, query.from_user.id):
+        if (participating_signature_sides(snapshot, trade, query.from_user.id)
+                or peace_offer_actions(snapshot, trade, query.from_user.id)):
             relevant.append(
                 (
                     trade,
@@ -933,6 +955,31 @@ async def show_current_trades(query, context, snapshot: Dict) -> None:
         )
         reply_markup = InlineKeyboardMarkup(trade_buttons)
     await query.edit_message_text(text, reply_markup=reply_markup)
+
+
+async def terminate_peace_offer(query, context, db: Database, trade_id: str, *, action: str) -> None:
+    translate = _get_translator(context, query.from_user.id)
+    result = TradeService(db).terminate_peace_offer(
+        trade_id=trade_id, user_id=query.from_user.id, action=action,
+    )
+    if result.status in {"rejected", "withdrawn"}:
+        await notify_trade_state(
+            context, result.trade, result.status,
+            default=("Peace offer rejected." if result.status == "rejected" else "Peace offer withdrawn."),
+        )
+        await query.answer(_bounded_plain_text(translate("trade_notifications", result.status), 200))
+        return
+    if result.status == "expired":
+        await notify_trade_state(
+            context, result.trade, "timeout_expired", default="Trade expired without all signatures.",
+        )
+    key = {
+        "missing": "trade_missing", "expired": "trade_expired",
+        "missing_country": "missing_country", "not_authorized": "peace_action_not_authorized",
+        "not_peace": "not_peace", "invalid_action": "peace_action_not_authorized",
+        "invalid_trade": "draft_invalid",
+    }[result.status]
+    await query.answer(_bounded_plain_text(translate("trade_errors", key), 200), show_alert=True)
 
 
 async def set_trade_signature(query, context, config: BotConfig, db: Database, trade_id: str, *, signed: bool) -> None:
@@ -1020,9 +1067,11 @@ async def update_trade_notifications(context, trade: Trade) -> None:
                     resource_emojis=emoji_map,
                     translator=translator,
                 ) + _blocked_trade_notice(snapshot, trade, translator),
-                reply_markup=(trade_notification_keyboard(
-                    trade.trade_id, has_signed, player_buttons, translator
-                ) if participant_sides else InlineKeyboardMarkup([player_buttons])),
+                reply_markup=trade_notification_keyboard(
+                    trade.trade_id, has_signed, player_buttons, translator,
+                    can_sign=bool(participant_sides),
+                    peace_actions=peace_offer_actions(snapshot, trade, notification["chat_id"]),
+                ),
             )
         except Exception as exc:  # pragma: no cover
             logger.warning("Failed to refresh trade message %s: %s", trade.trade_id, exc)
@@ -1042,6 +1091,11 @@ async def _report_execution(context, db: Database, execution) -> None:
     timestamp = time.time()
     actor = system_actor("trade_execution")
     trade_error = execution.status if execution.status != "success" else None
+    if trade_error == "expired":
+        await notify_trade_state(
+            context, trade, "timeout_expired", default="Trade expired without all signatures.",
+        )
+        return
     if trade_error == "missing_country":
         log_game_event(
             "trade_execution_failed",

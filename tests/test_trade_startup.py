@@ -714,3 +714,28 @@ async def test_job_queue_processes_overdue_trade_when_application_starts(
     await app.post_init(app)
     assert _jobs(app) == {}
     await app.stop()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("action,actor", [("reject", 12), ("withdraw", 11)])
+@pytest.mark.parametrize("white_peace", [False, True])
+async def test_terminal_peace_not_restored_or_expired_after_restart(startup, action, actor, white_peace):
+    env = startup
+    trade = _pending(env.db, trade_type="peace", white_peace=white_peace)
+    await env.app.post_init(env.app)
+    old_job = _jobs(env.app)[trade.trade_id]
+    context = env.app.context_types.context(env.app, user_id=actor)
+    query = _query()
+    query.from_user.id = actor
+    await trades.handle_trade_actions(query, [action, trade.trade_id], context,
+                                     env.app.bot_data["config"], env.db)
+    assert env.edits.await_count == 2
+    expected, disk = env.db.snapshot(), env.db.path.read_bytes()
+    env.now[0] = trade.expires_at + 1
+    await old_job.run(env.app)
+    assert env.db.snapshot() == expected and env.edits.await_count == 2
+    db, restarted = await env.build()
+    await restarted.post_init(restarted)
+    assert _jobs(restarted) == {}
+    assert db.snapshot() == expected and db.path.read_bytes() == disk
+    assert env.edits.await_count == 2 and env.sends.await_count == 0
