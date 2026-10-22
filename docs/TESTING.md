@@ -770,6 +770,126 @@ UK
 
 The section also explains authorized Admin editability, inherited global ratios,
 changing base resources/modifiers and unchanged above-limit saved balances. These
-are actual current ceilings, not future purchase affordability; G8 remains separate.
+describe current saved ceilings; G8 below separately assesses purchases after payment.
 No campaign dataset, live service, production database or deployment was touched.
 Independent review is next; no later goal was started.
+
+## Building purchase availability (G8)
+
+`tests/test_building_purchase_assessment.py` is Core. Independent expected prices
+cover all three building types, configured base/global/country factors, active
+Spirit and Conditional factors, WT before multiplication without receipts,
+ordinary rounding and full base-price display precision, explicit zero, tiny positive prices and invalid/negative/
+nonfinite/underflowing/overflowing inputs. Existing `test_building_pricing.py`
+now also checks assessment price parity, retaining free construction, invalid
+legacy reload, atomic failure, construction-counter receipts and live factor/WT
+changes at the commit boundary.
+
+The new module compares one-unit previews with isolated real service executions
+for each building across 18 explicit states: exact/insufficient funds, within/
+at/above cap, global-only and country overrides, zero caps/free purchases,
+steel/money-derived ceilings, disabled/unpriced and simultaneous restrictions.
+It preserves funds-before-cap precedence and selected-resource enforcement: a
+money cap elsewhere is not reconciled; payment itself shrinks a money-derived
+building ceiling. A minimum that prevents the exact requested output is also
+rejected. Successful costs, resulting balances and construction facts are checked;
+rejected whole snapshots and file bytes remain identical. Missing legacy resource
+maps are not normalized by viewing; concurrent eligible previews cannot reserve
+or bypass the single remaining building slot.
+
+EN/UK cases check all six display/button states, labels/emojis, stored escaped
+overrides, unchanged Deal/Decision/War/Back/Main Menu actions and changed funds,
+price validity, cap, disabled status, ownership and WT between rendering/clicking.
+The existing modifier-price keyboard fixture now has exactly enough money: its
+three unchanged price assertions still test modified costs, while new tests
+explicitly cover hiding unaffordable actions. Exact long-page round trips now
+include the new purchase section alongside G7 limits; no existing content or
+stale-authority assertion was removed.
+
+`tests/test_private_chat_boundary.py` carries distinct owned building counts/caps,
+disabled/available types and private purchase information through long EN/UK
+pages in Normal/Testing/Showcase. Foreign balances/caps remain absent and views
+leave all three snapshots/files/facts/receipts unchanged. New routed purchases
+check success, live old-button cap rejection, privileged nonowners, shared chats,
+mode-generation invalidation, reload and inactive-file isolation. Existing
+multi-country, Spirit/Decision, Deal, authorization, persistence and mode suites
+remain part of the focused/full gates.
+
+A separate deterministic comparison against `101926364937f5f56f5b57b0afa88748192ace2c`
+executed the original and current services over 1,500 synthetic states using
+isolated in-memory commit copies. Complete `PurchaseResult` fields and resulting
+states matched in every case: 198 success, 268 insufficient, 151 unauthorized,
+274 unavailable, 91 disabled, 227 invalid and 291 capped. Cases varied quantities,
+prices, factors, WT, Spirits/Conditions, money, fixed/ratio caps and overrides.
+For authorized one-unit cases, assessment status/cost also matched execution.
+This supplements the permanent explicit-expectation and real-file tests.
+
+Commands run from the repository root, with temporary databases,
+`remote_mirror=None`/fake mirrors and fake Telegram transports:
+
+```bash
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_building_purchase_assessment.py tests/test_building_pricing.py tests/test_resource_caps.py tests/test_country_resource_caps.py tests/test_resource_cap_safety.py tests/test_effective_resource_limits.py tests/test_wt_rules.py tests/test_campaign_modifiers.py tests/test_player_country_flows.py tests/test_country_pagination.py tests/test_ownership.py tests/test_private_chat_boundary.py tests/test_admin_authorization_boundaries.py tests/test_application_services.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_sandbox_role_isolation.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_cap_exempt_deals.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+Final behavioral validation on 2026-10-22:
+
+| Gate | Result |
+| --- | --- |
+| Focused pricing/caps/WT/Country/modifier/authority/persistence/mode gate (23 modules) | **1,142 passed**, 31.72 s |
+| Full Core | **1,882 passed**, 54.81 s |
+| Full hermetic suite | **4,221 passed, 1 failed**, 120.39 s |
+| Test-mode classification | **PASS**: 1,882 Core + 2,340 Edge = 4,222; no overlap or stale entries |
+| Documentation | **PASS**: 27 Markdown files, 272 internal links/anchors, 156 source references |
+| Working/staged `git diff --check` | **PASS** |
+
+The full suite is **failing only** on the pre-existing
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+391 actual versus 385 expected. Its assertion/snapshot is unchanged. AST comparison
+against starting HEAD proves every callback expression is identical; the sorted
+expression SHA256 remains
+`a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+No new informational callback is introduced.
+
+Actual excerpts rendered from a synthetic country with money 180, three of each
+building, shipyard max=3, WT=50, global Factory/Shipyard factors=.5 and otherwise
+neutral factors (the only active Buy button is Factory):
+
+```text
+EN
+• 🏦 Factory — 125: Available.
+Base 200 + current WT surcharge 50, then price modifiers and rounding → 125.
+• 🏭 Military Factory — 300: Insufficient funds; current money 180.
+• ⚓️ Shipyard — 150: Building cap reached or exceeded (3 / 3; ceiling after payment).
+
+UK
+• 🏦 Фабрика — 125: Доступно.
+Базова ціна 200 + поточна надбавка WT 50, далі множники ціни й округлення → 125.
+• 🏭 Військовий завод — 300: Недостатньо коштів; поточні фінанси 180.
+• ⚓️ Верф — 150: Межі будівель досягнуто або її перевищено (3 / 3; межа після оплати).
+```
+
+After disabling Factory and setting an invalid legacy Shipyard price factor,
+the same renderer produces these informative lines without their Buy buttons:
+
+```text
+EN
+• 🏦 Factory: Disabled by the current country configuration.
+• ⚓️ Shipyard: Price unavailable: no valid current purchase price.
+UK
+• 🏦 Фабрика: Вимкнено поточними налаштуваннями країни.
+• ⚓️ Верф: Ціна недоступна: немає коректної поточної ціни покупки.
+```
+
+The screen explicitly says availability is for one building now and is checked
+again when buying. Continuing WT surcharges are separate from once-only threshold
+effects. It does not promise capacity/price reservation, explain private foreign
+conditions or adjudicate manual construction rules. Disabled/invalid-price gates
+short-circuit; the first rejection is not a list of every restriction. G7 retains
+current saved limits; purchase ceilings use the post-payment projection instead.
+No campaign definitions, production databases, live Telegram, R2, Heroku or
+deployment were touched. Stop after G8 for independent review; G9 is excluded.

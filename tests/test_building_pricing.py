@@ -12,6 +12,7 @@ from bot.application.triggers import TriggerService
 from bot.config import BotConfig, CountryModifiers, PurchasePrices, PurchasePriceModifiers
 from bot.database import Database, fresh_country_record
 from bot.domain.campaign_modifiers import CampaignModifier, resolve_effective_modifiers
+from bot.domain.building_purchase import assess_building_purchase
 from bot.domain.economy import purchase_cost
 from bot.domain.spirits import normalize_spirit
 from bot.i18n import I18nManager
@@ -64,9 +65,13 @@ def displayed(db, *, base=250, global_factor=1):
     snapshot = db.snapshot()
     config = BotConfig(bot_token="fake", purchase_prices={RESOURCE: base},
                        purchase_price_modifiers={RESOURCE: global_factor})
-    return ui._calculate_purchase_cost(config, build_country(snapshot["countries"]["A"]),
+    cost = ui._calculate_purchase_cost(config, build_country(snapshot["countries"]["A"]),
         RESOURCE, effective_modifiers=resolve_effective_modifiers(snapshot, "A"),
         snapshot=snapshot)
+    assessment = assess_building_purchase(snapshot, "A", RESOURCE,
+        {RESOURCE: base}, {RESOURCE: global_factor}, KEY)
+    assert assessment.unit_price == cost
+    return cost
 
 
 def unchanged_rejection(db, call, status, monkeypatch):

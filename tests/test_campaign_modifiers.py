@@ -664,7 +664,7 @@ def test_country_keyboard_displays_all_three_conditionally_modified_costs() -> N
             "shipyards": 200,
         },
     )
-    country = Country(name="A", flag="🏳️", resources={}, modifiers={})
+    country = Country(name="A", flag="🏳️", resources={"money": 100}, modifiers={})
 
     def translate(_context, _key, default=None, **kwargs):
         return default.format(**kwargs) if kwargs else default

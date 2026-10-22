@@ -4,6 +4,7 @@ from __future__ import annotations
 from ..campaign_localization import campaign_text
 
 import time
+from dataclasses import asdict
 from secrets import token_urlsafe
 from html import escape
 from typing import Any, Dict, List, Optional
@@ -18,6 +19,7 @@ from ..database import Database
 from ..domain.wt_rules import global_values
 from ..domain.campaign_modifiers import resolve_effective_modifiers
 from ..domain.spirits import SpiritError, spirit_from_state
+from ..domain.building_purchase import BuildingPurchaseAssessment, assess_building_purchase
 from ..domain.economy import purchase_cost
 from ..i18n import Translator
 from ..keyboards import main_menu
@@ -25,7 +27,8 @@ from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import Country
 from ..domain.campaign_modifiers import resolve_effective_modifiers
 from ..player_presentation import manual_action_html, manual_marker, spirit_status_label
-from ..presentation import describe_country, modifier_label, paginate_html, paginate_markdown_html
+from ..presentation import (describe_building_purchases, describe_country, modifier_label,
+                            paginate_html, paginate_markdown_html)
 from ..utils import build_country, format_resource_label
 from ..domain.ownership import is_registered_player, player_countries
 from .auth import is_admin, is_sysadmin
@@ -291,6 +294,12 @@ async def show_country_view(
             flag = snapshot.get("countries", {}).get(opponent, {}).get("flag", "🏳️")
             war_lines.append(f"• {escape(str(flag))} {escape(campaign_text(opponent, translate))}")
         text = f"{text}\n\n{war_heading}\n" + "\n".join(war_lines)
+    assessments = _country_purchase_assessments(config, country, snapshot=snapshot)
+    labels = {}
+    for resource in PURCHASABLE_BUILDINGS:
+        emoji, name = _building_label_parts(resource, emoji_map, translator=translate)
+        labels[resource] = f"{emoji} {name}".strip()
+    text += "\n\n" + describe_building_purchases(list(assessments.values()), labels, translate)
     pages = paginate_html(text)
     page = max(0, min(page, len(pages) - 1))
     flow_token = country_context.create(
@@ -311,6 +320,7 @@ async def show_country_view(
         flow_token=flow_token,
         snapshot=snapshot,
         has_spirits=bool(visible_spirits),
+        purchase_assessments=assessments,
     )
     if len(pages) > 1:
         navigation = []
@@ -404,6 +414,7 @@ def _build_country_view_keyboard(
     flow_token: str | None = None,
     snapshot: Optional[Dict[str, Any]] = None,
     has_spirits: bool | None = None,
+    purchase_assessments: dict[str, BuildingPurchaseAssessment] | None = None,
 ) -> InlineKeyboardMarkup:
     rows: List[List[InlineKeyboardButton]] = []
     disabled_resources = set(country.disabled_resources)
@@ -435,15 +446,12 @@ def _build_country_view_keyboard(
             text=translate("country_view", "my_wars_button", default="⚔️ My Wars"),
             callback_data=f"country:{flow_token}:wars:0",
         )])
-    for resource in PURCHASABLE_BUILDINGS:
-        if resource in disabled_resources:
+    assessments = purchase_assessments if purchase_assessments is not None else _country_purchase_assessments(
+        config, country, snapshot=snapshot, effective_modifiers=effective_modifiers)
+    for resource, assessment in assessments.items():
+        if assessment.status != "available":
             continue
-        cost = _calculate_purchase_cost(
-            config, country, resource, effective_modifiers=effective_modifiers,
-            snapshot=snapshot,
-        )
-        if cost is None:
-            continue
+        cost = assessment.unit_price
         building_emoji, building_name = _building_label_parts(
             resource, resource_emojis, translator=translate
         )
@@ -505,6 +513,20 @@ def _build_country_view_keyboard(
         [InlineKeyboardButton(text=main_menu_text, callback_data="menu:main")]
     )
     return InlineKeyboardMarkup(rows)
+
+
+def _country_purchase_assessments(config, country, *, snapshot=None, effective_modifiers=None):
+    if snapshot is None:
+        record = asdict(country)
+        if effective_modifiers is not None:
+            record["modifiers"] = effective_modifiers
+        snapshot = {"countries": {country.name: record}}
+    return {
+        resource: assess_building_purchase(
+            snapshot, country.name, resource, config.purchase_prices.dict(),
+            config.purchase_price_modifiers.dict(), meta.get("modifier_key"))
+        for resource, meta in PURCHASABLE_BUILDINGS.items()
+    }
 
 
 def _calculate_purchase_cost(
@@ -726,52 +748,6 @@ async def _handle_country_purchase(
         )
         return
     user_id = query.from_user.id
-    snapshot = db.snapshot()
-    country_record = snapshot.get("countries", {}).get(country_name)
-    if not country_record:
-        await query.answer(
-            translate(
-                "country_purchase",
-                "country_not_found",
-                default="Country not found.",
-            ),
-            show_alert=True,
-        )
-        await _stale_country(query, context)
-        return
-    country = build_country(country_record)
-    if resource in set(country.disabled_resources):
-        await query.answer(
-            translate(
-                "country_purchase",
-                "purchase_unavailable",
-                default="Purchasing not available.",
-            ),
-            show_alert=True,
-        )
-        await show_country_view(query, context, config, db, country_name=country_name)
-        return
-    effective_modifiers = resolve_effective_modifiers(
-        snapshot, country_name, country.modifiers
-    )
-    cost = _calculate_purchase_cost(
-        config,
-        country,
-        resource,
-        effective_modifiers=effective_modifiers,
-        snapshot=snapshot,
-    )
-    if cost is None:
-        await query.answer(
-            translate(
-                "country_purchase",
-                "purchase_unavailable",
-                default="Purchasing not available.",
-            ),
-            show_alert=True,
-        )
-        return
-
     actor = actor_from_user(query.from_user)
     timestamp = time.time()
     purchase = CountryService(db).purchase_building_for_player(
@@ -853,15 +829,12 @@ async def _handle_country_purchase(
         await query.answer(translate("country_purchase", "purchase_capped",
                                     default="This purchase would exceed a resource limit."),
                            show_alert=True)
-    elif status in {"disabled", "unavailable"}:
-        await query.answer(
-            translate(
-                "country_purchase",
-                "purchase_unavailable",
-                default="Purchasing not available.",
-            ),
-            show_alert=True,
-        )
+    elif status == "disabled":
+        await query.answer(translate("country_purchase", "disabled",
+                                     default="Disabled by the current country configuration."), show_alert=True)
+    elif status == "unavailable":
+        await query.answer(translate("country_purchase", "unpriced",
+                                     default="Price unavailable: no valid current purchase price."), show_alert=True)
     else:
         await query.answer(
             translate(

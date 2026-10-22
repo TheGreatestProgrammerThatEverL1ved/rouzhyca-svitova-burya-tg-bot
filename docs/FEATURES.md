@@ -11,7 +11,7 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Admin / SysAdmin | Grouped Admin menus for countries, economy, mechanics and world/settings actions; privileged role/settings/announcements/logs and database recovery; private-chat-only interaction and live authorization checks; stale selectors retain definition identity |
 | Runtime modes | SysAdmin-confirmed Normal/Testing/Showcase switches, sandbox role edits isolated from deployment authority, separate persistent local sandboxes, independent pristine reset/backups, session/timer invalidation, EN/UK mode/Help and active-DB export/recovery |
 | Showcase | Six fictional wizarding factions; pristine versioned seed with working Decisions/branches/approvals/targets, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exemptions, trade access and war/WT examples; ordinary registration/assignment |
-| Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps with finite-ratio validation and atomic policy/balance edits; separate untradable cap-exempt military pools; private My Country effective limits, bound origins and current regular headroom |
+| Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps with finite-ratio validation and atomic policy/balance edits; separate untradable cap-exempt military pools; private My Country effective limits, bound origins and current regular headroom; current one-building prices, availability reasons and eligible Buy buttons |
 | Trades and access | Standard/silent/peace offers, including zero-resource peace; current ownership and all required controller signatures, retraction, unsent draft cancellation, terminal Peace rejection/withdrawal, expiry and committed history; pending expiry restored at restart from original deadlines; Admin `can_trade` blocks both sending and signing; explanatory blocked-state UI |
 | Deals | Fixed positive input/output bundles, quantity scaling and per-move limits (0 unlimited); regular and cap-exempt military outputs; atomic affordability/cap checks; EN/UK quantity Cancel bound to the pending player/country, prompt and database session, with a return to the country menu |
 | Control Decisions | Current-country selection/replacement, one normal slot per move, finite/unlimited lifetime uses, full descriptions/history; localized selection rejection reasons and private post-move failures for current registered controllers, preserving public summaries and foreign privacy; optional-field atomic Edit overview with explicit Save/discard; deletion confirmation bound to stable ID/revision and the exact reviewed definition |
@@ -37,8 +37,27 @@ unbounded sides, regular headroom and separate exempt/total military strength.
 Saved balances above a ceiling are explained without adjustment; disabled resources
 retain a labeled cap entry. Authorized Admin tools configure policy; deleting a
 country override restores its global counterpart. No expiry or player editing is
-implied. These are current accounting limits, not future purchase affordability;
-purchase explanations remain G8. See [validation](TESTING.md#effective-resource-limits-g7).
+implied. These describe current accounting limits; the separate purchase assessment
+below checks affordability after payment. See [G7 validation](TESTING.md#effective-resource-limits-g7).
+
+G8 adds **Buy one building** to private My Country for Factory, Military Factory
+and Shipyard. Every type has an EN/UK explanation: available at its current price,
+disabled by country configuration, invalid/missing price, insufficient funds with
+current money, or a purchase prevented by resource limits. Only available types
+have Buy buttons, including explicitly free construction. Disabled status takes
+precedence over price, which precedes funds, which precede caps; the display does
+not claim to list every simultaneous restriction.
+
+Prices retain configured base + current WT building surcharge, followed by the
+existing global and country/active Spirit/applicable Conditional factors and
+rounding. Applicable WT additions appear separately from base and final price;
+this continuing pricing rule needs no one-time threshold receipt. Purchase caps
+use a private projection after payment, so their ceiling can differ from G7's
+current headroom when money is a ratio base. Viewing never changes saved state.
+The service checks ownership and current rules again inside its transaction;
+a preview reserves neither price nor capacity. Manual construction restrictions
+remain human responsibilities. Existing pagination, Country actions, Deals,
+Decisions, Spirits, Wars, Back and Main Menu remain. See [G8 validation](TESTING.md#building-purchase-availability-g8).
 
 G6a permits a Peace offer with two explicitly empty resource dictionaries through
 the existing draft, Send, signing and completion flow. Both countries and “Nothing

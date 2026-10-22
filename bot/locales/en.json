@@ -885,7 +885,16 @@
     "purchase_unavailable": "Purchasing not available.",
     "unable_to_process": "Unable to process purchase.",
     "unknown_option": "Unknown purchase option",
-    "purchase_capped": "This purchase would exceed a resource limit."
+    "purchase_capped": "This purchase would exceed a resource limit.",
+    "heading": "Buy one building",
+    "available": "Available.",
+    "disabled": "Disabled by the current country configuration.",
+    "insufficient": "Insufficient funds; current money {money}.",
+    "cap_reached": "Building cap reached or exceeded ({current} / {maximum}; ceiling after payment).",
+    "cap_prevents": "Resource limits prevent adding one building.",
+    "unpriced": "Price unavailable: no valid current purchase price.",
+    "wt_price": "Base {base} + current WT surcharge {surcharge}, then price modifiers and rounding → {price}.",
+    "live_note": "Availability is for one building now; checked again when buying. WT surcharges apply while tension qualifies, separately from one-time threshold effects."
   },
   "country_deals": {
     "button": "💰 {label} (-{cost})",

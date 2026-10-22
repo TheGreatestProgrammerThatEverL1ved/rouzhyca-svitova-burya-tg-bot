@@ -234,11 +234,13 @@ def _calculate_resource_limit(
 def assess_resource_limits(
     country: Mapping[str, Any], caps: Mapping[str, Any],
     modifiers: Optional[Mapping[str, Any]] = None,
+    *, resources: Optional[Collection[str]] = None,
 ) -> tuple[ResourceLimit, ...]:
     """Read-only limits using enforcement order and projected preceding bounds.
 
     A prior capped base can affect a later ratio. Only private copies of the
     resource maps are projected; saved balances and exempt pools stay untouched.
+    A resource selection skips unrelated bounds, as selected enforcement does.
     """
     projected = dict(country)
     for field in ("resources", "extra_resources"):
@@ -246,6 +248,8 @@ def assess_resource_limits(
     effective_modifiers = modifiers if modifiers is not None else country.get("modifiers", {})
     result = []
     for resource, config in _cap_entries(country, caps):
+        if resources is not None and resource not in resources:
+            continue
         if is_reserved_pool_name(resource) or not isinstance(config, Mapping):
             continue
         storage = resource_storage(projected, resource, normalize=False)

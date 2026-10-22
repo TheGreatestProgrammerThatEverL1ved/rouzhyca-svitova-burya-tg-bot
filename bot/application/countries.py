@@ -5,8 +5,9 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from ..database import Database
+from ..domain.building_purchase import assess_building_purchase
 from ..domain.campaign_modifiers import resolve_effective_modifiers
-from ..domain.economy import bundle_purchase_error, enforce_caps, purchase_cost
+from ..domain.economy import bundle_purchase_error, enforce_caps
 from ..domain.deals import normalize_deal
 from ..domain.moves import current_move
 from ..domain.ownership import player_controls_country
@@ -102,47 +103,19 @@ class CountryService:
             ):
                 result = PurchaseResult("unauthorized", country, resource, quantity, 0, {}, {})
                 return
-            if type(quantity) is not int or quantity < 1:
-                result = PurchaseResult("invalid", country, resource, quantity, 0, {}, {})
-                return
-            record = state.get("countries", {}).get(country)
-            if not record:
-                result = PurchaseResult("missing", country, resource, quantity, 0, {}, {})
-                return
-            if resource in set(record.get("disabled_resources", [])):
-                result = PurchaseResult("disabled", country, resource, quantity, 0, {}, {})
-                return
-            cost = purchase_cost(
-                base_prices,
-                global_modifiers,
-                record.get("modifiers", {}),
-                resource,
-                modifier_key,
-                state=state,
-                country=country,
+            assessment = assess_building_purchase(
+                state, country, resource, base_prices, global_modifiers,
+                modifier_key, quantity=quantity,
             )
-            if cost is None:
-                result = PurchaseResult(
-                    "unavailable", country, resource, quantity, 0, {}, {}
-                )
-                return
-            cost *= quantity
-            effective = resolve_effective_modifiers(state, country, record.get("modifiers", {}))
-            money = resource_value(record, "money")
-            amount = resource_value(record, resource)
+            cost = assessment.cost
+            money, amount = assessment.money, assessment.current
             before = {"money": money, resource: amount}
-            if money < cost:
-                result = PurchaseResult("insufficient", country, resource, quantity, cost, before, before)
+            if assessment.status != "available":
+                balances = before if assessment.status in {"insufficient", "capped"} else {}
+                result = PurchaseResult(assessment.status, country, resource, quantity,
+                                        cost, balances, balances)
                 return
-            staged = deepcopy(record)
-            staged.setdefault("resources", {})["money"] = money - cost
-            resource_storage(staged, resource)[resource] = amount + quantity
-            # A purchase validates its output without reconciling unrelated balances.
-            enforce_caps(staged, state.get("resource_caps", {}), effective,
-                         resources={resource})
-            if resource_value(staged, resource) != amount + quantity:
-                result = PurchaseResult("capped", country, resource, quantity, cost, before, before)
-                return
+            record = state["countries"][country]
             record.setdefault("resources", {})["money"] = money - cost
             resource_storage(record, resource)[resource] = amount + quantity
             after = {"money": resource_value(record, "money"),

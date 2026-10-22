@@ -7,8 +7,9 @@ from telegram.constants import ParseMode
 
 from bot.domain.campaign_modifiers import resolve_effective_modifiers
 from bot.domain.wt_rules import global_values
-from bot.presentation import describe_country, paginate_html, paginate_markdown_html
-from bot.telegram.country import _active_spirits
+from bot.presentation import describe_building_purchases, describe_country, paginate_html, paginate_markdown_html
+from bot.telegram.country import _active_spirits, _country_purchase_assessments
+from bot.telegram.common import PURCHASABLE_BUILDINGS, _building_label_parts
 from bot.utils import build_country
 from capability_test_support import make_world, own, telegram_context, callback_query
 from telegram_html_assertions import assert_telegram_html
@@ -75,10 +76,14 @@ async def route(context, query, data=None):
 
 def expected_country(db, context, language):
     state = db.snapshot()
+    country = build_country(state['countries'][COUNTRY], active_spirits=_active_spirits(state, COUNTRY))
+    translate = context.application.bot_data['i18n'].get_translator(language)
+    labels = {r: ' '.join(_building_label_parts(r, translator=translate)) for r in PURCHASABLE_BUILDINGS}
+    purchases = _country_purchase_assessments(context.application.bot_data['config'], country, snapshot=state)
     return describe_country(
         build_country(state['countries'][COUNTRY], active_spirits=_active_spirits(state, COUNTRY)),
         global_values(state), global_caps=state.get('resource_caps', {}), effective_modifiers=resolve_effective_modifiers(state, COUNTRY),
-        translator=context.application.bot_data['i18n'].get_translator(language))
+        translator=translate) + '\n\n' + describe_building_purchases(list(purchases.values()), labels, translate)
 
 
 @pytest.mark.parametrize('language', ['en', 'uk'])
@@ -165,6 +170,7 @@ async def test_complete_country_pages_previous_next_and_stale_authority(game, la
         await route(context, query, next_button)
     assert len(pages) >= 3
     assert ''.join(pages) == expected
+    assert translate('country_purchase', 'heading') in ''.join(pages)
     assert translate('country', 'limits_heading') in expected
     assert translate('country', 'limits_pools', exempt=120, total=130) in expected
     assert ''.join(pages).count('FINAL-SENTINEL') == 1

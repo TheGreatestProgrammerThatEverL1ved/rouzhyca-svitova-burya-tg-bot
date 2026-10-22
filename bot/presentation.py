@@ -8,6 +8,7 @@ import re
 from typing import Dict, List, Optional
 
 from .domain.campaign_modifiers import MODIFIER_ALIASES, SUPPORTED_MODIFIER_KEYS
+from .domain.building_purchase import BuildingPurchaseAssessment
 from .domain.economy import assess_resource_limits
 from .domain.resources import INFRASTRUCTURE_RESOURCES, MILITARY_RESOURCES, resource_value
 from .i18n import I18nManager, Translator
@@ -137,6 +138,47 @@ _RESOURCE_LIMIT_TEXT = {
     'dynamic': 'Ratio ceilings use the tightest result and change with their base resources and effective military cap multipliers. Headroom is not purchase affordability.',
     'infrastructure': 'Infrastructure has a built-in zero floor, applied after configured bounds.',
 }
+
+
+def describe_building_purchases(
+    assessments: list[BuildingPurchaseAssessment], labels: dict[str, str],
+    translator: Translator,
+) -> str:
+    """Private purchase information; escape templates as well as interpolated data."""
+    lines = ["<b>" + escape(translator(
+        "country_purchase", "heading", default="Buy one building")) + "</b>"]
+    for item in assessments:
+        label = escape(labels[item.resource])
+        if item.unit_price is not None:
+            label += " — " + str(item.unit_price)
+        if item.status == "available":
+            reason = translator("country_purchase", "available", default="Available.")
+        elif item.status == "disabled":
+            reason = translator("country_purchase", "disabled",
+                                default="Disabled by the current country configuration.")
+        elif item.status == "insufficient":
+            reason = translator("country_purchase", "insufficient", money=item.money,
+                                default="Insufficient funds; current money {money}.")
+        elif item.status == "capped" and item.ceiling is not None and item.current >= item.ceiling:
+            reason = translator("country_purchase", "cap_reached", current=item.current,
+                                maximum=item.ceiling,
+                                default="Building cap reached or exceeded ({current} / {maximum}; ceiling after payment).")
+        elif item.status == "capped":
+            reason = translator("country_purchase", "cap_prevents",
+                                default="Resource limits prevent adding one building.")
+        else:
+            reason = translator("country_purchase", "unpriced",
+                                default="Price unavailable: no valid current purchase price.")
+        lines.append("• " + label + ": " + escape(reason))
+        if item.wt_surcharge and item.unit_price is not None:
+            lines.append(escape(translator(
+                "country_purchase", "wt_price", base=str(item.base_price).removesuffix(".0"),
+                surcharge=item.wt_surcharge, price=item.unit_price,
+                default="Base {base} + current WT surcharge {surcharge}, then price modifiers and rounding → {price}.")))
+    lines.append(escape(translator(
+        "country_purchase", "live_note",
+        default="Availability is for one building now; checked again when buying. WT surcharges apply while tension qualifies, separately from one-time threshold effects.")))
+    return "\n".join(lines)
 
 
 def describe_resource_limits(

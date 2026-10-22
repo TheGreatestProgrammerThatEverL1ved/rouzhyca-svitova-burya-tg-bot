@@ -138,7 +138,51 @@ country and effective modifiers. `describe_country` opts into the cap section on
 when passed `global_caps`; existing HTML pagination and private ownership/session
 checks apply. Resource labels/emojis and all new text use EN/UK and stored overrides.
 No callback routes or Admin capabilities change. Limits describe current accounting
-constraints; future purchase affordability and restrictions belong to G8.
+constraints; G8's separate purchase assessment uses the projected post-payment
+state rather than treating current headroom as permission to buy.
+
+### Read-only building purchase assessment (G8)
+
+`bot/domain/building_purchase.py::assess_building_purchase` returns an immutable
+`BuildingPurchaseAssessment` for one unit by default. It contains resource,
+status (the safe explanation category), valid unit price, money/current building
+balance, base/WT components and, when the cap gate is reached, the selected
+purchase ceiling/headroom. Disabled and invalid-price gates short-circuit without
+claiming a price; insufficient funds short-circuit before cap evaluation.
+
+The helper calls the existing `purchase_cost`, preserving validated nonnegative
+pricing, explicit zero, positive underflow protection, ceil/minimum-one rounding
+and overflow rejection. `building_base_increment` supplies current WT additions
+before multiplication; `resolve_purchase_modifier` preserves country, Spirit and
+Conditional factors. No threshold receipt is needed for continuing WT pricing.
+Effective cap modifiers retain their original pre-purchase evaluation timing.
+
+For an affordable purchase it deep-copies only the country, deducts the full
+price and adds the requested output. Both `assess_resource_limits` and
+`enforce_caps` select only that output. The new optional `resources` selection on
+limit assessment skips unrelated caps, exactly as selected enforcement does;
+G7's default whole-country projection is unchanged. The purchase must survive
+unchanged. A money-derived ceiling therefore uses post-payment money, without
+reconciling unrelated saved balances. No saved data is normalized, repaired,
+written, rewarded or given facts/receipts by assessment.
+
+`CountryService._purchase_building` retains player ownership checks first and
+runs this helper inside the existing atomic commit. Quantity/country, disabled,
+price, funds and output-cap rejection order and the normal `success` result stay
+unchanged. Rejection aborts before persistence, source dispatch or facts;
+success retains the existing resource and construction facts/counter processing.
+Authorization, prices, WT, modifiers, funds and caps are evaluated again from
+committed state on every callback, including old buttons.
+
+The private `show_country_view` uses one owned active snapshot and one assessment
+set for escaped EN/UK presentation and Buy buttons, appending the section before
+existing HTML pagination. Forbidden options are plain text; no informational
+callback or new workflow is added. Disabled and invalid-price callback failures
+have distinct localized reasons and refresh the screen, as do funds/cap failures.
+Ownership/session/mode rejection still prevents private redraw. This is an
+informational one-building assessment, with no reservation, foreign predicate
+values, new manual-rule adjudication or change to Deals. See
+[G8 verification](TESTING.md#building-purchase-availability-g8).
 
 Static country modifiers, active Spirit modifiers and enabled conditional
 modifiers compose into effective multipliers for production, caps and construction

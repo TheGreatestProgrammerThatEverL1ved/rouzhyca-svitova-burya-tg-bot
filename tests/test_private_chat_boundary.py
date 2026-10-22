@@ -506,10 +506,12 @@ async def test_effective_limits_private_routed_read_only_and_mode_isolation(rout
         db.create_country("Foreign", {"resources": {"money": 123456789},
                                       "resource_caps": {"money": {"max": 87654321}}})
         db.commit(lambda state: state["countries"]["Sentinel"].update(
-            resources={"divisions": 50, "steel": 60 + index},
+            resources={"divisions": 50, "steel": 60 + index, "money": 1000 + index,
+                       "factories": index + 1, "military_factories": 0, "shipyards": 0},
+            disabled_resources=["military_factories"],
             cap_exempt={"divisions": 20, "ships": 0},
             description="**Long country** " + "🧭 <cell> & " * 400,
-            resource_caps={"divisions": {"max": 80}}))
+            resource_caps={"divisions": {"max": 80}, "factories": {"max": index + 1}}))
         db.set_resource_cap("divisions", {"max": 90, "per_resource": {"steel": 1}})
     if manager.mode != mode:
         manager.switch(app, mode=mode, actor_user_id=200)
@@ -538,6 +540,12 @@ async def test_effective_limits_private_routed_read_only_and_mode_isolation(rout
                      maximum=60 + MODES.index(mode)) in visible
     assert translate("country", "limits_pools", exempt=20, total=70) in visible
     assert translate("country", "limits_regular_headroom", value=10 + MODES.index(mode)) in visible
+    assert translate("country_purchase", "heading") in visible
+    assert translate("country_purchase", "disabled") in visible
+    assert translate("country_purchase", "cap_reached", current=MODES.index(mode) + 1,
+                     maximum=MODES.index(mode) + 1) in visible
+    assert translate("country_purchase", "available") in visible
+    assert [b.callback_data.rsplit(":", 1)[-1] for b in buttons if ":buy:" in b.callback_data] == ["shipyards"]
     assert "123456789" not in visible and "87654321" not in visible
     assert _stored(env) == before  # Includes all facts, receipts and all three files.
 
@@ -555,3 +563,48 @@ async def test_effective_limits_private_routed_read_only_and_mode_isolation(rout
     await app.process_update(_update(app, actor=11, callback=first_next))
     env.transport["edit_message_text"].assert_not_awaited()
     assert _stored(env) == before
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('language', ['en', 'uk'])
+@pytest.mark.parametrize('mode', MODES)
+async def test_building_purchase_routed_live_authority_and_mode_isolation(routed, language, mode):
+    env, app, manager = routed, routed.app, routed.manager
+    if manager.mode != mode:
+        manager.switch(app, mode=mode, actor_user_id=200)
+    db = manager.active
+    db.set_player_language(11, language)
+    db.commit(lambda s: s['countries']['Sentinel']['resources'].update(money=1000, factories=0))
+    db.set_resource_cap('factories', {'max': 1})
+    await app.process_update(_update(app, actor=11, callback='menu:my_country'))
+    buy = next(value for value in _callbacks(env) if value.endswith(':buy:factories'))
+    before = _stored(env)
+    for actor, chat_type in ((100, 'private'), (200, 'private'), (11, 'group')):
+        _reset_transport(env)
+        await app.process_update(_update(app, actor=actor, chat_type=chat_type, callback=buy))
+        env.transport['edit_message_text'].assert_not_awaited()
+        assert _stored(env) == before
+    await app.process_update(_update(app, actor=11, callback=buy))
+    after = _stored(env)
+    state = db.snapshot()
+    assert state['countries']['Sentinel']['resources']['money'] == 800
+    assert state['countries']['Sentinel']['resources']['factories'] == 1
+    assert len(state['event_facts']) - len(before[mode][0]['event_facts']) == 3
+    assert Database(path=db.path, remote_mirror=None).snapshot() == state
+    assert not any(value.endswith(':buy:factories') for value in _callbacks(env))
+    assert {m: value for m, value in after.items() if m != mode} == {
+        m: value for m, value in before.items() if m != mode}
+    # A still-live old button is informational only: the current cap rejects it.
+    await app.process_update(_update(app, actor=11, callback=buy))
+    assert _stored(env) == after
+    answer = env.transport['answer_callback_query'].await_args.kwargs
+    assert answer['show_alert'] is True
+    translate = get_translator(CallbackContext(app, user_id=11), 11)
+    assert answer['text'] == translate('country_purchase', 'purchase_capped')
+    other = next(m for m in MODES if m != mode)
+    manager.switch(app, mode=other, actor_user_id=200)
+    manager.switch(app, mode=mode, actor_user_id=200)
+    _reset_transport(env)
+    await app.process_update(_update(app, actor=11, callback=buy))
+    env.transport['edit_message_text'].assert_not_awaited()
+    assert _stored(env) == after
