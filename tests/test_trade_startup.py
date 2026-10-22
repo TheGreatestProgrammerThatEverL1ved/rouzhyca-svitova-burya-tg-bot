@@ -35,10 +35,10 @@ def _players(db):
     db.set_player_language(12, "uk")
 
 
-def _pending(db, *, created=900, duration=300, trade_type="silent"):
+def _pending(db, *, created=900, duration=300, trade_type="silent", white_peace=False):
     service = TradeService(db, clock=lambda: created)
-    trade = service.create(from_country="A", to_country="B", offer_from={"money": 2},
-                           offer_to={}, trade_type=trade_type, timeout_seconds=duration)
+    trade = service.create(from_country="A", to_country="B", offer_from={} if white_peace else {"money": 2},
+                           offer_to={}, trade_type="peace" if white_peace else trade_type, timeout_seconds=duration)
     # Persist one existing signature and the exact notification recipients.
     service.set_signature(trade_id=trade.trade_id, user_id=11, signed=True, caps={})
     for actor in (11, 12):
@@ -118,9 +118,10 @@ def _stored(manager):
 async def test_restart_restores_all_original_deadlines_without_state_changes(startup):
     env = startup
     expected_delays = {}
-    for created, duration, kind in ((900, 300, "silent"), (950, 100, "standard"),
-                                    (800, 50, "peace"), (900, 100, "silent")):
-        trade = _pending(env.db, created=created, duration=duration, trade_type=kind)
+    for created, duration, kind, white_peace in ((900, 300, "silent", False), (950, 100, "standard", False),
+                                    (800, 50, "peace", False), (900, 100, "silent", False),
+                                    (900, 300, "peace", True)):
+        trade = _pending(env.db, created=created, duration=duration, trade_type=kind, white_peace=white_peace)
         expected_delays[trade.trade_id] = max(0, trade.expires_at - env.now[0])
     completed = _pending(env.db, created=900)
     assert TradeService(env.db, clock=lambda: 950).set_signature(
@@ -159,10 +160,10 @@ async def test_restart_restores_all_original_deadlines_without_state_changes(sta
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("trade_type", ["standard", "silent", "peace"])
-async def test_overdue_jobs_use_existing_expiry_and_localized_notifications_once(startup, trade_type):
+@pytest.mark.parametrize("trade_type,white_peace", [("standard", False), ("silent", False), ("peace", False), ("peace", True)])
+async def test_overdue_jobs_use_existing_expiry_and_localized_notifications_once(startup, trade_type, white_peace):
     env = startup
-    trade = _pending(env.db, created=800, duration=50, trade_type=trade_type)
+    trade = _pending(env.db, created=800, duration=50, trade_type=trade_type, white_peace=white_peace)
     db, app = await env.build()
     before = db.snapshot()
     await app.post_init(app)
@@ -214,10 +215,11 @@ async def test_future_job_does_not_expire_early_and_eventually_uses_original_dea
 
 
 @pytest.mark.anyio
-async def test_startup_timers_reload_and_three_mode_generations_are_isolated(startup):
+@pytest.mark.parametrize("white_peace", [False, True])
+async def test_startup_timers_reload_and_three_mode_generations_are_isolated(startup, white_peace):
     env = startup
     env.db.upsert_trade("invalid", {})
-    normal_trade = _pending(env.db, created=800, duration=50)
+    normal_trade = _pending(env.db, created=800, duration=50, white_peace=white_peace)
     _, app = await env.build()
     manager = app.bot_data["database_manager"]
     await app.post_init(app)
@@ -227,7 +229,7 @@ async def test_startup_timers_reload_and_three_mode_generations_are_isolated(sta
         manager.switch(app, mode=mode, actor_user_id=91)
         _players(manager.active)
         manager.active.upsert_trade("invalid", {"expires_at": None})
-        trade = _pending(manager.active, created=800, duration=50)
+        trade = _pending(manager.active, created=800, duration=50, white_peace=white_peace)
         assert trade.trade_id == normal_trade.trade_id
         before = _stored(manager)
         trades.reschedule_trade_timeouts(app.context_types.context(app))

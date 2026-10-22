@@ -101,10 +101,10 @@ def showcase(tmp_path, monkeypatch, language):
         assert manager.normal.shutdown_remote()
 
 
-async def _offer(env, trade_type="silent"):
+async def _offer(env, trade_type="silent", *, white_peace=False):
     trade = TradeService(env.db, clock=lambda: env.now[0]).create(
-        from_country="Hufflepuff", to_country="Ministry of Magic", offer_from={"steel": 2},
-        offer_to={"oil": 1}, trade_type=trade_type, timeout_seconds=60, actor_user_id=11)
+        from_country="Hufflepuff", to_country="Ministry of Magic", offer_from={} if white_peace else {"steel": 2},
+        offer_to={} if white_peace else {"oil": 1}, trade_type="peace" if white_peace else trade_type, timeout_seconds=60, actor_user_id=11)
     await trades.broadcast_trade(env.contexts[11], trade, env.db.snapshot())
     trades.schedule_trade_timeout(env.contexts[11], trade.trade_id, 60)
     assert trade.signatures == {"Hufflepuff": {11: False, 12: False}, "Ministry of Magic": {91: False}}
@@ -132,18 +132,19 @@ def _persisted(db):
     assert Database(path=db.path, remote_mirror=None).snapshot() == db.snapshot()
 
 
-def _presentation(env, language):
+def _presentation(env, language, *, white_peace=False):
     seed = load_showcase_seed()
     text = _assert_language(env.rendered, language, seed)
     for faction in ("Hufflepuff", "Ministry of Magic"):
         assert seed["locale_overrides"][language]["countries"][faction] in text
-    _assert_resource_labels(text, language, ("steel", "oil"))
+    if not white_peace:
+        _assert_resource_labels(text, language, ("steel", "oil"))
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("language", ["en", "uk"])
-@pytest.mark.parametrize("trade_type", ["silent", "peace"])
-async def test_private_trade_atomic_completion_and_peace_receipt(showcase, monkeypatch, language, trade_type):
+@pytest.mark.parametrize("trade_type,white_peace", [("silent", False), ("peace", False), ("peace", True)])
+async def test_private_trade_atomic_completion_and_peace_receipt(showcase, monkeypatch, language, trade_type, white_peace):
     env, db = showcase, showcase.db
     if trade_type == "peace":
         # The same transactional war mechanism used by Admin's Start War workflow.
@@ -152,7 +153,7 @@ async def test_private_trade_atomic_completion_and_peace_receipt(showcase, monke
         unrelated = war_service.start_war("Slytherin", "Ravenclaw", actor_id=91)
         assert WtRuleService(db).set_world_war(actor_user_id=91, expected=0, value=1) == "updated"
     before = db.snapshot()
-    trade = await _offer(env, trade_type)
+    trade = await _offer(env, trade_type, white_peace=white_peace)
     unauthorized_before = db.snapshot()
     denied = await _sign(env, trade, 13)
     assert denied.answer.await_args.kwargs["show_alert"] is True
@@ -175,7 +176,7 @@ async def test_private_trade_atomic_completion_and_peace_receipt(showcase, monke
     await _sign(env, trade, 12)
     state = db.snapshot()
     expected_countries = deepcopy(before["countries"])
-    deltas = {("Hufflepuff", "steel"): -2, ("Hufflepuff", "oil"): 1,
+    deltas = {} if white_peace else {("Hufflepuff", "steel"): -2, ("Hufflepuff", "oil"): 1,
               ("Ministry of Magic", "steel"): 2, ("Ministry of Magic", "oil"): -1}
     for (country, resource), delta in deltas.items():
         expected_countries[country]["resources"][resource] += delta
@@ -183,11 +184,11 @@ async def test_private_trade_atomic_completion_and_peace_receipt(showcase, monke
     assert not state["trades"]
     assert state["completed_trades"] == {trade.trade_id: {
         "trade_id": trade.trade_id, "from_country": "Hufflepuff", "to_country": "Ministry of Magic",
-        "offer_from": {"steel": 2}, "offer_to": {"oil": 1}, "trade_type": trade_type,
+        "offer_from": {} if white_peace else {"steel": 2}, "offer_to": {} if white_peace else {"oil": 1}, "trade_type": trade_type,
         "completed_move": 1, "completed_at": env.now[0], "provenance": "committed", "sequence": 1}}
     facts = [fact for fact in state["event_facts"].values() if fact["source"] == {
         "kind": "completed_trade", "id": trade.trade_id}]
-    assert len(facts) == 4
+    assert len(facts) == (0 if white_peace else 4)
     assert {(fact["country"], fact["payload"]["resource"]): fact["payload"]["applied_delta"]
             for fact in facts} == deltas
     for fact in facts:
@@ -217,7 +218,7 @@ async def test_private_trade_atomic_completion_and_peace_receipt(showcase, monke
             assert "🛢" not in message["text"]
     else:
         assert len(env.sends) == 3
-    _presentation(env, language)
+    _presentation(env, language, white_peace=white_peace)
     terminal, terminal_bytes = db.snapshot(), db.path.read_bytes()
     await _sign(env, trade, 12)
     env.now[0] += 61

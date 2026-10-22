@@ -40,10 +40,10 @@ def _db(tmp_path, *, dual=False):
     return db
 
 
-def _create(db, kind="silent", *, actor=1, now=10):
+def _create(db, kind="silent", *, actor=1, now=10, white_peace=False):
     return TradeService(db, clock=lambda: now).create(
-        actor_user_id=actor, from_country="A", to_country="B", offer_from={"money": 5},
-        offer_to={}, trade_type=kind, timeout_seconds=30)
+        actor_user_id=actor, from_country="A", to_country="B", offer_from={} if white_peace else {"money": 5},
+        offer_to={}, trade_type="peace" if white_peace else kind, timeout_seconds=30)
 
 
 def _access(db, country, value):
@@ -126,9 +126,9 @@ def test_country_flag_effect_respects_optional_target_binding():
         validate_slot_effects(slots, [[{**flag, "target": {"binding": "missing"}}]])
 
 
-@pytest.mark.parametrize("kind", ["silent", "standard", "peace"])
+@pytest.mark.parametrize("kind,white_peace", [("silent", False), ("standard", False), ("peace", False), ("peace", True)])
 @pytest.mark.parametrize("blocked", ["A", "B"])
-def test_blocked_creation_and_queued_trade_all_types(tmp_path, kind, blocked):
+def test_blocked_creation_and_queued_trade_all_types(tmp_path, kind, blocked, white_peace):
     db = _db(tmp_path)
     if kind == "peace":
         db.commit(lambda state: state["wars"].update({
@@ -137,10 +137,10 @@ def test_blocked_creation_and_queued_trade_all_types(tmp_path, kind, blocked):
     _access(db, blocked, False)
     before = db.snapshot()
     with pytest.raises(ValueError, match="trade_blocked"):
-        _create(db, kind)
+        _create(db, kind, white_peace=white_peace)
     assert db.snapshot() == before
     _access(db, blocked, True)
-    trade = _create(db, kind)
+    trade = _create(db, kind, white_peace=white_peace)
     assert service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={}).status == "signed"
     _access(db, blocked, False)
     pending = db.snapshot()
@@ -157,8 +157,8 @@ def test_blocked_creation_and_queued_trade_all_types(tmp_path, kind, blocked):
     assert service.set_signature(trade_id=trade.trade_id, user_id=1, signed=True, caps={}).status == "signed"
     assert service.set_signature(trade_id=trade.trade_id, user_id=2, signed=True, caps={}).status == "success"
     state = db.snapshot()
-    assert state["countries"]["A"]["resources"]["money"] == 15
-    assert state["countries"]["B"]["resources"]["money"] == 5
+    assert state["countries"]["A"]["resources"]["money"] == (20 if white_peace else 15)
+    assert state["countries"]["B"]["resources"]["money"] == (0 if white_peace else 5)
     assert trade.trade_id not in state["trades"]
     assert len(state["settings"]["pending_trade_broadcasts"]) == (kind == "standard")
     if kind == "peace":

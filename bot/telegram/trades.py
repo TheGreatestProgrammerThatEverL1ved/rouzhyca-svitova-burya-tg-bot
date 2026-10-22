@@ -38,7 +38,7 @@ from ..utils import (
     trade_from_record,
 )
 from ..domain.ownership import player_countries, player_controls_country, is_registered_player
-from ..domain.trades import participating_signature_sides
+from ..domain.trades import participating_signature_sides, valid_trade_offers
 from ..domain.country_flags import trade_access
 from ..domain.resources import regular_balance
 from .common import get_translator as _get_translator
@@ -436,7 +436,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
 def _trade_send_enabled(draft: Optional[Dict]) -> bool:
     if not draft or not draft.get("target"):
         return False
-    return bool(draft.get("offer_from")) or bool(draft.get("offer_to"))
+    return valid_trade_offers(draft.get("offer_from"), draft.get("offer_to"), draft.get("type", "silent"))
 
 
 def _trade_draft_description(
@@ -563,14 +563,12 @@ async def finalize_trade(
     try:
         if draft.get("actor") != user_id:
             raise ValueError("invalid_actor")
-        offer_from = {k: int(v) for k, v in draft.get("offer_from", {}).items() if int(v) > 0}
-        offer_to = {k: int(v) for k, v in draft.get("offer_to", {}).items() if int(v) > 0}
         trade = TradeService(db).create(
             from_country=origin_country,
             to_country=target_country,
-            offer_from=offer_from,
-            offer_to=offer_to,
-            trade_type=(draft.get("type") or "silent").lower(),
+            offer_from=draft["offer_from"],
+            offer_to=draft["offer_to"],
+            trade_type=draft.get("type", "silent"),
             timeout_seconds=config.trade_timeout_seconds,
             actor_user_id=user_id,
         )

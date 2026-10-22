@@ -191,7 +191,7 @@ use Unix seconds. Base resource amounts and formal effect values are integers.
 | Collections / fields | Persisted responsibility |
 | --- | --- |
 | `countries`, `players` | Country records and canonical multi-country ownership, with consistent reverse player index |
-| `trades`, `trade_history`, `completed_trades`, `completed_trade_coverage` | Pending offers, display history, authoritative committed transfers and legacy coverage/cutover |
+| `trades`, `trade_history`, `completed_trades`, `completed_trade_coverage` | Pending offers, display history, authoritative committed trades/zero-resource peace and legacy coverage/cutover |
 | `deal_purchases` | Country → move string → Deal ID → purchased quantity |
 | `global_variables`, `world_war` | Numeric globals including tension/move; separate top-level World War 0/1 |
 | `resource_caps`, `wt_thresholds`, `wt_threshold_receipts` | Global caps and configured once-only WT consequences/receipts |
@@ -374,6 +374,19 @@ including requested/applied deltas and pool. Completed trades count authoritativ
 commits, not notifications. Normalization/import/recovery produces no artificial
 gameplay gains; incomplete historical ledgers use explicit coverage and cutovers,
 not invented retroactive facts. Preserve those markers during export/reload.
+
+A G6a white peace uses the existing `trades` and `completed_trades` formats:
+`trade_type: "peace"`, `offer_from: {}`, `offer_to: {}`. Explicit object offers are
+required when reading Peace; missing, list or null offers cannot become empty
+agreements. Identity-only legacy non-Peace reads retain their defaults but still cannot
+complete an empty exchange; non-object offers are rejected for every type.
+Valid committed entries retain the trade ID, both countries, move/time, provenance
+and completion sequence across reload. They count in peace/counterparty predicates
+and provide one ordinary `trade_completed` source. Legacy migration still accepts
+only proven nonempty Standard trades; it does not turn old empty records into
+committed peace. No migration/schema or terminal-action storage is introduced.
+Empty completion changes no balances or exchange-related caps/facts. Configured
+Trigger effects remain separate sources with their existing accounting behavior.
 
 ## Representative authoring formats
 

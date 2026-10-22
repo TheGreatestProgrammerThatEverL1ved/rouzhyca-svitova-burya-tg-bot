@@ -230,6 +230,10 @@ def enforce_caps(
 
 
 def trade_from_record(record: Dict) -> Trade:
+    # Identity-only legacy reads stay empty/invalid; an actual offer needs both objects.
+    if record.get("trade_type") == "peace" or any(key in record for key in ("offer_from", "offer_to")):
+        if any(not isinstance(record.get(key), dict) for key in ("offer_from", "offer_to")):
+            raise ValueError("invalid_offers")
     broadcasted_at = record.get("broadcasted_at")
     if broadcasted_at is not None:
         try:

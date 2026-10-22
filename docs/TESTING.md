@@ -535,3 +535,80 @@ The full suite is therefore reported as failing, separately from the passing G5
 behavior and G4b/deferred regressions. No live Telegram, production database,
 Heroku, R2 or deployment validation was performed. Stop after G5 for independent
 review; G6 and new Admin diagnostics remain outside this change.
+
+## Zero-resource white peace (G6a)
+
+`test_trade_creation.py` checks exact Peace versus empty Standard/Silent at UI,
+service and domain boundaries, one-sided/paid offers, malformed/missing mappings,
+amounts, country/actor/timeout rejection, EN/UK “Nothing offered” drafts, existing
+Send/sign/retract callbacks, unsent cancellation, private recipients, reload and
+no-war completion. `test_domain_rules.py` checks pure zero-transfer state safety.
+`test_trade_multi_country.py` extends existing tests with white peace for full and
+dual-country electorates, revoked ownership, invalid legacy electorates, concurrent
+final signatures/retraction/expiry, duplicate callbacks, rollback and war metadata.
+`test_trade_access.py` retains pending signatures while access is blocked and
+requires restoration before completing.
+
+`test_completed_trades.py` checks exact committed entries/sequence, reload/counts
+and peace/counterparty predicates; malformed/legacy/uncommitted empty records stay
+invalid. Transfer/cap spies and deliberately over-cap balances prove white peace
+never touches exchange accounting, regular/exempt pools or unrelated base/extra
+balances, while nonempty peace retains cap enforcement. `test_trigger_counters.py`
+checks one ordinary completion source/counter occurrence, configured capped reward
+under the existing country opt-in policy, skipped/failed effects, save rollback,
+reload and duplicate-source rejection. White peace itself adds no resource reward or resource-change fact.
+
+`test_showcase_trades.py` extends EN/UK routed war-ending/notification tests with
+white peace, retaining unrelated wars/World War state and exact audiences.
+`test_private_chat_boundary.py` sends/signs white peace through the composed
+private dispatcher in Normal/Testing/Showcase, rejects shared-chat/unauthorized
+callbacks and preserves inactive files. `test_trade_startup.py` restores original
+white-peace deadlines, expires once with EN/UK notifications and isolates all three
+database generations. Minimal mode-timer fixtures now carry explicit empty Peace
+offer objects; missing/non-object offers have dedicated rejection tests.
+`test_utils.py` and `test_cap_exempt_units.py` preserve identity-only non-Peace parsing
+and resource-only domain callers; neither can qualify as empty peace.
+The Core manifest adds white-peace concurrency, configured Trigger rollback and
+routed three-mode isolation; the existing creation/ledger modules remain Core.
+
+Run the focused gate and then the complete gates:
+
+```bash
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_trade_creation.py tests/test_domain_rules.py tests/test_application_services.py tests/test_trade_multi_country.py tests/test_completed_trades.py tests/test_trade_access.py tests/test_war_occurrences.py tests/test_trigger_sources.py tests/test_trigger_counters.py tests/test_triggers.py tests/test_trade_startup.py tests/test_trade_notifications.py tests/test_trade_logging.py tests/test_showcase_trades.py tests/test_private_chat_boundary.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_utils.py tests/test_cap_exempt_units.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+All checks use temporary databases, `remote_mirror=None` or fake mirrors and fake
+Telegram transports. The known pre-existing callback-expression inventory mismatch
+(390 actual versus 385 expected) remains a separate full-suite failure; neither
+its snapshot nor its assertion is changed. Q6 Option B is approved, but terminal
+Reject/Withdraw and terminal-action persistence/buttons belong to the next
+separately authorized G6b. Stop after G6a review; PG-01 remains partial.
+
+Final G6a validation on 2026-10-22 uses the exact commands above. The focused gate
+covers 23 modules; no assertion or callback inventory snapshot was weakened.
+
+| Gate | Result |
+| --- | --- |
+| Focused trade/integration gate | **629 passed**, 21.59 s |
+| Full Core | **1,497 passed**, 29.72 s |
+| Full hermetic suite | **3,844 passed, 1 failed**, 93.01 s |
+| Test-mode classification | **PASS**: 1,497 Core + 2,348 Edge = 3,845; no overlap or stale entries |
+| Documentation | **PASS**: 27 Markdown files, 264 internal links/anchors, 154 source references |
+| `git diff --check` and `git diff --cached --check` | **PASS** |
+
+All **390 callback expressions** are identical to starting HEAD `4254898`, with
+sorted-expression SHA256
+`30bfe3d0256fa20630819582a5c5413536bb33aed91c10c307de774e00e95e1a`.
+G6a changes no callback identifiers, signature buttons, trade statuses, schema,
+campaign definitions or campaign datasets. Normal/Testing/Showcase checks use
+isolated temporary files; no live Telegram, database, Heroku, R2 or deployment
+validation is performed.
+
+The full suite remains failing solely on the pre-existing callback inventory
+check described above (390 actual versus 385 expected). Its snapshot and assertion
+are unchanged; all executed G6a and existing behavioral regressions pass.

@@ -372,3 +372,57 @@ async def test_private_backup_delivery_failure_aborts_deletion(routed):
     assert _stored(env) == before
     assert env.manager.generation == generation
     assert "not deleted" in env.transport["edit_message_text"].await_args.kwargs["text"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("mode", MODES)
+async def test_white_peace_private_route_and_database_isolation(routed, language, mode):
+    from bot.domain.event_facts import source_refs
+    from bot.telegram.trades import ensure_trade_draft
+
+    env, app, manager = routed, routed.app, routed.manager
+    if manager.mode != mode:
+        manager.switch(app, mode=mode, actor_user_id=200)
+    db = manager.active
+    for actor in (11, 100):
+        db.set_player_language(actor, language)
+    db.create_country("Peer", {"name": "Peer", "resources": {"money": 77}})
+    db.add_player_country(100, "Peer")
+    context = CallbackContext(app, user_id=11)
+    manager.refresh_session(context)
+    draft = ensure_trade_draft(context, 11, "Sentinel")
+    draft.update(target="Peer", type="peace")
+    before = _stored(env)
+    for chat_type in SHARED_TYPES:
+        _reset_transport(env)
+        await app.process_update(_update(app, actor=11, chat_type=chat_type, callback="trade:send"))
+        _assert_silent(env)
+        assert _stored(env) == before and context.user_data["trade_draft"] == draft
+    await app.process_update(_update(app, actor=11, callback="trade:send"))
+    record, = db.snapshot()["trades"].values()
+    trade_id = record["trade_id"]
+    assert record["trade_type"] == "peace" and record["offer_from"] == record["offer_to"] == {}
+    assert record["signatures"] == {"Sentinel": {"11": False}, "Peer": {"100": False}}
+    assert {call.kwargs["chat_id"] for call in env.transport["send_message"].await_args_list} == {11, 100}
+    sent = _stored(env)
+    for callback in (f"trade:sign:{trade_id}", f"trade:revoke:{trade_id}"):
+        _reset_transport(env)
+        await app.process_update(_update(app, actor=100, chat_type="supergroup", callback=callback))
+        _assert_silent(env)
+        assert _stored(env) == sent
+    # A privileged non-controller has no signature authority.
+    await app.process_update(_update(app, actor=200, callback=f"trade:sign:{trade_id}"))
+    assert _stored(env) == sent
+    for actor in (11, 100):
+        await app.process_update(_update(app, actor=actor, callback=f"trade:sign:{trade_id}"))
+    state = db.snapshot()
+    assert not state["trades"] and list(state["completed_trades"]) == [trade_id]
+    assert state["countries"] == before[mode][0]["countries"]
+    assert state["event_facts"] == before[mode][0]["event_facts"]
+    assert len(list(source_refs(state, kind="trade_completed"))) == 1
+    assert Database(path=db.path, remote_mirror=None).snapshot() == state
+    after = _stored(env)
+    for other in MODES:
+        if other != mode:
+            assert after[other] == before[other]

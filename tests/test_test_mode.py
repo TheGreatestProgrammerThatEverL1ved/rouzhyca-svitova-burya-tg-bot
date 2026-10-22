@@ -487,6 +487,7 @@ def test_trade_timers_are_replaced_and_bound_to_active_generation(tmp_path):
     # A colliding ID must acquire the Testing generation, never retain the Normal timer.
     manager.testing.commit(lambda state: state["trades"].update({"same-id": {
         "trade_id": "same-id", "from_country": "A", "to_country": "B", "expires_at": 0,
+        "offer_from": {}, "offer_to": {}, "trade_type": "peace",
     }}))
     trades.reschedule_trade_timeouts(context)
     old_job.schedule_removal.assert_called_once()

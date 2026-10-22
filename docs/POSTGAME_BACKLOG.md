@@ -1,6 +1,6 @@
 # Current bot backlog — post-game triage (2026-10-19)
 
-**Status: AUDITED; G4b IMPLEMENTED ON BRANCH, INDEPENDENT REVIEW PENDING.** Other items retain their separate authorization gates. See the [2026-10-20 implementation plan](POSTGAME_IMPLEMENTATION_PLAN.md) for current-main status, reproductions, closed subparts, priorities and bounded phases. This is the consolidated active task inventory for the generic bot after the successful 1910 game. It replaces the assumption that the remaining job is an exhaustive audit of `features-for-1910`. No item authorizes implementation, branch merge, deployment, production data edits, or raw-data upload. See the [sanitized game evidence](POSTGAME_EVIDENCE.md).
+**Status: G6a IMPLEMENTED ON BRANCH; INDEPENDENT REVIEW PENDING. PG-01 REMAINS PARTIAL UNTIL G6b.** Other items retain their separate authorization gates. See the [2026-10-20 implementation plan](POSTGAME_IMPLEMENTATION_PLAN.md) for current-main status, reproductions, closed subparts, priorities and bounded phases. This is the consolidated active task inventory for the generic bot after the successful 1910 game. It replaces the assumption that the remaining job is an exhaustive audit of `features-for-1910`. No item authorizes implementation, branch merge, deployment, production data edits, or raw-data upload. See the [sanitized game evidence](POSTGAME_EVIDENCE.md).
 
 ## Operating priorities and definitions
 
@@ -12,10 +12,11 @@
 
 ## A. Post-game reports — active highest priority
 
-### PG-01 — Zero-resource white peace (P1; confirmed-in-code)
-**Report:** Peace trade cannot be sent when both sides offer zero resources; allow a pure white peace.  
-**Evidence:** Three gates reject empty offers: `bot/telegram/trades.py::_trade_send_enabled`, `bot/application/trades.py::TradeService.create`, and `bot/domain/trades.py::validate_trade`. Current paid peace permits no active war; war closure then does nothing. Existing lifecycle supports signature retraction and draft cancellation; terminal decline/withdrawal of a sent offer is not implemented and needs clarification before claiming the full acceptance below.
-**Acceptance:** An empty `peace` offer may be drafted, sent, signed/declined, expired/cancelled and completed by the existing eligible parties under existing trade-access, signatures and active-war rules. Completion transfers **zero** resources; if a corresponding active war exists, the existing peace war-ending behavior occurs atomically once. Empty `standard`/`silent` trades remain invalid. Confirm any no-active-war policy from current behavior before changing it. Test EN/UK, both empty dictionaries, reload and replay safety, stale callbacks and no extraneous event facts.
+### PG-01 — Zero-resource white peace (P1; partial: G6a implemented, G6b pending)
+**Report:** Peace trade could not be sent when both sides offered zero resources; allow a pure white peace.
+**G6a implemented:** Explicit `{}`/`{}` offers are accepted only for exact `peace` by draft Send, `TradeService.create`, `domain.trades.validate_trade` and committed-ledger validation. Missing/malformed offers and empty Standard/Silent remain invalid. Existing controller electorate, current ownership/trade-access checks, signatures/retraction, unsent draft cancellation, expiry/restart, notifications and atomic completion remain. An active war ends once with `peace_deal` and trade metadata; no-active-war completion still succeeds without a fabricated ending. No exchange, resource-change facts or exchange cap enforcement occurs. One committed ledger entry and ordinary `trade_completed` source preserve history/count/filter/Trigger behavior; configured Trigger effects keep their existing accounting/caps. Legacy provenance stays conservative.
+**Q6 Option B approved:** One authorized receiving-country controller may terminally **Reject** a sent peace offer; one authorized proposing-country controller may terminally **Withdraw** it. The first committed terminal action wins against signatures, rejection, withdrawal or expiry.
+**Remaining G6b:** Implement/review those terminal actions in the next separately authorized phase, including callbacks, durable identity/status and races. G6a adds none of them and does **not** close PG-01. See [G6a validation](TESTING.md#zero-resource-white-peace-g6a) and the [implementation plan](POSTGAME_IMPLEMENTATION_PLAN.md#g6a--white-peace-p1-implemented).
 
 ### PG-02 — Explain World Tension threshold effects (P1; supported-by-snapshot)
 **Report:** Players lost money and other resources at WT thresholds without knowing why.  

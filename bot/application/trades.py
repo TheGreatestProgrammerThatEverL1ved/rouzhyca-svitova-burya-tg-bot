@@ -11,8 +11,8 @@ from ..domain.country_flags import trade_access
 from ..domain.completed_trades import TRADE_TYPES, completion
 from ..domain.economy import enforce_caps
 from ..domain.ownership import player_controls_country
-from ..domain.resources import regular_balance, is_reserved_pool_name
-from ..domain.trades import apply_trade, participating_signature_sides, validate_trade
+from ..domain.resources import regular_balance
+from ..domain.trades import apply_trade, participating_signature_sides, valid_trade_offers, validate_trade
 from ..domain.wars import end_war
 from ..models import Trade
 from ..utils import trade_from_record, trade_to_record
@@ -57,12 +57,9 @@ class TradeService:
                 raise ValueError("invalid_countries")
             if not all(trade_access(countries[name]) for name in (from_country, to_country)):
                 raise ValueError("trade_blocked")
-            if trade_type not in {"silent", "standard", "peace"} or timeout_seconds <= 0:
+            if not isinstance(trade_type, str) or trade_type not in TRADE_TYPES or timeout_seconds <= 0:
                 raise ValueError("invalid_trade")
-            if not (offer_from or offer_to) or any(
-                not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0
-                for amount in (*offer_from.values(), *offer_to.values())
-            ) or any(is_reserved_pool_name(resource) for resource in (*offer_from, *offer_to)):
+            if not valid_trade_offers(offer_from, offer_to, trade_type):
                 raise ValueError("invalid_offers")
             signatures = {
                 country: {
@@ -221,10 +218,12 @@ class TradeService:
             raise ValueError("trade completion ID already recorded")
         resources = set(trade.offer_from) | set(trade.offer_to)
         before = _balances(state, trade, resources)
-        apply_trade(state, trade)
-        effective = resolve_all_effective_modifiers(state)
-        for country_name in (trade.from_country, trade.to_country):
-            enforce_caps(state["countries"][country_name], caps, effective.get(country_name, {}))
+        # A white peace must not clamp unrelated balances; Trigger effects own their caps.
+        if resources:
+            apply_trade(state, trade)
+            effective = resolve_all_effective_modifiers(state)
+            for country_name in (trade.from_country, trade.to_country):
+                enforce_caps(state["countries"][country_name], caps, effective.get(country_name, {}))
         after = _balances(state, trade, resources)
         for country_name in (trade.from_country, trade.to_country):
             for resource in sorted(resources):

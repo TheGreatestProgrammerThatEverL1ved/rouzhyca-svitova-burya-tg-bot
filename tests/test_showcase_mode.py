@@ -353,6 +353,7 @@ async def test_showcase_switch_serializes_inflight_move_and_rebinds_timers(tmp_p
     context.job_queue.jobs.return_value = (old_job,)
     manager.active.commit(lambda state: state["trades"].update({"same-id": {
         "trade_id": "same-id", "from_country": "A", "to_country": "B", "expires_at": 0,
+        "offer_from": {}, "offer_to": {}, "trade_type": "peace",
     }}))
     trades.reschedule_trade_timeouts(context)
     old_job.schedule_removal.assert_called_once()

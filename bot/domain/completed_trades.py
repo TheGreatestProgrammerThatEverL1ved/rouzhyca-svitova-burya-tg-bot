@@ -1,4 +1,4 @@
-"""Committed resource-trade facts and conservative legacy standard-trade cutover."""
+"""Committed trade agreements and conservative legacy standard-trade cutover."""
 from __future__ import annotations
 
 import math
@@ -41,7 +41,9 @@ def valid_completion(entry: Any) -> bool:
         return False
     if not _valid_offer(entry.get("offer_from")) or not _valid_offer(entry.get("offer_to")):
         return False
-    if not (entry["offer_from"] or entry["offer_to"]):
+    if not (entry["offer_from"] or entry["offer_to"]) and not (
+        trade_type == "peace" and entry.get("provenance") == "committed"
+    ):
         return False
     if entry.get("provenance") == "committed":
         return (type(entry.get("completed_move")) is int and entry["completed_move"] >= 1

@@ -1,7 +1,12 @@
 # Postgame implementation plan
 
-G5 / PG-09 implements the separately approved **Q3 Option A** on **2026-10-21**.
-See [TESTING](TESTING.md#private-decision-failure-feedback-g5) for validation and the known pre-existing inventory failure. Stop after G5 for independent review; do not start G6, merge or deploy.
+G6a / PG-01 implements zero-resource Peace on **2026-10-22**, separately authorized
+on `post-2026-1910-refinement` from `4254898`. See
+[TESTING](TESTING.md#zero-resource-white-peace-g6a) for validation and the known
+pre-existing callback inventory failure. **Stop after G6a for independent review.**
+Q6 Option B is approved; **G6b Reject/Withdraw is next but still requires separate
+authorization**. PG-01 remains partial. No merge, deployment or live data changes.
+G5 / PG-09 previously implemented Q3 Option A on 2026-10-21.
 
 Audit date: **2026-10-20**. G4b implementation updated **2026-10-21** under the
 separately authorized financial-debt task; see the
@@ -85,7 +90,7 @@ coverage that has already passed.
 
 | Item / revised priority | Assessment and exact evidence | Remaining scope / dependency |
 | --- | --- | --- |
-| **PG-01 / P1** | **confirmed-missing** white peace. Three gates: `bot/telegram/trades.py:436` (`_trade_send_enabled`), `bot/application/trades.py:62` (`create`), **`bot/domain/trades.py:35` (`validate_trade`)**. Signatures/execution/ledger/war closure already exist at `bot/application/trades.py:94`, `:200`, `:270`. `tests/test_trade_multi_country.py:403` covers paid peace and repeated wars; `tests/test_trade_startup.py:163` covers expiry. Synthetic empty peace fails both service and domain. Sent-offer terminal decline/cancel is also absent: `bot/telegram/trades.py:404` cancels only a draft; `:419` and `bot/keyboards.py:235` offer sign/revoke. | G6: allow empty **peace** through all gates; preserve nonempty standard/silent and current no-active-war behavior (allowed; war closure is a no-op). Review caps/Trigger effects during zero-transfer completion. Q6 must resolve the backlog's explicit declined/cancelled lifecycle acceptance; do not silently substitute draft cancel/signature retraction for terminal sent-offer actions. |
+| **PG-01 / P1 — partial, G6a implemented** | Explicit empty `peace` passes UI Send, service, domain and committed-ledger validation; malformed mappings and empty Standard/Silent fail. Existing signing/expiry/war ending, history/counts and completion Triggers are shared. Empty completion skips transfer and exchange caps/facts. No active war remains valid. | Independent G6a review; then separately authorized G6b under approved Q6 Option B: receiving controller Reject / proposing controller Withdraw, first committed terminal action wins. No new terminal callbacks/status/persistence in G6a; PG-01 stays open. |
 | **PG-02 / P1** | **partial**: consequences, once-only receipts and applied facts exist in `bot/domain/wt_rules.py:89`, `bot/domain/event_facts.py:104`; automatic crossings run through `bot/database.py:274`. `bot/telegram/admin_wt_rules.py:44` shows operator receipts, not private applied-delta notices. `bot/telegram/admin_moves.py:164` broadcasts Decisions/wars, not WT receipts. `tests/test_wt_rules.py:219` protects one-time concurrent crossings. | G9 then G10: private messages need durable delivery bookkeeping, actual applied deltas and live WT surcharge explanation. Receipts prevent reapplying consequences, **not** duplicate messaging. No notification backfill from historical receipts on load. |
 | **PG-03 / P1** | **partial**: `bot/presentation.py:114` renders resources, regular/exempt balances, disabled resources and effective multiplier values, but no cap section. Cap merge/calculation already live in `bot/domain/economy.py:103`, `:129`; admin editing in `bot/application/resource_caps.py:15`, `:34`. `tests/test_country_resource_caps.py:100`, `:126`, `:141`, `:345` cover bound inheritance, removal, reload and pools. | G7: dynamic player cap explanation reuses existing semantics; UX-07's cap portion is the same work. Clearing an override restores defaults; it does not remove a global bound. No expiry, political condition or player override is implied. |
 | **PG-04 / P0 for enforcement; P1 for explanation** | **partial**, with an additional reproduced enforcement gap. `bot/telegram/country.py:437` omits disabled/unpriced buildings but **does not test funds or cap headroom** before adding a buy button. Service live checks are at `bot/application/countries.py:108`, `:131`, `:134`; cap validation is conditional on nonempty country overrides. `tests/test_country_resource_caps.py:321` covers country-bound rejection, not global-only building bounds. | G1 fixes the global-only purchase path; G8 explains current price, restrictions and affordability after G7. Preserve live authorization and reject the whole capped purchase with no debit/facts. A visible button currently does not mean the purchase is allowed. |
@@ -93,7 +98,7 @@ coverage that has already passed.
 | **PG-06 / P1, early security work** | **partial**: formatting/context/suppression already exist at `bot/telegram/error_alerts.py:33`, `:47`, `:120`; `:155` retains the **head** of long alerts. Raw callback data, whole keyboard and exception strings lack redaction (`:99`, `:113`, `:153`); full update is also logged (`:134`). `tests/test_main_helpers.py:81`, `:92`, `:108`, `:156` cover existing formatting/suppression/context and benign-error suppression, not safe tail retention. | G2: retain bounded app frames and exception tail with explicit sanitization; preserve full stack structure in controlled logs without secrets. Use `context.error` explicitly when logging so behavior also works outside an active `except`. Bound context before adding traceback. |
 | **PG-07 / P1; incident cause unverified** | **unverified** timeout cause/frequency; **confirmed-missing** concise transport classification in `bot/telegram/error_alerts.py:129` (only benign `BadRequest` gets special handling). Existing bounded transport retries at `bot/telegram/common.py:660` must be preserved. `tests/test_main_helpers.py` covers error helpers; `tests/test_action_delivery.py` covers delivery failures. Supplied gameplay excerpt has no exceptions. | G2 classifies known Telegram transport exceptions; G3 measures handler/queue/CPU/persistence/network latency before any optimization. Built-in/compute/deadline errors must not all be reclassified as harmless transport failures. Failed business operations remain visible. |
 | **PG-08 / P0 investigation** | **unverified historical exploit**; known-price free purchase **not reproduced**. Service recalculates cost and performs debit/credit/facts in one commit (`bot/application/countries.py:94–160`; `bot/database.py:257`). Paid, race, replay and stale-price probes are detailed below. **Confirmed configurable zero-cost paths** exist (`bot/domain/economy.py:34`, `bot/config.py:45`, `:69`, `bot/domain/campaign_modifiers.py:176`). Existing live-price protection: `tests/test_campaign_modifiers.py:537`, `:638`, `tests/test_wt_rules.py:177`, `:193`; ownership race: `tests/test_admin_multi_country_assignment.py:277`. | G3 can correlate new sanitized incident evidence; G3b hardening needs Q1 about intentional free construction. Do not label the Greece report false, fixed, or a confirmed player exploit. No evidence permits a country-specific patch or refund. |
-| **PG-09 / P1 — implemented G5** | `MoveResult.decision_failures` holds typed private outcomes independently of historical public `failed_decisions`. Selection alerts distinguish requirements/resources/configuration. The Telegram adapter sends localized post-commit feedback to current registered controllers, checking canonical ownership and active DB identity before delivery. S0, strict nonfinancial settlement and pending deferred responses remain distinct. | Q3 Option A approved and implemented. Exact EN/UK public-message/recipient snapshots from `da1a5f3` cover success, local/foreign/payment/branch/approval/target/scheduling failure, unselected countries and pending Resolutions. See TESTING for full validation and transport limitations. Independent review is next; G6 remains unauthorized. |
+| **PG-09 / P1 — implemented G5** | `MoveResult.decision_failures` holds typed private outcomes independently of historical public `failed_decisions`. Selection alerts distinguish requirements/resources/configuration. The Telegram adapter sends localized post-commit feedback to current registered controllers, checking canonical ownership and active DB identity before delivery. S0, strict nonfinancial settlement and pending deferred responses remain distinct. | Q3 Option A approved and implemented. Exact EN/UK public-message/recipient snapshots from `da1a5f3` cover success, local/foreign/payment/branch/approval/target/scheduling failure, unselected countries and pending Resolutions. See TESTING for full validation and transport limitations. G5 review is separate; G6a was subsequently authorized, while G6b remains pending. |
 | **PG-10 / P0 correctness — implemented G4b** | `bot/domain/moves.py` plans all ordinary prerequisites from S0 after repair, then settles in existing order. Explicit `bot/domain/effect_policy.py` authorizes only immediate Decision money debt, including selection/status and branch preview. `tests/test_frozen_decision_debt.py` covers the approved matrix, signed facts, downstream strictness and transaction/persistence boundaries. | Independent review required before any further phase. Existing WT/true-clamp/mandatory floors and financial caps/reconciliation are deliberately unchanged compatibility limits; nonfinancial contention retains atomic non-consumption. G5 feedback is implemented separately; possible future Admin diagnostic alerts remain unimplemented. See the [implemented contract](POSTGAME_G4A_DEBT_DESIGN.md). |
 
 ## Item-by-item assessment: older UX and engineering backlog
@@ -300,7 +305,7 @@ Known pre-send rate limiting can be handled separately without replaying effects
 | **Q3: Decision failure audience — approved Option A, implemented G5** | Safe actionable feedback goes privately to affected countries' current registered controllers. Historical public summaries retain exact content, ordering and recipients, including generic foreign/payment failure wording and local silence. | G5 validated with private delivery/privacy and pre-G5 public snapshots; independent review remains. No persistent notification machinery or new Admin alerts. |
 | **Q4: ambiguous notification delivery** | Choose at-most-once attempts with inspectable unknowns (recommended for no duplicates) versus retry with possible duplicates; approve prospective cutover and no historical backfill. | G9–G11. |
 | **Q5: historical issue housekeeping** | Whether to mark #222/#223 superseded or close them; approve exact edits separately. | Issue mutations only; local G20 documentation need not wait. |
-| **Q6: sent peace decline/cancel** | The acceptance explicitly names decline/cancel, but current code has only signature revoke and draft cancellation. Confirm whether those existing actions satisfy the intended lifecycle or whether a sent offer must be terminally declined/withdrawn. If terminal actions are wanted, specify eligible actor(s), multi-controller consent and signature-race behavior in a separate bounded G6b. Retain this acceptance as unresolved until answered. | Full PG-01 closure; the zero-offer fix can be independently reviewed. |
+| **Q6: sent peace Reject/Withdraw — approved Option B** | One authorized receiving-country controller may terminally Reject a sent peace offer; one authorized proposing-country controller may terminally Withdraw it. The first committed terminal action wins against competing signatures, rejection, withdrawal and expiry. Existing signature retraction and unsent draft cancellation remain G6a behavior. | G6b is the next separately authorized phase after independent G6a review; no terminal actions in G6a. Full PG-01 closure awaits G6b implementation/review. |
 
 The original Greece callback/application exception evidence and actual timeout
 logs are **missing evidence**, not a product preference. G3 can progress with
@@ -423,12 +428,17 @@ Deduplication is within one country/move delivery operation, including multiple
 controllers/countries. Transport timeouts or process crashes still prevent an
 exactly-once guarantee. No persistent records, worker, retry/startup replay or new
 Admin notification exists. **Possible future Admin-only diagnostics for unusual
-nonfinancial conflicts remain a separate improvement.** Stop after G5; G6 and
-later phases retain separate authorization and review gates.
+nonfinancial conflicts remain a separate improvement.** G5 stopped for independent
+review; G6a was subsequently separately authorized. G6b and later phases retain
+separate authorization and review gates.
 
-### G6 — White peace (P1, code; independent of Decision policy)
+### G6a — White peace (P1, implemented)
 
-`/goal`: Admit `{}`/`{}` only for `peace` in UI, create and domain validation.
+Implemented: admit explicit `{}`/`{}` only for exact `peace` in UI, creation,
+domain and committed-ledger validation. Reject missing Peace offers and non-object
+offers on read; identity-only legacy non-Peace reads and resource-only domain callers
+retain their non-completable empty defaults. Legacy provenance and standard-only
+migration remain conservative.
 Preserve current active-war and no-active-war completion, electorate and trade
 access. Keep transfer loops empty and skip exchange-related cap enforcement when
 no resources are exchanged, so an empty offer cannot shave unrelated balances.
@@ -442,14 +452,17 @@ once with its own source; no unrequested new reward. Standard/silent empty offer
 still fail. Extend trade creation/domain/multi-country/startup/notification tests;
 run Core. Risk: widening all empty trades or losing completion-source semantics.
 
-**G6b (only if Q6 requires new terminal actions):** Add the approved terminal
-decline/withdraw workflow for sent peace offers, with live party authorization,
+**G6b — next separately authorized phase, pending (Q6 Option B approved):**
+Add terminal Reject by one authorized receiving-country controller and Withdraw
+by one authorized proposing-country controller. The first committed terminal
+action wins against signatures/rejection/withdrawal/expiry. Require live party authorization,
 durable terminal identity and localized notification updates. Acceptance: decline/
 cancel races with final signature and expiry, multi-controller/dual-country actor,
 restart/replay, no completed-trade or war-ended fact on rejection, atomic failure,
 stale callback and mode isolation. Run trade/ownership/startup/delivery tests and
 Core. Risk: one actor terminating an offer without the approved party authority.
-PG-01 is not fully accepted merely because the G6 zero-offer path passes.
+PG-01 is not fully accepted merely because the G6a zero-offer path passes.
+Stop for independent G6a review; do not begin G6b or later phases.
 
 ### G7 — Player effective limits (P1, code; PG-03 + cap part of UX-07)
 

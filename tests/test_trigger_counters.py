@@ -418,3 +418,65 @@ def test_construction_type_and_country_filter_keeps_remainder_across_moves_and_r
     assert all(o['status'] == 'applied' for o in occurrences(db, definition))
     accepted = db.snapshot()
     assert Database(path=db.path, remote_mirror=None).snapshot() == accepted
+
+
+@pytest.mark.parametrize("outcome", ["applied", "skipped", "failed"])
+def test_white_peace_completion_trigger_is_atomic_capped_and_never_replayed(tmp_path, monkeypatch, outcome):
+    from bot.domain.event_facts import source_refs
+    from test_trade_multi_country import _database
+
+    db = _database(tmp_path)
+    db.add_admin(10)
+    db.set_resource_cap("money", {"max": 25})
+    db.commit(lambda state: state["countries"]["A"].update(resource_caps={"money": {"max": 25}}))
+    definition = counter(db, {"kind": "completed_trade_count", "country": "A",
+                              "types": ["peace"], "counterparty": "B",
+                              "threshold": 1, "repeat": "each_threshold"}, value=10)
+    if outcome != "applied":
+        updates = ({"conditions": ["money > 100"]} if outcome == "skipped" else
+                   {"action": {"kind": "effects", "effects": [
+                       {"type": "add_resource", "target": "acting", "resource": "money", "value": -100}]}})
+        definition = TriggerService(db).save(actor_user_id=10,
+            candidate={**definition, **updates}, expected_revision=1).definition
+    war = db.start_war("A", "B")
+    service = TradeService(db, clock=lambda: 12.5)
+    trade = service.create(actor_user_id=1, from_country="A", to_country="B",
+                           offer_from={}, offer_to={}, trade_type="peace", timeout_seconds=30)
+    for actor in (1, 2):
+        assert service.set_signature(trade_id=trade.trade_id, user_id=actor, signed=True, caps={}).status == "signed"
+    before, before_bytes = db.snapshot(), db.path.read_bytes()
+    with monkeypatch.context() as failing:
+        def fail(_state):
+            raise OSError("save failed")
+        failing.setattr(db._store, "save", fail)
+        with pytest.raises(OSError, match="save failed"):
+            service.set_signature(trade_id=trade.trade_id, user_id=3, signed=True, caps={})
+    assert db.snapshot() == before and db.path.read_bytes() == before_bytes
+    result = service.set_signature(trade_id=trade.trade_id, user_id=3, signed=True, caps={})
+    assert result.status == "success" and result.execution.war_ended["id"] == war["id"]
+    state = db.snapshot()
+    assert len(state["completed_trades"]) == 1
+    assert [ref["id"] for ref in source_refs(state, kind="trade_completed")] == [f"completed_trade:{trade.trade_id}"]
+    assert len(list(source_refs(state, kind="war_ended"))) == 1
+    occurrence, = occurrences(db, definition)
+    assert occurrence["status"] == outcome
+    assert state["trigger_counter_progress"][definition["id"]]["total"] == 1
+    assert state["countries"]["A"]["resources"]["money"] == (25 if outcome == "applied" else 20)
+    assert state["countries"]["B"] == before["countries"]["B"]
+    facts = list(state["event_facts"].values())
+    if outcome == "applied":
+        fact, = facts
+        assert fact["kind"] == "resource_changed" and fact["source"]["kind"] == "trigger_occurrence"
+        assert fact["payload"]["requested_delta"] == 10 and fact["payload"]["applied_delta"] == 5
+    else:
+        assert facts == []
+    db = Database(path=db.path, remote_mirror=None)
+    assert db.snapshot() == state
+    replay = TradeService(db, clock=lambda: 12.5)
+    assert replay.execute(trade, caps={}).status == "missing"
+    assert replay.set_signature(trade_id=trade.trade_id, user_id=3, signed=True, caps={}).status == "missing"
+    assert replay.expire(trade.trade_id) is None
+    db.commit(lambda current: current.setdefault("_trigger_source_refs", []).extend([
+        {"id": f"completed_trade:{trade.trade_id}", "kind": "trade_completed", "move": 1,
+         "trade_id": trade.trade_id, "trade_sequence": 1, "cause_id": trade.trade_id}] * 2))
+    assert db.snapshot() == state

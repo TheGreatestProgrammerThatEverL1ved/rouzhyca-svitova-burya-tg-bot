@@ -280,8 +280,9 @@ Cycle/dependency limits bound in-transaction source cascades.
 Counters persist progress/cursors and cutovers. Positive resource gain can watch
 requested or applied deltas, selected cause kinds and regular/aggregate/exempt
 pools; resource remainders reset per move. Construction counts only actual building
-purchases; Deals/grants/assignments/bootstrap do not count. Committed resource
-trades count once; drafts/signatures/broadcasts/political treaties do not.
+purchases; Deals/grants/assignments/bootstrap do not count. Committed trades,
+including zero-resource peace agreements, count once; drafts/signatures/broadcasts
+and human political treaties outside the trade workflow do not.
 
 Scheduled Effects use inclusive start/end and intervals anchored at start;
 country one/selected/all targets or global numeric effects. Conditional Modifiers
@@ -319,3 +320,30 @@ Decision-use history, committed trades, WT receipts and war metadata are typed
 sources, not inferred snapshot diffs. Load/recovery uses explicit coverage/cutover
 policy and never fabricates historical gameplay. Diagnostics suppress only their
 synthetic audit events and use isolated local storage. See [TESTING](TESTING.md).
+
+## Zero-resource peace through trades (G6a)
+
+`domain.trades.valid_trade_offers` shares the exact-type/explicit-mapping/positive
+quantity contract across draft Send, creation and active validation. Only explicit
+`peace` permits both mappings empty. Legacy resource-only domain callers still
+default to Silent. `utils.trade_from_record` requires explicit object offers for
+Peace and rejects non-object offers for every type. Identity-only legacy non-Peace reads
+retain their defaults and cannot complete as empty trades. The committed-ledger validator
+accepts empty peace only with valid committed provenance/move/time/sequence;
+legacy standard-only migration remains conservative.
+
+The final signature still enters `TradeService._execute_in_state` inside one
+`Database.commit`: electorate/live authority/access validation, optional exchange,
+war ending, ledger sequence, completion source and removal of the pending trade.
+With no exchange resources, transfer and exchange cap enforcement are skipped;
+no resource facts are emitted. Completion dispatch still runs configured Triggers
+with their existing validation, cap and rollback boundaries. Paid trades retain
+their regular/exempt accounting and cap behavior. No active war is required;
+`end_war` is a no-op when none exists. The original signing, retraction, unsent
+draft cancellation, expiry, notification and restart paths are shared.
+
+Q6 Option B is approved but belongs to pending G6b: one live receiving/proposing
+controller may respectively Reject/Withdraw a sent peace offer, with the first
+committed terminal action winning. No new terminal state, callback or persistence
+is implemented in G6a. See [the plan](POSTGAME_IMPLEMENTATION_PLAN.md#g6a--white-peace-p1-implemented)
+for the separate authorization/review gate.

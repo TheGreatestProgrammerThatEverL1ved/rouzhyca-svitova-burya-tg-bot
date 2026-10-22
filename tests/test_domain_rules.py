@@ -2,6 +2,8 @@ from copy import deepcopy
 import ast
 from pathlib import Path
 
+import pytest
+
 from bot.domain.state_changes import (
     apply_changes,
     condition_failures,
@@ -35,15 +37,20 @@ def test_purchase_and_deal_rules_are_pure():
     assert deal_purchase_error(quantity=2, price_per_unit=10, max_per_move=0, already_purchased=9, money=19) == "insufficient_money"
 
 
-def test_trade_validation_and_transfer_are_independent_of_storage():
+@pytest.mark.parametrize("white_peace", [False, True])
+def test_trade_validation_and_transfer_are_independent_of_storage(white_peace):
     state = {"countries": {"A": _country("A", money=20), "B": _country("B", oil=5)}}
-    trade = Trade("1", "A", "B", {"money": 10}, {"oil": 2}, {}, 1, 2)
+    trade = Trade("1", "A", "B", {} if white_peace else {"money": 10},
+                  {} if white_peace else {"oil": 2}, {}, 1, 2,
+                  trade_type="peace" if white_peace else "silent")
     original = deepcopy(state)
     assert validate_trade(state, trade) is None
     assert state == original
     apply_trade(state, trade)
-    assert state["countries"]["A"]["resources"]["money"] == 10
-    assert state["countries"]["A"]["resources"]["oil"] == 2
+    assert state["countries"]["A"]["resources"]["money"] == (20 if white_peace else 10)
+    assert state["countries"]["A"]["resources"]["oil"] == (0 if white_peace else 2)
+    if white_peace:
+        assert state == original
 
 
 def test_trade_executes_configured_custom_resources_in_extra_storage():

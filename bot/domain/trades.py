@@ -5,6 +5,7 @@ from typing import Any, Mapping, Protocol
 from .resources import MILITARY_RESOURCES, apply_resource_change, regular_balance, is_reserved_pool_name
 from .ownership import player_controls_country
 from .country_flags import trade_access
+from .completed_trades import TRADE_TYPES
 
 
 class TradeState(Protocol):
@@ -12,6 +13,20 @@ class TradeState(Protocol):
     to_country: str
     offer_from: dict[str, int]
     offer_to: dict[str, int]
+
+
+def valid_trade_offers(offer_from: Any, offer_to: Any, trade_type: str) -> bool:
+    """Only explicit, valid mappings may represent a zero-resource peace."""
+    return (
+        isinstance(trade_type, str) and trade_type in TRADE_TYPES
+        and isinstance(offer_from, dict) and isinstance(offer_to, dict)
+        and (bool(offer_from or offer_to) or trade_type == "peace")
+        and all(
+            isinstance(resource, str) and bool(resource) and not is_reserved_pool_name(resource)
+            and type(amount) is int and amount > 0
+            for offer in (offer_from, offer_to) for resource, amount in offer.items()
+        )
+    )
 
 
 def participating_signature_sides(state: Mapping[str, Any], trade: Any, user_id: int) -> tuple[str, ...]:
@@ -32,15 +47,20 @@ def validate_trade(state: Mapping[str, Any], trade: TradeState) -> str | None:
         return "missing_country"
     if not trade_access(origin) or not trade_access(target):
         return "trade_blocked"
-    if not trade.offer_from and not trade.offer_to:
+    # Legacy resource-only callers omit the type; only explicit peace may be empty.
+    trade_type = getattr(trade, "trade_type", "silent")
+    if not isinstance(trade_type, str) or trade_type not in TRADE_TYPES:
+        return "invalid_trade"
+    if not isinstance(trade.offer_from, dict) or not isinstance(trade.offer_to, dict):
+        return "invalid_offers"
+    if not trade.offer_from and not trade.offer_to and trade_type != "peace":
         return "no_resources_exchanged"
+    if not valid_trade_offers(trade.offer_from, trade.offer_to, trade_type):
+        return "invalid_offers"
     for country, offer in ((origin, trade.offer_from), (target, trade.offer_to)):
         for resource, amount in offer.items():
-            if (is_reserved_pool_name(resource)
-                    or (resource not in country.get("resources", {})
-                        and resource not in country.get("extra_resources", {}))):
-                return "invalid_offers"
-            if not isinstance(amount, int) or isinstance(amount, bool) or amount <= 0:
+            if (resource not in country.get("resources", {})
+                    and resource not in country.get("extra_resources", {})):
                 return "invalid_offers"
             if regular_balance(country, resource) < amount:
                 return "insufficient_resources"
