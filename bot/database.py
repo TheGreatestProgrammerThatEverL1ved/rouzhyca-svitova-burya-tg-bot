@@ -137,53 +137,66 @@ class Database:
         remote_mirror: Optional[RemoteMirror] | object = _AUTO_REMOTE_MIRROR,
         remote_key: str = R2_DB_KEY,
         database_mode: str = "normal",
+        process_owned: bool = False,
     ) -> None:
         if database_mode not in MODES:
             raise ValueError("invalid database mode")
         self.database_mode = database_mode
         self.path = path or DATA_PATH
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.RLock()
-        self._had_tradable_resources_key = False
-        self._pending_write_after_load = False
-        self._batch_depth = 0
-        self._gameplay_commit_depth = 0
-        self._pending_batch_write = False
-        self._batch_original_data: Optional[Dict[str, Any]] = None
-        # Retained across defer_sync calls until an actual outer local save.
-        self._pending_transaction_original: Optional[Dict[str, Any]] = None
-        self.default_language = (default_language or "en").strip() or "en"
-        self._bootstrap_enable_i18n = bool(enable_i18n)
-        self._normalizer = DatabaseNormalizer(
-            DEFAULT_DB,
-            default_language=self.default_language,
-        )
-        self.remote_mirror = (
-            R2Storage.from_env()
-            if remote_mirror is _AUTO_REMOTE_MIRROR
-            else remote_mirror
-        )
-        if not self.remote_mirror:
-            logger.info("R2 disabled or misconfigured; using local JSON storage only")
-        self._store = JsonStore(
-            self.path,
-            remote_mirror=self.remote_mirror,
-            remote_key=remote_key,
-        )
-        restored = self._store.restore(
-            validate=lambda data: self._normalize_loaded_data(data, log_warnings=False)
-        )
-        self.recovered_from_local = self._store.recovered_from_local
-        self._data = self._load()
-        if self._pending_write_after_load:
-            # Corruption recovery must retain the verified local bytes. Legacy
-            # repairs remain in memory until an ordinary gameplay/admin commit.
-            if not self.recovered_from_local:
-                if restored:
-                    self._store.save(self._data, mirror=False)
-                else:
-                    self._write()
+        self._process_ownership = None
+        self._notification_guard = None
+        self._notification_changes = (set(), set())
+        try:
+            if process_owned:
+                from .process_ownership import DatabaseSetOwnership
+                self._process_ownership = DatabaseSetOwnership(self.path.parent)
+                self._process_ownership.validate_storage(self.path)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._lock = threading.RLock()
+            self._had_tradable_resources_key = False
             self._pending_write_after_load = False
+            self._batch_depth = 0
+            self._gameplay_commit_depth = 0
+            self._pending_batch_write = False
+            self._batch_original_data: Optional[Dict[str, Any]] = None
+            # Retained across defer_sync calls until an actual outer local save.
+            self._pending_transaction_original: Optional[Dict[str, Any]] = None
+            self.default_language = (default_language or "en").strip() or "en"
+            self._bootstrap_enable_i18n = bool(enable_i18n)
+            self._normalizer = DatabaseNormalizer(
+                DEFAULT_DB,
+                default_language=self.default_language,
+            )
+            self.remote_mirror = (
+                R2Storage.from_env()
+                if remote_mirror is _AUTO_REMOTE_MIRROR
+                else remote_mirror
+            )
+            if not self.remote_mirror:
+                logger.info("R2 disabled or misconfigured; using local JSON storage only")
+            self._store = JsonStore(
+                self.path,
+                remote_mirror=self.remote_mirror,
+                remote_key=remote_key,
+            )
+            restored = self._store.restore(
+                validate=lambda data: self._normalize_loaded_data(data, log_warnings=False)
+            )
+            self.recovered_from_local = self._store.recovered_from_local
+            self._data = self._load()
+            if self._pending_write_after_load:
+                # Corruption recovery must retain the verified local bytes. Legacy
+                # repairs remain in memory until an ordinary gameplay/admin commit.
+                if not self.recovered_from_local:
+                    if restored:
+                        self._store.save(self._data, mirror=False)
+                    else:
+                        self._write()
+                self._pending_write_after_load = False
+        except BaseException:
+            if self._process_ownership is not None:
+                self._process_ownership.close()
+            raise
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -226,9 +239,14 @@ class Database:
 
     def _write(self) -> None:
         with self._lock:
+            self._assert_process_ownership()
             if self._batch_depth or self._pending_transaction_original is not None:
                 raise RuntimeError("raw persistence requires outer transaction finalization")
             self._store.save(self._data)
+
+    def _assert_process_ownership(self) -> None:
+        if self._process_ownership is not None and not self._process_ownership.held:
+            raise RuntimeError("Database process ownership lost")
 
     def _flush_outer_transaction(self) -> None:
         if self._batch_depth:
@@ -244,6 +262,10 @@ class Database:
         try:
             candidate = deepcopy(self._data)
             project_wt_notifications(candidate, original, mode=self.database_mode, now=int(time.time()))
+            if self._notification_guard is not None:
+                self._notification_guard(self, original, candidate,
+                                         retired=self._notification_changes[0],
+                                         revoked=self._notification_changes[1])
             self._data = candidate
             self._pending_transaction_original = None
             self._write()
@@ -253,6 +275,7 @@ class Database:
         finally:
             self._pending_transaction_original = None
             self._pending_batch_write = False
+            self._notification_changes = (set(), set())
 
     # ------------------------------------------------------------------
     # Public API
@@ -286,10 +309,13 @@ class Database:
         if event_mode == "recovery":
             mark_recovery_cutover(normalised)
         with self._lock:
+            self._assert_process_ownership()
             if self._batch_depth or self._pending_transaction_original is not None:
                 raise ValueError("replacement requires a durable database boundary")
             self._diagnose_notifications(normalised)
             previous_data = self._data
+            if self._notification_guard is not None:
+                self._notification_guard(self, previous_data, normalised, replacing=True)
             previous_had_key = self._had_tradable_resources_key
             from .application.notification_maintenance import disabled_extension
             # Ordinary imports never become an exact-instance delivery restore.
@@ -330,12 +356,17 @@ class Database:
         finally:
             self._gameplay_commit_depth -= 1
 
-    def commit(self, mutator, *, defer_sync: bool = False) -> Dict[str, Any]:
+    def commit(self, mutator, *, defer_sync: bool = False, _retired_countries=()) -> Dict[str, Any]:
         """Commit one complete state transition."""
         with self._lock, self._gameplay_transaction():
+            self._assert_process_ownership()
             previous_data = self._data
             next_data = deepcopy(previous_data)
             mutator(next_data)
+            evidence = None
+            if self._notification_guard is not None:
+                evidence = self._notification_guard(self, previous_data, next_data,
+                    retired=set(_retired_countries) & previous_data.get("countries", {}).keys(), apply=False)
             validate_peace_offer_terminals(next_data)
             caps_changed = next_data.get("resource_caps") != previous_data.get("resource_caps")
             if caps_changed:
@@ -386,6 +417,9 @@ class Database:
             if self._pending_transaction_original is None:
                 self._pending_transaction_original = previous_data
             rollback_data = self._pending_transaction_original
+            if evidence is not None:
+                self._notification_changes[0].update(evidence[0])
+                self._notification_changes[1].update(evidence[1])
             self._data = next_data
             if defer_sync or self._batch_depth > 0:
                 self._pending_batch_write = True
@@ -411,6 +445,7 @@ class Database:
                 self._batch_original_data = deepcopy(self._data)
                 pending_original = self._pending_transaction_original
                 pending_write = self._pending_batch_write
+                notification_changes = tuple(set(items) for items in self._notification_changes)
             self._batch_depth += 1
             try:
                 yield
@@ -421,6 +456,7 @@ class Database:
                     self._batch_original_data = None
                     self._pending_transaction_original = pending_original
                     self._pending_batch_write = pending_write
+                    self._notification_changes = notification_changes
                 raise
             else:
                 self._batch_depth = max(0, self._batch_depth - 1)
@@ -1067,7 +1103,7 @@ class Database:
             data["countries"][name] = record
             rebuild_reverse_index(data)
 
-        self.update(mutator)
+        self.commit(mutator, _retired_countries=(name,))
 
     def delete_country(self, name: str) -> None:
         def mutator(data: Dict[str, Any]) -> None:

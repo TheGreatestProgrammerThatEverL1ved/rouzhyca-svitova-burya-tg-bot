@@ -47,6 +47,10 @@ def startup(tmp_path, monkeypatch):
     databases = []
 
     def build(payload=None, *, transfer=None, config_override=None):
+        # A simulated restart now ends the previous lifetime writer ownership.
+        for previous in databases:
+            previous.shutdown_remote(1)
+            previous._process_ownership.close()
         def download(_bucket, _key, target):
             Path(target).write_bytes(payload)
         client.download_file.side_effect = transfer or download
@@ -57,6 +61,7 @@ def startup(tmp_path, monkeypatch):
     yield path, client, discovery, build
     for db in databases:
         assert db.shutdown_remote(1)
+        db._process_ownership.close()
 
 
 def _populated(path):

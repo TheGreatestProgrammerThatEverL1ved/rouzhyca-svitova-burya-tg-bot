@@ -1707,5 +1707,21 @@
   },
   "campaign": {
     "Політична сила": "Political Power"
+  },
+  "private_wt": {
+    "heading": "🌍 World Tension threshold {threshold} fired",
+    "context": "Move {move} · Country: {country}",
+    "manual": "Fired manually by an Admin.",
+    "automatic": "Fired automatically.",
+    "applied": "Applied threshold consequences:",
+    "adjusted": "Adjusted by resource limits; the amount above is the actual change.",
+    "pool_regular": "regular pool",
+    "pool_cap_exempt": "cap-exempt pool",
+    "pool_aggregate": "total military strength (regular + cap-exempt, counted once)",
+    "pricing": "Current ongoing WT rule: +{increment} to the base price of {resource}.",
+    "pricing_modifiers": "Current price modifiers and rounding apply afterward; this is separate from the one-time changes above.",
+    "world_war": "WT threshold consequences are separate from the independent, Admin-managed World War state.",
+    "reference": "Notice {reference}",
+    "part": "Part {part}/{total}"
   }
 }

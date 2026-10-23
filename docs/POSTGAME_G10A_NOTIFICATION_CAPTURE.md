@@ -4,11 +4,12 @@ G9 is the **accepted design** in [the delivery specification](POSTGAME_G9_NOTIFI
 G10a implements only durable capture on `post-2026-1910-refinement`, from
 `d272923216f9f927536c4e179ee199d9d1325f9f`.
 The later [G10b1 transport foundation](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)
-extends the initial-state validator and adds internal CAS methods. **G10b2 actual
-delivery and G11 source notifications are not implemented.** The remainder of this
-document describes the original G10a capture boundary. No deployment,
+extends the initial-state validator and adds internal CAS methods.
+[G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) now implements worker/delivery and
+runtime/process fences on this branch; G11 source notifications remain unimplemented.
+The remainder of this document describes the original G10a-only capture boundary. No deployment,
 live activation, Telegram menu, sender, worker, retry scheduler, claims, leases,
-acknowledgements or runtime send/drain fences are introduced.
+acknowledgements or runtime send/drain fences were introduced by G10a itself.
 
 Approved decisions: Q4 B accepts at-least-once future delivery with automatic
 ambiguous-send retries and possible duplicates; Q7 A freezes registered controllers
@@ -154,3 +155,12 @@ permits duplicates. Storage growth remains
 unbounded with whole-JSON snapshots; no retention/pruning policy is introduced.
 G11 needs a separately activated `sources` cutover at its own current sequence,
 without consuming G10-era historical facts. Stop after G10a for independent review.
+
+## G10b2 integration clarification
+
+Capture content/IDs/cutovers and import isolation remain unchanged. Runtime-bound
+identity losses now revoke old recipient transport rows at the outer save, after
+capture, through the same finite reducer. The runtime guard tracks losses across
+inner/deferred commits so a removed/recreated country or returned controller cannot
+revive historical pending content. Standalone aggregate behavior is retained.
+Loading/bootstrap still creates no rewards, intents, attempts or activation.

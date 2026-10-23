@@ -72,9 +72,11 @@ have authorized edits and cannot be inferred from source inventories.
 [G10a](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) implements only durable pending WT
 capture, explicit maintenance cutover and import isolation.
 [G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md) adds validated transport-state CAS
-persistence only. G10b2 actual delivery/retries/runtime fencing and G11 source
-capture remain unimplemented; no worker, Telegram delivery or live cutover
-is enabled. See [regression validation](TESTING.md#durable-wt-capture-g10a).
+persistence. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements the private
+WT worker, Telegram adapter, automatic retries, process ownership and runtime
+fencing on the feature branch. G11 source capture remains unimplemented. There
+is no startup activation, production cutover or deployment. See
+[regression validation](TESTING.md#private-wt-worker-g10b2).
 
 ## Work boundaries and history
 

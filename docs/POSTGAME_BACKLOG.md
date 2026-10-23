@@ -10,8 +10,10 @@ Q8 A requires explicit SysAdmin maintenance activation, Q9 A allows one writer,
 and Q10 A archives/disables imported delivery state. Prospective WT capture creates
 atomic pending intents only, with no historical backfill.
 [G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md) adds validated transport-state
-persistence/CAS only. G10b2 actual delivery/scheduling/runtime fences and G11 remain
-unimplemented and separately gated; no deployment/live cutover is authorized.
+persistence/CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements private
+WT delivery, retries/recovery, process ownership and runtime fences on this feature
+branch under approved Q11 defaults. PG-02 implementation awaits independent review.
+G11 remains unimplemented and separately gated; no deployment/live cutover is authorized.
 
 ## Operating priorities and definitions
 
@@ -38,6 +40,13 @@ review. See [G6b validation](TESTING.md#terminal-peace-offers-g6b).
 **Report:** Players lost money and other resources at WT thresholds without knowing why.  
 **Evidence:** `wt_threshold_receipts` in uploaded snapshot: WT 25 at move 6, WT 50/75/100 at move 7. `event_facts` carries actual requested/applied changes. See evidence report.  
 **Acceptance:** Notify each affected country's legitimate controllers when a threshold actually fires, with threshold, move, understandable source, exact **applied** resource deltas and relevant ongoing price rule; do not claim a full −100 if a floor applied only −30. Distinguish one-shot changes from continuous WT price inflation, and WT from World War. Only authorized recipients; no duplicate intent capture or automatic resend of durably confirmed delivery. Approved Q4 Option B retries unacknowledged/ambiguous sends after restart and accepts possible message duplicates. Respect Telegram length/rate limits and localize EN/UK. Do not reapply any effect.
+
+**Implemented G10b2:** Private WT delivery now uses G10a capture and G10b1 CAS,
+with automatic at-least-once retries, local process ownership, controller/mode
+fences, restart recovery and EN/UK actual-delta/current-price messages. See the
+[G10b2 contract](POSTGAME_G10B2_NOTIFICATION_WORKER.md) and
+[validation](TESTING.md#private-wt-worker-g10b2). Independent review remains;
+production cutover/deployment are excluded. G11 source capture remains separate.
 
 ### PG-03 — Show effective resource limits and editability clearly (P1; G7 implemented)
 **Report:** Resource caps were hidden/unclear; include them in the player Country overview/description, explain whether and when they can be disabled.  

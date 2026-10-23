@@ -21,7 +21,9 @@ main = importlib.import_module('bot.main')
 
 @pytest.fixture
 async def bot_world(tmp_path, monkeypatch):
+    from bot.process_ownership import DatabaseSetOwnership
     db, config = make_world(tmp_path / 'database.json')
+    db._process_ownership = DatabaseSetOwnership(db.path.parent)
     env = SimpleNamespace(db=db, config=config, errors=[], app=None, transport={})
     for name, value in (('ADMIN_IDS', '100'), ('SYSADMIN_IDS', '200'),
                         ('REGISTRATION_PASSWORD', 'offline-secret')):
@@ -58,14 +60,19 @@ async def bot_world(tmp_path, monkeypatch):
         await env.app.post_init(env.app)
 
     async def restart():
+        await main.post_stop(env.app)
         await env.app.shutdown()
+        await main.post_shutdown(env.app)
         env.db = reload(env.db)
+        env.db._process_ownership = DatabaseSetOwnership(env.db.path.parent)
         await compose()
 
     env.restart = restart
     await compose()
     yield env
+    await main.post_stop(env.app)
     await env.app.shutdown()
+    await main.post_shutdown(env.app)
     assert env.errors == [], env.errors
 
 

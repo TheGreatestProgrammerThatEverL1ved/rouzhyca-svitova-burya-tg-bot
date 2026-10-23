@@ -3,14 +3,17 @@
 Status: **accepted G9 design** (2026-10-23). The separately authorized
 [G10a implementation](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) supplies durable WT
 capture only. The later [G10b1 foundation](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)
-implements transport-state persistence/CAS without delivery. G10b2 actual delivery,
-scheduling/runtime fencing and G11 are not implemented. The design and historical
+implements transport-state persistence/CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md)
+now implements WT worker/delivery and runtime/process fencing on the feature branch;
+G11 is not implemented. The design and historical
 G9 validation below retain their original scope; current behavior is in those
 implementation contracts.
 Approved follow-up decisions: Q7 A frozen registered electorate, Q8 A explicit
 SysAdmin maintenance activation, Q9 A single writer, Q10 A archive/disable ordinary
 imports. Those decisions supersede the corresponding review questions below;
-remaining sender/fence/retry/recovery proposals belong to G10b.
+Q11 approves the initial numeric defaults in section 7.1. These decisions are
+settled. The original review questions below are historical design context, not
+requests to reopen the approved choices. Current implementation is linked above.
 This is a documentation-only specification against branch
 `post-2026-1910-refinement`, starting at
 `c3f60cd088c196f75dca83fe87b98ac3cf30e9f0`. Nothing here implements an outbox,
@@ -576,7 +579,7 @@ with its claim audit marked `not_sent`; it still retains its reserved attempt co
 
 ### 7.1 Concrete retry defaults
 
-These are technical recommendations for review, not approved runtime settings:
+These initial settings were subsequently approved by Q11 for G10b2:
 
 - One sender, due scan every 2 seconds plus post-commit wakeup, at most 50 due
   candidates per scan. Recheck eligibility before claiming each; do not lease a

@@ -597,9 +597,19 @@ quarantined with strict lease/attempt/evidence/audit validation. Internal finite
 CAS operations modify only the addressed transport row, under the aggregate lock,
 validate and atomically save before publishing. They reject active/unflushed
 gameplay and never call the gameplay pipeline. Reload and ordinary import/archive
-preserve all supported delivery states and compatible unknown fields. G10b2 actual
-sending, scheduling, exclusive writer and runtime ownership/drain fences remain
-unimplemented.
+preserve all supported delivery states and compatible unknown fields.
+[G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements the private sender,
+scheduler and runtime/process fences. Production composition acquires a local
+`flock` on `.bot-instance.lock` in the storage directory before database load or
+remote restore, covering all modes/backups as one ownership domain. Never unlink
+this file while a process may own it. OS descriptor closure releases ownership;
+independent hosts/Heroku instances remain unsupported. Standalone hermetic
+Database usage remains available; operational writers must use exclusive ownership.
+Runtime-bound controller/registration/country identity losses revoke historical
+recipient rows in the same atomic save, including deletion/recreation or removal/
+re-addition inside a batch. Synchronous conflicting mutations fail before saving
+when a request is live. Imports still archive and disable; retries never backfill
+or reapply gameplay. No database has been activated by this implementation.
 
 `RuntimeDatabaseManager` always starts with Normal. Confirmed SysAdmin switch
 publishes one active DB to all handlers, RuntimeConfig and i18n; clears sessions

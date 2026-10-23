@@ -26,6 +26,39 @@ registration settings are persisted. `REGISTRATION_PASSWORD` bootstraps a mutabl
 password; SysAdmin can toggle its requirement. Gameplay defaults/bundle are in
 `config.json`; changing them does not overwrite installed campaign definitions.
 
+## Private WT worker operating boundary
+
+[G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements delivery on the feature
+branch; no deployment or production cutover is implied. Startup does not activate
+notifications. Existing Normal/Testing/Showcase databases require explicit supported
+SysAdmin maintenance cutover; ordinary imports archive and disable delivery.
+
+Production startup exclusively locks `.bot-instance.lock` in the database storage
+directory before loading/restoring state or configuring the audit writer. Never
+unlink or replace this file while an owner may exist. A competing local process
+fails closed. The lock covers every mode and related storage, and is released after
+orderly send termination/remote drains or OS process termination. Other operational
+writers must obtain the same ownership; standalone unowned Database usage is for
+isolated callers/tests, not concurrent production access.
+
+Run only one bot/writer instance. **Independent simultaneous Heroku dynos/hosts or
+containers with separate filesystems are unsupported**, even if they share a remote
+snapshot or bot token. A local lock cannot coordinate those hosts. Do not use an
+overlapping multi-instance rollout; stop the old writer before a future separately
+authorized startup. No distributed locking is implemented.
+
+The worker logs fixed incident codes, throttled per code for five minutes; internal
+`inspect()` reports safe backlog/state/age/attempt/ownership counters. Invalid bot
+credentials suspend admission until configuration is corrected and the process is
+restarted. Rendering/permanent recipient holds require separately authorized
+maintenance recovery; there is no new Telegram menu. If a request cannot be proved
+terminated within a drain observation, conflicting publication is refused and
+admission stays closed. Investigate rather than forcing a mode/import/identity
+change through the barrier. Accepted Telegram messages cannot be retracted and may
+arrive after cancellation. Unconfirmed/ambiguous retries may duplicate messages;
+confirmed groups never automatically resend. Whole-JSON growth and remote snapshot
+lag remain operating limits; see the G10b2 measurements and recovery contract.
+
 ## R2 restore and convergence
 
 Required: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`.

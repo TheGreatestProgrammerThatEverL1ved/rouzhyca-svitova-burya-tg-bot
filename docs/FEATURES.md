@@ -35,11 +35,13 @@ as an internal persistence foundation. After separate explicit SysAdmin maintena
 activation, final new WT facts produce immutable affected-country content and
 frozen registered-controller envelopes, initially pending, atomically with gameplay.
 Legacy state remains disabled; ordinary imports archive delivery state and require
-fresh prospective activation. There is no new Telegram action, delivery capability,
-worker or automatic activation. [G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)
-adds internal durable delivery-state transitions and CAS, without production
-callers. G9 is the accepted design; G10b2 actual delivery/scheduling/runtime fencing
-and G11 source-family capture remain unimplemented and separately authorized.
+fresh prospective activation. [G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)
+provides durable delivery-state CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md)
+implements one runtime-managed private WT sender with EN/UK pagination, automatic
+at-least-once retries/restart recovery, single-process local ownership and runtime
+mode/controller fences on the feature branch. There is no new Telegram action or
+automatic activation. No production delivery cutover or deployment has occurred.
+G11 source-family capture remains unimplemented and separately authorized.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes

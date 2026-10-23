@@ -1,8 +1,8 @@
-"""Internal transport-only CAS service. No production caller or Telegram I/O.
+"""Internal transport-only CAS service. No Telegram I/O or gameplay dispatch.
 
 One Database object/writer is required. A bound generation is an explicit caller
-contract, not a runtime-manager admission/drain fence. G10b2 must supply those
-fences, exclusive process ownership and a trustworthy live-task registry.
+contract, not a runtime-manager admission/drain fence. The G10b2 coordinator
+supplies those fences, process ownership and a trustworthy live-task registry.
 """
 from __future__ import annotations
 
@@ -95,7 +95,7 @@ class NotificationDeliveryService:
         """Frozen electorate intersected with today's registered canonical owner.
 
         No content is returned. This is a point-in-time check, NOT a send permit.
-        The future worker must recheck under runtime admission before EVERY actual
+        The worker must recheck under runtime admission before EVERY actual
         Telegram request/page and use the frozen positive user ID as destination.
         """
         with self._database._lock:
@@ -108,6 +108,7 @@ class NotificationDeliveryService:
                message_ids: tuple[int, ...] = (), actor_user_id: int | None = None) -> DeliveryResult:
         db = self._database
         with db._lock:
+            db._assert_process_ownership()
             group, row = self._lookup(expected)
             if row["status"] not in ALLOWED[operation]:
                 raise DeliveryConflict("illegal delivery transition")
@@ -193,9 +194,9 @@ class NotificationDeliveryService:
                            message_ids=message_ids)
 
     def suspend(self, expected: DeliveryExpectation, *, actor_user_id: int | None = None,
-                reason: str = "operator_hold") -> DeliveryResult:
+                reason: str = "operator_hold", message_ids: tuple[int, ...] = ()) -> DeliveryResult:
         return self._apply(expected, DeliveryOperation.SUSPEND, error_code=reason,
-                           actor_user_id=actor_user_id)
+                           actor_user_id=actor_user_id, message_ids=message_ids)
 
     def revoke(self, expected: DeliveryExpectation) -> DeliveryResult:
         return self._apply(expected, DeliveryOperation.REVOKE, error_code="ownership_revoked")

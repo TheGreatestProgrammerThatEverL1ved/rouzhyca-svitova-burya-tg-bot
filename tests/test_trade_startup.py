@@ -82,6 +82,12 @@ async def startup(tmp_path, monkeypatch):
         errors.append(context.error)
 
     async def build():
+        for previous in apps:
+            await main.post_stop(previous)
+            if previous.running:
+                await previous.stop()
+            await previous.shutdown()
+            await main.post_shutdown(previous)
         db, app = main.build_application(config.copy(deep=True))
         app.remove_error_handler(main.handle_application_error)
         app.add_error_handler(error_handler)
@@ -97,7 +103,9 @@ async def startup(tmp_path, monkeypatch):
     for app in apps:
         if app.running:
             await app.stop()
+        await main.post_stop(app)
         await app.shutdown()
+        await main.post_shutdown(app)
     assert errors == [], errors
 
 

@@ -4,10 +4,11 @@ G9 remains the [accepted delivery design](POSTGAME_G9_NOTIFICATION_DELIVERY_DESI
 [G10a](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) supplies durable WT capture. G10b1
 adds Telegram-independent state validation and transport-only CAS persistence on
 `post-2026-1910-refinement`, starting at `dd1ec1980e763adf17fba13e7aded9c0306771e9`.
-**G10b2 sending, workers, scheduling and runtime fencing are not implemented. G11
-source capture is not implemented.** Independent review is required before G10b2.
-No production caller, startup action, callback, activation, deployment or network
-request is added. Existing public/private notification flows are unchanged.
+[G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) now supplies actual WT delivery,
+scheduling and runtime/process fencing on this branch. G11 source capture remains
+unimplemented. This document records the original G10b1-only foundation: no
+production caller, startup action, callback, activation, deployment or network
+request was added by G10b1. Existing Decision/trade/Resolution flows are unchanged.
 
 Approved Q4 B permits automatic ambiguous/unconfirmed retry with duplicates in
 the future; Q7 A freezes the registered creation-time electorate; Q8 A requires
@@ -169,3 +170,17 @@ Whole-JSON snapshots, deep copies, validation and retained histories grow withou
 retention. See [validation and measurements](TESTING.md#durable-transport-state-g10b1)
 for hermetic measurements and evidence. No pruning or storage migration is added.
 Stop after G10b1; G10b2 requires independent review and authorization.
+
+## G10b2 integration clarification
+
+The worker uses these exact transitions and immutable G10a content. `suspend` now
+accepts optional successful-page IDs (already supported by the pure reducer), so
+a later Telegram HTML error retains partial transport evidence. Transport and
+maintenance saves additionally verify production process ownership. Runtime-bound
+identity revocation uses the same reducer atomically with the authorized mutation;
+standalone G10b1 services retain their tested behavior. Whole-snapshot worker calls
+run off the event loop with cancel-and-wait protection, under the existing lock order.
+The new coordinator supplies trustworthy live-task/boot evidence; foreign-boot
+absence requires held exclusive local ownership. See G10b2 for defaults, drains,
+classification, recovery tests and measured operating limits. No schema migration,
+automatic activation, pruning or exact-instance disaster-restore API was added.

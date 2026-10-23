@@ -38,10 +38,11 @@ capture. [G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md) adds the pure
 `NotificationDeliveryService`: exact identity/state/attempt/token CAS under the
 aggregate RLock, detached candidate validation/save before publication, no gameplay
 pipeline. Active commits (including mutators), batches and deferred gameplay reject
-transport writes. No sender, worker or Telegram integration exists. G10b2 still
-requires exclusive writer ownership, live-task registry, actual scheduling and
-runtime admission/drain/send-time authorization; bound generation and the RLock
-do not establish deployment safety.
+transport writes. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) supplies the
+manager-owned worker, private Telegram adapter, lifetime local process ownership,
+live-task permits and two-stage runtime drain. Whole-snapshot delivery operations
+run off the event loop; their actual thread termination precedes lock release.
+The worker never activates capture, dispatches gameplay or scans inactive modes.
 
 Telegram operation is exclusively private-chat-only. `build_application` registers
 the blocking `require_private_user_chat` update handler in group `-1`, before all
@@ -77,7 +78,12 @@ mutation-time authority and definition checks remain required.
 
 `RuntimeDatabaseManager` owns Normal, lazily loaded Testing/Showcase and the active DB.
 Registered updates and trade timers serialize with switches, including awaited
-notifications. Services are built per request. Publishing a DB also updates
+notifications. WT worker requests run outside that lock. Potential identity/
+replacement controls close WT admission, release the lock, cancel-and-await sends,
+then reacquire it for existing authorization/token/generation checks. Synchronous
+identity mutations reject live sends; finalization atomically revokes lost historical
+electorates, including remove/re-add within a batch. Services are built per request.
+Publishing a DB also updates
 `RuntimeConfig.database`, refreshes i18n, clears derived caches/sessions and
 increments a generation. Old callbacks and generation-bound timers fail safely;
 active pending trades are rescheduled. Every restart selects Normal. The shared

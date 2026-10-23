@@ -17,6 +17,7 @@ from .runtime_config import RuntimeConfig
 from .roles import role_ids_from_state
 from .showcase import SHOWCASE_SEED, load_showcase_seed
 from .testing_seed import TESTING_SEED, load_testing_seed
+from .notification_runtime import NotificationCoordinator
 
 
 MODES = ("normal", "testing", "showcase")
@@ -25,6 +26,11 @@ MODES = ("normal", "testing", "showcase")
 class RuntimeDatabaseManager:
     def __init__(self, normal: Database, bootstrap_config: BotConfig,
                  runtime: RuntimeConfig) -> None:
+        previous_guard = normal._notification_guard
+        if previous_guard is not None:
+            previous = previous_guard.__self__
+            if previous.worker is not None and not previous.stopping:
+                raise ValueError("Database already belongs to a notification runtime")
         self.normal = normal
         self.bootstrap_config = bootstrap_config.copy(deep=True)
         self.runtime = runtime
@@ -34,6 +40,8 @@ class RuntimeDatabaseManager:
         self.generation = 0
         self.changed_at = time.time()
         self.lock = asyncio.Lock()
+        self.notifications = NotificationCoordinator(self, ownership=normal._process_ownership)
+        normal._notification_guard = self.notifications.guard_mutation
         self.testing_path = normal.path.with_name("testing_database.json")
         self.baseline_path = normal.path.with_name("testing_baseline.json")
         self.showcase_path = normal.path.with_name("showcase_database.json")
@@ -45,6 +53,7 @@ class RuntimeDatabaseManager:
         self._validate_paths()
 
     def _validate_paths(self, *extra: Path) -> None:
+        self.normal._assert_process_ownership()
         # Recheck before I/O: links can be created after manager construction.
         files = (self.normal.path, self.testing_path, self.baseline_path,
                  self.showcase_path, self.showcase_baseline_path,
@@ -115,6 +124,8 @@ class RuntimeDatabaseManager:
                 candidate.add_sysadmin(actor_user_id)
             candidate.is_testing = mode == "testing"
             candidate.database_mode = mode
+            candidate._process_ownership = self.notifications.ownership
+            candidate._notification_guard = self.notifications.guard_mutation
             setattr(self, mode, candidate)
         elif actor_user_id not in candidate.list_sysadmins():
             candidate.add_sysadmin(actor_user_id)
@@ -129,6 +140,7 @@ class RuntimeDatabaseManager:
                mode: str | None = None, testing: bool | None = None) -> None:
         # Retain the existing Testing API and callbacks for callers/integrations.
         self._authorize(actor_user_id)
+        self.notifications.require_quiescent()
         self._validate_paths()
         if mode is None and testing is not None:
             mode = "testing" if testing else "normal"
@@ -146,6 +158,7 @@ class RuntimeDatabaseManager:
 
     def reset_sandbox(self, application, *, mode: str, actor_user_id: int) -> Path:
         self._authorize(actor_user_id)
+        self.notifications.require_quiescent()
         self._validate_paths()
         if mode not in {"testing", "showcase"} or self.mode != mode:
             raise ValueError("Reset is available only in the active sandbox mode")
@@ -166,6 +179,7 @@ class RuntimeDatabaseManager:
         self._publish(application, self.active)
 
     def _publish(self, application, target: Database) -> None:
+        self.notifications.require_quiescent()
         # Called while the update lock is held: no handler/timer can retain an
         # old database across publication, including its awaited notifications.
         self.active = target
@@ -208,8 +222,29 @@ def serialized_database_update(handler):
         manager = database_manager(context)
         if manager is None:
             return await handler(*args, **kwargs)
-        async with manager.lock:
+        update = kwargs.get("update") or (args[0] if len(args) > 1 else None)
+        boundary = manager.notifications.control() if _needs_notification_drain(handler, update, context) else manager.lock
+        async with boundary:
             manager.refresh_session(context)
             with database_audit_mode(manager.mode):
                 return await handler(*args, **kwargs)
     return wrapped
+
+
+def _needs_notification_drain(handler, update, context):
+    # Preflight is conservative; actual authority, draft/token and generation
+    # checks still run in the existing handler after the outside-lock drain.
+    if handler.__name__ in {"start", "password", "handle_document_message"}:
+        return True
+    query = getattr(update, "callback_query", None)
+    data = getattr(query, "data", "") or ""
+    if data.startswith("sysadmin:"):
+        return True
+    if any(data.startswith("admin:" + route) for route in (
+            "create_country", "remove_country", "add_player", "remove_player", "add_admin")):
+        return True
+    session = getattr(context, "user_data", None) or {}
+    awaiting = session.get("awaiting_input", {})
+    return handler.__name__ == "handle_text_message" and (
+        awaiting.get("flow") in {"admin", "sysadmin"}
+        or session.get("admin_state", {}).get("flow") == "create_country")

@@ -115,6 +115,10 @@ async def upload_env(tmp_path, monkeypatch, snapshot_bytes):
     apps, errors = [], []
 
     async def build(bootstrap_config=None):
+        for previous in apps:
+            await main.post_stop(previous)
+            await previous.shutdown()
+            await main.post_shutdown(previous)
         db, app = main.build_application((bootstrap_config or config).copy(deep=True))
         apps.append(app)
         await app.initialize()
@@ -141,7 +145,9 @@ async def upload_env(tmp_path, monkeypatch, snapshot_bytes):
                           payload=snapshot_bytes, actor=ACTOR)
     yield env
     for application in apps:
+        await main.post_stop(application)
         await application.shutdown()
+        await main.post_shutdown(application)
     assert errors == [], errors
     discovery.assert_not_called()
 

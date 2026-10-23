@@ -42,6 +42,9 @@ class NotificationMaintenanceService:
         """
         db = self._database
         with db._lock:
+            db._assert_process_ownership()
+            if db._notification_guard is not None:
+                db._notification_guard.__self__.require_quiescent(db)
             if type(actor_user_id) is not int or actor_user_id not in role_ids_from_state(
                     "sysadmin", self._config, db._data):
                 raise PermissionError("SysAdmin authority required")

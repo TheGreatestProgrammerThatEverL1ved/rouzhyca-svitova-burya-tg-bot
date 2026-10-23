@@ -1052,3 +1052,80 @@ The sole full-suite failure is the pre-existing
 `tests/test_phase6_architecture.py::test_callback_data_expression_inventory`, which
 still expects 385; its test/snapshot is unchanged. No new test failures occurred. Main, live databases, remote storage and deployment are unchanged.
 G10b1 adds no production transport caller. Stop for independent review before G10b2.
+
+## Private WT worker (G10b2)
+
+[G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements delivery and runtime
+fencing on the feature branch. G10a capture and G10b1 state/CAS contracts remain;
+G11 is unimplemented. Tests use temporary JSON, `remote_mirror=None`, synthetic
+players, fake PTB transports, injected clocks/randomness and blocked requests.
+There is no live bot run, database/remote storage operation, activation or deployment.
+
+`tests/test_notification_worker.py` is Core. It exercises success/whole-group
+pagination/partial IDs; pre/post-acceptance ambiguity; actual PTB classification,
+rate-after beyond one hour, global credential suspension, malformed rendering,
+indefinite outages, claim/ack/recovery save faults, both crash windows, fresh-boot
+recovery, stale tokens, confirmed non-replay and duplicate-worker/manager rejection.
+Blocked sends test mode switch, import, reset, shutdown and synchronous identity
+mutation rejection, cancellation resistance/repeated failed drains, between-page
+revocation, late successful IDs, live lease renewal and no runtime lock deadlock.
+Batch delete/recreate and controller remove/re-add revoke old content while fresh
+same-commit capture retains current eligibility; rollback preserves exact bytes.
+Tests cover multi-country/frozen controllers, privileged nonowners, unregistered
+recipients, all three modes/language storage, current-language retry, EN/UK/pools/
+opposing/zero deltas, clamped losses, HTML/UTF-16 pagination, current versus historic
+pricing and World War independence. Slow writes keep the loop live; cancellation
+waits for actual write termination before lock release/publication. Subprocess
+tests prove local ownership exclusion and abnormal-exit release; startup faults
+prove release without waiting for garbage collection and exclusion before audit,
+restore or Telegram effects.
+
+The unchanged G10a and G10b1 suites remain permanent compatibility gates. Existing
+startup/restart fixture helpers now explicitly stop prior workers, shut down the
+application and release ownership before building the next instance. Their prior
+behavioral assertions remain. Architecture inventory adds the authorized
+`post_stop` lifecycle hook; i18n inventories enumerate the new finite keys.
+The callback count/fingerprint assertion is unchanged.
+
+Commands, run from the repository root:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_notification_worker.py tests/test_notification_delivery.py tests/test_private_notification_capture.py
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_notification_worker.py tests/test_notification_delivery.py tests/test_private_notification_capture.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_wt_rules.py tests/test_triggers.py tests/test_trigger_sources.py tests/test_trigger_counters.py tests/test_trigger_dispatch.py tests/test_event_facts.py tests/test_ownership.py tests/test_r2_recovery.py tests/test_remote_mirroring.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_trade_startup.py tests/test_database_upload.py tests/test_action_delivery.py tests/test_decision_failure_public_compatibility.py tests/test_resolutions.py tests/test_trade_notifications.py tests/test_i18n_contract.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python scripts/measure_notification_worker.py
+git diff --check
+git diff --cached --check
+```
+
+Synthetic workload measurements and actual rendered EN/UK examples are recorded
+in the G10b2 implementation note. Measurements cover up to 1,000 groups / 2,000
+retained attempts, ten countries/twenty recipients, long localized pages, slow
+writes, rate limits and outages. These are bounded local probes, not a production
+capacity or recovery-point guarantee. The whole-JSON growth, possible duplicates,
+unretractable accepted messages and unsupported multi-host operation remain explicit.
+
+Final G10b2 validation on 2026-10-23:
+
+| Gate | Result |
+| --- | --- |
+| New worker/runtime module | **77 passed**, 6.14 s |
+| Unchanged G10a + G10b1 | **356 passed**, included in the focused gate |
+| Focused persistence/WT/Trigger/ownership/modes/existing notifications (23 modules) | **975 passed**, 22.20 s |
+| Full Core | **2,315 passed**, 45.72 s |
+| Full hermetic suite | **4,654 passed, 1 failed**, 115.09 s |
+| Test-mode classification | **PASS**: 2,315 Core + 2,340 Edge = 4,655; no overlap/stale entries |
+| Documentation | **PASS**; checker covers the new note and operating links |
+| Working/staged whitespace checks | **PASS** |
+
+The only full-suite failure remains
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+391 expressions versus 385 expected. Its count/fingerprint assertion is unchanged.
+AST comparison with starting `6051282` proves every callback expression identical:
+SHA256 `a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+No new test failures remain. The commit contains only G10b2 implementation,
+verification and documentation; main, live state, remote storage, deployment and
+production cutover are unchanged. Stop for independent review; G11 is excluded.
