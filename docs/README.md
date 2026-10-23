@@ -66,6 +66,14 @@ Live data initialization and any further Goal D work remain separately authorize
 including the separately tracked 35-player snapshot. Runtime definitions may
 have authorized edits and cannot be inferred from source inventories.
 
+## Durable notification boundary
+
+[G9](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md) is the accepted design.
+[G10a](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) implements only durable pending WT
+capture, explicit maintenance cutover and import isolation. G10b delivery and G11
+source capture remain unimplemented; no worker, Telegram delivery or live cutover
+is enabled. See [regression validation](TESTING.md#durable-wt-capture-g10a).
+
 ## Work boundaries and history
 
 [Roadmap #223](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/223)

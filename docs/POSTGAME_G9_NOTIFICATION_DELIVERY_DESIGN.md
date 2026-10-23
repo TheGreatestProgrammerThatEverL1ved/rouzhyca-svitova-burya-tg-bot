@@ -1,10 +1,16 @@
 # G9 — Durable private notification delivery design
 
-Status: **design complete; independent review required** (2026-10-23).
+Status: **accepted G9 design** (2026-10-23). The separately authorized
+[G10a implementation](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) supplies durable WT
+capture only and awaits independent review. G10b delivery and G11 are not implemented.
+Approved follow-up decisions: Q7 A frozen registered electorate, Q8 A explicit
+SysAdmin maintenance activation, Q9 A single writer, Q10 A archive/disable ordinary
+imports. Those decisions supersede the corresponding review questions below;
+remaining sender/fence/retry/recovery proposals belong to G10b.
 This is a documentation-only specification against branch
 `post-2026-1910-refinement`, starting at
 `c3f60cd088c196f75dca83fe87b98ac3cf30e9f0`. Nothing here implements an outbox,
-worker, migration, callback or message. G10 and G11 require separate authorization;
+worker, migration, callback or message. Implementation parts require separate authorization;
 merge, deployment and production cutover are excluded.
 
 Engineering authority: [AGENTS](../AGENTS.md), [documentation hierarchy](README.md),
@@ -844,4 +850,4 @@ G9 and are excluded from its commit. No application code, database schema, tests
 locales, fixtures, configuration or production data are changed by G9. No new
 implementation tests or full suite are run. The final delivery reports the actual
 check outputs and pushed documentation commit. Stop after G9 independent review;
-G10/G11 remain unimplemented.
+At that G9 gate, G10/G11 remained unimplemented; current G10a status is linked above.

@@ -39,6 +39,7 @@ from .domain.ownership import (
 from .domain.decisions import normalize_decision
 from .domain.decision_history import count as decision_use_count, history as decision_history
 from .domain.event_facts import mark_recovery_cutover
+from .domain.private_notifications import MODES, NotificationValidationError, validate_extension
 from .domain.resources import (
     normalize_cap_exempt, repair_infrastructure, validate_infrastructure,
     validate_reserved_resource_names,
@@ -135,7 +136,11 @@ class Database:
         enable_i18n: bool = False,
         remote_mirror: Optional[RemoteMirror] | object = _AUTO_REMOTE_MIRROR,
         remote_key: str = R2_DB_KEY,
+        database_mode: str = "normal",
     ) -> None:
+        if database_mode not in MODES:
+            raise ValueError("invalid database mode")
+        self.database_mode = database_mode
         self.path = path or DATA_PATH
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
@@ -144,6 +149,8 @@ class Database:
         self._batch_depth = 0
         self._pending_batch_write = False
         self._batch_original_data: Optional[Dict[str, Any]] = None
+        # Retained across defer_sync calls until an actual outer local save.
+        self._pending_transaction_original: Optional[Dict[str, Any]] = None
         self.default_language = (default_language or "en").strip() or "en"
         self._bootstrap_enable_i18n = bool(enable_i18n)
         self._normalizer = DatabaseNormalizer(
@@ -206,10 +213,45 @@ class Database:
         if seen_campaign and not data.get("campaign_bootstrap_receipt") and not data.get("campaign_state_seen"):
             data["campaign_state_seen"] = True
             pending_write = True
+        self._diagnose_notifications(data)
         return data, pending_write, had_tradable_resources_key
 
+    def _diagnose_notifications(self, data: Dict[str, Any]) -> None:
+        try:
+            validate_extension(data, mode=self.database_mode)
+        except NotificationValidationError as exc:
+            # Preserve the complete extension for inspection; never repair/enable it.
+            logger.warning("Private notification capture unavailable: %s", exc)
+
     def _write(self) -> None:
-        self._store.save(self._data)
+        with self._lock:
+            if self._batch_depth or self._pending_transaction_original is not None:
+                raise RuntimeError("raw persistence requires outer transaction finalization")
+            self._store.save(self._data)
+
+    def _flush_outer_transaction(self) -> None:
+        if self._batch_depth:
+            self._pending_batch_write = True
+            return
+        original = self._pending_transaction_original
+        if original is None:
+            self._write()
+            return
+        # Only explicit gameplay/compatibility finalizers can project. The raw
+        # persistence leaf rejects pending gameplay, including future bypasses.
+        from .application.private_notifications import project_wt_notifications
+        try:
+            candidate = deepcopy(self._data)
+            project_wt_notifications(candidate, original, mode=self.database_mode, now=int(time.time()))
+            self._data = candidate
+            self._pending_transaction_original = None
+            self._write()
+        except BaseException:
+            self._data = original
+            raise
+        finally:
+            self._pending_transaction_original = None
+            self._pending_batch_write = False
 
     # ------------------------------------------------------------------
     # Public API
@@ -243,8 +285,30 @@ class Database:
         if event_mode == "recovery":
             mark_recovery_cutover(normalised)
         with self._lock:
+            if self._batch_depth or self._pending_transaction_original is not None:
+                raise ValueError("replacement requires a durable database boundary")
+            self._diagnose_notifications(normalised)
             previous_data = self._data
             previous_had_key = self._had_tradable_resources_key
+            from .application.notification_maintenance import disabled_extension
+            # Ordinary imports never become an exact-instance delivery restore.
+            # Retain both destination and incoming evidence, including bad versions.
+            archives = normalised.setdefault("private_notification_archives", [])
+            if (not isinstance(archives, list)
+                    or not isinstance(previous_data.get("private_notification_archives", []), list)):
+                raise ValueError("notification archives must be a list")
+            for entry in previous_data.get("private_notification_archives", []):
+                if entry not in archives:
+                    archives.append(deepcopy(entry))
+            for reason, source in (("replaced_database", previous_data), ("ordinary_import", normalised)):
+                if "private_notifications" in source:
+                    archives.append({"archive_id": f"archive:{uuid.uuid4().hex}",
+                                     "archived_at": int(time.time()), "reason": reason,
+                                     "original_extension": deepcopy(source["private_notifications"])})
+            if archives or "private_notifications" in previous_data or "private_notifications" in normalised:
+                normalised["private_notifications"] = disabled_extension(self.database_mode)
+            elif not archives:
+                normalised.pop("private_notification_archives", None)
             self._data = normalised
             self._had_tradable_resources_key = had_tradable_resources_key
             try:
@@ -305,14 +369,22 @@ class Database:
                 validate_cap_limits(next_data.get("countries", {}),
                                     next_data["resource_caps"],
                                     resolve_all_effective_modifiers(next_data))
+            if (("private_notifications" in next_data) != ("private_notifications" in previous_data)
+                    or next_data.get("private_notifications") != previous_data.get("private_notifications")):
+                raise NotificationValidationError("notification state requires maintenance authority")
+            if self._pending_transaction_original is None:
+                self._pending_transaction_original = previous_data
+            rollback_data = self._pending_transaction_original
             self._data = next_data
             if defer_sync or self._batch_depth > 0:
                 self._pending_batch_write = True
             else:
                 try:
-                    self._write()
+                    self._flush_outer_transaction()
                 except BaseException:
-                    self._data = previous_data
+                    self._data = rollback_data
+                    self._pending_transaction_original = None
+                    self._pending_batch_write = False
                     raise
             return deepcopy(self._data)
 
@@ -325,7 +397,9 @@ class Database:
         with self._lock:
             outermost = self._batch_depth == 0
             if outermost:
-                self._batch_original_data = self._data
+                self._batch_original_data = deepcopy(self._data)
+                pending_original = self._pending_transaction_original
+                pending_write = self._pending_batch_write
             self._batch_depth += 1
             try:
                 yield
@@ -334,16 +408,19 @@ class Database:
                 if outermost:
                     self._data = self._batch_original_data
                     self._batch_original_data = None
-                    self._pending_batch_write = False
+                    self._pending_transaction_original = pending_original
+                    self._pending_batch_write = pending_write
                 raise
             else:
                 self._batch_depth = max(0, self._batch_depth - 1)
                 if outermost:
                     try:
                         if self._pending_batch_write:
-                            self._write()
+                            self._flush_outer_transaction()
                     except BaseException:
-                        self._data = self._batch_original_data
+                        self._data = (pending_original if pending_original is not None
+                                      else self._batch_original_data)
+                        self._pending_transaction_original = None
                         raise
                     finally:
                         self._batch_original_data = None
@@ -392,7 +469,7 @@ class Database:
             if not isinstance(password, str):
                 password = ""
                 settings["registration_password"] = password
-                self._write()
+                self._flush_outer_transaction()
             return password
 
     def set_registration_password(self, password: Optional[str]) -> str:
@@ -412,7 +489,7 @@ class Database:
             if not isinstance(required, bool):
                 required = DEFAULT_DB["settings"]["registration_password_required"]
                 settings["registration_password_required"] = required
-                self._write()
+                self._flush_outer_transaction()
             return required
 
     def set_registration_password_required(self, enabled: bool) -> bool:
@@ -432,7 +509,7 @@ class Database:
             if not isinstance(enabled, bool):
                 enabled = DEFAULT_DB["settings"]["enable_i18n"]
                 settings["enable_i18n"] = enabled
-                self._write()
+                self._flush_outer_transaction()
             return enabled
 
     def set_enable_i18n(self, enabled: bool) -> bool:
@@ -565,7 +642,7 @@ class Database:
             if not isinstance(language, str) or not language.strip():
                 language = self.default_language
                 settings["default_language"] = language
-                self._write()
+                self._flush_outer_transaction()
             return language
 
     def set_default_language(self, language: str) -> str:
@@ -1094,7 +1171,7 @@ class Database:
         with self._lock:
             trade_id = str(self._data.setdefault("sequence", {}).setdefault("trade_id", 1))
             self._data["sequence"]["trade_id"] = int(trade_id) + 1
-            self._write()
+            self._flush_outer_transaction()
             return trade_id
 
     def upsert_trade(self, trade_id: str, trade_data: Dict[str, Any]) -> None:
@@ -1220,7 +1297,7 @@ class Database:
                     if cleaned:
                         return cleaned
                 entry["language"] = self.default_language
-                self._write()
+                self._flush_outer_transaction()
                 return self.default_language
             return self.default_language
 
@@ -1232,7 +1309,7 @@ class Database:
             if not isinstance(info, dict):
                 return self.default_language
             info["language"] = normalized
-            self._write()
+            self._flush_outer_transaction()
             return normalized
 
     def set_tradable_resources(self, resources: Iterable[str]) -> List[str]:

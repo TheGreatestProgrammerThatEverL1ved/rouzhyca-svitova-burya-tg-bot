@@ -202,6 +202,8 @@ use Unix seconds. Base resource amounts and formal effect values are integers.
 | `resolutions` | Accepted requests, stages, available move, target proposals/bindings, responses/outcomes and revisions |
 | `scheduled_campaign_effects`, `campaign_modifiers` | Scheduled changes and live conditional multipliers, separately managed from static modifiers |
 | `wars`, `long_war_penalty_receipts` | Stable war occurrences/start/end moves and country/move penalty idempotency |
+| `private_notifications` (optional) | Version 1 instance/mode, explicit prospective WT cutover, immutable applied-content groups and pending-only recipient transport; absent means disabled |
+| `private_notification_archives` (optional) | Inert original delivery extensions retained by ordinary import/replacement, including unknown versions |
 | `event_facts`, `event_fact_coverage` | Typed source/cause facts, requested/applied deltas, pools and explicit historical coverage/cutover |
 | `sequence` | Monotonic allocation of trade, war, completion and event-fact identities |
 | `admins`, `sysadmins`, `settings` | Persisted roles, registration password/requirement, i18n/default language and pending broadcasts |
@@ -568,6 +570,28 @@ failure preserves the old state. Load normalization preserves supported legacy
 formats/defaults, ownership and unknown extensions, validates invariants, and
 performs no gameplay dispatch. Local state is authoritative; optional R2 restore
 and background latest-snapshot convergence are detailed in OPERATIONS.
+
+G10a [durable WT capture](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) saves eligible
+new WT facts and pending notification intents in the same local replacement as
+gameplay. Nested batches and `defer_sync=True` retain an unsaved baseline: only the
+outer flush projects final reconciled facts. A later ordinary or compatibility
+finalizer includes pending gameplay; a failure at that boundary rolls back unsaved
+state. Raw `_write` rejects unfinalized gameplay without losing it. Passive/load
+writes without pending gameplay never create notices. Unflushed state
+cannot be overwritten by replacement or activation.
+
+WT capture requires explicit internal SysAdmin maintenance activation, bound to
+the target path/mode and expected instance/cutover. Legacy absence stays disabled;
+load creates no cutover/backlog. Supported identities survive restart/export.
+Malformed/unsupported extensions are preserved inert with diagnostics and block
+eligible WT until explicit resolution, without changing event-fact/receipt schemas.
+Normal/Testing/Showcase modes are bound before load. Ordinary replacements archive
+both incoming and existing notification state, allocate a fresh disabled target
+instance and require new activation, even with `event_mode="preserve"`. Existing
+archives and unknown imported root fields survive. This is not an exact-instance
+disaster-restore API; that remains future explicit maintenance. Existing Normal R2
+snapshot restore/mirroring semantics are unchanged and provide no acknowledgement
+ledger. G10b sending/retry/ownership/drain fences are not implemented.
 
 `RuntimeDatabaseManager` always starts with Normal. Confirmed SysAdmin switch
 publishes one active DB to all handlers, RuntimeConfig and i18n; clears sessions

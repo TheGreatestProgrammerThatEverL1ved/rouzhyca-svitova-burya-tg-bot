@@ -103,6 +103,7 @@ class RuntimeDatabaseManager:
             path = self.testing_path if mode == "testing" else self.showcase_path
             existed = path.exists()
             candidate = Database(path=path, remote_mirror=None,
+                                 database_mode=mode,
                                  remote_key=f"data/{mode}_database.json",
                                  default_language=self.bootstrap_config.default_language,
                                  enable_i18n=self.bootstrap_config.enable_i18n)

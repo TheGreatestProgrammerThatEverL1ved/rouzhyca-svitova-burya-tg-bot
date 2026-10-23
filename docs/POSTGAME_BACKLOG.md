@@ -2,7 +2,14 @@
 
 **Status: PG-04 / G8, PG-03 / G7 and PG-01 / G6a + G6b IMPLEMENTED ON BRANCH; INDEPENDENT REVIEW PENDING.** Other items retain their separate authorization gates. See the [2026-10-20 implementation plan](POSTGAME_IMPLEMENTATION_PLAN.md) for current-main status, reproductions, closed subparts, priorities and bounded phases. This is the consolidated active task inventory for the generic bot after the successful 1910 game. It replaces the assumption that the remaining job is an exhaustive audit of `features-for-1910`. No item authorizes implementation, branch merge, deployment, production data edits, or raw-data upload. See the [sanitized game evidence](POSTGAME_EVIDENCE.md).
 
-**G9 design complete (2026-10-23):** [Durable private delivery contract](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md). Q4 **Option B** is approved: automatic retries of unacknowledged/ambiguous sends, possible duplicates, intent atomic with gameplay, and prospective cutover without historical backfill. Delivery retries never reapply effects. Documentation only; stop for independent review. G10/G11 remain unimplemented and separately gated.
+**G9 accepted; G10a durable capture implemented (2026-10-23), independent review
+pending:** [delivery design](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md),
+[G10a implementation contract](POSTGAME_G10A_NOTIFICATION_CAPTURE.md). Q4 B permits
+future ambiguous-send retries/duplicates; Q7 A freezes registered recipients,
+Q8 A requires explicit SysAdmin maintenance activation, Q9 A allows one writer,
+and Q10 A archives/disables imported delivery state. Prospective WT capture creates
+atomic pending intents only, with no historical backfill. G10b delivery and G11
+remain unimplemented and separately gated; no deployment/live cutover is authorized.
 
 ## Operating priorities and definitions
 

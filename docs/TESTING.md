@@ -893,3 +893,69 @@ short-circuit; the first rejection is not a list of every restriction. G7 retain
 current saved limits; purchase ceilings use the post-payment projection instead.
 No campaign definitions, production databases, live Telegram, R2, Heroku or
 deployment were touched. Stop after G8 for independent review; G9 is excluded.
+
+## Durable WT capture (G10a)
+
+G9 is the accepted design; [G10a](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) implements
+pending intent capture only. G10b delivery/retries/fences and G11 source capture
+are not implemented. No production database, remote backup, Telegram service or
+deployment is used by these checks.
+
+`tests/test_private_notification_capture.py` supplies permanent Core regressions
+for explicit SysAdmin/expected-instance/cutover activation; legacy/no-backfill,
+unsupported/malformed/unknown-field preservation; automatic/Admin/manual/Decision/
+scheduled WT; multiple thresholds/countries and frozen canonical controllers;
+actual zero-floor/fixed/ratio-cap/aggregate-pool deltas; Trigger completion before
+capture and excluded non-WT facts. Nested/deferred/compatibility paths assert no
+early save or group, raw-write bypass rejection without losing pending facts,
+once-only projection at flush, and rollback of gameplay,
+receipts, facts, Trigger results and ID allocation after injected projector,
+validation, serialization, save, fsync and atomic-replace failures. Assertions
+compare original snapshots and exact file bytes. Competing manual/automatic
+attempts produce one group per occurrence/country; reload produces no duplicates.
+
+Import tests retain both queues in inert archives, allocate a fresh disabled
+instance, preserve unrelated imported fields and prove fresh prospective activation
+in all modes. Runtime switches/reloads retain independent mode IDs/files with a
+transport that fails if sending is attempted. Private exports include the complete
+extension. Separate enabled/disabled runs assert identical gameplay/facts/receipts.
+
+Synthetic examples: requested −100 money with 30 available captures −30; requested
++100 at final max 60 with initial 30/40/50 captures +30/+20/+10; 10 regular + 5
+exempt divisions with requested −100 captures one aggregate −15. Empty-controller
+groups remain inspectable with no recipients. Later controllers do not inherit
+older content.
+
+Commands (temporary local databases, `remote_mirror=None` and fake services):
+
+```bash
+.venv/bin/python -m pytest -q tests/test_private_notification_capture.py
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_private_notification_capture.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_wt_rules.py tests/test_triggers.py tests/test_trigger_sources.py tests/test_trigger_counters.py tests/test_trigger_dispatch.py tests/test_event_facts.py tests/test_r2_recovery.py tests/test_remote_mirroring.py tests/test_test_mode.py tests/test_showcase_mode.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+Final validation on 2026-10-23:
+
+| Gate | Result |
+| --- | --- |
+| New G10a module | **107 passed**, 4.06 s |
+| Focused persistence/WT/Trigger/facts/recovery/mirroring/modes including G10a (13 modules) | **444 passed**, 8.95 s |
+| Full Core | **1,989 passed**, 68.57 s |
+| Full hermetic suite | **4,328 passed, 1 failed**, 140.71 s |
+| Test-mode classification | **PASS**: 1,989 Core + 2,340 Edge = 4,329; no overlap/stale entries |
+| Documentation | **PASS**: 29 Markdown files, 346 internal links/anchors, 159 source references |
+| Working/staged diff whitespace | **PASS** |
+
+The only full-suite failure is the unchanged baseline
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+391 actual callback expressions versus 385 expected. Its assertion/snapshot was
+not changed. AST comparison against starting `d272923216f9f927536c4e179ee199d9d1325f9f`
+proves all expressions identical; the sorted SHA256 remains
+`a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+No other failures occurred. No Telegram callbacks or delivery capability were added.
+Main remains unchanged; no production files, remote backups, deployment or live
+activation were touched. Stop after G10a for independent review.

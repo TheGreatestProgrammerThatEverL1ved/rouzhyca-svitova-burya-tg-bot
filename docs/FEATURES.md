@@ -30,6 +30,15 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Campaign presentation | Semantic effects grouped by flagged/localized recipient and localized resources/globals; deferred consumed Decisions publish description and option labels without effects; terminal Decision resolutions (including Decision-sourced Triggers) publish only the chosen path and actual applied receipts to every player; ordinary Decisions retain public semantic effects; private responder detail retains effects and has safe HTML page navigation; Decisions/Spirits mark optional EN/UK manual instructions with 🟡; country view shows only nonneutral effective base × Spirit × Conditional modifiers |
 | EN/UK | Player, Admin, SysAdmin and Help localization, individual language choice and persisted defaults/overrides; callback/placeholder/size contracts |
 
+G10a implements [durable WT notification capture](POSTGAME_G10A_NOTIFICATION_CAPTURE.md)
+as an internal persistence foundation. After separate explicit SysAdmin maintenance
+activation, final new WT facts produce immutable affected-country content and
+frozen registered-controller envelopes, initially pending, atomically with gameplay.
+Legacy state remains disabled; ordinary imports archive delivery state and require
+fresh prospective activation. There is no new Telegram action, delivery capability,
+worker or automatic activation. G9 is the accepted design; G10b delivery and G11
+source-family capture remain unimplemented and separately authorized.
+
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes
 inherited/overridden fixed bounds, inherited ratios, calculated ceilings,

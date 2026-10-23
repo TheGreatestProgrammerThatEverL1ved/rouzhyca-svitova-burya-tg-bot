@@ -24,6 +24,19 @@ preserves the previous local file. Local serialization is synchronous; remote
 network work is outside gameplay handlers. Do not remove rollback/history copies
 or move commits to workers without an ordering/concurrency design.
 
+G10a adds [durable WT capture](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) at the
+outer local persistence boundary, after existing WT/Trigger/cap finalization.
+`bot/application/private_notifications.py` projects final source-owned facts;
+`bot/domain/private_notifications.py` validates immutable content separately from
+initial pending transport state. The aggregate retains a baseline across batches
+and deferred writes, and explicit compatibility flushes finalize that same boundary.
+Raw `_write` refuses unfinalized gameplay; it never projects notifications.
+`NotificationMaintenanceService` alone establishes an explicit prospective WT
+cutover under current SysAdmin/target/expected-state checks; load never activates
+capture. No sender, worker, retry/ack API or Telegram integration exists. G10b
+still requires exclusive single-process ownership and runtime delivery fencing;
+the aggregate RLock does not establish deployment safety.
+
 Telegram operation is exclusively private-chat-only. `build_application` registers
 the blocking `require_private_user_chat` update handler in group `-1`, before all
 interactive handlers in group `0`. The originating message (or callback message)
