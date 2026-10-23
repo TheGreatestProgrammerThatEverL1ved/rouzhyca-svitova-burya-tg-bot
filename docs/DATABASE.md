@@ -202,7 +202,7 @@ use Unix seconds. Base resource amounts and formal effect values are integers.
 | `resolutions` | Accepted requests, stages, available move, target proposals/bindings, responses/outcomes and revisions |
 | `scheduled_campaign_effects`, `campaign_modifiers` | Scheduled changes and live conditional multipliers, separately managed from static modifiers |
 | `wars`, `long_war_penalty_receipts` | Stable war occurrences/start/end moves and country/move penalty idempotency |
-| `private_notifications` (optional) | Version 1 instance/mode, explicit prospective WT cutover, immutable applied-content groups and pending-only recipient transport; absent means disabled |
+| `private_notifications` (optional) | Version 1 instance/mode, explicit prospective WT cutover, immutable applied-content groups and validated recipient transport; absent means disabled |
 | `private_notification_archives` (optional) | Inert original delivery extensions retained by ordinary import/replacement, including unknown versions |
 | `event_facts`, `event_fact_coverage` | Typed source/cause facts, requested/applied deltas, pools and explicit historical coverage/cutover |
 | `sequence` | Monotonic allocation of trade, war, completion and event-fact identities |
@@ -591,7 +591,15 @@ instance and require new activation, even with `event_mode="preserve"`. Existing
 archives and unknown imported root fields survive. This is not an exact-instance
 disaster-restore API; that remains future explicit maintenance. Existing Normal R2
 snapshot restore/mirroring semantics are unchanged and provide no acknowledgement
-ledger. G10b sending/retry/ownership/drain fences are not implemented.
+ledger. [G10b1 transport persistence](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)
+accepts pending/claimed/retry_wait/confirmed/permanent_failed/suspended/revoked/
+quarantined with strict lease/attempt/evidence/audit validation. Internal finite
+CAS operations modify only the addressed transport row, under the aggregate lock,
+validate and atomically save before publishing. They reject active/unflushed
+gameplay and never call the gameplay pipeline. Reload and ordinary import/archive
+preserve all supported delivery states and compatible unknown fields. G10b2 actual
+sending, scheduling, exclusive writer and runtime ownership/drain fences remain
+unimplemented.
 
 `RuntimeDatabaseManager` always starts with Normal. Confirmed SysAdmin switch
 publishes one active DB to all handlers, RuntimeConfig and i18n; clears sessions

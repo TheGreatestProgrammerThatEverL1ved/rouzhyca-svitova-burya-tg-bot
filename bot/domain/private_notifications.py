@@ -40,12 +40,192 @@ def initial_transport(now: int) -> dict[str, Any]:
             "operator_actions": []}
 
 
+DELIVERY_STATES = frozenset({"pending", "claimed", "retry_wait", "confirmed",
+                             "permanent_failed", "suspended", "revoked", "quarantined"})
+ATTEMPT_ERROR_CODES = {
+    "temporary": frozenset({"network_unavailable", "service_unavailable"}),
+    "ambiguous": frozenset({"timeout", "connection_lost", "unknown_acceptance"}),
+    "rate_limited": frozenset({"rate_limited"}),
+    "permanent_failed": frozenset({"bot_blocked", "invalid_destination"}),
+    "suspended": frozenset({"operator_hold", "rendering_invalid", "unknown_error"}),
+    "revoked": frozenset({"ownership_revoked"}), "abandoned": frozenset({"lease_abandoned"}),
+}
+ERROR_CODES = frozenset().union(*ATTEMPT_ERROR_CODES.values(), {"invalid_record"})
+ATTEMPT_OUTCOMES = frozenset(ATTEMPT_ERROR_CODES) | {"confirmed", "not_sent"}
+MAX_TIMESTAMP = 253402300799  # Last representable UTC second in year 9999.
+
+
+def valid_timestamp(value: Any) -> bool:
+    return _integer(value) and value <= MAX_TIMESTAMP
+
+
+def _message_ids(value: Any) -> bool:
+    return (isinstance(value, list) and all(_integer(item, 1) for item in value)
+            and len(value) == len(set(value)))
+
+
+def _safe_error(value: Any, *, at_most: int) -> bool:
+    return (isinstance(value, dict) and value.get("code") in ERROR_CODES
+            and type(value.get("ambiguous")) is bool and valid_timestamp(value.get("at"))
+            and value["at"] <= at_most)
+
+
+def validate_transport(row: Any, *, created_at: int, instance_id: str, mode: str) -> None:
+    """Strict supported state, preserving compatible unknown fields at every level.
+
+    Legacy G10a pending rows need no migration. Unknown/malformed states stay
+    inert through the existing extension diagnostic, never coerced into pending.
+    """
+    _require(isinstance(row, dict), "invalid delivery record")
+    _require(all(key in row for key in initial_transport(created_at)), "incomplete delivery record")
+    status = row.get("status")
+    _require(status in DELIVERY_STATES, "unsupported delivery state")
+    count, updated = row.get("attempt_count"), row.get("updated_at")
+    _require(_integer(count) and row.get("created_at") == created_at
+             and type(row.get("created_at")) is int and valid_timestamp(created_at)
+             and valid_timestamp(updated) and updated >= created_at, "invalid delivery chronology")
+    scheduled = status in {"pending", "retry_wait"}
+    _require(type(row.get("retry_eligible")) is bool and row["retry_eligible"] == scheduled
+             and ((valid_timestamp(row.get("next_attempt_at"))
+                   and row["next_attempt_at"] >= created_at) if scheduled
+                  else row.get("next_attempt_at", False) is None), "invalid delivery schedule")
+    _require(_message_ids(row.get("message_ids")), "invalid message evidence")
+    history, audit = row.get("attempt_history"), row.get("operator_actions")
+    _require(isinstance(history, list) and len(history) == count
+             and isinstance(audit, list), "invalid delivery history")
+    _require(type(row.get("ambiguous_delivery", False)) is bool
+             and (count == 0 or "ambiguous_delivery" in row), "invalid ambiguity flag")
+    if status == "pending" and count == 0:
+        _require(all(type(row[key]) is type(value) and row[key] == value
+                     for key, value in initial_transport(created_at).items()),
+                 "inconsistent initial delivery")
+    tokens, evidence, previous = set(), [], created_at
+    ambiguous = False
+    for number, attempt in enumerate(history, 1):
+        _require(isinstance(attempt, dict) and type(attempt.get("attempt")) is int
+                 and attempt["attempt"] == number and _identity(attempt.get("token"), "attempt")
+                 and attempt["token"] not in tokens
+                 and _identity(attempt.get("worker_boot_id"), "boot")
+                 and _integer(attempt.get("claimed_generation"))
+                 and attempt.get("instance_id") == instance_id and attempt.get("mode") == mode,
+                 "invalid attempt identity")
+        tokens.add(attempt["token"])
+        start, finish = attempt.get("started_at"), attempt.get("finished_at")
+        _require(valid_timestamp(start) and previous <= start <= updated
+                 and valid_timestamp(attempt.get("lease_expires_at"))
+                 and attempt["lease_expires_at"] > start
+                 and _message_ids(attempt.get("message_ids")), "invalid attempt evidence")
+        if finish is None:
+            _require(number == count and status == "claimed" and attempt.get("outcome") is None
+                     and attempt.get("error", False) is None and not attempt["message_ids"],
+                     "invalid open attempt")
+            previous = start
+        else:
+            _require(valid_timestamp(finish) and start <= finish <= updated
+                     and attempt.get("outcome") in ATTEMPT_OUTCOMES, "invalid closed attempt")
+            error = attempt.get("error")
+            _require((error is None if attempt["outcome"] in {"confirmed", "not_sent"}
+                      else _safe_error(error, at_most=finish) and error["at"] == finish),
+                     "invalid attempt error")
+            if attempt["outcome"] in ATTEMPT_ERROR_CODES:
+                _require(error["code"] in ATTEMPT_ERROR_CODES[attempt["outcome"]],
+                         "attempt classification mismatch")
+                _require(not attempt["message_ids"] or error["ambiguous"],
+                         "partial delivery requires ambiguity")
+            if attempt["outcome"] == "not_sent":
+                _require(not attempt["message_ids"], "unsent attempt has delivery evidence")
+            if attempt["outcome"] == "confirmed":
+                _require(number == count and status == "confirmed" and bool(attempt["message_ids"]),
+                         "confirmed attempt cannot retry")
+            lease_evidence = attempt.get("lease_evidence")
+            _require(isinstance(lease_evidence, dict)
+                     and all(type(lease_evidence.get(key)) is type(attempt[key])
+                             and lease_evidence.get(key) == attempt[key] for key in
+                             ("token", "worker_boot_id", "claimed_generation", "instance_id", "mode"))
+                     and type(lease_evidence.get("expires_at")) is int
+                     and lease_evidence["expires_at"] == attempt["lease_expires_at"],
+                     "closed attempt lease evidence mismatch")
+            if attempt["outcome"] in {"ambiguous", "abandoned"}:
+                _require(error["ambiguous"], "missing delivery ambiguity")
+            ambiguous = ambiguous or bool(error and error["ambiguous"])
+            previous = finish
+        for message_id in attempt["message_ids"]:
+            if message_id not in evidence:
+                evidence.append(message_id)
+    _require(evidence == row["message_ids"] and row.get("ambiguous_delivery", False) == ambiguous,
+             "delivery evidence differs from history")
+    _require(row.get("last_attempt_at", False) == (history[-1]["started_at"] if history else None)
+             and (row.get("last_attempt_at") is None or type(row["last_attempt_at"]) is int),
+             "invalid last attempt timestamp")
+    error = row.get("last_error", False)
+    _require(error is None or (_safe_error(error, at_most=updated) and error["at"] >= created_at
+                               and (not error["ambiguous"] or ambiguous)), "invalid safe error status")
+    lease = row.get("lease", False)
+    if status == "claimed":
+        _require(bool(history) and isinstance(lease, dict), "missing claim lease")
+        attempt = history[-1]
+        _require(attempt["finished_at"] is None
+                 and all(type(lease.get(key)) is type(attempt[key]) and lease.get(key) == attempt[key] for key in
+                         ("token", "worker_boot_id", "claimed_generation", "instance_id", "mode"))
+                 and lease.get("expires_at") == attempt["lease_expires_at"]
+                 and type(lease.get("expires_at")) is int, "claim lease mismatch")
+    else:
+        _require(lease is None and all(item["finished_at"] is not None for item in history),
+                 "inactive delivery retains claim")
+    confirmed = row.get("confirmed_at", False)
+    if status == "confirmed":
+        _require(bool(history) and history[-1]["outcome"] == "confirmed"
+                 and valid_timestamp(confirmed) and confirmed == history[-1]["finished_at"] == updated
+                 and error is None,
+                 "invalid confirmation evidence")
+    else:
+        _require(confirmed is None, "unconfirmed delivery has confirmation")
+    if status == "retry_wait":
+        _require(bool(history) or bool(audit), "retry has no provenance")
+        _require(row["next_attempt_at"] > updated, "retry precedes update")
+        resumed = bool(audit) and audit[-1].get("action") == "resume" and audit[-1].get("at") == updated
+        _require((bool(history) and history[-1]["outcome"] in {
+            "temporary", "ambiguous", "rate_limited", "abandoned"}
+            and history[-1]["error"] == error and history[-1]["finished_at"] == updated) or resumed,
+            "retry lacks a retryable outcome or operator recovery")
+    if status == "pending" and count:
+        _require(history[-1]["outcome"] == "not_sent" and history[-1]["finished_at"] == updated
+                 and row["next_attempt_at"] == updated, "pending attempt was not released")
+    if status == "permanent_failed":
+        _require(bool(history) and history[-1]["outcome"] == status
+                 and error == history[-1]["error"] and history[-1]["finished_at"] == updated,
+                 "permanent failure lacks proof classification")
+    if status in {"revoked", "suspended", "quarantined"}:
+        _require(error is not None and error["code"] in {
+            "revoked": {"ownership_revoked"},
+            "suspended": {"operator_hold", "rendering_invalid", "unknown_error"},
+            "quarantined": {"invalid_record"},
+        }[status] and error["at"] == updated, "invalid hold classification")
+    if status in {"suspended", "quarantined"}:
+        operator_hold = (bool(audit) and audit[-1].get("action") == {
+            "suspended": "suspend", "quarantined": "quarantine"}[status] and audit[-1].get("at") == updated)
+        worker_hold = (status == "suspended" and bool(history) and history[-1]["outcome"] == "suspended"
+                       and history[-1]["finished_at"] == updated and history[-1]["error"] == error
+                       and error["code"] in {"rendering_invalid", "unknown_error"})
+        _require(operator_hold or worker_hold, "hold lacks operator or worker provenance")
+    previous_action_at = created_at
+    for action in audit:
+        _require(isinstance(action, dict) and _integer(action.get("actor_user_id"), 1)
+                 and valid_timestamp(action.get("at")) and previous_action_at <= action["at"] <= updated
+                 and action.get("action") in {"suspend", "resume", "quarantine"}
+                 and action.get("reason") in ERROR_CODES
+                 and action.get("expected_status") in DELIVERY_STATES
+                 and _integer(action.get("expected_attempt_count"))
+                 and action["expected_attempt_count"] <= count, "invalid operator audit")
+        previous_action_at = action["at"]
+
+
 def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
     """Validate supported persisted content without consulting today's ownership.
 
     Capture validates live ownership separately. Frozen registration evidence
     survives later unregistration/reassignment; it never grants send authority.
-    G10a accepts only the initial transport state. Later transitions need G10b.
+    Transport consistency is independent of current send-time authorization.
     """
     if "private_notifications" not in state:
         return
@@ -160,11 +340,8 @@ def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
         for key in keys:
             _require(isinstance(evidence[key], dict) and evidence[key].get("registered") is True
                      and evidence[key].get("country") == content["country"], "missing registration evidence")
-            expected = initial_transport(content["created_at"])
-            _require(isinstance(deliveries[key], dict) and all(
-                name in deliveries[key] and type(deliveries[key][name]) is type(value)
-                and deliveries[key][name] == value for name, value in expected.items()),
-                "unsupported/noninitial notification transport")
+            validate_transport(deliveries[key], created_at=content["created_at"],
+                               instance_id=ext["instance_id"], mode=mode)
 
 
 def validate_extension(state: Mapping[str, Any], *, mode: str) -> None:

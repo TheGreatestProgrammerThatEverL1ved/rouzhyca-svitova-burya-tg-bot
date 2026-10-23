@@ -2,8 +2,11 @@
 
 G9 is the **accepted design** in [the delivery specification](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md).
 G10a implements only durable capture on `post-2026-1910-refinement`, from
-`d272923216f9f927536c4e179ee199d9d1325f9f`. Independent review is the next gate.
-**G10b delivery and G11 source notifications are not implemented.** No deployment,
+`d272923216f9f927536c4e179ee199d9d1325f9f`.
+The later [G10b1 transport foundation](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)
+extends the initial-state validator and adds internal CAS methods. **G10b2 actual
+delivery and G11 source notifications are not implemented.** The remainder of this
+document describes the original G10a capture boundary. No deployment,
 live activation, Telegram menu, sender, worker, retry scheduler, claims, leases,
 acknowledgements or runtime send/drain fences are introduced.
 
@@ -72,10 +75,11 @@ the affected country for each frozen ID. No-controller groups have empty envelop
 Later ownership changes neither rewrite nor retarget content; frozen evidence is
 historical and grants no current delivery authority.
 
-Initial transport includes attempt count 0, creation/update/due timestamps,
+G10a initial transport includes attempt count 0, creation/update/due timestamps,
 retry eligibility, null attempt/lease/confirmation/error fields, empty message IDs,
 attempt history and operator audit. These fields reserve future bookkeeping; no
-transition API exists. G10b must extend validation for its actual state machine.
+transition API existed in G10a. G10b1 now extends validation and supplies internal
+CAS operations, as described in its linked contract.
 General gameplay commits cannot edit the notification extension.
 
 [Validation](../bot/domain/private_notifications.py) checks IDs, sequences, cutovers,

@@ -28,14 +28,20 @@ G10a adds [durable WT capture](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) at the
 outer local persistence boundary, after existing WT/Trigger/cap finalization.
 `bot/application/private_notifications.py` projects final source-owned facts;
 `bot/domain/private_notifications.py` validates immutable content separately from
-initial pending transport state. The aggregate retains a baseline across batches
+validated transport state. The aggregate retains a baseline across batches
 and deferred writes, and explicit compatibility flushes finalize that same boundary.
 Raw `_write` refuses unfinalized gameplay; it never projects notifications.
 `NotificationMaintenanceService` alone establishes an explicit prospective WT
 cutover under current SysAdmin/target/expected-state checks; load never activates
-capture. No sender, worker, retry/ack API or Telegram integration exists. G10b
-still requires exclusive single-process ownership and runtime delivery fencing;
-the aggregate RLock does not establish deployment safety.
+capture. [G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md) adds the pure
+`bot/domain/notification_delivery.py` finite state reducer and internal
+`NotificationDeliveryService`: exact identity/state/attempt/token CAS under the
+aggregate RLock, detached candidate validation/save before publication, no gameplay
+pipeline. Active commits (including mutators), batches and deferred gameplay reject
+transport writes. No sender, worker or Telegram integration exists. G10b2 still
+requires exclusive writer ownership, live-task registry, actual scheduling and
+runtime admission/drain/send-time authorization; bound generation and the RLock
+do not establish deployment safety.
 
 Telegram operation is exclusively private-chat-only. `build_application` registers
 the blocking `require_private_user_chat` update handler in group `-1`, before all

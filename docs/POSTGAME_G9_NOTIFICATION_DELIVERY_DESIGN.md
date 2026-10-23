@@ -2,7 +2,11 @@
 
 Status: **accepted G9 design** (2026-10-23). The separately authorized
 [G10a implementation](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) supplies durable WT
-capture only and awaits independent review. G10b delivery and G11 are not implemented.
+capture only. The later [G10b1 foundation](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)
+implements transport-state persistence/CAS without delivery. G10b2 actual delivery,
+scheduling/runtime fencing and G11 are not implemented. The design and historical
+G9 validation below retain their original scope; current behavior is in those
+implementation contracts.
 Approved follow-up decisions: Q7 A frozen registered electorate, Q8 A explicit
 SysAdmin maintenance activation, Q9 A single writer, Q10 A archive/disable ordinary
 imports. Those decisions supersede the corresponding review questions below;

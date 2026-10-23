@@ -959,3 +959,96 @@ proves all expressions identical; the sorted SHA256 remains
 No other failures occurred. No Telegram callbacks or delivery capability were added.
 Main remains unchanged; no production files, remote backups, deployment or live
 activation were touched. Stop after G10a for independent review.
+
+## Durable transport state (G10b1)
+
+[G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md) implements internal durable
+state/CAS only; G10a capture is unchanged. G10b2 actual delivery, retries/scheduling,
+exclusive writer/runtime fencing and G11 source capture remain unimplemented.
+No production route calls the new methods. No live activation, database, Telegram,
+remote storage or deployment is used by these checks.
+
+`tests/test_notification_delivery.py` exercises a fixed specification matrix of
+all eight states against every operation, independent of the implementation's
+allowed-transition table. Legal operations validate and reload; illegal operations
+compare exact snapshots/file bytes. Each legal operation compares the entire
+aggregate with only the addressed recipient transport row replaced, while traps
+reject calls to commit, raw write/finalization, capture, WT and Trigger hooks.
+This protects balances, receipts, facts, Trigger state, archives, content, sequence
+and other recipients, rather than only selected balances. Every test traps
+`Bot.send_message` and the Telegram network API (`Bot._do_post`) and asserts no call.
+
+Additional cases cover competing thread claims, duplicate attempts, stale tokens,
+boot/generation/instance/mode/recipient mismatch; renewal without shortening,
+expiry with active/unknown/dead tasks; new-boot restart before send/after hypothetical
+acceptance/ack save failure; ambiguous and temporary retry, server rate delay,
+partial successful IDs, final confirmation and terminal-state retry prohibition.
+Audited SysAdmin recovery, worker error suspension, revoked ownership returning,
+privileged nonowners, country deletion and foreign recipients are explicit.
+Pending batches, deferred gameplay and reentrant mutator calls reject transport.
+Unknown fields survive extension/content/transport/recipient/lease/history/error/
+audit transitions; closed attempts retain lease/preceding-error evidence.
+Malformed states/chronology/lease/history/classifications and invalid clocks,
+intervals or successful IDs fail closed. All eight states reload and archive on
+ordinary import in Normal/Testing/Showcase, with fresh disabled instances.
+
+Claim, confirm and recovery each inject candidate-validation, save, serialization,
+fsync and atomic-replace failures. Every failure preserves memory, exact disk bytes
+and attempts, removes temporary siblings, and allows retry with the same expectation.
+The unchanged `tests/test_private_notification_capture.py` remains the capture
+compatibility gate. All databases are temporary with `remote_mirror=None`, injected
+clocks and synthetic transport outcomes; there is no actual sender.
+
+Commands from repository root:
+
+```bash
+.venv/bin/python -m pytest -q tests/test_notification_delivery.py
+.venv/bin/python -m pytest -q tests/test_notification_delivery.py tests/test_private_notification_capture.py
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_notification_delivery.py tests/test_private_notification_capture.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_wt_rules.py tests/test_triggers.py tests/test_trigger_sources.py tests/test_trigger_counters.py tests/test_trigger_dispatch.py tests/test_event_facts.py tests/test_ownership.py tests/test_r2_recovery.py tests/test_remote_mirroring.py tests/test_test_mode.py tests/test_showcase_mode.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+git diff --cached --check
+```
+
+Synthetic whole-JSON measurements on 2026-10-23 used two countries/two WT groups,
+one recipient with 0/100/1,000 retained temporary failures, real temporary local
+files/fsync, no mirror/network, and five claim/confirm samples per size. History
+was built with the pure reducer and validated before measurement. Each sample
+reset to the same snapshot outside the timed section. Medians include service
+CAS, full validation/deep copies, serialization, fsync and publication:
+
+| Retained prior attempts | Snapshot bytes | Claim median | Confirm median |
+| --- | --- | --- | --- |
+| 0 | 10,033 | 1.34 ms | 1.35 ms |
+| 100 | 146,435 | 9.46 ms | 9.55 ms |
+| 1,000 | 1,374,937 | 93.44 ms | 86.92 ms |
+
+These local samples demonstrate growth, not a worst-case campaign, throughput
+budget or deployment SLA. Many countries/groups/facts, slower disks and larger
+histories can be worse. G10b2 must measure representative aggregate sizes and
+lease/drain latency before selecting operational defaults. Retention remains
+unbounded; this phase introduces no pruning or storage migration.
+
+Final validation on 2026-10-23:
+
+| Gate | Result |
+| --- | --- |
+| New transport module | **249 passed**, 4.39 s |
+| Transport plus unchanged G10a capture | **356 passed**, 7.54 s (G10a: 107 cases) |
+| Focused persistence/WT/Trigger/facts/ownership/recovery/mirroring/modes (15 modules) | **718 passed**, 9.63 s |
+| Full Core | **2,238 passed**, 64.82 s |
+| Full hermetic suite | **4,577 passed, 1 failed**, 117.89 s |
+| Test-mode classification | **PASS**: 2,238 Core + 2,340 Edge = 4,578; no overlap/stale entries |
+| Documentation | **PASS**: 30 Markdown files, 362 internal links/anchors, 161 source references |
+| Working/staged whitespace checks | **PASS** |
+
+AST comparison against starting `dd1ec1980e763adf17fba13e7aded9c0306771e9`
+proves every callback expression unchanged: 391 expressions, sorted SHA256
+`a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+The sole full-suite failure is the pre-existing
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`, which
+still expects 385; its test/snapshot is unchanged. No new test failures occurred. Main, live databases, remote storage and deployment are unchanged.
+G10b1 adds no production transport caller. Stop for independent review before G10b2.

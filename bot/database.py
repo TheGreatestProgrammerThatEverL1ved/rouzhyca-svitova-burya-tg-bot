@@ -147,6 +147,7 @@ class Database:
         self._had_tradable_resources_key = False
         self._pending_write_after_load = False
         self._batch_depth = 0
+        self._gameplay_commit_depth = 0
         self._pending_batch_write = False
         self._batch_original_data: Optional[Dict[str, Any]] = None
         # Retained across defer_sync calls until an actual outer local save.
@@ -319,9 +320,19 @@ class Database:
                 raise
             return deepcopy(self._data)
 
+    @contextmanager
+    def _gameplay_transaction(self) -> Iterable[None]:
+        # Pending-write tracking starts after the mutator. Transport must also
+        # reject reentrant calls while that earlier candidate is being built.
+        self._gameplay_commit_depth += 1
+        try:
+            yield
+        finally:
+            self._gameplay_commit_depth -= 1
+
     def commit(self, mutator, *, defer_sync: bool = False) -> Dict[str, Any]:
         """Commit one complete state transition."""
-        with self._lock:
+        with self._lock, self._gameplay_transaction():
             previous_data = self._data
             next_data = deepcopy(previous_data)
             mutator(next_data)

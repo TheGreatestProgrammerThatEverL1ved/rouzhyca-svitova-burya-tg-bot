@@ -70,8 +70,10 @@ have authorized edits and cannot be inferred from source inventories.
 
 [G9](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md) is the accepted design.
 [G10a](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) implements only durable pending WT
-capture, explicit maintenance cutover and import isolation. G10b delivery and G11
-source capture remain unimplemented; no worker, Telegram delivery or live cutover
+capture, explicit maintenance cutover and import isolation.
+[G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md) adds validated transport-state CAS
+persistence only. G10b2 actual delivery/retries/runtime fencing and G11 source
+capture remain unimplemented; no worker, Telegram delivery or live cutover
 is enabled. See [regression validation](TESTING.md#durable-wt-capture-g10a).
 
 ## Work boundaries and history

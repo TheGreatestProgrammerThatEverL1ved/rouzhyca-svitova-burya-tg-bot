@@ -8,8 +8,10 @@ pending:** [delivery design](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md),
 future ambiguous-send retries/duplicates; Q7 A freezes registered recipients,
 Q8 A requires explicit SysAdmin maintenance activation, Q9 A allows one writer,
 and Q10 A archives/disables imported delivery state. Prospective WT capture creates
-atomic pending intents only, with no historical backfill. G10b delivery and G11
-remain unimplemented and separately gated; no deployment/live cutover is authorized.
+atomic pending intents only, with no historical backfill.
+[G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md) adds validated transport-state
+persistence/CAS only. G10b2 actual delivery/scheduling/runtime fences and G11 remain
+unimplemented and separately gated; no deployment/live cutover is authorized.
 
 ## Operating priorities and definitions
 
