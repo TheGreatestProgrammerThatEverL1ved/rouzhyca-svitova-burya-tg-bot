@@ -1,11 +1,19 @@
 # Postgame implementation plan
 
+G9 documentation/design is complete on **2026-10-23** under the separately
+authorized read-only task. **Q4 Option B is approved:** automatic retry of
+unacknowledged/ambiguous sends, accepting possible duplicate notifications, with
+prospective cutover and no historical backfill. See the
+[G9 delivery design](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md). Independent
+review is next; G10/G11 remain unimplemented and require separate authorization.
+
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
 authorized on `post-2026-1910-refinement` from `1019263`. The shared read-only
 assessment and live execution preserve existing purchase rules, with private
 EN/UK explanations and eligible Buy buttons. See [G8 validation](TESTING.md#building-purchase-availability-g8),
 including the unchanged pre-existing callback inventory failure. Stop for
-independent review; G9, merge, deployment and live database changes are not authorized.
+independent review; the separately authorized G9 design is recorded above. Merge,
+deployment and live database changes are not authorized.
 
 G7 / PG-03 and the cap portion of UX-07 are implemented on **2026-10-22**,
 separately authorized on `post-2026-1910-refinement` from `692b21b`.
@@ -105,7 +113,7 @@ coverage that has already passed.
 | **PG-01 / P1 — implemented G6a + G6b** | Empty Peace and approved receiving-controller Reject / proposing-controller Withdraw use the existing trade workflow. First committed terminal action wins; durable identity, current ownership, localized private updates and reload/mode/race coverage are implemented. No completion effects follow terminal rejection/withdrawal. | Independent review remains. No later-phase, merge, deployment or live-data authorization follows. |
 | **PG-02 / P1** | **partial**: consequences, once-only receipts and applied facts exist in `bot/domain/wt_rules.py:89`, `bot/domain/event_facts.py:104`; automatic crossings run through `bot/database.py:274`. `bot/telegram/admin_wt_rules.py:44` shows operator receipts, not private applied-delta notices. `bot/telegram/admin_moves.py:164` broadcasts Decisions/wars, not WT receipts. `tests/test_wt_rules.py:219` protects one-time concurrent crossings. | G9 then G10: private messages need durable delivery bookkeeping, actual applied deltas and live WT surcharge explanation. Receipts prevent reapplying consequences, **not** duplicate messaging. No notification backfill from historical receipts on load. |
 | **PG-03 / P1 — implemented G7** | Private My Country renders saved global/country bounds and inherited ratios via `assess_resource_limits`, sharing calculation/order with enforcement. It shows effective floor/ceiling, current regular headroom, exempt/total strength, sources, disabled resources and Admin editability. EN/UK, overrides, live edits/reload, ownership, pagination and mode isolation are tested. | Stop for independent review. Clearing an override restores the matching global bound. No automatic expiry or player override; G8 separately assesses purchase affordability after payment. See TESTING for executed gates and the unchanged inventory failure. |
-| **PG-04 / G8 — implemented** | G1’s global-only enforcement fix remains. One read-only building assessment now serves private My Country text/buttons and transactional execution. It retains price/funds/cap precedence, free construction, WT-before-modifier pricing and selected-resource caps after payment. Disabled, unpriced, unaffordable and capped types have explanations and no Buy action. | Focused and Core pass; full suite retains only the pre-existing callback inventory mismatch. Live ownership/state/modifier/WT checks, atomic rejection, EN/UK, long pages and three-mode privacy are covered. See G8 validation. Stop for independent review; no G9 work. |
+| **PG-04 / G8 — implemented** | G1’s global-only enforcement fix remains. One read-only building assessment now serves private My Country text/buttons and transactional execution. It retains price/funds/cap precedence, free construction, WT-before-modifier pricing and selected-resource caps after payment. Disabled, unpriced, unaffordable and capped types have explanations and no Buy action. | Focused and Core pass; full suite retains only the pre-existing callback inventory mismatch. Live ownership/state/modifier/WT checks, atomic rejection, EN/UK, long pages and three-mode privacy are covered. See G8 validation. G9 design is separately recorded above; G10 remains gated. |
 | **PG-05 / P1** | **partial**: committed Trigger effects/occurrences/facts already exist (`bot/application/triggers.py:145`, `:213`). Pending responder notifications exist (`bot/telegram/resolution_notifications.py:33`). Public terminal outcomes cover direct Decisions **and Decision-sourced Triggers** (`bot/telegram/resolutions.py:404`); ordinary move Decisions also broadcast (`bot/telegram/admin_moves.py:217`). `tests/test_admin_triggers.py:151`, `tests/test_admin_spirits.py:430`, `tests/test_action_delivery.py` protect parts of application/presentation. | G9 then G11 fills direct/non-Decision Trigger, delayed and recurring attribution gaps. A Spirit multiplier is not itself an additional resource grant; do not duplicate production or invent a Spirit relationship. Keep existing public recipients; new private delta notices only reach affected controllers. |
 | **PG-06 / P1, early security work** | **partial**: formatting/context/suppression already exist at `bot/telegram/error_alerts.py:33`, `:47`, `:120`; `:155` retains the **head** of long alerts. Raw callback data, whole keyboard and exception strings lack redaction (`:99`, `:113`, `:153`); full update is also logged (`:134`). `tests/test_main_helpers.py:81`, `:92`, `:108`, `:156` cover existing formatting/suppression/context and benign-error suppression, not safe tail retention. | G2: retain bounded app frames and exception tail with explicit sanitization; preserve full stack structure in controlled logs without secrets. Use `context.error` explicitly when logging so behavior also works outside an active `except`. Bound context before adding traceback. |
 | **PG-07 / P1; incident cause unverified** | **unverified** timeout cause/frequency; **confirmed-missing** concise transport classification in `bot/telegram/error_alerts.py:129` (only benign `BadRequest` gets special handling). Existing bounded transport retries at `bot/telegram/common.py:660` must be preserved. `tests/test_main_helpers.py` covers error helpers; `tests/test_action_delivery.py` covers delivery failures. Supplied gameplay excerpt has no exceptions. | G2 classifies known Telegram transport exceptions; G3 measures handler/queue/CPU/persistence/network latency before any optimization. Built-in/compute/deadline errors must not all be reclassified as harmless transport failures. Failed business operations remain visible. |
@@ -296,17 +304,16 @@ messages nor replay effects. Recovery/export/reset needs an explicit record
 policy. Existing public Decision outcomes and responder prompts retain their
 current recipients and do not get duplicated by the private channel.
 
-**Delivery limitation requiring Q4:** local JSON and Telegram `send_message` do
-not share a transaction/idempotency key. A crash or timeout after Telegram accepts
-a message but before local acknowledgement makes exactly-once delivery
-unprovable. Recommend **at-most-once automatic attempts** for this backlog's
-no-duplicate requirement: durably claim a recipient/group before sending, record
-acknowledged/unknown/failed status, do not automatically resend ambiguous claims
-on restart, and retain an inspectable incident record. This can lose an alert;
-operator-authorized recovery must make possible duplication explicit. An
-at-least-once retry policy instead permits duplicates. Do not promise both no
-loss and no duplicates, or mistake WT gameplay receipts for delivery receipts.
-Known pre-send rate limiting can be handled separately without replaying effects.
+**Approved Q4 Option B:** local JSON and Telegram `send_message` cannot commit
+atomically. Persist intent with gameplay and automatically retry unacknowledged
+sends, including timeouts, ambiguous outcomes and abandoned claims after restart;
+possible duplicate messages are accepted. Durably confirmed delivery is not
+retried automatically. Delivery retries never reapply gameplay effects, and WT
+receipts are not delivery acknowledgements. Prospective cutover/no historical
+backfill is approved. The [G9 design](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md)
+specifies the outer transaction boundary, versioned records, retry/lease state
+machine, live authorization, runtime drain fences and import/recovery limitations.
+This is at-least-once delivery policy, never an exactly-once transport promise.
 
 ## Product decisions and risks
 
@@ -315,7 +322,7 @@ Known pre-send rate limiting can be handled separately without replaying effects
 | **Q1: intentional free construction — approved Option B** | Explicit zero base prices or applicable construction multipliers support free purchases. Reject negative, malformed and nonfinite inputs and nonfinite compositions without mutation or repair. Positive results cost at least 1, including underflow; preserve WT-before-multiplier order and ordinary rounding. Cost-specific conditional/Spirit factors permit zero; other modifier capabilities retain their positive-only contract. | G3b only; not G1 or the conclusion about Greece. |
 | **Q2: simultaneous funding conflicts — implemented G4b** | Common S0 ordinary eligibility plus full immediate Decision money payments/debt, selection/preview parity and signed facts. D1/D2 retain existing WT/clamp/cap behavior and attribution limitations; D3 permits explicit false money deductions into debt; D4 preserves atomic nonfinancial failures. Deferred execution stays strict. | G4a accepted; separately authorized G4b implemented on this branch. Stop for independent review. No G5/merge/deployment authorization follows. |
 | **Q3: Decision failure audience — approved Option A, implemented G5** | Safe actionable feedback goes privately to affected countries' current registered controllers. Historical public summaries retain exact content, ordering and recipients, including generic foreign/payment failure wording and local silence. | G5 validated with private delivery/privacy and pre-G5 public snapshots; independent review remains. No persistent notification machinery or new Admin alerts. |
-| **Q4: ambiguous notification delivery** | Choose at-most-once attempts with inspectable unknowns (recommended for no duplicates) versus retry with possible duplicates; approve prospective cutover and no historical backfill. | G9–G11. |
+| **Q4: ambiguous notification delivery — approved Option B** | Automatically retry unacknowledged/ambiguous sends, including restart recovery; possible duplicate messages are accepted. Persist intent atomically with gameplay, never reapply effects, and use explicit prospective cutover with no historical backfill. | [G9 design complete](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md); independent review before separately authorized G10/G11. |
 | **Q5: historical issue housekeeping** | Whether to mark #222/#223 superseded or close them; approve exact edits separately. | Issue mutations only; local G20 documentation need not wait. |
 | **Q6: sent peace Reject/Withdraw — approved Option B** | One authorized receiving-country controller may terminally Reject a sent peace offer; one authorized proposing-country controller may terminally Withdraw it. The first committed terminal action wins against competing signatures, rejection, withdrawal and expiry. Existing signature retraction and unsent draft cancellation remain G6a behavior. | G6b is separately authorized and implemented on this branch; PG-01 implementation is complete, with independent review remaining. |
 
@@ -518,9 +525,9 @@ privacy and Telegram limits. A deterministic comparison of 1,500 synthetic cases
 matched complete service results and states against starting HEAD. Focused/Core
 pass; full suite has only the known unchanged callback inventory failure. All 391
 callback expressions are identical to starting HEAD. Stop after G8 for independent
-review; G9 requires the next authorization.
+review; the separately authorized G9 design is recorded below.
 
-### G9 — Private delivery contract (P1, read-only design after Q4)
+### G9 — Private delivery contract (P1, documentation/design complete)
 
 `/goal`: Specify the small durable notification envelope/cutover and delivery
 policy described above, covering every mutation ingress and existing broadcasts.
@@ -528,6 +535,13 @@ Acceptance: example facts with floors/caps and chained sources; recipient/restar
 ambiguous-send state machine; backward-compatible schema/reset/import/mode plan;
 no side effects from loading. No generic notification framework or new engine.
 Risk: an outbox designed only around Next Move misses counter/WT/admin paths.
+
+Delivered: [G9 technical design](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md),
+with verified entrypoint inventory, concrete records/state machine, transaction/
+recipient/mode fences, grouping, recovery and future failure-injection matrix.
+Q4 Option B and prospective cutover are approved; operational/recipient/recovery
+recommendations are identified for review. Documentation only; no outbox or worker
+is implemented. Stop for independent review; no G10/G11 authorization follows.
 
 ### G10 — WT applied-delta notices (P1, code; depends on G9)
 
