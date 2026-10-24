@@ -1,4 +1,4 @@
-"""Versioned WT and production notification content; no transport or gameplay execution.
+"""Versioned private notification content; no transport or gameplay execution.
 
 Unknown fields are compatible. Invalid/unsupported extensions are evidence, not
 empty queues: callers retain them and expose the validation diagnostic.
@@ -10,6 +10,7 @@ from typing import Any, Mapping
 
 from .event_facts import valid_fact
 from .resources import MILITARY_RESOURCES
+from .trigger_notifications import applied_occurrence, trigger_timing, verifies_spirit
 
 MODES = {"normal", "testing", "showcase"}
 RECEIPT_FIELDS = ("threshold", "revision", "move", "wt", "source")
@@ -265,7 +266,7 @@ def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
     _require(_integer(ext.get("next_group_sequence"), 1), "invalid notification sequence")
     cutovers, groups = ext.get("cutovers"), ext.get("groups")
     _require(isinstance(cutovers, dict) and isinstance(groups, dict), "invalid notification collections")
-    _require(not set(cutovers) - {"wt", "production"}, "unsupported notification family")
+    _require(not set(cutovers) - {"wt", "production", "trigger"}, "unsupported notification family")
     sequence = state.get("sequence", {}).get("event_fact_id")
     _require(_integer(sequence), "invalid notification fact sequence")
     move = state.get("global_variables", {}).get("move_number")
@@ -296,7 +297,7 @@ def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
         _require(content.get("id") == group_id and content.get("instance_id") == ext["instance_id"]
                  and content.get("mode") == mode, "notification identity mismatch")
         family = content.get("family")
-        _require(family in {"wt", "production"}, "unsupported notification family")
+        _require(family in {"wt", "production", "trigger"}, "unsupported notification family")
         cutover = cutovers.get(family)
         _require(cutover is not None
                  and content.get("cutover_epoch") == cutover["epoch_id"], "notification cutover mismatch")
@@ -308,7 +309,7 @@ def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
         source = content.get("source")
         if family == "wt":
             _validate_wt_source(state, content)
-        else:
+        elif family == "production":
             production_id = f"{content['move']}:{content['country']}"
             _require(isinstance(source, dict) and source.get("kind") == "production"
                      and source.get("id") == production_id
@@ -321,6 +322,10 @@ def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
             _require(isinstance(metadata, dict) and metadata.get("attribution") == "production"
                      and metadata.get("label", False) is None and metadata.get("spirit", False) is None,
                      "invalid production notification metadata")
+        else:
+            _require(isinstance(source, dict) and source.get("kind") == "trigger_occurrence"
+                     and source.get("occurrence_id") == content["cause_id"]
+                     and content.get("receipt", False) is None, "invalid Trigger notification source")
         semantic = ((family, content["move"], content["country"]) if family == "production" else
                     (content["cutover_epoch"], content["move"], content["country"],
                      source["kind"], source["occurrence_id"], content["cause_id"]))
@@ -346,11 +351,34 @@ def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
                 expected_source = {"kind": source["kind"], "id": source["id"]}
                 expected_related = source["id"]
                 expected_pool = "aggregate" if fact["payload"]["resource"] in MILITARY_RESOURCES else "regular"
-            else:
+            elif family == "production":
                 resource = fact["payload"]["resource"]
                 _require(resource in {"money", "divisions", "ships"}, "invalid production resource")
                 expected_source = {"kind": "production", "id": f"{source['id']}:{resource}"}
                 expected_related, expected_pool = None, "regular"
+            else:
+                occurrence = applied_occurrence(state, fact)
+                _require(source.get("id") == occurrence["trigger"]["id"]
+                         and type(source.get("revision")) is int
+                         and source["revision"] == occurrence["trigger"]["revision"],
+                         "Trigger notification source differs from occurrence")
+                metadata = content.get("source_metadata")
+                origin = occurrence["source"]["kind"]
+                attribution = "decision_trigger" if origin == "decision_used" else "trigger"
+                _require(isinstance(metadata, dict) and metadata.get("origin_kind") == origin
+                         and metadata.get("timing") == trigger_timing(occurrence)
+                         and metadata.get("label", False) is None,
+                         "invalid Trigger notification metadata")
+                spirit = metadata.get("spirit", False)
+                if spirit is None:
+                    _require(metadata.get("attribution") == attribution, "invalid Trigger attribution")
+                else:
+                    _require(isinstance(spirit, dict) and metadata.get("attribution") == "own_spirit"
+                             and verifies_spirit(state, occurrence, country=content["country"], spirit=spirit,
+                                                 before_fact_id=fact_ids[0]),
+                             "unverified Spirit attribution")
+                expected_source, expected_related = fact["source"], None
+                expected_pool = fact["payload"]["pool"]  # Checked against the accepted operation above.
             _require(fact["source"] == expected_source and fact["related_id"] == expected_related,
                      "notification fact provenance mismatch")
             _require(isinstance(change, dict) and change.get("fact_id") == fact_id

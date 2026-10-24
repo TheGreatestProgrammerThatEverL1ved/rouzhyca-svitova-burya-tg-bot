@@ -6,7 +6,9 @@ G10a implements only durable capture on `post-2026-1910-refinement`, from
 The later [G10b1 transport foundation](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)
 extends the initial-state validator and adds internal CAS methods.
 [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) now implements worker/delivery and
-runtime/process fences on this branch; G11 source notifications remain unimplemented.
+runtime/process fences on this branch. [G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md)
+now adds Trigger/verified Spirit capture only; source delivery remains separately
+gated.
 The remainder of this document describes the original G10a-only capture boundary. No deployment,
 live activation, Telegram menu, sender, worker, retry scheduler, claims, leases,
 acknowledgements or runtime send/drain fences were introduced by G10a itself.

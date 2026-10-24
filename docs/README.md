@@ -77,7 +77,9 @@ WT worker, Telegram adapter, automatic retries, process ownership and runtime
 fencing on the feature branch. [G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) adds
 prospective ordinary production capture. [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md)
 adds private EN/UK production delivery through the same worker and runtime fences.
-Later Trigger/Spirit source notices remain unimplemented.
+[G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md) adds prospective Trigger/verified Spirit
+effect capture only. Trigger delivery and non-Decision terminal Resolution capture
+remain separate tasks; the worker still admits only WT/production.
 There is no startup activation, production cutover or deployment. See
 [WT regression validation](TESTING.md#private-wt-worker-g10b2) and
 [production delivery validation](TESTING.md#private-production-delivery-g11-pb).

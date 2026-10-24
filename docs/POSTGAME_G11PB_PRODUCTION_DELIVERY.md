@@ -3,7 +3,8 @@
 Implemented on `post-2026-1910-refinement` from
 `258a39c0f9b559380a221fdccdfe692bfb218a87`. Stop for independent review.
 No live database access, production cutover, Telegram run, deployment or merge was
-performed. Trigger/Spirit notifications remain separately authorized future work.
+performed. [G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md) subsequently adds Trigger
+capture only; Trigger delivery remains separately authorized future work.
 
 [G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) owns prospective production capture.
 [G9](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md) and
@@ -114,7 +115,8 @@ ownership is local to one writer, not distributed coordination. Asynchronous rem
 snapshot lag can lose intents/acknowledgements or duplicate restored sends; no
 stronger disaster-recovery guarantee is claimed. No live smoke test was run.
 
-G11 Trigger/Spirit/non-Decision-resolution/scheduled-effect notices remain
+G11-Sa now captures applied Trigger/verified Spirit effects. Their delivery,
+non-Decision terminal Resolution capture and scheduled-effect notices remain
 unimplemented. G11-Pb authorizes no deployment, activation, new families or follow-up
 phase. Stop for independent review.
 

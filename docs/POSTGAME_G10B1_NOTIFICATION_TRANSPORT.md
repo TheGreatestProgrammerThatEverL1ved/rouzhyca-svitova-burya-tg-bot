@@ -5,8 +5,9 @@ G9 remains the [accepted delivery design](POSTGAME_G9_NOTIFICATION_DELIVERY_DESI
 adds Telegram-independent state validation and transport-only CAS persistence on
 `post-2026-1910-refinement`, starting at `dd1ec1980e763adf17fba13e7aded9c0306771e9`.
 [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) now supplies actual WT delivery,
-scheduling and runtime/process fencing on this branch. G11 source capture remains
-unimplemented. This document records the original G10b1-only foundation: no
+scheduling and runtime/process fencing on this branch.
+[G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md) now adds Trigger capture only; Trigger
+claims and delivery remain disabled. This document records the original G10b1-only foundation: no
 production caller, startup action, callback, activation, deployment or network
 request was added by G10b1. Existing Decision/trade/Resolution flows are unchanged.
 

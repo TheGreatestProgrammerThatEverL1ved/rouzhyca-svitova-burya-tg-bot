@@ -1,4 +1,4 @@
-"""Project final WT and production facts once per durable gameplay transaction. No sender."""
+"""Project final eligible facts once per durable gameplay transaction. No sender."""
 from __future__ import annotations
 
 from copy import deepcopy
@@ -9,6 +9,8 @@ from ..domain.ownership import player_controls_country
 from ..domain.private_notifications import (
     NotificationValidationError, RECEIPT_FIELDS, initial_transport, validate_extension,
 )
+from ..domain.spirits import normalize_spirit
+from ..domain.trigger_notifications import applied_occurrence, trigger_timing, verifies_spirit
 
 
 def project_notifications(state: dict[str, Any], previous: Mapping[str, Any], *,
@@ -34,10 +36,13 @@ def project_notifications(state: dict[str, Any], previous: Mapping[str, Any], *,
     production_facts = [fact for fact in new_facts if isinstance(fact, dict)
                         and fact.get("kind") == "resource_changed"
                         and fact.get("source", {}).get("kind") == "production"]
+    trigger_facts = [fact for fact in new_facts if isinstance(fact, dict)
+                     and fact.get("kind") == "resource_changed"
+                     and fact.get("source", {}).get("kind") == "trigger_occurrence"]
     try:
         validate_extension(previous, mode=mode)
     except NotificationValidationError:
-        if wt_facts or production_facts:
+        if wt_facts or production_facts or trigger_facts:
             raise
         return  # Existing inert damage does not break unrelated gameplay.
     validate_extension(state, mode=mode)
@@ -51,6 +56,7 @@ def project_notifications(state: dict[str, Any], previous: Mapping[str, Any], *,
         raise NotificationValidationError("notification transaction fact range is invalid or rewrites durable facts")
     _project_wt(state, previous, wt_facts, mode=mode, now=now)
     _project_production(state, production_facts, mode=mode, now=now)
+    _project_triggers(state, previous, trigger_facts, mode=mode, now=now)
     validate_extension(state, mode=mode)
 
 
@@ -114,6 +120,66 @@ def _project_production(state: dict[str, Any], facts: list[dict[str, Any]], *,
             "cause_id": f"move:{move}",
             "receipt": None,
             "source_metadata": {"attribution": "production", "label": None, "spirit": None},
+        }
+        _append_group(state, content, rows, cutover=cutover, mode=mode, now=now)
+
+
+def _trigger_metadata(state: dict[str, Any], occurrence: dict[str, Any], country: str,
+                      first_fact_id: str) -> dict[str, Any]:
+    origin = occurrence["source"]["kind"]
+    metadata = {"attribution": "decision_trigger" if origin == "decision_used" else "trigger",
+                "origin_kind": origin, "timing": trigger_timing(occurrence),
+                "label": None, "spirit": None}
+    if origin not in {"spirit_tick", "spirit_changed"} or occurrence["source"]["country"] != country:
+        return metadata
+    try:
+        live = normalize_spirit(state.get("spirits", {}).get(occurrence["source"]["related_id"]))
+    except (ValueError, TypeError):
+        return metadata
+    if live["country"] != country or occurrence["result"]["move"] != occurrence["source"]["move"]:
+        return metadata
+    for fact_id in state.get("event_facts", {}):
+        spirit = {"id": live["id"], "revision": live["revision"], "label": live["name"],
+                  "evidence_fact_id": fact_id}
+        if verifies_spirit(state, occurrence, country=country, spirit=spirit, before_fact_id=first_fact_id):
+            metadata.update(attribution="own_spirit", spirit=spirit)
+            break
+    return metadata
+
+
+def _project_triggers(state: dict[str, Any], previous: Mapping[str, Any], facts: list[dict[str, Any]], *,
+                      mode: str, now: int) -> None:
+    cutover = state["private_notifications"]["cutovers"].get("trigger")
+    if cutover is None:
+        return
+    grouped: dict[tuple, list[dict[str, Any]]] = {}
+    occurrences = {}
+    for fact in facts:
+        if int(fact["id"][6:]) <= cutover["after_event_fact_sequence"]:
+            continue
+        try:
+            occurrence = applied_occurrence(state, fact)
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise NotificationValidationError("invalid Trigger notification provenance") from exc
+        old = previous.get("trigger_occurrences", {}).get(occurrence["id"])
+        if old is not None and (old.get("status") != "pending" or any(
+                old.get(key) != occurrence[key] for key in
+                ("trigger", "source", "due_move", "conditions", "action", "context"))):
+            raise NotificationValidationError("new Trigger fact rewrites an accepted occurrence")
+        if fact["payload"]["applied_delta"] == 0:
+            continue
+        identity = (fact["move"], fact["country"], occurrence["id"], fact["cause_id"])
+        grouped.setdefault(identity, []).append(fact)
+        occurrences[occurrence["id"]] = occurrence
+    now = max(now, cutover["established_at"])
+    for (move, country, occurrence_id, cause_id), rows in grouped.items():
+        occurrence = occurrences[occurrence_id]
+        content = {
+            "family": "trigger", "move": move, "country": country,
+            "source": {"kind": "trigger_occurrence", "id": occurrence["trigger"]["id"],
+                       "occurrence_id": occurrence_id, "revision": occurrence["trigger"]["revision"]},
+            "cause_id": cause_id, "receipt": None,
+            "source_metadata": _trigger_metadata(state, occurrence, country, rows[0]["id"]),
         }
         _append_group(state, content, rows, cutover=cutover, mode=mode, now=now)
 

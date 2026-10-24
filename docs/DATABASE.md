@@ -618,6 +618,11 @@ the existing worker; it changes no schema, capture or migration behavior. Pendin
 records can use their explicit production marker, without a WT cutover or new
 activation side effect. Transport transitions preserve content/facts/recipients;
 confirmed records remain terminal, and inactive/imported queues remain dormant.
+[G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md) adds optional `cutovers.trigger` and
+`family = trigger` under the same version 1 extension. Groups retain exact applied
+occurrence facts and minimal verified source metadata. Explicit activation remains
+prospective and per family/mode; import archives/disables Trigger state too.
+Trigger records are capture only and cannot be claimed by the WT/production worker.
 
 `RuntimeDatabaseManager` always starts with Normal. Confirmed SysAdmin switch
 publishes one active DB to all handlers, RuntimeConfig and i18n; clears sessions

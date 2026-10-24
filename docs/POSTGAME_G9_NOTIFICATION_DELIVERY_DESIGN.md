@@ -7,7 +7,9 @@ implements transport-state persistence/CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_
 now implements WT worker/delivery and runtime/process fencing on the feature branch;
 [G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) now adds ordinary production capture
 only. [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) now implements production
-delivery through that same worker; Trigger/Spirit source notices remain unimplemented.
+delivery through that same worker. [G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md)
+adds Trigger/verified Spirit effect capture only; Trigger delivery and non-Decision
+terminal Resolution capture remain separate tasks.
 The design and historical
 G9 validation below retain their original scope; current behavior is in those
 implementation contracts.

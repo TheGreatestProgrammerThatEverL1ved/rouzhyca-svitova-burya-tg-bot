@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Callable, Protocol
 from uuid import uuid4
 
 from ..domain.notification_delivery import (
-    ALLOWED, DeliveryClockError, DeliveryConflict, DeliveryOperation, transition_delivery,
+    ALLOWED, DELIVERY_FAMILIES, DeliveryClockError, DeliveryConflict, DeliveryOperation, transition_delivery,
 )
 from ..domain.ownership import player_controls_country
 from ..domain.private_notifications import DELIVERY_STATES, _identity, valid_timestamp, validate_extension
@@ -110,6 +110,8 @@ class NotificationDeliveryService:
         with db._lock:
             db._assert_process_ownership()
             group, row = self._lookup(expected)
+            if operation == DeliveryOperation.CLAIM and group["content"]["family"] not in DELIVERY_FAMILIES:
+                raise DeliveryConflict("notification family is capture-only")
             if row["status"] not in ALLOWED[operation]:
                 raise DeliveryConflict("illegal delivery transition")
             if row["status"] == "claimed" and operation != DeliveryOperation.RECOVER:

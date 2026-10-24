@@ -1228,3 +1228,49 @@ Starting/current inventories both contain 391 callback expressions with SHA256
 Its test/fixture and every callback expression remain unchanged. No new failures
 remain. No live database/Telegram access, cutover, deployment or merge occurred.
 Stop after G11-Pb for independent review; Trigger/Spirit work remains unstarted.
+
+## Durable Trigger capture (G11-Sa)
+
+[G11-Sa contract](POSTGAME_G11SA_TRIGGER_CAPTURE.md) adds capture only under an
+independent prospective `trigger` cutover. All checks use temporary paths,
+`remote_mirror=None` and fake transports. No live database, cutover, Telegram,
+deployment or merge is involved.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_trigger_notification_capture.py tests/test_private_notification_capture.py tests/test_production_notification_capture.py tests/test_notification_delivery.py tests/test_notification_worker.py tests/test_production_notification_delivery.py tests/test_triggers.py tests/test_trigger_sources.py tests/test_trigger_counters.py tests/test_trigger_dispatch.py tests/test_spirits.py tests/test_resolutions.py tests/test_resolution_foreign_conditions.py
+.venv/bin/python -m pytest -q -m core
+.venv/bin/python -m pytest -q
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+The 57 new Core cases exercise every Trigger source kind, exact opaque operation
+IDs and accepted revisions, delayed Decision-sourced grants, recurring Spirit ticks,
+chains, foreign/no-controller effects, mixed pools/opposing deltas, skipped/failed/
+zero/dispatched occurrences, verified and missing/foreign/late Spirit evidence,
+fixed/ratio/country-floor reconciliation, final batch ownership, deferred boundaries,
+projection/save/serialization/fsync/replace rollback, concurrent cutover/events,
+legacy reload, import/mode isolation and compatible/malformed state. Capture-enabled
+and disabled worlds retain identical gameplay. Fake worker tests prove Trigger-only
+queues remain idle and mixed WT/production delivery never renders or claims Trigger
+records, even with a one-candidate scan limit. CAS independently rejects a Trigger
+claim. Non-Decision terminal Resolution effects remain a separate capture task;
+Resolution-caused child Trigger grants retain their own eligible facts.
+
+The known callback-inventory failure independently reproduces in an isolated
+tracked-code archive of starting HEAD
+`d4df6efa4b60576d2dfd70ab9a30b7d9fa4bef72`: 391 actual versus 385 expected in
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`.
+AST comparison proves all starting/current callback expressions identical, with
+sorted SHA256 `a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+The inventory assertion/fixture is unchanged.
+
+Executed acceptance (2026-10-24): focused **789 passed** (including all **57** new
+cases); Core **2,445 passed / 2,340 deselected**; complete hermetic suite
+**4,784 passed / 1 failed**. The sole failure is the unchanged callback inventory
+above. Test-mode collection: **PASS**, 2,445 Core + 2,340 Edge = 4,785 total, no
+overlap/stale entries. Documentation: **PASS**, 34 Markdown files, 440 internal
+links/anchors and 196 source references. Working/staged `git diff --check`: **PASS**.
+No assertions/fixtures were weakened. No live activation, deployment or merge was
+performed. Stop after G11-Sa for independent review; Trigger delivery remains disabled.

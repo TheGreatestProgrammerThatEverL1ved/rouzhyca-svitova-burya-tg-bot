@@ -87,9 +87,10 @@ deployment occurred. Stop here; existing G11 Trigger/Spirit work stays separate.
 
 **Other source audit:** WT already has G10 durable delivery. Public Decision and
 Decision-sourced terminal outcomes, purchase replies, trade broadcasts and direct
-Admin adjustment notices already cover their parent actions. Direct Trigger grants
-(including verified Spirit/counter/delayed/recurring effects), non-Decision terminal
-resolution grants and scheduled effects remain genuine source-notice gaps. Long-war
+Admin adjustment notices already cover their parent actions. G11-Sa captures direct Trigger grants
+(including verified Spirit/counter/delayed/recurring effects), with delivery still
+disabled. Non-Decision terminal Resolution capture and scheduled-effect notices
+remain genuine separately tracked gaps. Long-war
 status is broadcast but its actual happiness loss has no dedicated delta notice.
 Spirit production modifiers alone are not new grants. Cap repairs/recovery lack
 complete gameplay facts and must not generate inferred notices. These gaps remain
@@ -99,6 +100,13 @@ outside G11-Pa/Pb; see the
 ### PG-05 — Attribute applied Spirit/Trigger changes to players (P1; supported-by-snapshot)
 **Report:** The bot silently changed balances through Triggers/National Spirits; players want messages such as “Нараховано 50 фінансів завдяки національному духу «Назва».”  
 **Evidence:** Snapshot: 38 Spirits, 55 Trigger occurrences (17 applied, 35 skipped, 2 dispatched, 1 pending), 18 direct resource-change facts from Trigger occurrences; existing recipient/notification paths may already cover some Decision/resolution effects.  
+**G11-Sa capture implemented:** [contract](POSTGAME_G11SA_TRIGGER_CAPTURE.md).
+Independent `trigger` cutover, final applied occurrence facts and frozen controllers
+are persisted atomically. Verified own-Spirit revision evidence permits a frozen
+name; uncertain/foreign sources remain generic. The WT/production worker cannot
+claim or send Trigger records. Stop for independent review. Trigger delivery and
+non-Decision terminal Resolution resource capture remain separate tasks.
+
 **Acceptance:** After durable success, notify **only affected controllers** of actual granted/lost amounts, move, localized resources, and appropriate visible originating Spirit/Trigger/Decision label. Clearly distinguish instant, recurring and delayed resolution sources; aggregate or group messages to avoid spam. Do not report an unapplied/skipped requested delta, misattribute a trigger to an unrelated Spirit or automatically resend a durably confirmed notice. Q4 Option B accepts possible duplicates when retrying unacknowledged/ambiguous delivery, including after restart. No leaks from secret foreign conditions; preserve manual yellow markers separately. Audit current notification coverage before adding messages.
 
 ### PG-06 — Actionable error alerts: relevant traceback tail (P1; confirmed-in-code)

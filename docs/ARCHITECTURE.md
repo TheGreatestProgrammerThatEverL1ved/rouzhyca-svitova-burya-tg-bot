@@ -50,6 +50,10 @@ to the existing adapter and admits WT/production into one chronological due queu
 The delivery-family allowlist is distinct from capture support; runtime send permits
 require each group's own explicit family cutover. CAS, current authority checks,
 Q11 defaults, process ownership and lifecycle/drain mechanics remain shared.
+[G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md) projects final applied Trigger facts
+through that same atomic boundary, with exact accepted occurrence provenance and
+conservative Spirit attribution. Its independent `trigger` cutover enables capture
+only; the WT/production allowlist and runtime permits still exclude Trigger delivery.
 
 Telegram operation is exclusively private-chat-only. `build_application` registers
 the blocking `require_private_user_chat` update handler in group `-1`, before all
