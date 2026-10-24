@@ -10,7 +10,7 @@ from .private_notifications import ATTEMPT_ERROR_CODES, valid_timestamp
 
 # Delivery admission is separate from capture: new captured families need an
 # explicit renderer/worker rollout before they can use a runtime send permit.
-DELIVERY_FAMILIES = frozenset({"wt", "production"})
+DELIVERY_FAMILIES = frozenset({"wt", "production", "trigger"})
 
 
 class DeliveryConflict(ValueError):

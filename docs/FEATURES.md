@@ -46,9 +46,11 @@ G11-Pa ordinary production capture is implemented; see the
 [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) adds EN/UK production delivery through
 the same sender/CAS/runtime fences, with actual cap-adjusted amounts.
 [G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md) adds durable Trigger/verified Spirit
-effect capture under an independent prospective cutover. Those records remain
-pending and undeliverable; Trigger delivery and non-Decision terminal Resolution
-capture require separate tasks.
+effect capture under an independent prospective cutover.
+[G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) adds private EN/UK delivery through the
+same worker, using generic wording unless frozen Spirit evidence and current
+own-source visibility permit its name. Non-Decision terminal Resolution capture
+remains separately scoped. Stop after G11-Sb for independent review.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes

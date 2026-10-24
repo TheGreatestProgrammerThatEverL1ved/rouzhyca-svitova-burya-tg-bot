@@ -390,6 +390,7 @@ async def test_production_only_queue_delivers_without_wt_cutover(world):
     buildings(env.db)
     activate(env.db)
     produce(env.db)
+    env.clock.now = max(env.clock.now, groups(env.db)[0]['content']['created_at'])
     before = env.db.snapshot()
     env.worker.render = Mock(wraps=env.worker.render)
     for _ in range(3):

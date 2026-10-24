@@ -1,4 +1,4 @@
-"""One bounded durable WT/production scheduler with injected transport/rendering.
+"""One bounded durable WT/production/Trigger scheduler with injected transport/rendering.
 
 No gameplay replay and no inner network retry. Every request has a persisted
 claim and a manager permit; failure to persist an outcome leaves recovery work.
@@ -17,6 +17,7 @@ import weakref
 
 from .notification_delivery import DeliveryExpectation, NotificationDeliveryService
 from ..domain.notification_delivery import DELIVERY_FAMILIES, DeliveryClockError, DeliveryConflict
+from ..domain.trigger_notifications import disclosed_spirit
 from ..domain.ownership import player_controls_country
 from ..domain.private_notifications import NotificationValidationError, validate_extension
 from ..notification_runtime import SendPermit
@@ -248,13 +249,15 @@ class NotificationWorker:
                     break
                 return db, ext["instance_id"], claimed, deepcopy(group["content"]), service
 
-    async def _request(self, permit, expected, page, message_ids):
+    async def _request(self, permit, expected, page, message_ids, content, spirit_disclosed):
         # There is no suspension between final validation and the adapter's first
         # await. Control operations cannot publish until this entire task ends.
         owner = asyncio.current_task()
         async def request():
             async with self.manager.lock:
                 self.coordinator.validate(permit, expected, task=owner)
+                if spirit_disclosed and not disclosed_spirit(content, permit.database._data):
+                    raise DeliveryConflict("source visibility changed")
             return await self.send(chat_id=permit.recipient_id, text=page)
 
         task = asyncio.create_task(request(), name="private-wt-request")
@@ -313,7 +316,14 @@ class NotificationWorker:
             async with self.manager.lock:
                 self.coordinator.validate(permit, expected)
                 try:
-                    pages = await self._run_sync(lambda: self.render(content, permit.database, permit.recipient_id))
+                    def render_pages():
+                        # Bind the disclosure guard to the same state rendered by
+                        # the adapter, including synchronous aggregate writers.
+                        with permit.database._lock:
+                            disclosure = (content["family"] == "trigger"
+                                          and disclosed_spirit(content, permit.database._data))
+                            return self.render(content, permit.database, permit.recipient_id), disclosure
+                    pages, spirit_disclosed = await self._run_sync(render_pages)
                     if (not pages or any(not isinstance(page, str) or not page
                         or len(page.encode("utf-16-le")) // 2 > 4096 for page in pages)):
                         raise ValueError("invalid notification pages")
@@ -329,7 +339,7 @@ class NotificationWorker:
                     self.coordinator.validate(permit, expected)
                 started = True
                 self._paced_until[permit.recipient_id] = self.monotonic() + self.settings.pace_seconds
-                message_id = await self._request(permit, expected, page, message_ids)
+                message_id = await self._request(permit, expected, page, message_ids, content, spirit_disclosed)
                 if type(message_id) is not int or message_id < 1:
                     raise SendFailure("ambiguous", "unknown_acceptance")
                 message_ids.append(message_id)

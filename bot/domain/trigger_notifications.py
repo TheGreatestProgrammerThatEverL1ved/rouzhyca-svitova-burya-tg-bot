@@ -5,7 +5,28 @@ from typing import Any, Mapping
 
 from .event_facts import valid_fact
 from .resources import MILITARY_RESOURCES
+from .spirits import SpiritError, spirit_from_state
 from .triggers import normalize_occurrence
+
+
+def disclosed_spirit(content: Mapping[str, Any], state: Mapping[str, Any]) -> bool:
+    """Frozen evidence permits a name only while its own source is discoverable.
+
+    Player country views include inactive Spirits, so deactivation alone does not
+    hide a source. Renames never substitute today's name for the frozen label.
+    """
+    metadata = content.get("source_metadata", {})
+    spirit = metadata.get("spirit")
+    if metadata.get("attribution") != "own_spirit" or not isinstance(spirit, Mapping):
+        return False
+    try:
+        current = spirit_from_state(state, spirit["id"])
+        occurrence = normalize_occurrence(state.get("trigger_occurrences", {}).get(content["cause_id"]))
+        return (current["country"] == content["country"]
+                and verifies_spirit(state, occurrence, country=content["country"], spirit=spirit,
+                                    before_fact_id=content["fact_ids"][0]))
+    except (SpiritError, ValueError, TypeError, KeyError, IndexError):
+        return False
 
 
 def applied_occurrence(state: Mapping[str, Any], fact: Mapping[str, Any]) -> dict[str, Any]:

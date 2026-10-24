@@ -1,5 +1,9 @@
 # G9 — Durable private notification delivery design
 
+Current delivery: [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) now admits captured
+Trigger effects through the shared worker, with live own-Spirit visibility checks.
+Capture-only/delivery-exclusion statements below describe the original phase gate.
+
 Status: **accepted G9 design** (2026-10-23). The separately authorized
 [G10a implementation](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) supplies durable WT
 capture only. The later [G10b1 foundation](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)

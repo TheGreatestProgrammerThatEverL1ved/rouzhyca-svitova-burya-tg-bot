@@ -13,14 +13,13 @@ from bot.application.admin_resources import AdminResourceService
 from bot.application.countries import CountryService
 from bot.application.decisions import DecisionWarService
 from bot.application.moves import MoveService
-from bot.application.notification_delivery import DeliveryExpectation
 from bot.application.notification_maintenance import NotificationMaintenanceService
 from bot.application.resolutions import ResolutionService
 from bot.application.spirits import SpiritService
 from bot.application.triggers import TriggerService
 from bot.application.wt_rules import WtRuleService
 from bot.domain.event_facts import reconcile_caps
-from bot.domain.notification_delivery import DELIVERY_FAMILIES, DeliveryConflict
+from bot.domain.notification_delivery import DELIVERY_FAMILIES
 from bot.domain.private_notifications import NotificationValidationError, validate_extension
 from test_private_notification_capture import _activate, _reload, _assert_original
 from test_production_notification_capture import _world, activate as activate_production, groups, produce
@@ -438,7 +437,7 @@ def test_malformed_capture_stays_intact_inert_and_future_capture_fails_closed(tm
 
 @pytest.mark.anyio
 @pytest.mark.parametrize('mixed', [False, True])
-async def test_capture_only_trigger_cannot_claim_render_send_or_consume_worker_scan(world, mixed):
+async def test_trigger_delivery_admitted_without_changing_captured_content(world, mixed):
     env = world
     if not mixed:
         env.db.replace_data(env.db.snapshot(), event_mode='recovery')
@@ -448,28 +447,21 @@ async def test_capture_only_trigger_cannot_claim_render_send_or_consume_worker_s
         activate_production(env.db)
         env.db.commit(lambda s: s['countries']['A']['resources'].update(factories=1, happiness=80))
     produce(env.db)
-    captured = notices(env.db)
-    content = captured[0]['content']
-    expected = DeliveryExpectation(content['instance_id'], content['mode'], env.manager.generation,
-                                   content['id'], 101, 'pending', 0, None)
-    before, disk = env.db.snapshot(), env.db.path.read_bytes()
-    with pytest.raises(DeliveryConflict, match='capture-only'):
-        env.worker._service(env.db, env.manager.generation).claim(expected, lease_seconds=120)
-    _assert_original(env.db, before, disk)
+    captured = deepcopy([g['content'] for g in notices(env.db)])
     env.worker.settings = replace(env.worker.settings, scan_limit=1)
     env.worker.render = Mock(wraps=env.worker.render)
     for _ in range(5):
         env.clock.now += 1000
         env.mono.now += 1000
         await tick(env)
-    assert notices(env.db) == captured
-    assert DELIVERY_FAMILIES == {'wt', 'production'}
+    assert [g['content'] for g in notices(env.db)] == captured
+    assert all(row['status'] == 'confirmed' for g in notices(env.db)
+               for row in g['transport']['recipients'].values())
+    assert DELIVERY_FAMILIES == {'wt', 'production', 'trigger'}
     assert env.worker.inspect()['pending_groups'] == 0
     assert {call.args[0]['family'] for call in env.worker.render.call_args_list} == (
-        {'wt', 'production'} if mixed else set())
-    assert bool(env.calls) == mixed
-    with pytest.raises(ValueError):
-        env.adapter.render(content, env.db, 101)
+        {'wt', 'production', 'trigger'} if mixed else {'trigger'})
+    assert env.calls
 
 
 def test_deferred_boundary_and_activation_reject_pending_gameplay(tmp_path):

@@ -1274,3 +1274,74 @@ overlap/stale entries. Documentation: **PASS**, 34 Markdown files, 440 internal
 links/anchors and 196 source references. Working/staged `git diff --check`: **PASS**.
 No assertions/fixtures were weakened. No live activation, deployment or merge was
 performed. Stop after G11-Sa for independent review; Trigger delivery remains disabled.
+
+## Private Trigger delivery (G11-Sb)
+
+[G11-Sb contract](POSTGAME_G11SB_TRIGGER_DELIVERY.md). Tests use temporary files,
+`remote_mirror=None`, synthetic gameplay and fake Telegram. No live activation,
+production data access, deployment or merge is performed.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_trigger_notification_delivery.py tests/test_trigger_notification_capture.py tests/test_production_notification_delivery.py tests/test_notification_worker.py tests/test_notification_delivery.py tests/test_private_notification_capture.py tests/test_production_notification_capture.py tests/test_triggers.py tests/test_trigger_sources.py tests/test_trigger_counters.py tests/test_trigger_dispatch.py tests/test_spirits.py tests/test_resolutions.py tests/test_resolution_foreign_conditions.py tests/test_i18n_contract.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python scripts/measure_notification_worker.py --triggers
+git diff --check
+git diff --cached --check
+```
+
+The new Core module covers generic/verified Spirit rendering with current own-source
+visibility, frozen labels after rename/deactivation, missing/foreign/malformed
+sources and invalid witnesses, direct/delayed/recurring timing, foreign and chained
+effects, caps/opposing deltas/military pools, hidden metadata, EN/UK pagination,
+ambiguous/temporary/permanent outcomes, partial sends and current-language retries,
+claim/ack faults and restart recovery, frozen recipients/ownership loss and source
+visibility loss between pages, mode drains/isolation, import archives, public
+Decision/Resolution duplicate exclusion, chronological three-family delivery,
+shared server cooldown and ordinary retry fairness.
+
+Six bounded growth cases exercise 60/300 groups, 20/100 Trigger occurrences,
+growing event/attempt history and every family selected first. They require a
+claim-to-request bound under five seconds, exactly one live sender and claim save,
+no extra writes from scans while network I/O is held, an available runtime lock,
+two real localized pages and one whole-group acknowledgement save.
+
+Sa's two capture-only exclusion cases now assert authorized shared delivery and
+unchanged frozen content. Pb's unsupported-family test uses an unsupported value.
+An existing production-only test now advances its injected clock to the new
+content's creation time, avoiding a real-second boundary causing a false
+`clock_regression`; all behavioral assertions remain unchanged.
+
+Offline probe observations on 2026-10-24 (real temporary JSON/fsync, fake Telegram,
+virtual pacing, ten countries/two recipients, one retained failure per row):
+
+| Groups / Trigger occurrences / event facts | Bytes | Claim scan median | Attempt median | Largest event-loop gap |
+| --- | --- | --- | --- | --- |
+| 300 / 100 / 720 | 2,357,892 | 169.45 ms | 374.45 ms | 25.19 ms |
+| 1,500 / 500 / 3,560 | 11,589,632 | 845.77 ms | 1,804.10 ms | 54.86 ms |
+| 1,500 / 500 / 3,560, extra 50 ms/save | 11,589,632 | 917.48 ms | 1,934.77 ms | 51.49 ms |
+
+Each probe rendered all three families, sent twelve pages, confirmed six attempts
+and observed one live sender. Retained prior attempts grew from 600 to 3,000.
+These bounded local samples are not a production SLA; whole-JSON/history growth,
+ambiguous duplicates and asynchronous remote recovery limitations remain.
+
+Executed acceptance (2026-10-24): focused **857 passed** (42.73 s), including
+**61 new Core cases**; Core **2,506 passed** (61.73 s); complete hermetic suite
+**4,845 passed / 1 failed** (121.44 s). Test-mode classification: **PASS**,
+2,506 Core + 2,340 Edge = 4,846, with no overlap or stale entries. Documentation:
+**PASS**, 35 Markdown files, 461 internal links/anchors and 196 source references.
+Working/staged whitespace checks: **PASS**.
+
+The sole complete-suite failure remains
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+**391 actual versus 385 expected**. It independently reproduces in an isolated
+tracked-code archive of starting HEAD `9dadf2ec91a6e5e7ef26b203e01316dd805063f4`.
+Starting/current callback inventories both contain 391 expressions with identical
+SHA256 `a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+The inventory assertion/fixture and every callback expression remain unchanged.
+No new failures remain. No gameplay/capture/schema changes, live database/Telegram
+access, activation, deployment or merge occurred. Stop after G11-Sb for independent
+review; remaining notification phases require separate authorization.

@@ -1,5 +1,9 @@
 # G11-Sa — Durable Trigger/Spirit effect capture
 
+Current delivery: [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) now admits captured
+Trigger effects through the shared worker, with live own-Spirit visibility checks.
+Capture-only/delivery-exclusion statements below describe the original phase gate.
+
 Implemented on `post-2026-1910-refinement` from
 `d4df6efa4b60576d2dfd70ab9a30b7d9fa4bef72`. Stop for independent review.
 This phase captures pending records only. No live database access, activation,

@@ -52,8 +52,10 @@ require each group's own explicit family cutover. CAS, current authority checks,
 Q11 defaults, process ownership and lifecycle/drain mechanics remain shared.
 [G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md) projects final applied Trigger facts
 through that same atomic boundary, with exact accepted occurrence provenance and
-conservative Spirit attribution. Its independent `trigger` cutover enables capture
-only; the WT/production allowlist and runtime permits still exclude Trigger delivery.
+conservative Spirit attribution. [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) admits
+`trigger` into the shared worker and renders EN/UK actual effects. Frozen Spirit
+names require valid retained evidence and current own-source visibility, rechecked
+before every page. Each family retains its independent explicit cutover.
 
 Telegram operation is exclusively private-chat-only. `build_application` registers
 the blocking `require_private_user_chat` update handler in group `-1`, before all

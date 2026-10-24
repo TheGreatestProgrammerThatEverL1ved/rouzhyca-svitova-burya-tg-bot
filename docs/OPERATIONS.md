@@ -30,6 +30,8 @@ password; SysAdmin can toggle its requirement. Gameplay defaults/bundle are in
 
 [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements WT delivery and
 [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) adds production to the same worker.
+[G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) also admits captured Trigger effects,
+with verified/currently visible own-Spirit attribution or generic wording.
 No deployment or production cutover is implied. Startup does not activate
 notifications. Existing Normal/Testing/Showcase databases require explicit supported
 SysAdmin maintenance cutover; ordinary imports archive and disable delivery.

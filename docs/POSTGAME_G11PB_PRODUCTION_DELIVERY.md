@@ -1,5 +1,9 @@
 # G11-Pb — Private production notification delivery
 
+Current delivery: [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) now admits captured
+Trigger effects through the shared worker, with live own-Spirit visibility checks.
+Capture-only/delivery-exclusion statements below describe the original phase gate.
+
 Implemented on `post-2026-1910-refinement` from
 `258a39c0f9b559380a221fdccdfe692bfb218a87`. Stop for independent review.
 No live database access, production cutover, Telegram run, deployment or merge was

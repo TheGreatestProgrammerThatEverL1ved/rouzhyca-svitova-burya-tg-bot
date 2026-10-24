@@ -524,11 +524,11 @@ async def test_multi_country_controller_gets_only_frozen_country_summaries(produ
 def test_unknown_family_has_no_renderer_or_worker_admission(produced):
     env = produced
     content = deepcopy(groups(env.db)[0]['content'])
-    content['family'] = 'trigger'
+    content['family'] = 'unsupported'
     with pytest.raises(ValueError, match='unsupported'):
         env.adapter.render(content, env.db, 101)
     state = env.db.snapshot()
-    next(iter(state['private_notifications']['groups'].values()))['content']['family'] = 'trigger'
+    next(iter(state['private_notifications']['groups'].values()))['content']['family'] = 'unsupported'
     env.db._data = state  # Corrupt input must remain inert; never a new delivery family.
     assert env.worker._prepare_claim() is None
     assert env.worker.diagnostics['unsupported_or_malformed'] == 1

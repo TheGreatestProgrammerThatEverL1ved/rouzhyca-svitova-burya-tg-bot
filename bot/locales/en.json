@@ -1732,5 +1732,18 @@
     "world_war": "WT threshold consequences are separate from the independent, Admin-managed World War state.",
     "reference": "Notice {reference}",
     "part": "Part {part}/{total}"
+  },
+  "private_trigger": {
+    "heading": "⚡ Applied event effects",
+    "context": "Move {move} · Country: {country}",
+    "generic": "An automatic event applied resource changes.",
+    "spirit": "National Spirit: {name}",
+    "timing_direct": "Applied in the source event’s move.",
+    "timing_delayed": "Applied after a delay from an earlier event.",
+    "timing_recurring": "Applied for this move of a recurring event.",
+    "applied": "Actual applied changes:",
+    "adjusted": "Adjusted by resource limits; the amount above is the actual change.",
+    "reference": "Notice {reference}",
+    "part": "Part {part}/{total}"
   }
 }

@@ -1,4 +1,4 @@
-"""Private WT/production presentation and the shared single-call PTB adapter."""
+"""Private WT/production/Trigger presentation and the single-call PTB adapter."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -10,6 +10,7 @@ from telegram.error import BadRequest, Forbidden, InvalidToken, NetworkError, Re
 from ..application.notification_worker import SendFailure
 from ..campaign_localization import campaign_text
 from ..domain.resources import MILITARY_RESOURCES
+from ..domain.trigger_notifications import disclosed_spirit
 from ..domain.wt_rules import building_base_increment
 from ..i18n import I18nManager
 from ..presentation import paginate_html
@@ -20,6 +21,8 @@ def notification_pages(content, snapshot, translate, emojis):
     """Immutable applied rows, preserving order and pools; no foreign state joins."""
     if content["family"] == "production":
         return production_notification_pages(content, translate, emojis)
+    if content["family"] == "trigger":
+        return trigger_notification_pages(content, snapshot, translate, emojis)
     if content["family"] != "wt":
         raise ValueError("unsupported private notification family")
 
@@ -71,6 +74,33 @@ def production_notification_pages(content, translate, emojis):
             resource=format_resource_label(resource, emojis, translator=translate), applied=f"{delta:+d}"))
         if change["requested_delta"] != delta:
             lines.append(text("adjusted", requested=f"{change['requested_delta']:+d}", applied=f"{delta:+d}"))
+    return _pages(content, lines, text)
+
+
+def trigger_notification_pages(content, snapshot, translate, emojis):
+    def text(key, **values):
+        return escape(translate("private_trigger", key, **values))
+
+    metadata = content["source_metadata"]
+    lines = ["<b>" + text("heading") + "</b>",
+             text("context", move=content["move"], country=campaign_text(content["country"], translate))]
+    if disclosed_spirit(content, snapshot):
+        lines.append(text("spirit", name=campaign_text(metadata["spirit"]["label"], translate)))
+    else:
+        lines.append(text("generic"))
+    lines.extend([text("timing_" + metadata["timing"]), text("applied")])
+    for change in content["changes"]:
+        delta = change["applied_delta"]
+        if delta == 0:
+            continue
+        resource = change["resource"]
+        label = format_resource_label(resource, emojis, translator=translate)
+        pool = ""
+        if resource in MILITARY_RESOURCES:
+            pool = " · " + translate("private_wt", "pool_" + change["pool"])
+        lines.append(escape(f"• {label}{pool}: {delta:+d}"))
+        if change["requested_delta"] != delta:
+            lines.append(text("adjusted"))
     return _pages(content, lines, text)
 
 
