@@ -42,8 +42,10 @@ at-least-once retries/restart recovery, single-process local ownership and runti
 mode/controller fences on the feature branch. There is no new Telegram action or
 automatic activation. No production delivery cutover or deployment has occurred.
 G11-Pa ordinary production capture is implemented; see the
-[G11-Pa contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md). Production delivery
-(G11-Pb) and later Trigger/Spirit source capture remain separately authorized.
+[G11-Pa contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md).
+[G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) adds EN/UK production delivery through
+the same sender/CAS/runtime fences, with actual cap-adjusted amounts. Later
+Trigger/Spirit source notices remain separately authorized and unimplemented.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes

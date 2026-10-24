@@ -1708,6 +1708,15 @@
   "campaign": {
     "Політична сила": "Political Power"
   },
+  "private_production": {
+    "heading": "🏭 Production results",
+    "context": "Move {move} · Country: {country}",
+    "applied": "Actual production:",
+    "row": "{building} → {resource}: {applied}",
+    "adjusted": "Requested {requested}; applied {applied} after resource limits.",
+    "reference": "Notice {reference}",
+    "part": "Part {part}/{total}"
+  },
   "private_wt": {
     "heading": "🌍 World Tension threshold {threshold} fired",
     "context": "Move {move} · Country: {country}",

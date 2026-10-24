@@ -1,4 +1,4 @@
-"""G11-Pa: final production facts captured locally, never delivered by WT."""
+"""G11-Pa capture regressions and G11-Pb shared-worker coexistence."""
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import replace
@@ -344,7 +344,7 @@ def test_malformed_production_stays_inert_without_repair_or_gameplay_loss(tmp_pa
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("production_status", ["pending", "claimed", "rate-limited"])
-async def test_wt_worker_never_claims_renders_sends_or_counts_production(world, production_status):
+async def test_shared_worker_handles_production_states_alongside_wt(world, production_status):
     env = world
     buildings(env.db)
     env.db.commit(lambda s: [c['resources'].update(happiness=80) for c in s['countries'].values()])
@@ -364,39 +364,43 @@ async def test_wt_worker_never_claims_renders_sends_or_counts_production(world, 
     env.worker.render = render
     env.worker.settings = replace(env.worker.settings, scan_limit=1)
     for _ in range(5):
-        env.clock.now += 1000
+        env.clock.now += 100001
         env.mono.now += 1000
         await tick(env)
-    assert len(env.calls) == 2
-    assert groups(env.db) == production
+    assert len(env.calls) == 3
+    assert [g["content"] for g in groups(env.db)] == [g["content"] for g in production]
     assert env.worker.inspect()['pending_groups'] == 0
-    assert all(call.args[0]['family'] == 'wt' for call in render.call_args_list)
-    # New WT work must pass the older pending production even with scan_limit=1.
+    assert {call.args[0]['family'] for call in render.call_args_list} == {'wt', 'production'}
+    # Both families finish with the original one-candidate scan limit.
     env.db.update_global({'tension': 50})
     for _ in range(4):
-        env.clock.now += 1000
+        env.clock.now += 100001
         env.mono.now += 1000
         await tick(env)
-    assert len(env.calls) == 4
-    assert groups(env.db) == production
-    assert all(row['status'] == 'confirmed' for content, _, row in rows(env.db) if content['family'] == 'wt')
+    assert len(env.calls) == 5
+    assert [g["content"] for g in groups(env.db)] == [g["content"] for g in production]
+    assert all(row['status'] == 'confirmed' for _, _, row in rows(env.db))
 
 
 @pytest.mark.anyio
-async def test_production_only_queue_does_not_activate_wt_worker(world):
+async def test_production_only_queue_delivers_without_wt_cutover(world):
     env = world
     # Ordinary import creates a fresh disabled instance with old WT as archive.
     env.db.replace_data(env.db.snapshot(), event_mode='recovery')
     buildings(env.db)
     activate(env.db)
     produce(env.db)
-    before, disk = env.db.snapshot(), env.db.path.read_bytes()
-    env.worker.render = Mock(side_effect=AssertionError('no production renderer'))
+    before = env.db.snapshot()
+    env.worker.render = Mock(wraps=env.worker.render)
     for _ in range(3):
         await tick(env)
-    _assert_original(env.db, before, disk)
-    assert env.calls == []
-    env.worker.render.assert_not_called()
+    after = env.db.snapshot()
+    before.pop('private_notifications')
+    after.pop('private_notifications')
+    assert after == before
+    assert len(env.calls) == 1 and env.calls[0]['chat_id'] == 101
+    assert groups(env.db)[0]['transport']['recipients']['101']['status'] == 'confirmed'
+    env.worker.render.assert_called_once()
 
 
 def test_same_move_wt_and_production_coexist_without_copying_other_effects(tmp_path):

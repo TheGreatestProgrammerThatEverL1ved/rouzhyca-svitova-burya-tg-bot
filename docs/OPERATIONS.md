@@ -26,10 +26,11 @@ registration settings are persisted. `REGISTRATION_PASSWORD` bootstraps a mutabl
 password; SysAdmin can toggle its requirement. Gameplay defaults/bundle are in
 `config.json`; changing them does not overwrite installed campaign definitions.
 
-## Private WT worker operating boundary
+## Private notification worker operating boundary
 
-[G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements delivery on the feature
-branch; no deployment or production cutover is implied. Startup does not activate
+[G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements WT delivery and
+[G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) adds production to the same worker.
+No deployment or production cutover is implied. Startup does not activate
 notifications. Existing Normal/Testing/Showcase databases require explicit supported
 SysAdmin maintenance cutover; ordinary imports archive and disable delivery.
 

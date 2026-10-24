@@ -1,4 +1,4 @@
-"""One bounded durable WT scheduler. Transport/rendering are injected adapters.
+"""One bounded durable WT/production scheduler with injected transport/rendering.
 
 No gameplay replay and no inner network retry. Every request has a persisted
 claim and a manager permit; failure to persist an outcome leaves recovery work.
@@ -16,7 +16,7 @@ import time
 import weakref
 
 from .notification_delivery import DeliveryExpectation, NotificationDeliveryService
-from ..domain.notification_delivery import DeliveryClockError, DeliveryConflict
+from ..domain.notification_delivery import DELIVERY_FAMILIES, DeliveryClockError, DeliveryConflict
 from ..domain.ownership import player_controls_country
 from ..domain.private_notifications import NotificationValidationError, validate_extension
 from ..notification_runtime import SendPermit
@@ -74,7 +74,7 @@ class NotificationWorker:
         self.diagnostics[code] += 1
         now = self.monotonic()
         if now >= self._incidents.get(code, -math.inf) + 300:
-            logger.warning("Private WT delivery incident code=%s", code)
+            logger.warning("Private notification delivery incident code=%s", code)
             self._incidents[code] = now
 
     def retry_delay(self, attempt):
@@ -121,7 +121,7 @@ class NotificationWorker:
             self.incident("unsupported_or_malformed")
             return None
         ext = db._data.get("private_notifications")
-        return ext if ext is not None and "wt" in ext["cutovers"] else None
+        return ext if ext is not None and DELIVERY_FAMILIES.intersection(ext["cutovers"]) else None
 
     def inspect(self):
         """Safe aggregate counters only, no names/content/conditions or exceptions."""
@@ -131,7 +131,7 @@ class NotificationWorker:
             counts, attempts, oldest, retry_age, pending_groups = Counter(), 0, 0, 0, 0
             if ext is not None:
                 for group in ext["groups"].values():
-                    if group["content"]["family"] != "wt":
+                    if group["content"]["family"] not in DELIVERY_FAMILIES:
                         continue
                     pending_groups += any(row["status"] in {"pending", "claimed", "retry_wait"}
                                           for row in group["transport"]["recipients"].values())
@@ -202,7 +202,7 @@ class NotificationWorker:
             due = []
             rate_until = 0
             for group_id, group in ext["groups"].items():
-                if group["content"]["family"] != "wt":
+                if group["content"]["family"] not in DELIVERY_FAMILIES:
                     continue
                 for user, row in group["transport"]["recipients"].items():
                     status = row["status"]

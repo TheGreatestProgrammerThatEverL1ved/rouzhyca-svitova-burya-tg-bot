@@ -202,7 +202,7 @@ use Unix seconds. Base resource amounts and formal effect values are integers.
 | `resolutions` | Accepted requests, stages, available move, target proposals/bindings, responses/outcomes and revisions |
 | `scheduled_campaign_effects`, `campaign_modifiers` | Scheduled changes and live conditional multipliers, separately managed from static modifiers |
 | `wars`, `long_war_penalty_receipts` | Stable war occurrences/start/end moves and country/move penalty idempotency |
-| `private_notifications` (optional) | Version 1 instance/mode, explicit prospective WT cutover, immutable applied-content groups and validated recipient transport; absent means disabled |
+| `private_notifications` (optional) | Version 1 instance/mode, explicit prospective WT/production cutovers, immutable applied-content groups and validated recipient transport; absent means disabled |
 | `private_notification_archives` (optional) | Inert original delivery extensions retained by ordinary import/replacement, including unknown versions |
 | `event_facts`, `event_fact_coverage` | Typed source/cause facts, requested/applied deltas, pools and explicit historical coverage/cutover |
 | `sequence` | Monotonic allocation of trade, war, completion and event-fact identities |
@@ -580,11 +580,11 @@ state. Raw `_write` rejects unfinalized gameplay without losing it. Passive/load
 writes without pending gameplay never create notices. Unflushed state
 cannot be overwritten by replacement or activation.
 
-WT capture requires explicit internal SysAdmin maintenance activation, bound to
-the target path/mode and expected instance/cutover. Legacy absence stays disabled;
+WT and production capture require explicit internal SysAdmin maintenance activation,
+bound to the target path/mode and expected instance/cutover. Legacy absence stays disabled;
 load creates no cutover/backlog. Supported identities survive restart/export.
 Malformed/unsupported extensions are preserved inert with diagnostics and block
-eligible WT until explicit resolution, without changing event-fact/receipt schemas.
+eligible capture until explicit resolution, without changing event-fact/receipt schemas.
 Normal/Testing/Showcase modes are bound before load. Ordinary replacements archive
 both incoming and existing notification state, allocate a fresh disabled target
 instance and require new activation, even with `event_mode="preserve"`. Existing
@@ -610,6 +610,14 @@ recipient rows in the same atomic save, including deletion/recreation or removal
 re-addition inside a batch. Synchronous conflicting mutations fail before saving
 when a request is live. Imports still archive and disable; retries never backfill
 or reapply gameplay. No database has been activated by this implementation.
+
+[G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) extends the same compatible version 1
+extension with an independent `production` cutover and country/move groups of final
+production facts. [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) adds delivery through
+the existing worker; it changes no schema, capture or migration behavior. Pending Pa
+records can use their explicit production marker, without a WT cutover or new
+activation side effect. Transport transitions preserve content/facts/recipients;
+confirmed records remain terminal, and inactive/imported queues remain dormant.
 
 `RuntimeDatabaseManager` always starts with Normal. Confirmed SysAdmin switch
 publishes one active DB to all handlers, RuntimeConfig and i18n; clears sessions

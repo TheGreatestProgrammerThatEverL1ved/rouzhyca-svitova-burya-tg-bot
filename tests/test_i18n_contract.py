@@ -56,6 +56,9 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/telegram/private_wt_notifications.py", "text", "private_production"): {
+        "heading", "context", "applied", "row", "adjusted", "reference", "part",
+    },
     ("bot/telegram/private_wt_notifications.py", "text", "private_wt"): {
         "heading", "context", "manual", "automatic", "applied", "adjusted",
         "pricing", "pricing_modifiers", "world_war", "reference", "part",

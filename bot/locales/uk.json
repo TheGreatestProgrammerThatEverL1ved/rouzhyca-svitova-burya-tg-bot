@@ -1708,6 +1708,15 @@
   "campaign": {
     "Політична сила": "Політична сила"
   },
+  "private_production": {
+    "heading": "🏭 Результати виробництва",
+    "context": "Хід {move} · Країна: {country}",
+    "applied": "Фактично нараховано:",
+    "row": "{building} → {resource}: {applied}",
+    "adjusted": "Запитано {requested}; застосовано {applied} після обмежень ресурсів.",
+    "reference": "Сповіщення {reference}",
+    "part": "Частина {part}/{total}"
+  },
   "private_wt": {
     "heading": "🌍 Спрацював поріг світової напруги {threshold}",
     "context": "Хід {move} · Країна: {country}",

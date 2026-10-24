@@ -11,9 +11,10 @@ validated transport state/CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) no
 implements the private WT sender, retries/recovery, process ownership and runtime
 fences on this feature branch, using approved Q11 defaults. Independent review is
 next. **G11-Pa production capture is implemented**, pending independent review;
-[G11-Pa contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md). G11-Pb production delivery
-and later G11 Trigger/Spirit work remain unimplemented. No startup activation,
-deployment or live cutover is enabled.
+[G11-Pa contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md).
+[G11-Pb production delivery](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) is also implemented,
+pending independent review; later G11 Trigger/Spirit work remains unimplemented.
+No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
 authorized on `post-2026-1910-refinement` from `1019263`. The shared read-only
@@ -587,8 +588,8 @@ summary per affected country/move from final committed `production` resource fac
 It preserves requested versus actual cap-adjusted amounts and frozen registered
 controllers, uses an independent explicit prospective SysAdmin cutover, and shares
 the existing atomic save/import/mode boundaries. Zero-applied rows produce no notice.
-The WT worker excludes production before scheduling, recovery, cooldowns and metrics.
-No production rendering or Telegram delivery exists yet.
+At the Pa gate, the WT worker excluded production before scheduling, recovery,
+cooldowns and metrics. The separately authorized Pb below now enables delivery.
 
 Acceptance: normal/modifier/full-happiness production, disabled/zero buildings,
 fixed/ratio/country caps, multiple countries/controllers, rollback, reload, cutover,
@@ -596,20 +597,24 @@ concurrent/stale moves and WT coexistence; focused, Core, full hermetic suite,
 documentation checks and diff whitespace checks. See
 [validation](TESTING.md#durable-production-capture-g11-pa). Stop for independent review.
 
-### G11-Pb — Private production delivery (P1, separately authorized after G11-Pa)
+### G11-Pb — Private production delivery (P1, implemented; review next)
 
-Render EN/UK production summaries with actual money/divisions/ships, affected
-country/move, safe pagination and current per-player language/overrides. Explicitly
-admit production to the durable sender with existing recipient/ownership/mode/drain
-fences, Q4 B retries/ambiguous duplicates and whole-group acknowledgement. Extend
-fake transport/restart/permission/i18n/WT coexistence tests. No gameplay replay,
-historical backfill, live cutover or deployment follows from G11-Pa.
+[G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) now renders EN/UK actual
+money/divisions/ships with country/move and explicit requested-versus-applied limit
+notes, using existing labels/escaping/pagination. The existing worker admits WT and
+production to the same chronological due queue, without family priority, preserving
+Q11 defaults, frozen recipients, per-page live ownership and runtime/mode/drain
+fences, Q4 B retries and whole-group acknowledgement. No gameplay replay, historical
+backfill, live cutover or deployment occurs. Validation covers mixed queues, partial
+pages/retries, reload/recovery, language/overrides, authority/mode changes and bounded
+mixed workloads. See [results](TESTING.md#private-production-delivery-g11-pb).
+Stop after Pb for independent review; do not begin Trigger/Spirit notifications.
 
 #### Resource-change source coverage audit
 
 | Source / evidence | Existing coverage versus genuine gap |
 | --- | --- |
-| `production`; `bot/domain/moves.py`, `bot/telegram/admin_moves.py` | Genuine missing player notices for all three building yields. G11-Pa now captures them; G11-Pb delivery remains. Production modifiers are already reflected in the final facts, without invented Spirit attribution. |
+| `production`; `bot/domain/moves.py`, `bot/telegram/admin_moves.py` | Genuine missing player notices for all three building yields. G11-Pa captures them and G11-Pb implements private delivery after explicit cutover. Production modifiers are already reflected in the final facts, without invented Spirit attribution. |
 | `wt_threshold`; `bot/application/private_notifications.py`, `bot/application/notification_worker.py` | G10 durable capture and private WT delivery after explicit cutover; preserved. |
 | `decision_used`; `bot/telegram/admin_moves.py` | Existing public move Decision announcements; no private duplicate of parent effects. Child Trigger grants need their own later coverage. |
 | `resolution`; `bot/telegram/resolutions.py`, `bot/telegram/resolution_notifications.py` | Existing public direct Decision and Decision-sourced Trigger terminal outcomes plus private actionable prompts. Non-Decision terminal applied resource effects remain a genuine later G11 gap; a prompt is not a grant notice. |

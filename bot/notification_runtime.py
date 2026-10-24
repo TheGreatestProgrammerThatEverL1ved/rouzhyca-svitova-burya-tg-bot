@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from .application.notification_delivery import DeliveryExpectation
-from .domain.notification_delivery import DeliveryConflict, DeliveryOperation, transition_delivery
+from .domain.notification_delivery import DELIVERY_FAMILIES, DeliveryConflict, DeliveryOperation, transition_delivery
 from .domain.ownership import player_controls_country
 from .domain.private_notifications import NotificationValidationError, validate_extension
 
@@ -74,11 +74,13 @@ class NotificationCoordinator:
                 or type(permit.recipient_id) is not int or permit.recipient_id <= 0):
             raise DeliveryConflict("send permit is no longer current")
         ext = db._data.get("private_notifications")
-        if not ext or ext["instance_id"] != permit.instance_id or "wt" not in ext["cutovers"]:
+        if not ext or ext["instance_id"] != permit.instance_id:
             raise DeliveryConflict("send instance changed")
         group = ext["groups"].get(expected.group_id)
-        if group is None or group["content"]["country"] != permit.country:
-            raise DeliveryConflict("send country changed")
+        if (group is None or group["content"]["country"] != permit.country
+                or group["content"]["family"] not in DELIVERY_FAMILIES
+                or group["content"]["family"] not in ext["cutovers"]):
+            raise DeliveryConflict("send group changed")
         row = group["transport"]["recipients"].get(str(permit.recipient_id))
         if (permit.recipient_id not in group["content"]["recipient_ids"] or not row
                 or row["status"] != "claimed" or row["lease"]["token"] != permit.claim_token

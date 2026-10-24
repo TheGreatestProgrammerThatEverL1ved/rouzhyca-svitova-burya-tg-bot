@@ -6,7 +6,9 @@ capture only. The later [G10b1 foundation](POSTGAME_G10B1_NOTIFICATION_TRANSPORT
 implements transport-state persistence/CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md)
 now implements WT worker/delivery and runtime/process fencing on the feature branch;
 [G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) now adds ordinary production capture
-only. G11-Pb delivery and Trigger/Spirit source notices remain unimplemented. The design and historical
+only. [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) now implements production
+delivery through that same worker; Trigger/Spirit source notices remain unimplemented.
+The design and historical
 G9 validation below retain their original scope; current behavior is in those
 implementation contracts.
 Approved follow-up decisions: Q7 A frozen registered electorate, Q8 A explicit

@@ -14,8 +14,10 @@ persistence/CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements priva
 WT delivery, retries/recovery, process ownership and runtime fences on this feature
 branch under approved Q11 defaults. PG-02 implementation awaits independent review.
 G11-Pa production capture is implemented, pending independent review;
-[G11-Pa contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md). G11-Pb production delivery
-and later G11 Trigger/Spirit work remain separately gated and unimplemented.
+[G11-Pa contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md).
+[G11-Pb production delivery](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) is implemented,
+pending independent review. Later G11 Trigger/Spirit work remains separately gated
+and unimplemented.
 No deployment/live cutover is authorized.
 
 ## Operating priorities and definitions
@@ -63,22 +65,25 @@ production cutover/deployment are excluded. G11 source capture remains separate.
 **Authority:** Only available types have Buy buttons. Ownership is checked first in the transaction, then quantity/country, disabled, price, funds and selected output caps. The cap projection deducts money before adding/checking the building, without reconciling unrelated balances. A display reserves no price/capacity and does not enumerate all simultaneous restrictions or adjudicate manual construction rules. Live callback rejection preserves balances, facts, receipts and file bytes and refreshes the private screen where authorized.
 **Validation:** [G8 tests and outcomes](TESTING.md#building-purchase-availability-g8) cover all three types, WT/modifiers/free/invalid prices, affordability, fixed/ratio caps, state/file parity, concurrency, EN/UK, overrides, long pages, ownership and all three modes. Focused and Core pass; the full suite retains only the pre-existing 391-versus-385 callback inventory failure, with every callback expression unchanged. Independent review remains; the separately authorized G9 design is linked above.
 
-### G11-Pa / G11-Pb — Ordinary production notifications (P1; capture implemented)
+### G11-Pa / G11-Pb — Ordinary production notifications (P1; capture/delivery implemented)
 
 Factory money income notifications were missing, as were Military Factory division
 and Shipyard ship production notifications. Move audit logging was not player delivery.
 **G11-Pa implemented:** one durable country/move summary from final committed
 `production` facts, actual cap-adjusted amounts, frozen registered controllers,
 independent explicit prospective SysAdmin cutover, atomic persistence, reload/import
-and mode isolation. No historical backfill or gameplay replay. WT delivery filters
-out production before claim, recovery, cooldown and backlog accounting.
+and mode isolation. No historical backfill or gameplay replay. At the Pa gate WT delivery filtered out production; Pb now admits both families
+through the shared worker.
 [Contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) and
 [validation](TESTING.md#durable-production-capture-g11-pa). Stop for independent review.
 
-**G11-Pb remains separately authorized before existing G11 Trigger/Spirit work:**
-EN/UK production rendering/pagination, explicit sender admission, retries/recovery/
-acknowledgements, ownership/mode/drain fences and fake delivery/i18n/WT coexistence
-coverage. No live activation or deployment is implied.
+**G11-Pb implemented; independent review next:**
+EN/UK applied production with explicit limit adjustments, safe pagination and the
+existing single sender/CAS/retries/recovery/acknowledgements. Both families share
+chronological scheduling and server cooldowns with unchanged Q11 defaults and
+ownership/mode/drain fences. [Contract and workload evidence](POSTGAME_G11PB_PRODUCTION_DELIVERY.md),
+[validation](TESTING.md#private-production-delivery-g11-pb). No live activation or
+deployment occurred. Stop here; existing G11 Trigger/Spirit work stays separate.
 
 **Other source audit:** WT already has G10 durable delivery. Public Decision and
 Decision-sourced terminal outcomes, purchase replies, trade broadcasts and direct

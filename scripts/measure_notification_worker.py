@@ -1,10 +1,12 @@
-"""Offline G10b2 workload probe: temporary JSON, fake Telegram, no credentials.
+"""Offline WT/production probe: temporary JSON, fake Telegram, no credentials.
 
 Run: .venv/bin/python scripts/measure_notification_worker.py
+Mixed G11-Pb queues: add --mixed
 """
 from __future__ import annotations
 
 import asyncio
+import argparse
 import json
 from pathlib import Path
 import statistics
@@ -16,6 +18,7 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bot.application.notification_maintenance import NotificationMaintenanceService
+from bot.application.moves import MoveService
 from bot.application.notification_worker import NotificationWorker, SendFailure
 from bot.config import BotConfig
 from bot.database import Database
@@ -28,7 +31,7 @@ from bot.runtime_database import RuntimeDatabaseManager
 from bot.telegram.private_wt_notifications import PrivateWtTelegramAdapter
 
 
-def fixture(directory, thresholds):
+def fixture(directory, thresholds, *, production_moves=0):
     db = Database(path=directory / "normal.json", remote_mirror=None, process_owned=True)
     def populate(state):
         state["sysadmins"] = [900]
@@ -38,7 +41,9 @@ def fixture(directory, thresholds):
         for n in range(10):
             name = f"Synthetic country {n}"
             state["countries"][name] = {"name": name, "players": [], "resources": {
-                "money": 100000, "divisions": 10, "ships": 3}, "extra_resources": {}, "modifiers": {}}
+                "money": 100000, "divisions": 10, "ships": 3, "factories": 1,
+                "military_factories": 1, "shipyards": 1, "happiness": 80},
+                "extra_resources": {}, "modifiers": {}}
             for index in range(2):
                 user = 100 + n * 2 + index
                 state["players"][str(user)] = {"user_id": user, "countries": [name], "registered": True,
@@ -49,6 +54,13 @@ def fixture(directory, thresholds):
     NotificationMaintenanceService(db).activate_wt(actor_user_id=900, target_path=db.path,
         target_mode="normal", expected_instance_id=None, expected_cutover=None)
     db.update_global({"tension": thresholds})
+    if production_moves:
+        ext = db.snapshot()["private_notifications"]
+        NotificationMaintenanceService(db).activate_production(actor_user_id=900, target_path=db.path,
+            target_mode="normal", expected_instance_id=ext["instance_id"], expected_cutover=None)
+        with db.batch_update():
+            for move in range(1, production_moves + 1):
+                MoveService(db).progress(caps={}, expected_move=move)
     state = db.snapshot()
     ext = state["private_notifications"]
     now = max(group["content"]["created_at"] for group in ext["groups"].values())
@@ -62,7 +74,8 @@ def fixture(directory, thresholds):
                 duration=5, error_code="network_unavailable", **identity)
             group["transport"]["recipients"][user] = row
     # Long localized text forces real HTML pagination with both languages.
-    state["locale_overrides"] = {lang: {"private_wt": {"applied": text * 180}}
+    state["locale_overrides"] = {lang: {context: {"applied": text * 180}
+        for context in ("private_wt", "private_production")}
         for lang, text in (("en", "Applied consequences. "), ("uk", "Застосовані наслідки. "))}
     validate_extension(state, mode="normal")
     db._store.save(state); db._data = state
@@ -73,10 +86,27 @@ def fixture(directory, thresholds):
     return db, manager, adapter, now + 6
 
 
-async def measure(thresholds, slow, outcome="success"):
+async def measure(thresholds, slow, outcome="success", *, production_moves=0):
     with tempfile.TemporaryDirectory(prefix="g10b2-measure-") as temporary:
-        db, manager, adapter, now = fixture(Path(temporary), thresholds)
+        db, manager, adapter, now = fixture(Path(temporary), thresholds, production_moves=production_moves)
+        # Alternate families at the due-time boundary to measure both renderers.
+        # These are synthetic retry schedules, never rewritten content or facts.
+        if production_moves:
+            state = db.snapshot()
+            queues = {family: [g for g in state["private_notifications"]["groups"].values()
+                               if g["content"]["family"] == family] for family in ("wt", "production")}
+            for family, groups in queues.items():
+                for index, group in enumerate(groups):
+                    for row in group["transport"]["recipients"].values():
+                        row["next_attempt_at"] = now + index * 2 + (family == "production")
+            validate_extension(state, mode="normal")
+            db._store.save(state); db._data = state
         calls = []
+        pace_clock = [0.]
+        rendered_families = set()
+        def render(content, database, recipient):
+            rendered_families.add(content["family"])
+            return adapter.render(content, database, recipient)
         async def send(**kwargs):
             calls.append(kwargs)
             if outcome == "outage":
@@ -88,9 +118,10 @@ async def measure(thresholds, slow, outcome="success"):
             # Synthetic pacing time advances virtually; no live requests.
             if delay >= 30:
                 await asyncio.Event().wait()
+            pace_clock[0] += delay
             await asyncio.sleep(0)
-        worker = NotificationWorker(manager, send=send, render=adapter.render,
-            clock=lambda: now, monotonic=time.monotonic, random_source=lambda: 0, sleep=no_pacing)
+        worker = NotificationWorker(manager, send=send, render=render,
+            clock=lambda: now, monotonic=lambda: pace_clock[0], random_source=lambda: 0, sleep=no_pacing)
         save = db._store.save
         if slow:
             def delayed(payload):
@@ -111,6 +142,9 @@ async def measure(thresholds, slow, outcome="success"):
         pulse_task = asyncio.create_task(pulse())
         await asyncio.sleep(0)
         for _ in range(3):
+            if production_moves:
+                now += 2
+                pace_clock[0] += 2
             began = time.monotonic()
             await worker.scan()
             scan_times.append((time.monotonic()-began)*1000)
@@ -122,22 +156,30 @@ async def measure(thresholds, slow, outcome="success"):
             total_times.append((time.monotonic()-began)*1000)
         running = False
         await pulse_task
-        result = dict(groups=thresholds*10, retained_attempts=thresholds*20, outcome=outcome,
+        group_count = (thresholds + production_moves)*10
+        result = dict(groups=group_count, production_groups=production_moves*10,
+            retained_attempts=group_count*2, outcome=outcome,
             bytes=size, added_save_delay_ms=50 if slow else 0,
             claim_scan_median_ms=round(statistics.median(scan_times), 2),
             group_attempt_median_ms=round(statistics.median(total_times), 2),
             max_event_loop_gap_ms=round(max(heartbeat), 2), pages_sent=len(calls),
-            maximum_live_tasks=maximum_live_tasks, remaining=worker.inspect()["states"])
+            maximum_live_tasks=maximum_live_tasks, families_rendered=sorted(rendered_families), remaining=worker.inspect()["states"])
         manager.notifications.ownership.close()
         return result
 
 
-async def main():
-    for thresholds, slow in ((10, False), (50, False), (100, False), (100, True)):
-        print(json.dumps(await measure(thresholds, slow)), flush=True)
-    for outcome in ("outage", "rate_limit"):
-        print(json.dumps(await measure(100, False, outcome)), flush=True)
+async def main(mixed=False):
+    sizes = ((10, False), (50, False), (50, True)) if mixed else (
+        (10, False), (50, False), (100, False), (100, True))
+    for thresholds, slow in sizes:
+        print(json.dumps(await measure(thresholds, slow,
+            production_moves=thresholds if mixed else 0)), flush=True)
+    if not mixed:
+        for outcome in ("outage", "rate_limit"):
+            print(json.dumps(await measure(100, False, outcome)), flush=True)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mixed", action="store_true")
+    asyncio.run(main(parser.parse_args().mixed))

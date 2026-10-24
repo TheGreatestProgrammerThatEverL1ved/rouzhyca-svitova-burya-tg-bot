@@ -75,10 +75,12 @@ capture, explicit maintenance cutover and import isolation.
 persistence. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements the private
 WT worker, Telegram adapter, automatic retries, process ownership and runtime
 fencing on the feature branch. [G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) adds
-prospective ordinary production capture; its records are excluded from the WT
-worker. G11-Pb delivery and later Trigger/Spirit source notices remain unimplemented.
+prospective ordinary production capture. [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md)
+adds private EN/UK production delivery through the same worker and runtime fences.
+Later Trigger/Spirit source notices remain unimplemented.
 There is no startup activation, production cutover or deployment. See
-[regression validation](TESTING.md#private-wt-worker-g10b2).
+[WT regression validation](TESTING.md#private-wt-worker-g10b2) and
+[production delivery validation](TESTING.md#private-production-delivery-g11-pb).
 
 ## Work boundaries and history
 

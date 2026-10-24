@@ -31,7 +31,7 @@ outer local persistence boundary, after existing WT/Trigger/cap finalization.
 validated transport state. The aggregate retains a baseline across batches
 and deferred writes, and explicit compatibility flushes finalize that same boundary.
 Raw `_write` refuses unfinalized gameplay; it never projects notifications.
-`NotificationMaintenanceService` alone establishes an explicit prospective WT
+`NotificationMaintenanceService` alone establishes an explicit prospective family
 cutover under current SysAdmin/target/expected-state checks; load never activates
 capture. [G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md) adds the pure
 `bot/domain/notification_delivery.py` finite state reducer and internal
@@ -43,6 +43,13 @@ manager-owned worker, private Telegram adapter, lifetime local process ownership
 live-task permits and two-stage runtime drain. Whole-snapshot delivery operations
 run off the event loop; their actual thread termination precedes lock release.
 The worker never activates capture, dispatches gameplay or scans inactive modes.
+
+[G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) captures ordinary production at that
+same outer boundary. [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) adds its formatter
+to the existing adapter and admits WT/production into one chronological due queue.
+The delivery-family allowlist is distinct from capture support; runtime send permits
+require each group's own explicit family cutover. CAS, current authority checks,
+Q11 defaults, process ownership and lifecycle/drain mechanics remain shared.
 
 Telegram operation is exclusively private-chat-only. `build_application` registers
 the blocking `require_private_user_chat` update handler in group `-1`, before all
@@ -78,8 +85,8 @@ mutation-time authority and definition checks remain required.
 
 `RuntimeDatabaseManager` owns Normal, lazily loaded Testing/Showcase and the active DB.
 Registered updates and trade timers serialize with switches, including awaited
-notifications. WT worker requests run outside that lock. Potential identity/
-replacement controls close WT admission, release the lock, cancel-and-await sends,
+notifications. Private worker requests run outside that lock. Potential identity/
+replacement controls close worker admission, release the lock, cancel-and-await sends,
 then reacquire it for existing authorization/token/generation checks. Synchronous
 identity mutations reject live sends; finalization atomically revokes lost historical
 electorates, including remove/re-add within a batch. Services are built per request.

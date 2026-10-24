@@ -1174,3 +1174,57 @@ both contain 391 expressions with identical SHA256
 Its assertion/fixture and every callback expression are unchanged. No new failures
 remain. No live Telegram, production data access, deployment, cutover or merge was
 performed. G11-Pb remains unimplemented; stop for G11-Pa independent review.
+
+## Private production delivery (G11-Pb)
+
+[G11-Pb contract](POSTGAME_G11PB_PRODUCTION_DELIVERY.md). All checks use temporary
+files, synthetic gameplay, `remote_mirror=None`, fake Telegram and injected clocks.
+No live bot, production data access, deployment or cutover was performed.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_production_notification_delivery.py tests/test_production_notification_capture.py tests/test_notification_worker.py tests/test_notification_delivery.py tests/test_private_notification_capture.py tests/test_i18n_contract.py
+.venv/bin/python -m pytest -q -m core
+.venv/bin/python -m pytest -q
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python scripts/measure_notification_worker.py --mixed
+git diff --check
+```
+
+The 28 new Core cases cover EN/UK capped actual-versus-requested production,
+immutable historical content despite changed modifiers, delivery/reload/confirmed
+silence, temporary/ambiguous/permanent outcomes, real partial-page failure and
+whole-group retry in a changed language, claim/ack save failures and crash/restart
+recovery, frozen recipients/current ownership (including between pages), identity
+controls and in-flight drains, Normal/Testing/Showcase isolation, inert import
+archives/prospective activation, mixed due ordering, shared server cooldown and
+nonblocking ordinary retry schedules, UTF-16 HTML pagination/escaping, multi-country
+ownership and rejection of unsupported families. Two deterministic mixed-workload
+cases prove one live sender and one claim/ack save pair against 200 groups and 400
+recipient rows while keeping the runtime lock available during network waits.
+
+The Pa capture module retains its capture regressions. Its four Pa-only exclusion
+cases now assert expressly authorized production delivery/recovery/coexistence and
+production-only instances; frozen content remains checked. Existing WT worker,
+transport, capture and i18n tests remain part of the focused gate. Local workload
+measurements and their limits are recorded in the contract.
+
+Executed acceptance (2026-10-24): focused **513 passed**, including all **28** new
+delivery cases; Core **2,388 passed / 2,340 deselected**; complete hermetic suite
+**4,727 passed / 1 failed**. Test-mode collection: **PASS**, 2,388 Core + 2,340 Edge
+= 4,728 total with no overlap or stale entries. Documentation: **PASS**, 33 Markdown
+files, 421 internal links/anchors and 196 source references. Working and staged
+`git diff --check`: **PASS**. The mixed offline probe completed all three sizes;
+both families rendered, six pages/three acknowledgements per probe and maximum
+one live sender. At 1,000 mixed groups the median claim scan was 621.41 ms;
+see the contract for full measurements and limits.
+
+The sole complete-suite failure remains
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+**391 actual versus 385 expected**. It independently reproduces in an isolated
+tracked-code archive of starting HEAD `258a39c0f9b559380a221fdccdfe692bfb218a87`.
+Starting/current inventories both contain 391 callback expressions with SHA256
+`a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+Its test/fixture and every callback expression remain unchanged. No new failures
+remain. No live database/Telegram access, cutover, deployment or merge occurred.
+Stop after G11-Pb for independent review; Trigger/Spirit work remains unstarted.

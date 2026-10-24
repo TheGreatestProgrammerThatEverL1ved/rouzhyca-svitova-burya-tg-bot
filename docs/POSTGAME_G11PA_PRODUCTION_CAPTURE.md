@@ -2,7 +2,9 @@
 
 Implemented on `post-2026-1910-refinement` from
 `a5a37bf99b36a18637d4b0d7523bec92d1eed9ab`. Independent review is next.
-G11-Pb delivery and the later G11 Trigger/Spirit work remain separately gated.
+[G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) now implements delivery through the
+shared worker; later G11 Trigger/Spirit work remains separately gated. The Pa-only
+worker isolation and next gate below describe the original accepted capture phase.
 No production database access, live cutover, Telegram delivery, deployment or merge
 is part of this change.
 
@@ -91,7 +93,7 @@ reload/cutover/import/mode isolation, malformed/compatible data, and WT coexiste
 Existing WT capture/transport/worker and production gameplay suites also run.
 All tests use temporary paths, fake transports and `remote_mirror=None`.
 
-**G11-Pb remains:** implement EN/UK production rendering and safe pagination of
+**At the Pa gate, G11-Pb remained:** implement EN/UK production rendering and safe pagination of
 actual applied amounts, explicitly admit this family to delivery, and extend fake
 transport retry/recovery/ack, ownership, runtime mode/drain, localization/override
 and WT coexistence coverage. Preserve frozen recipients, no historical backfill,
