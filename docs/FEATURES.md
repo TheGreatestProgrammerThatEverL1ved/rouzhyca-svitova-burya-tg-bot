@@ -49,8 +49,11 @@ the same sender/CAS/runtime fences, with actual cap-adjusted amounts.
 effect capture under an independent prospective cutover.
 [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) adds private EN/UK delivery through the
 same worker, using generic wording unless frozen Spirit evidence and current
-own-source visibility permit its name. Non-Decision terminal Resolution capture
-remains separately scoped. Stop after G11-Sb for independent review.
+own-source visibility permit its name.
+[G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md) adds capture-only non-Decision
+terminal Resolution effects under an independent prospective cutover. Worker, CAS
+claims, rendering and runtime send permits exclude Resolution records. Stop after
+G11-Ra for independent review; G11-Rb delivery requires separate authorization.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes

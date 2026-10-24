@@ -80,7 +80,9 @@ adds private EN/UK production delivery through the same worker and runtime fence
 [G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md) adds prospective Trigger/verified Spirit
 effect capture. [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) adds private EN/UK
 Trigger delivery and current own-Spirit visibility checks through the same worker.
-Non-Decision terminal Resolution capture remains a separate task.
+[G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md) adds capture-only non-Decision
+terminal Resolution effects under an independent prospective `resolution` cutover;
+G11-Rb delivery requires separate review/authorization.
 There is no startup activation, production cutover or deployment. See
 [WT regression validation](TESTING.md#private-wt-worker-g10b2) and
 [production delivery validation](TESTING.md#private-production-delivery-g11-pb) and

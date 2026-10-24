@@ -1345,3 +1345,58 @@ The inventory assertion/fixture and every callback expression remain unchanged.
 No new failures remain. No gameplay/capture/schema changes, live database/Telegram
 access, activation, deployment or merge occurred. Stop after G11-Sb for independent
 review; remaining notification phases require separate authorization.
+
+## Durable Resolution capture (G11-Ra)
+
+[G11-Ra contract](POSTGAME_G11RA_RESOLUTION_CAPTURE.md). Checks use temporary files,
+synthetic requests/facts, `remote_mirror=None` and fake Telegram. No live database,
+activation, Telegram run, deployment or merge is performed.
+
+```bash
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_resolution_notification_capture.py tests/test_trigger_notification_delivery.py tests/test_trigger_notification_capture.py tests/test_production_notification_delivery.py tests/test_notification_worker.py tests/test_notification_delivery.py tests/test_private_notification_capture.py tests/test_production_notification_capture.py tests/test_triggers.py tests/test_trigger_sources.py tests/test_trigger_counters.py tests/test_trigger_dispatch.py tests/test_spirits.py tests/test_resolutions.py tests/test_resolution_foreign_conditions.py tests/test_action_delivery.py tests/test_i18n_contract.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+git diff --cached --check
+```
+
+The new Core module covers terminal success/applied decline, pending/continued,
+failed prerequisites/execution and stale/unauthorized responses; opaque identities,
+accepted staged/optional/bound effects, foreign/no-controller privacy, fixed/ratio/
+floor/exempt caps, zero/opposing deltas and final outer reconciliation; registered
+controllers frozen at commit; projection/save/serialization/fsync/replace rollback;
+prospective independent authorized cutover, pending-before-cutover, no historical
+backfill, concurrent finalizers, deferred boundaries, reload, compatible/malformed
+state and Normal/Testing/Showcase import archives. Exact public Decision/Decision-
+sourced Trigger exclusions preserve independent child Trigger grants. Enabled and
+disabled capture worlds have identical gameplay. Four-family capture coexists;
+fake worker scans with limit one exclude Resolution pending, expired claimed and
+rate-limited records before rendering/recovery/cooldown/backlog accounting. CAS,
+renderer and runtime permits independently reject Resolution delivery.
+
+The known callback-inventory failure independently reproduces in an isolated
+tracked-code archive of starting HEAD
+`1d43e8f3640bead436d168d545c6eae5b7e3e3b1`:
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`,
+391 actual versus 385 expected. Starting/current callback AST inventories match
+exactly, SHA256 `a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+Its assertion/fixture and every callback expression remain unchanged.
+
+Executed acceptance (2026-10-24), on the final source state:
+
+| Gate | Result |
+| --- | --- |
+| New Resolution Core module | **63 passed**, 3.31 s |
+| Focused capture/delivery/Resolution/source regressions (17 modules) | **942 passed**, 15.94 s |
+| Full Core | **2,569 passed**, 80.43 s |
+| Full hermetic suite | **4,908 passed, 1 failed**, 153.98 s |
+| Test-mode classification | **PASS**: 2,569 Core + 2,340 Edge = 4,909, no overlap/stale entries |
+| Documentation | **PASS**: 36 Markdown files, 484 internal links/anchors, 196 source references |
+| Working/staged whitespace checks | **PASS** |
+
+The only full-suite failure is the independently reproduced unchanged callback
+inventory above; no new failures remain. No existing assertions or fixtures were
+weakened. No live data/Telegram access, activation, deployment or merge occurred.
+Stop after G11-Ra for independent review; G11-Rb is not authorized by capture.

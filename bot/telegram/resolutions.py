@@ -19,7 +19,7 @@ from ..domain.target_slots import selected_effects, validate_selected_countries
 from ..roles import role_ids_from_state
 from ..player_presentation import player_effects_html, player_conditions_html, country_label, manual_action_html
 from .common import edit_detail_page, resource_emojis, send_html_pages, edit_html_pages, _broadcast_to_all_players
-from ..domain.resolutions import localized
+from ..domain.resolutions import has_public_decision_outcome, localized
 from .common import get_translator
 from .resolution_notifications import notify_resolution
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
@@ -404,16 +404,15 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
 async def broadcast_control_decision_outcome(context, db, record):
     if not record or record["status"] != "resolved":
         return
+    if not has_public_decision_outcome(record):
+        return
     source = record["source"]
     if source["kind"] == "control_decision":
         number = source["definition"].get("number", "?")
         name = source["title"]
-    elif (source["kind"] == "trigger"
-          and source["definition"].get("source", {}).get("kind") == "decision_used"):
+    else:
         origin = source["definition"]["source"]
         number, name = origin["decision_number"], origin["decision_name"]
-    else:
-        return
     snapshot = db.snapshot()
     async def send(player_id):
         translate = get_translator(context, player_id)

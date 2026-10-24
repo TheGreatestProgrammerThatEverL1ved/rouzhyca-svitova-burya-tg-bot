@@ -580,7 +580,7 @@ state. Raw `_write` rejects unfinalized gameplay without losing it. Passive/load
 writes without pending gameplay never create notices. Unflushed state
 cannot be overwritten by replacement or activation.
 
-WT and production capture require explicit internal SysAdmin maintenance activation,
+Each notification capture family requires explicit internal SysAdmin maintenance activation,
 bound to the target path/mode and expected instance/cutover. Legacy absence stays disabled;
 load creates no cutover/backlog. Supported identities survive restart/export.
 Malformed/unsupported extensions are preserved inert with diagnostics and block
@@ -625,6 +625,15 @@ prospective and per family/mode; import archives/disables Trigger state too.
 [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) admits Trigger records to the shared
 worker without a schema change or new marker. Content remains immutable; current
 source visibility can reduce Spirit attribution at delivery time.
+[G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md) adds optional `cutovers.resolution`
+and `family = resolution`, capturing only final non-Decision terminal resource
+facts after exact accepted-path verification. Public Decision-classified outcomes
+are excluded. Resolution source ID/revision identify the terminal Resolution itself;
+metadata contains only generic attribution, origin kind and null label/Spirit.
+Independent child Trigger effects keep their own family. The delivery allowlist
+stays WT/production/Trigger: Resolution groups remain capture-only until G11-Rb.
+The same prospective activation, atomic rollback, frozen recipients and import/mode
+isolation apply without a load migration or historical backfill.
 
 `RuntimeDatabaseManager` always starts with Normal. Confirmed SysAdmin switch
 publishes one active DB to all handlers, RuntimeConfig and i18n; clears sessions

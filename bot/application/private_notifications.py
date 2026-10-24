@@ -10,6 +10,8 @@ from ..domain.private_notifications import (
     NotificationValidationError, RECEIPT_FIELDS, initial_transport, validate_extension,
 )
 from ..domain.spirits import normalize_spirit
+from ..domain.resolutions import has_public_decision_outcome, normalize_resolution
+from ..domain.resolution_notifications import applied_resolution, resolution_metadata, resolution_source
 from ..domain.trigger_notifications import applied_occurrence, trigger_timing, verifies_spirit
 
 
@@ -39,10 +41,13 @@ def project_notifications(state: dict[str, Any], previous: Mapping[str, Any], *,
     trigger_facts = [fact for fact in new_facts if isinstance(fact, dict)
                      and fact.get("kind") == "resource_changed"
                      and fact.get("source", {}).get("kind") == "trigger_occurrence"]
+    resolution_facts = [fact for fact in new_facts if isinstance(fact, dict)
+                        and fact.get("kind") == "resource_changed"
+                        and fact.get("source", {}).get("kind") == "resolution"]
     try:
         validate_extension(previous, mode=mode)
     except NotificationValidationError:
-        if wt_facts or production_facts or trigger_facts:
+        if wt_facts or production_facts or trigger_facts or resolution_facts:
             raise
         return  # Existing inert damage does not break unrelated gameplay.
     validate_extension(state, mode=mode)
@@ -57,6 +62,7 @@ def project_notifications(state: dict[str, Any], previous: Mapping[str, Any], *,
     _project_wt(state, previous, wt_facts, mode=mode, now=now)
     _project_production(state, production_facts, mode=mode, now=now)
     _project_triggers(state, previous, trigger_facts, mode=mode, now=now)
+    _project_resolutions(state, previous, resolution_facts, mode=mode, now=now)
     validate_extension(state, mode=mode)
 
 
@@ -181,6 +187,57 @@ def _project_triggers(state: dict[str, Any], previous: Mapping[str, Any], facts:
             "cause_id": cause_id, "receipt": None,
             "source_metadata": _trigger_metadata(state, occurrence, country, rows[0]["id"]),
         }
+        _append_group(state, content, rows, cutover=cutover, mode=mode, now=now)
+
+
+def _project_resolutions(state: dict[str, Any], previous: Mapping[str, Any], facts: list[dict[str, Any]], *,
+                         mode: str, now: int) -> None:
+    cutover = state["private_notifications"]["cutovers"].get("resolution")
+    if cutover is None:
+        return
+    grouped: dict[tuple, list[dict[str, Any]]] = {}
+    records = {}
+    operations: set[tuple[str, str]] = set()
+    for fact in facts:
+        if int(fact["id"][6:]) <= cutover["after_event_fact_sequence"]:
+            continue
+        try:
+            record = normalize_resolution(state.get("resolutions", {}).get(fact["cause_id"]))
+            if record["id"] != fact["cause_id"] or record["status"] != "resolved":
+                raise ValueError("Resolution identity or terminal status differs")
+            old = previous.get("resolutions", {}).get(record["id"])
+            if old is not None and (old.get("status") != "pending" or any(
+                    old.get(key) != record.get(key) for key in
+                    ("source", "stages", "available_move", "target_slots"))
+                    or record["responses"][:len(old["responses"])] != old["responses"]
+                    or ((not old.get("target_slots") or any("target_bindings" in response
+                             for response in old["responses"]))
+                        and old["target_bindings"] != record["target_bindings"])):
+                raise NotificationValidationError("new Resolution fact rewrites an accepted request")
+            # Classification must use the verified accepted source, before any
+            # public-outcome exclusion can suppress this execution's capture.
+            if has_public_decision_outcome(record):
+                continue
+            record = applied_resolution(state, fact)
+        except NotificationValidationError:
+            raise
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise NotificationValidationError("invalid Resolution notification provenance") from exc
+        operation = (record["id"], fact["source"]["id"])
+        if operation in operations:
+            raise NotificationValidationError("duplicate Resolution operation fact")
+        operations.add(operation)
+        if fact["payload"]["applied_delta"] == 0:
+            continue
+        identity = (fact["move"], fact["country"], record["id"], fact["cause_id"])
+        grouped.setdefault(identity, []).append(fact)
+        records[record["id"]] = record
+    now = max(now, cutover["established_at"])
+    for (move, country, resolution_id, cause_id), rows in grouped.items():
+        record = records[resolution_id]
+        content = {"family": "resolution", "move": move, "country": country,
+                   "source": resolution_source(record), "cause_id": cause_id, "receipt": None,
+                   "source_metadata": resolution_metadata(record)}
         _append_group(state, content, rows, cutover=cutover, mode=mode, now=now)
 
 

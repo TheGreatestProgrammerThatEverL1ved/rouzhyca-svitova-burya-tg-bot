@@ -52,7 +52,12 @@ require each group's own explicit family cutover. CAS, current authority checks,
 Q11 defaults, process ownership and lifecycle/drain mechanics remain shared.
 [G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md) projects final applied Trigger facts
 through that same atomic boundary, with exact accepted occurrence provenance and
-conservative Spirit attribution. [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) admits
+conservative Spirit attribution. [G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md)
+projects non-Decision terminal Resolution facts under an independent prospective
+cutover, verifies exact accepted paths and shares the existing public Decision
+classification to avoid duplicates. Resolution records stay capture-only; the
+delivery allowlist remains WT/production/Trigger.
+[G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) admits
 `trigger` into the shared worker and renders EN/UK actual effects. Frozen Spirit
 names require valid retained evidence and current own-source visibility, rechecked
 before every page. Each family retains its independent explicit cutover.

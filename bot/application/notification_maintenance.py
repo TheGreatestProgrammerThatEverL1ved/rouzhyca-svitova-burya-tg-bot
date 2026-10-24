@@ -54,6 +54,14 @@ class NotificationMaintenanceService:
                               expected_instance_id=expected_instance_id,
                               expected_cutover=expected_cutover)
 
+    def activate_resolution(self, *, actor_user_id: int, target_path: Path, target_mode: str,
+                            expected_instance_id: str | None,
+                            expected_cutover: dict[str, Any] | None) -> dict[str, Any]:
+        return self._activate(family="resolution", actor_user_id=actor_user_id,
+                              target_path=target_path, target_mode=target_mode,
+                              expected_instance_id=expected_instance_id,
+                              expected_cutover=expected_cutover)
+
     def _activate(self, *, family: str, actor_user_id: int, target_path: Path, target_mode: str,
                   expected_instance_id: str | None,
                   expected_cutover: dict[str, Any] | None) -> dict[str, Any]:

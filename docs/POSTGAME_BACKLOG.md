@@ -18,8 +18,9 @@ G11-Pa production capture is implemented, pending independent review;
 [G11-Pb production delivery](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) is implemented,
 pending independent review. [G11-Sa capture](POSTGAME_G11SA_TRIGGER_CAPTURE.md) and
 [G11-Sb delivery](POSTGAME_G11SB_TRIGGER_DELIVERY.md) are implemented through the
-same worker. Stop after G11-Sb for independent review; non-Decision terminal
-Resolution capture remains separately gated.
+same worker. [G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md) adds non-Decision
+terminal Resolution capture only. Stop after G11-Ra for independent review; G11-Rb
+delivery remains separately gated.
 No deployment/live cutover is authorized.
 
 ## Operating priorities and definitions
@@ -108,9 +109,13 @@ are persisted atomically. Verified own-Spirit revision evidence permits a frozen
 name; uncertain/foreign sources remain generic.
 **G11-Sb delivery implemented:** [contract](POSTGAME_G11SB_TRIGGER_DELIVERY.md).
 The existing worker now admits Trigger effects and renders EN/UK actual amounts,
-with current source visibility checked before each named page. Stop after G11-Sb
-for independent review. Non-Decision terminal Resolution resource capture remains
-a separate task.
+with current source visibility checked before each named page.
+**G11-Ra capture implemented:** [contract](POSTGAME_G11RA_RESOLUTION_CAPTURE.md).
+Non-Decision terminal Resolution resource effects have an independent prospective
+`resolution` cutover and atomic frozen pending groups; existing public Decision
+outcomes are excluded, while independent child Trigger grants remain eligible.
+Stop after G11-Ra for independent review. Resolution delivery (G11-Rb) remains disabled
+and requires a separate task.
 
 **Acceptance:** After durable success, notify **only affected controllers** of actual granted/lost amounts, move, localized resources, and appropriate visible originating Spirit/Trigger/Decision label. Clearly distinguish instant, recurring and delayed resolution sources; aggregate or group messages to avoid spam. Do not report an unapplied/skipped requested delta, misattribute a trigger to an unrelated Spirit or automatically resend a durably confirmed notice. Q4 Option B accepts possible duplicates when retrying unacknowledged/ambiguous delivery, including after restart. No leaks from secret foreign conditions; preserve manual yellow markers separately. Audit current notification coverage before adding messages.
 
