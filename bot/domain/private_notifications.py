@@ -1,4 +1,4 @@
-"""Versioned WT notification content; no transport or gameplay execution.
+"""Versioned WT and production notification content; no transport or gameplay execution.
 
 Unknown fields are compatible. Invalid/unsupported extensions are evidence, not
 empty queues: callers retain them and expose the validation diagnostic.
@@ -220,6 +220,33 @@ def validate_transport(row: Any, *, created_at: int, instance_id: str, mode: str
         previous_action_at = action["at"]
 
 
+def _validate_wt_source(state: Mapping[str, Any], content: dict[str, Any]) -> None:
+    source = content.get("source")
+    _require(isinstance(source, dict) and source.get("kind") == "wt_threshold"
+             and isinstance(source.get("id"), str) and source["id"].isdecimal()
+             and str(int(source["id"])) == source["id"] and int(source["id"]) > 0
+             and source.get("occurrence_id") == f"wt_threshold:{source['id']}"
+             and _integer(source.get("revision"), 1), "invalid notification source")
+    receipt = content.get("receipt")
+    live_receipt = state.get("wt_threshold_receipts", {}).get(source["id"], {})
+    _require(isinstance(receipt, dict) and all(key in receipt for key in RECEIPT_FIELDS)
+             and all(receipt[key] == live_receipt.get(key) for key in RECEIPT_FIELDS)
+             and type(receipt["threshold"]) is int and receipt["threshold"] == int(source["id"])
+             and type(receipt["revision"]) is int and receipt["revision"] == source["revision"]
+             and type(receipt["move"]) is int and receipt["move"] == content["move"]
+             and type(receipt["wt"]) is int and receipt["source"] in {"automatic", "manual"},
+             "notification receipt mismatch")
+    metadata = content.get("source_metadata")
+    _require(isinstance(metadata, dict) and metadata.get("attribution") == "wt"
+             and type(metadata.get("threshold")) is int and metadata["threshold"] == receipt["threshold"]
+             and metadata.get("firing") == receipt["source"]
+             and type(metadata.get("tension_at_firing")) is int and metadata["tension_at_firing"] == receipt["wt"]
+             and (metadata.get("building_base_increment_at_firing") is None
+                  or _integer(metadata["building_base_increment_at_firing"]))
+             and metadata.get("label") is None and metadata.get("spirit") is None,
+             "invalid notification metadata")
+
+
 def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
     """Validate supported persisted content without consulting today's ownership.
 
@@ -238,7 +265,7 @@ def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
     _require(_integer(ext.get("next_group_sequence"), 1), "invalid notification sequence")
     cutovers, groups = ext.get("cutovers"), ext.get("groups")
     _require(isinstance(cutovers, dict) and isinstance(groups, dict), "invalid notification collections")
-    _require(not set(cutovers) - {"wt"}, "unsupported notification family")
+    _require(not set(cutovers) - {"wt", "production"}, "unsupported notification family")
     sequence = state.get("sequence", {}).get("event_fact_id")
     _require(_integer(sequence), "invalid notification fact sequence")
     move = state.get("global_variables", {}).get("move_number")
@@ -268,8 +295,10 @@ def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
                  "unsupported content schema version")
         _require(content.get("id") == group_id and content.get("instance_id") == ext["instance_id"]
                  and content.get("mode") == mode, "notification identity mismatch")
-        cutover = cutovers.get("wt")
-        _require(content.get("family") == "wt" and cutover is not None
+        family = content.get("family")
+        _require(family in {"wt", "production"}, "unsupported notification family")
+        cutover = cutovers.get(family)
+        _require(cutover is not None
                  and content.get("cutover_epoch") == cutover["epoch_id"], "notification cutover mismatch")
         _require(_integer(content.get("created_at")) and content["created_at"] >= cutover["established_at"]
                  and _integer(content.get("move"), 1) and cutover["move"] <= content["move"] <= move
@@ -277,31 +306,24 @@ def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
                  and isinstance(content.get("cause_id"), str) and bool(content["cause_id"]),
                  "invalid notification content bounds")
         source = content.get("source")
-        _require(isinstance(source, dict) and source.get("kind") == "wt_threshold"
-                 and isinstance(source.get("id"), str) and source["id"].isdecimal()
-                 and str(int(source["id"])) == source["id"] and int(source["id"]) > 0
-                 and source.get("occurrence_id") == f"wt_threshold:{source['id']}"
-                 and _integer(source.get("revision"), 1), "invalid notification source")
-        receipt = content.get("receipt")
-        live_receipt = state.get("wt_threshold_receipts", {}).get(source["id"], {})
-        _require(isinstance(receipt, dict) and all(key in receipt for key in RECEIPT_FIELDS)
-                 and all(receipt[key] == live_receipt.get(key) for key in RECEIPT_FIELDS)
-                 and type(receipt["threshold"]) is int and receipt["threshold"] == int(source["id"])
-                 and type(receipt["revision"]) is int and receipt["revision"] == source["revision"]
-                 and type(receipt["move"]) is int and receipt["move"] == content["move"]
-                 and type(receipt["wt"]) is int and receipt["source"] in {"automatic", "manual"},
-                 "notification receipt mismatch")
-        metadata = content.get("source_metadata")
-        _require(isinstance(metadata, dict) and metadata.get("attribution") == "wt"
-                 and type(metadata.get("threshold")) is int and metadata["threshold"] == receipt["threshold"]
-                 and metadata.get("firing") == receipt["source"]
-                 and type(metadata.get("tension_at_firing")) is int and metadata["tension_at_firing"] == receipt["wt"]
-                 and (metadata.get("building_base_increment_at_firing") is None
-                      or _integer(metadata["building_base_increment_at_firing"]))
-                 and metadata.get("label") is None and metadata.get("spirit") is None,
-                 "invalid notification metadata")
-        semantic = (content["cutover_epoch"], content["move"], content["country"],
-                    source["kind"], source["occurrence_id"], content["cause_id"])
+        if family == "wt":
+            _validate_wt_source(state, content)
+        else:
+            production_id = f"{content['move']}:{content['country']}"
+            _require(isinstance(source, dict) and source.get("kind") == "production"
+                     and source.get("id") == production_id
+                     and source.get("occurrence_id") == f"production:{production_id}"
+                     and source.get("revision", False) is None
+                     and content["cause_id"] == f"move:{content['move']}"
+                     and content.get("receipt", False) is None,
+                     "invalid production notification source")
+            metadata = content.get("source_metadata")
+            _require(isinstance(metadata, dict) and metadata.get("attribution") == "production"
+                     and metadata.get("label", False) is None and metadata.get("spirit", False) is None,
+                     "invalid production notification metadata")
+        semantic = ((family, content["move"], content["country"]) if family == "production" else
+                    (content["cutover_epoch"], content["move"], content["country"],
+                     source["kind"], source["occurrence_id"], content["cause_id"]))
         _require(semantic not in seen_semantics, "duplicate notification occurrence/country")
         seen_semantics.add(semantic)
         fact_ids, changes = content.get("fact_ids"), content.get("changes")
@@ -318,16 +340,24 @@ def _validate_extension(state: Mapping[str, Any], *, mode: str) -> None:
             seen_facts.add(fact_id)
             fact = state.get("event_facts", {}).get(fact_id)
             _require(valid_fact(fact) and fact["kind"] == "resource_changed"
-                     and fact["source"] == {"kind": source["kind"], "id": source["id"]}
-                     and fact["related_id"] == source["id"] and fact["move"] == content["move"]
-                     and fact["country"] == content["country"] and fact["cause_id"] == content["cause_id"],
+                     and fact["move"] == content["move"] and fact["country"] == content["country"]
+                     and fact["cause_id"] == content["cause_id"], "notification fact provenance mismatch")
+            if family == "wt":
+                expected_source = {"kind": source["kind"], "id": source["id"]}
+                expected_related = source["id"]
+                expected_pool = "aggregate" if fact["payload"]["resource"] in MILITARY_RESOURCES else "regular"
+            else:
+                resource = fact["payload"]["resource"]
+                _require(resource in {"money", "divisions", "ships"}, "invalid production resource")
+                expected_source = {"kind": "production", "id": f"{source['id']}:{resource}"}
+                expected_related, expected_pool = None, "regular"
+            _require(fact["source"] == expected_source and fact["related_id"] == expected_related,
                      "notification fact provenance mismatch")
             _require(isinstance(change, dict) and change.get("fact_id") == fact_id
                      and all(key in change and type(change[key]) is type(value) and change[key] == value
                              for key, value in fact["payload"].items())
                      and fact["payload"]["applied_delta"] != 0
-                     and fact["payload"]["pool"] == (
-                         "aggregate" if fact["payload"]["resource"] in MILITARY_RESOURCES else "regular"),
+                     and fact["payload"]["pool"] == expected_pool,
                      "notification change differs from applied fact")
         recipients = content.get("recipient_ids")
         _require(isinstance(recipients, list) and all(_integer(user_id, 1) for user_id in recipients)

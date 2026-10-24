@@ -10,8 +10,10 @@ pending WT intents only. [G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md) adds
 validated transport state/CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) now
 implements the private WT sender, retries/recovery, process ownership and runtime
 fences on this feature branch, using approved Q11 defaults. Independent review is
-next. **G11 is not implemented**; no startup activation, deployment or live cutover
-is enabled.
+next. **G11-Pa production capture is implemented**, pending independent review;
+[G11-Pa contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md). G11-Pb production delivery
+and later G11 Trigger/Spirit work remain unimplemented. No startup activation,
+deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
 authorized on `post-2026-1910-refinement` from `1019263`. The shared read-only
@@ -575,9 +577,53 @@ mode switch and i18n limits. Extend WT/fact/persistence/runtime tests and fake
 delivery tests; run full suite for the new persisted delivery data. Risk: duplicate
 effects, historical backfill, or recording delivery before local gameplay success.
 
+### G11-Pa — Durable ordinary production capture (P1, implemented; review next)
+
+Ordinary Factory money income notifications were missing; Military Factory division
+and Shipyard ship production had the same gap. `perform_next_move` logged balance
+changes but broadcast Decisions, wars and trades, without a private production
+summary. [G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) now captures one immutable
+summary per affected country/move from final committed `production` resource facts.
+It preserves requested versus actual cap-adjusted amounts and frozen registered
+controllers, uses an independent explicit prospective SysAdmin cutover, and shares
+the existing atomic save/import/mode boundaries. Zero-applied rows produce no notice.
+The WT worker excludes production before scheduling, recovery, cooldowns and metrics.
+No production rendering or Telegram delivery exists yet.
+
+Acceptance: normal/modifier/full-happiness production, disabled/zero buildings,
+fixed/ratio/country caps, multiple countries/controllers, rollback, reload, cutover,
+concurrent/stale moves and WT coexistence; focused, Core, full hermetic suite,
+documentation checks and diff whitespace checks. See
+[validation](TESTING.md#durable-production-capture-g11-pa). Stop for independent review.
+
+### G11-Pb — Private production delivery (P1, separately authorized after G11-Pa)
+
+Render EN/UK production summaries with actual money/divisions/ships, affected
+country/move, safe pagination and current per-player language/overrides. Explicitly
+admit production to the durable sender with existing recipient/ownership/mode/drain
+fences, Q4 B retries/ambiguous duplicates and whole-group acknowledgement. Extend
+fake transport/restart/permission/i18n/WT coexistence tests. No gameplay replay,
+historical backfill, live cutover or deployment follows from G11-Pa.
+
+#### Resource-change source coverage audit
+
+| Source / evidence | Existing coverage versus genuine gap |
+| --- | --- |
+| `production`; `bot/domain/moves.py`, `bot/telegram/admin_moves.py` | Genuine missing player notices for all three building yields. G11-Pa now captures them; G11-Pb delivery remains. Production modifiers are already reflected in the final facts, without invented Spirit attribution. |
+| `wt_threshold`; `bot/application/private_notifications.py`, `bot/application/notification_worker.py` | G10 durable capture and private WT delivery after explicit cutover; preserved. |
+| `decision_used`; `bot/telegram/admin_moves.py` | Existing public move Decision announcements; no private duplicate of parent effects. Child Trigger grants need their own later coverage. |
+| `resolution`; `bot/telegram/resolutions.py`, `bot/telegram/resolution_notifications.py` | Existing public direct Decision and Decision-sourced Trigger terminal outcomes plus private actionable prompts. Non-Decision terminal applied resource effects remain a genuine later G11 gap; a prompt is not a grant notice. |
+| `trigger_occurrence`, including Spirit-linked/counter effects; `bot/application/triggers.py` | Applied facts exist; direct/delayed/recurring grants lack durable source notices. Later G11 must distinguish these from covered Decision outcomes and prove visible Spirit attribution. Modifier-only Spirit changes are not separate grants. |
+| `scheduled_effect`; `bot/domain/campaign_effects.py`, `bot/telegram/admin_moves.py` | Applied scheduled effects have facts but no dedicated player delta notice; genuine future gap, outside G11-Pa/Pb production. |
+| `building_purchase`, `deal_purchase`; `bot/application/countries.py`, `bot/telegram/country.py` | Existing purchase responses cover the acting purchase; no unrelated duplicate notice added. Descendant rewards remain separate later G11 work. |
+| `completed_trade`; `bot/application/trades.py`, `bot/telegram/trades.py` | Existing status/completion audiences and broadcasts cover trade exchange. Empty peace has no exchange facts; descendant rewards remain separate. |
+| `admin_resource`, `admin_extra_resource`; `bot/application/admin_resources.py`, `bot/telegram/admin_countries.py` | Existing direct affected-player adjustment notices; no new duplicate/durable retrofit in this scope. |
+| `long_war_penalty`; `bot/domain/wars.py`, `bot/telegram/admin_moves.py` | War status broadcasts exist, but no dedicated applied happiness-loss notice; genuine separately scoped gap. |
+| Cap-policy repair, recovery/import/bootstrap | Some adjustments intentionally have no gameplay facts. They must not become inferred rewards/notices from balance differences; no replay/backfill. |
+
 ### G11 / G11b — Other source notices, then world overview
 
-**G11 (P1, code after G10)**: Apply the same mechanism to direct, delayed,
+**G11 (P1, code after G11-Pa/G11-Pb)**: Apply the same mechanism to direct, delayed,
 recurring and non-Decision Trigger/Spirit-related effects. Acceptance: skipped
 occurrence emits nothing, only actual deltas, precise source relationship,
 immutable label/revision evidence, distinct counter causes, no duplicate existing

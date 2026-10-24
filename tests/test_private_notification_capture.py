@@ -203,12 +203,12 @@ def test_wt_trigger_descendants_complete_before_projection_and_are_not_wt_conten
     assert result.status == "created"
     _activate(db)
     from bot.application import private_notifications
-    original_project = private_notifications.project_wt_notifications
+    original_project = private_notifications.project_notifications
     observations = []
     def project(state, previous, **kwargs):
         observations.append(deepcopy(state))
         return original_project(state, previous, **kwargs)
-    monkeypatch.setattr(private_notifications, "project_wt_notifications", project)
+    monkeypatch.setattr(private_notifications, "project_notifications", project)
     db.update_global({"tension": 25})
     assert len(observations) == 1
     assert observations[0]["countries"]["A"]["resources"]["money"] == 7
@@ -254,8 +254,8 @@ def test_nested_and_deferred_projection_once_after_later_fact_reconciliation(tmp
     _activate(db)
     disk = db.path.read_bytes()
     from bot.application import private_notifications
-    project = Mock(wraps=private_notifications.project_wt_notifications)
-    monkeypatch.setattr(private_notifications, "project_wt_notifications", project)
+    project = Mock(wraps=private_notifications.project_notifications)
+    monkeypatch.setattr(private_notifications, "project_notifications", project)
     save = Mock(wraps=db._store.save)
     monkeypatch.setattr(db._store, "save", save)
     if boundary == "batch":
@@ -315,14 +315,14 @@ def test_failure_restores_all_gameplay_facts_receipts_ids_and_original_bytes(tmp
         monkeypatch.setattr("bot.persistence.json.dump", Mock(side_effect=TypeError("serialization")))
     else:
         from bot.application import private_notifications
-        project = private_notifications.project_wt_notifications
+        project = private_notifications.project_notifications
         def fail(state, previous, **kwargs):
             project(state, previous, **kwargs)
             if failure == "validation":
                 state["private_notifications"]["next_group_sequence"] = 1
                 validate_extension(state, mode="normal")
             raise RuntimeError("projector")
-        monkeypatch.setattr(private_notifications, "project_wt_notifications", fail)
+        monkeypatch.setattr(private_notifications, "project_notifications", fail)
     with pytest.raises((OSError, TypeError, RuntimeError, NotificationValidationError)):
         if boundary in {"batch", "deferred_batch"}:
             with db.batch_update():
@@ -724,7 +724,7 @@ def test_failed_capture_restores_trigger_results_and_all_new_thresholds(tmp_path
         assert len(state["trigger_occurrences"]) == 1
         assert set(state["wt_threshold_receipts"]) == {"25", "50"}
         raise RuntimeError("projector")
-    monkeypatch.setattr("bot.application.private_notifications.project_wt_notifications", fail)
+    monkeypatch.setattr("bot.application.private_notifications.project_notifications", fail)
     with pytest.raises(RuntimeError, match="projector"):
         db.update_global({"tension": 25})
     _assert_original(db, before, disk)

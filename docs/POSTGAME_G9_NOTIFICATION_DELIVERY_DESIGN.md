@@ -5,7 +5,8 @@ Status: **accepted G9 design** (2026-10-23). The separately authorized
 capture only. The later [G10b1 foundation](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)
 implements transport-state persistence/CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md)
 now implements WT worker/delivery and runtime/process fencing on the feature branch;
-G11 is not implemented. The design and historical
+[G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) now adds ordinary production capture
+only. G11-Pb delivery and Trigger/Spirit source notices remain unimplemented. The design and historical
 G9 validation below retain their original scope; current behavior is in those
 implementation contracts.
 Approved follow-up decisions: Q7 A frozen registered electorate, Q8 A explicit

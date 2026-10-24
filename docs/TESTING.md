@@ -1056,8 +1056,9 @@ G10b1 adds no production transport caller. Stop for independent review before G1
 ## Private WT worker (G10b2)
 
 [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements delivery and runtime
-fencing on the feature branch. G10a capture and G10b1 state/CAS contracts remain;
-G11 is unimplemented. Tests use temporary JSON, `remote_mirror=None`, synthetic
+fencing on the feature branch. G10a capture and G10b1 state/CAS contracts remain.
+At that G10b2 gate, G11 was unimplemented; current production capture is covered
+[below](#durable-production-capture-g11-pa). Tests use temporary JSON, `remote_mirror=None`, synthetic
 players, fake PTB transports, injected clocks/randomness and blocked requests.
 There is no live bot run, database/remote storage operation, activation or deployment.
 
@@ -1129,3 +1130,47 @@ SHA256 `a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
 No new test failures remain. The commit contains only G10b2 implementation,
 verification and documentation; main, live state, remote storage, deployment and
 production cutover are unchanged. Stop for independent review; G11 is excluded.
+
+
+## Durable production capture (G11-Pa)
+
+[Contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md). All checks use temporary local
+state, `remote_mirror=None`, synthetic facts and fake transports; no live bot/data.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_production_notification_capture.py tests/test_private_notification_capture.py tests/test_notification_delivery.py tests/test_notification_worker.py tests/test_move_decision_production.py tests/test_hotfix_happiness_production.py
+.venv/bin/python -m pytest -q -m core
+.venv/bin/python -m pytest -q
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+The new Core module covers normal and modified yields, exact full happiness,
+each disabled building, fixed/country/ratio caps and exempt pools, zero production,
+registered multi-country ownership frozen at the outer save, rollback at projection/
+serialization/save/fsync/replace, batch/deferred reconciliation, concurrent/stale
+moves, reload, prospective independent cutovers, mode/import isolation, malformed
+and compatible records, and WT coexistence in one transaction. Fake WT scans prove
+production pending, expired claimed and rate-limited rows never reach rendering,
+claim/recovery or WT cooldown/backlog accounting, even with a scan limit of one.
+Production-only queues stay inert. Existing capture/transport/worker suites protect
+WT compatibility. Actual run results are recorded after validation below.
+
+Executed acceptance (2026-10-24): focused **607 passed**, including **45** new
+production cases; Core **2,360 passed / 2,340 deselected**; complete hermetic suite
+**4,699 passed / 1 failed**. Test-mode collection: **PASS**, 2,360 Core + 2,340 Edge
+= 4,700 total, no overlap or stale entries. Documentation: **PASS**, 32 Markdown
+files, 399 internal links/anchors and 194 source references. Working and staged
+`git diff --check`: **PASS**.
+
+The sole complete-suite failure remains
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+**391 actual versus 385 expected**. The same test independently fails against an
+isolated tracked-code archive of starting HEAD
+`a5a37bf99b36a18637d4b0d7523bec92d1eed9ab`. Starting/current callback inventories
+both contain 391 expressions with identical SHA256
+`a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+Its assertion/fixture and every callback expression are unchanged. No new failures
+remain. No live Telegram, production data access, deployment, cutover or merge was
+performed. G11-Pb remains unimplemented; stop for G11-Pa independent review.

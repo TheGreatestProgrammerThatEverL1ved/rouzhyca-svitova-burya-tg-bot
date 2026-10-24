@@ -1,4 +1,4 @@
-"""Explicit prospective WT cutover for isolated tests/future maintenance integration.
+"""Explicit prospective notification cutovers for isolated tests/future maintenance integration.
 
 No startup or Telegram caller. One bot/writer process is required; the aggregate
 lock is not a process ownership guard and does not make deployment/send safe.
@@ -33,6 +33,22 @@ class NotificationMaintenanceService:
     def activate_wt(self, *, actor_user_id: int, target_path: Path, target_mode: str,
                     expected_instance_id: str | None,
                     expected_cutover: dict[str, Any] | None) -> dict[str, Any]:
+        return self._activate(family="wt", actor_user_id=actor_user_id,
+                              target_path=target_path, target_mode=target_mode,
+                              expected_instance_id=expected_instance_id,
+                              expected_cutover=expected_cutover)
+
+    def activate_production(self, *, actor_user_id: int, target_path: Path, target_mode: str,
+                            expected_instance_id: str | None,
+                            expected_cutover: dict[str, Any] | None) -> dict[str, Any]:
+        return self._activate(family="production", actor_user_id=actor_user_id,
+                              target_path=target_path, target_mode=target_mode,
+                              expected_instance_id=expected_instance_id,
+                              expected_cutover=expected_cutover)
+
+    def _activate(self, *, family: str, actor_user_id: int, target_path: Path, target_mode: str,
+                  expected_instance_id: str | None,
+                  expected_cutover: dict[str, Any] | None) -> dict[str, Any]:
         """CAS activation; identical already-established expectation is idempotent.
 
         First activation expects both values None. Replacement supplies a fresh
@@ -56,7 +72,7 @@ class NotificationMaintenanceService:
             validate_extension(db._data, mode=target_mode)
             ext = db._data.get("private_notifications")
             instance = ext["instance_id"] if ext is not None else None
-            cutover = ext["cutovers"].get("wt") if ext is not None else None
+            cutover = ext["cutovers"].get(family) if ext is not None else None
             if instance != expected_instance_id or cutover != expected_cutover:
                 raise ValueError("stale notification activation")
             if cutover is not None:
@@ -65,7 +81,7 @@ class NotificationMaintenanceService:
             if ext is None:
                 candidate["private_notifications"] = disabled_extension(target_mode)
             ext = candidate["private_notifications"]
-            ext["cutovers"]["wt"] = {
+            ext["cutovers"][family] = {
                 "schema_version": 1, "epoch_id": f"cut:{uuid4().hex}",
                 "established_at": int(time()), "move": candidate["global_variables"]["move_number"],
                 "after_event_fact_sequence": candidate["sequence"]["event_fact_id"],

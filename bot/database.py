@@ -258,10 +258,10 @@ class Database:
             return
         # Only explicit gameplay/compatibility finalizers can project. The raw
         # persistence leaf rejects pending gameplay, including future bypasses.
-        from .application.private_notifications import project_wt_notifications
+        from .application.private_notifications import project_notifications
         try:
             candidate = deepcopy(self._data)
-            project_wt_notifications(candidate, original, mode=self.database_mode, now=int(time.time()))
+            project_notifications(candidate, original, mode=self.database_mode, now=int(time.time()))
             if self._notification_guard is not None:
                 self._notification_guard(self, original, candidate,
                                          retired=self._notification_changes[0],

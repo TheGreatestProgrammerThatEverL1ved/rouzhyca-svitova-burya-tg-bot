@@ -131,6 +131,8 @@ class NotificationWorker:
             counts, attempts, oldest, retry_age, pending_groups = Counter(), 0, 0, 0, 0
             if ext is not None:
                 for group in ext["groups"].values():
+                    if group["content"]["family"] != "wt":
+                        continue
                     pending_groups += any(row["status"] in {"pending", "claimed", "retry_wait"}
                                           for row in group["transport"]["recipients"].values())
                     for row in group["transport"]["recipients"].values():
@@ -200,6 +202,8 @@ class NotificationWorker:
             due = []
             rate_until = 0
             for group_id, group in ext["groups"].items():
+                if group["content"]["family"] != "wt":
+                    continue
                 for user, row in group["transport"]["recipients"].items():
                     status = row["status"]
                     if (status == "retry_wait" and row["last_error"]

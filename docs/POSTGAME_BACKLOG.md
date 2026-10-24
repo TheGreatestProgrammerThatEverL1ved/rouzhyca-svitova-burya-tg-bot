@@ -13,7 +13,10 @@ atomic pending intents only, with no historical backfill.
 persistence/CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements private
 WT delivery, retries/recovery, process ownership and runtime fences on this feature
 branch under approved Q11 defaults. PG-02 implementation awaits independent review.
-G11 remains unimplemented and separately gated; no deployment/live cutover is authorized.
+G11-Pa production capture is implemented, pending independent review;
+[G11-Pa contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md). G11-Pb production delivery
+and later G11 Trigger/Spirit work remain separately gated and unimplemented.
+No deployment/live cutover is authorized.
 
 ## Operating priorities and definitions
 
@@ -59,6 +62,34 @@ production cutover/deployment are excluded. G11 source capture remains separate.
 **Implemented G8:** My Country explains Factory, Military Factory and Shipyard purchases through one read-only assessment shared with execution. Available, disabled, invalid/missing price, insufficient funds and resource-limit rejection are distinct. Valid prices include explicit zero and existing global/country/Spirit/Conditional factors. Current WT surcharge is shown separately from base and final price; it is a continuing pricing rule, not a one-time threshold loss.
 **Authority:** Only available types have Buy buttons. Ownership is checked first in the transaction, then quantity/country, disabled, price, funds and selected output caps. The cap projection deducts money before adding/checking the building, without reconciling unrelated balances. A display reserves no price/capacity and does not enumerate all simultaneous restrictions or adjudicate manual construction rules. Live callback rejection preserves balances, facts, receipts and file bytes and refreshes the private screen where authorized.
 **Validation:** [G8 tests and outcomes](TESTING.md#building-purchase-availability-g8) cover all three types, WT/modifiers/free/invalid prices, affordability, fixed/ratio caps, state/file parity, concurrency, EN/UK, overrides, long pages, ownership and all three modes. Focused and Core pass; the full suite retains only the pre-existing 391-versus-385 callback inventory failure, with every callback expression unchanged. Independent review remains; the separately authorized G9 design is linked above.
+
+### G11-Pa / G11-Pb — Ordinary production notifications (P1; capture implemented)
+
+Factory money income notifications were missing, as were Military Factory division
+and Shipyard ship production notifications. Move audit logging was not player delivery.
+**G11-Pa implemented:** one durable country/move summary from final committed
+`production` facts, actual cap-adjusted amounts, frozen registered controllers,
+independent explicit prospective SysAdmin cutover, atomic persistence, reload/import
+and mode isolation. No historical backfill or gameplay replay. WT delivery filters
+out production before claim, recovery, cooldown and backlog accounting.
+[Contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) and
+[validation](TESTING.md#durable-production-capture-g11-pa). Stop for independent review.
+
+**G11-Pb remains separately authorized before existing G11 Trigger/Spirit work:**
+EN/UK production rendering/pagination, explicit sender admission, retries/recovery/
+acknowledgements, ownership/mode/drain fences and fake delivery/i18n/WT coexistence
+coverage. No live activation or deployment is implied.
+
+**Other source audit:** WT already has G10 durable delivery. Public Decision and
+Decision-sourced terminal outcomes, purchase replies, trade broadcasts and direct
+Admin adjustment notices already cover their parent actions. Direct Trigger grants
+(including verified Spirit/counter/delayed/recurring effects), non-Decision terminal
+resolution grants and scheduled effects remain genuine source-notice gaps. Long-war
+status is broadcast but its actual happiness loss has no dedicated delta notice.
+Spirit production modifiers alone are not new grants. Cap repairs/recovery lack
+complete gameplay facts and must not generate inferred notices. These gaps remain
+outside G11-Pa/Pb; see the
+[detailed source audit](POSTGAME_IMPLEMENTATION_PLAN.md#resource-change-source-coverage-audit).
 
 ### PG-05 — Attribute applied Spirit/Trigger changes to players (P1; supported-by-snapshot)
 **Report:** The bot silently changed balances through Triggers/National Spirits; players want messages such as “Нараховано 50 фінансів завдяки національному духу «Назва».”  

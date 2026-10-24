@@ -41,7 +41,9 @@ implements one runtime-managed private WT sender with EN/UK pagination, automati
 at-least-once retries/restart recovery, single-process local ownership and runtime
 mode/controller fences on the feature branch. There is no new Telegram action or
 automatic activation. No production delivery cutover or deployment has occurred.
-G11 source-family capture remains unimplemented and separately authorized.
+G11-Pa ordinary production capture is implemented; see the
+[G11-Pa contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md). Production delivery
+(G11-Pb) and later Trigger/Spirit source capture remain separately authorized.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes

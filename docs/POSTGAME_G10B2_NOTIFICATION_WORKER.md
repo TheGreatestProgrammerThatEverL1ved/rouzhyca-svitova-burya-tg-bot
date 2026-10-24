@@ -3,7 +3,9 @@
 Implemented on `post-2026-1910-refinement`, from
 `6051282ff85888d9fd4964437c08e58a993c1a20`. Independent review is next; stop here.
 No merge, deployment, production database/remote-storage change, live bot run or
-notification cutover was performed. G11 has not started.
+notification cutover was performed. At that gate, G11 had not started.
+[G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) now adds ordinary production capture
+with explicit WT worker isolation; production delivery remains unimplemented.
 
 [G9](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md) is the accepted design.
 [G10a](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) owns immutable durable WT capture;

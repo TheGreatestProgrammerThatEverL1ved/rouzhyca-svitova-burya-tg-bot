@@ -144,7 +144,7 @@ def test_transition_matrix_is_atomic_durable_and_gameplay_independent(world, mon
     before = preserved(db)
     for method in ("commit", "_write", "_flush_outer_transaction"):
         monkeypatch.setattr(db, method, Mock(side_effect=AssertionError("gameplay path")))
-    monkeypatch.setattr("bot.application.private_notifications.project_wt_notifications", Mock(side_effect=AssertionError("capture")))
+    monkeypatch.setattr("bot.application.private_notifications.project_notifications", Mock(side_effect=AssertionError("capture")))
     monkeypatch.setattr("bot.application.triggers.dispatch_committed_sources", Mock(side_effect=AssertionError("Trigger")))
     monkeypatch.setattr("bot.database.apply_wt_transition", Mock(side_effect=AssertionError("WT")))
     assert ALLOWED[operation] == LEGAL[operation.value]
