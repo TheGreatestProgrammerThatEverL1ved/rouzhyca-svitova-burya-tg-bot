@@ -22,7 +22,8 @@ through the same worker/CAS/runtime path with generic EN/UK presentation.
 **G11b player World Overview is implemented**, separately authorized from `cd12082`
 on `post-2026-1910-refinement`; [validation](TESTING.md#player-world-overview-g11b).
 G12 country return context is separately authorized and implemented below.
-Stop after G12 for independent review; do not begin G13.
+G13 Spirit saved/draft state is separately authorized and implemented below.
+Stop after G13 for independent review; do not begin G14.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -156,7 +157,7 @@ game does not prevent generic usability work.
 | **UX-06 / P2 — partial** | Distinct adjustment parser exists (`bot/telegram/admin_countries.py:3728`, `:3781`, `:3833`); exempt pool exact-set prompt and pool counts exist (`:1855`), plus pool Help. Mutations apply from text (`:3998`) without a general requested→applied precommit preview. `tests/test_admin_resource_adjust.py:307`, `:365`, `tests/test_cap_exempt_units.py` protect notification/pool semantics. | G14: local identifiers/operators/rounding Help and truthful delta/set/exempt/recovery previews. Preserve the adjustment grammar separately from Decision conditions; protect against a stale preview changing the action. |
 | **UX-07 / P2 — partial; caps implemented G7** | G7 / PG-03 explains effective caps, origins and regular headroom from current state with shared enforcement arithmetic. Effective modifier products remain visible, as before. | G15b still owns modifier contributor/product/inactive-reason explanation without private foreign predicate values. Current cap headroom remains separate from G8’s purchase assessment after payment. |
 | **UX-08 / P2 — partial** | Scheduled preview prints start/end/interval and conditions (`bot/telegram/admin_campaign_effects.py:71`, `:691`); modifier preview exists (`bot/telegram/admin_campaign_modifiers.py:560`). Inline schedule examples already parse (`tests/test_admin_campaign_effects.py:410`); Help/state routes already tested (`tests/test_admin_help.py:189`). | G15a: enumerate inclusive example moves, current matched targets/results and preserve the named field/draft through Help. Preview is read-only; it cannot emit facts or rewards. |
-| **UX-09 / P2 — partial** | Spirit metadata draft/save and immediate state operation are separate (`bot/telegram/admin_spirits.py:126`, `:347`, `:361`). State update retains edited draft values (`:373`); the timing distinction is not explicit enough. `tests/test_admin_spirits.py:98`, `:244`, `:279` cover lifecycle/stale/Back. | G13: label saved versus draft state and immediate activation. Keep transaction boundaries, unsaved fields and revision behavior. |
+| **UX-09 / P2 — implemented in G13** | The Spirit editor labels current saved activation/revision, differing unsaved fields, Save contents and immediate activation. State changes retain draft fields; stale editors retain their revision. | [G13 validation](TESTING.md#national-spirit-saved-and-draft-state-g13); existing service transactions and gameplay are unchanged. |
 | **UX-10 / P2 — partial** | Contextual topic Help, Back destinations and parseable examples exist (`bot/telegram/admin_help.py:12`, `:30`, `:251`; `tests/test_admin_help.py:94`, `:189`, `:358`, `tests/test_admin_triggers.py:616`). Some validation exposes raw parser exceptions (`bot/telegram/admin_triggers.py:660`); topics are rendered as a whole. | Action-failure text belongs to **G5 / PG-09**. G16c handles remaining short Help topics, actual sendable examples, localized validation and return context. Do not claim all current Help is broken. |
 | **UX-11 / P2 — implemented (G11b)** | Country active opponents and My Wars retain their existing history. Main-menu World Overview combines current definitions, receipt history, ongoing pricing and independent World War (`bot/telegram/world_overview.py`; `tests/test_world_overview.py`). | G10 supplies affected-player WT explanations (PG-02). G11b reuses My Wars/country selection without combat adjudication or player Fire once controls. Independent review next. |
 | **UX-12 / P2 — partial** | Player trade resource picker exists (`bot/keyboards.py:198`); proposal stays visible without recipient stocks (`tests/test_trade_creation.py:121`). Deal bundle summaries exist (`bot/telegram/admin_deals.py:35`); quantity/cancel is implemented (`bot/telegram/country.py:895`, `:1206`; `tests/test_deal_quantity_cancel.py`). | G6 handles white peace alone. G18b handles remaining Deal authoring resource/bundle pickers and optional field edits/remaining-limit previews; never reveal foreign balances. |
@@ -706,17 +707,24 @@ eligible response per stage versus trade signatures.
 [Validation](TESTING.md#country-return-context-for-pending-choices-g12) covers
 multiple countries, stale/forwarded controls, ownership/eligibility changes,
 future availability, reload/import and all mode switches. No gameplay, schema,
-notification recipient or response-count changes. Stop after G12 for independent
-review; G13 is not authorized. No live DB access, issue #223 edits, activation,
-deployment or merge.
+notification recipient or response-count changes. That G12 review gate did not
+authorize G13; the separately authorized implementation follows. No live DB access,
+issue #223 edits, activation, deployment or merge.
 
-### G13 — Spirit saved/draft state (P2, code)
+### G13 — Spirit saved/draft state (P2, implemented; independent review next)
 
-`/goal`: Explicitly label immediate activation and saved versus unsaved fields;
-preserve draft metadata across the immediate transaction. Acceptance: activation
-with unsaved description/modifier, save/Back/cancel, stale revision/lost Admin,
-write failure/reload, EN/UK. Run admin-Spirit/state-source tests and Core. Risk:
-accidentally saving metadata or deferring a state change that currently commits.
+Separately authorized from `f8c3e78` on `post-2026-1910-refinement`. The EN/UK
+editor reads saved activation/revision independently of draft fields, marks differing
+name/description/manual-action/modifier fields, explains Save and labels immediate
+activation controls. Activation feedback explicitly retains draft fields; new Spirit
+creation and Back/Cancel/list/panel boundaries are explained. Stale editors display
+current saved activation but keep their original revision and write rejection.
+The Spirit service, transactions, gameplay, effects and persistence format remain
+unchanged. [Acceptance](TESTING.md#national-spirit-saved-and-draft-state-g13)
+covers EN/UK, saved/draft independence, Save, navigation, lost Admin, stale revisions,
+atomic write failure/retry, reload and all database modes. No live data/Telegram
+access, issue #223 edits, production activation, deployment or merge. Stop after
+G13 for independent review; G14 is not authorized.
 
 ### G14 — Adjustment guidance and preview (P2, code)
 

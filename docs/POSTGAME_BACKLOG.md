@@ -167,7 +167,7 @@ These 13 items are carried forward, not silently deleted. Codex must revalidate 
 | UX-06 | P2 | Resource adjustment formula Help with exact/delta/exempt requested→applied previews | row 6 |
 | UX-07 | P2 | Effective caps and bound origins implemented in G7 / PG-03; composed modifier sources/haircuts/inactive reasons remain open | row 7; remaining modifier explanation belongs to G15b |
 | UX-08 | P2 | Scheduled/conditional timing and eligibility previews with retained drafts across Help | row 8 |
-| UX-09 | P2 | Distinguish immediate Spirit activation from unsaved draft controls | row 9 |
+| UX-09 — implemented G13 | P2 | Saved activation/revision and unsaved field labels, immediate controls and retained draft metadata; see [validation](TESTING.md#national-spirit-saved-and-draft-state-g13) | completed; independent review |
 | UX-10 | P2 | Break dense Help/errors into contextual localized copyable examples with return destinations | row 10; overlaps PG-09 |
 | UX-11 | P2 | Unified WT/World War/war overview, one-shot consequence previews and pricing | row 11; overlaps PG-02 |
 | UX-12 | P2 | Friendlier Deal/trade authoring, resource pickers and remaining-usage/regular-exempt previews | row 12; coordinate with PG-01 |

@@ -7,6 +7,8 @@ separate work. Evidence is current handlers, keyboards and Help; this is not a
 record of completed tasks. Preserve gameplay, permissions, recipients and schemas.
 Country return context for Pending Choices is implemented in G12; see
 [FEATURES](FEATURES.md) and [validation](TESTING.md#country-return-context-for-pending-choices-g12).
+Spirit saved/draft labels and immediate activation guidance are implemented in
+G13; see [validation](TESTING.md#national-spirit-saved-and-draft-state-g13).
 
 | Priority | Remaining problem / code | Intended improvement |
 | --- | --- | --- |
@@ -17,7 +19,6 @@ Country return context for Pending Choices is implemented in G12; see
 | P1 | Resource adjustments have a different formula grammar; immediate edits resemble drafts | Local accepted identifiers/operators/rounding Help and requested→applied preview; distinguish delta, exact set, exemptions and recovery |
 | P1 | Caps and composed modifiers are hard to predict | Show bound source, regular/exempt strength, effective cap/haircut and contributor product; clearing restores defaults; modifier inactive reasons |
 | P1 | Scheduled/Conditional previews need clearer schedules and eligibility | Preview inclusive start/end/interval moves and matched countries/results; preserve field/draft through Help. Scheduled inline syntax help is already present |
-| P1 | Spirit activation commits immediately while draft metadata is unsaved | Label immediate state controls and saved/draft state distinctly; retain existing transaction boundaries |
 | P1 | Help/errors are dense, some examples expose raw schema rather than sendable input | Smaller contextual topics, copyable `tree:` / `effects:` examples, localized validation summaries and resume destination |
 | P2 | Deal/trade editing takes several text steps | Resource/bundle pickers, optional offer-field editing, quantity/remaining-limit and regular/exempt summaries |
 | P2 | Localization keys/placeholders and diagnostic labels need polish | Friendly placeholder-aware text previews and consistent Test Performance naming/details |

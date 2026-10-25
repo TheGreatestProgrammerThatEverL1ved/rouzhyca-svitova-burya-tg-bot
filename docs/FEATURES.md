@@ -18,7 +18,7 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Conditions and effects | Simple comparisons/foreign war/resource checks and structured AND/OR/NOT, history, Spirit, trade-count and war-duration predicates; ordinary/global/foreign deltas, exact assignments, exemptions, Spirit/flag effects |
 | Branches and approvals | Persistent next-move choices, Country Approval by one current controller, Admin Approval by one SysAdmin; zero-controller fallback; explicit decline bundles, atomic terminal effects with foreign source-prerequisite revalidation and reload-safe pending retries |
 | Runtime targets | One/multiple country targets and own-resource selections, named slots, minimum/maximum/self rules, saved proposals and final bound-effect confirmation |
-| National Spirits | Create/edit/activate/deactivate, supported modifiers and player descriptions; stable IDs/revisions/reference-safe deletion; timed behavior through Triggers |
+| National Spirits | Create/edit/activate/deactivate, explicit saved activation and unsaved draft field labels; immediate activation retains draft fields until Save; supported modifiers and player descriptions; stable IDs/revisions/reference-safe deletion; timed behavior through Triggers |
 | Triggers | One engine for Decision delays, opening moves, Spirit ticks/transitions, war/World War/WT events; direct effects or Resolutions; occurrences/facts/progress diagnostics and confirmed once-only campaign initialization; complete navigable Trigger/Occurrence details |
 | Counter sources | Requested/applied positive resource gains with source/pool filters and per-move accumulation; cumulative actual construction and committed-trade counts; threshold repeats/once and durable cutovers |
 | Scheduled Effects | Inclusive start/end/every schedule, country one/selected/all or global scope, conditions and effects; create/edit/toggle/delete and inline input examples |
@@ -29,6 +29,20 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Diagnostics | Deterministic whole-system CLI and confirmed isolated SysAdmin Test Performance worker, same core/digest, timings/counts and remote activity checks |
 | Campaign presentation | Semantic effects grouped by flagged/localized recipient and localized resources/globals; deferred consumed Decisions publish description and option labels without effects; terminal Decision resolutions (including Decision-sourced Triggers) publish only the chosen path and actual applied receipts to every player; ordinary Decisions retain public semantic effects; private responder detail retains effects and has safe HTML page navigation; Decisions/Spirits mark optional EN/UK manual instructions with 🟡; country view shows only nonneutral effective base × Spirit × Conditional modifiers |
 | EN/UK | Player, Admin, SysAdmin and Help localization, individual language choice and persisted defaults/overrides; callback/placeholder/size contracts |
+
+The Admin National Spirit editor (G13) shows current saved activation and revision
+separately from the editor revision. Name, description, manual action and modifiers
+are draft fields; each differing field is marked unsaved. Save writes them together.
+For a new Spirit, Save creates it active. **Activate now / Deactivate now** commits
+only activation immediately, using saved modifiers; it preserves every draft field
+and updates the draft's revision after success. A stale editor displays current
+saved activation without adopting its revision, and writes still require reopening.
+Back/Cancel within input, description, modifiers and Help retains the draft. Back
+to the list does not save it; opening a Spirit or New Spirit replaces it. Leaving
+the Admin panel or switching modes clears the draft. Navigation never undoes an
+immediate activation. EN/UK Help explains these boundaries. Service transactions,
+effects and calculations are unchanged; [validation](TESTING.md#national-spirit-saved-and-draft-state-g13)
+uses isolated JSON and fake Telegram only.
 
 World Overview (`bot/telegram/world_overview.py`, G11b) is available to registered
 players, including those without assigned countries. Current definitions and

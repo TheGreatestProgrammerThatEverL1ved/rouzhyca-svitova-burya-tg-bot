@@ -1638,8 +1638,8 @@ The AST multiset adds the session envelope and replaces two navigation expressio
 The inventory fixture/assertion is unchanged.
 
 No live database/Telegram access, issue #223 edit, activation, deployment or merge.
-Live Telegram appearance remains unverified. Stop after G12 for independent
-review; do not begin G13.
+Live Telegram appearance remains unverified. That G12 review gate did not authorize
+G13; the separately authorized implementation and validation are recorded below.
 
 Executed acceptance (2026-10-25), after confining database identity checks to G12:
 
@@ -1660,4 +1660,62 @@ are byte-identical to starting HEAD. View-authority helpers and the public termi
 broadcast function have identical ASTs. Tests verify unchanged numeric approval
 outcomes, one-response resolution and the exact next-stage recipient set.
 No gameplay/schema/recipient changes, live access, activation, deployment or merge.
-G12 is ready for independent review; G13 remains unstarted.
+G12's independent review gate did not authorize G13; see its separate scope below.
+
+## National Spirit saved and draft state (G13)
+
+`tests/test_spirit_editor_state.py` adds 76 Core cases using temporary JSON,
+`remote_mirror=None`, real Admin routing, fake Telegram and the runtime database
+manager. No live database, Telegram, issue #223 edit, production activation,
+deployment or merge is involved.
+
+The EN/UK matrix covers activation and deactivation with unsaved name, description,
+manual action and modifier edits; repeated already-set requests, unchanged saved
+modifiers/effective calculations until Save, exact revision increments, old nonce
+rejection and Save/reload. Back/Cancel through inputs, modifiers, description and
+Help retains the draft; reopening from the list replaces only the draft, and the
+Admin panel clears it. New Spirit creation, manual-action removal and missing saved
+records have explicit state labels. Stale editors show current saved activation
+without refreshing their revision or accepting writes. Lost Admin rejects Save and
+activation. Atomic write failures in either state direction or Save retain the
+snapshot, file, draft and nonce; successful retries persist only the requested
+operation. Normal/Testing/Showcase cases verify persistence and Normal isolation;
+all six mode transitions clear drafts and reject old Save/activation callbacks.
+
+```bash
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_spirit_editor_state.py tests/test_admin_spirits.py tests/test_spirits.py tests/test_spirit_authoring.py tests/test_player_spirits.py tests/test_admin_authorization_boundaries.py tests/test_admin_help.py tests/test_admin_modifiers.py tests/test_trigger_sources.py tests/test_trigger_dispatch.py tests/test_i18n_contract.py tests/test_test_mode.py tests/test_showcase_mode.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+git diff --cached --check
+```
+
+The known callback-inventory failure independently reproduces in an isolated
+tracked-code archive of starting HEAD
+`f8c3e78be76f9b46b2e56683090ab894e118e6e1`:
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`,
+**398 actual / 385 expected**. Starting/current callback AST inventories are
+identical, SHA256
+`626744507e2f21835c48e160ffe81b60b4a146aa7b441859924f046d90b596f4`.
+The inventory fixture/assertion is unchanged. No existing behavior assertion was
+weakened; the i18n inventory adds the four finite draft-field label keys.
+
+Executed acceptance (2026-10-25), on the final source state:
+
+| Gate | Result |
+| --- | --- |
+| Focused Spirit/state-source/authorization/Help/i18n/mode checks (13 modules, all 76 new Core cases) | **356 passed**, 17.00 s |
+| Full Core | **2,820 passed**, 83.72 s |
+| Full hermetic suite | **5,159 passed / 1 known inventory failure**, 144.50 s |
+| Test-mode classification | **PASS**: 2,820 Core + 2,340 Edge = 5,160; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 530 internal links/anchors, 201 source references |
+| Working/staged whitespace checks | **PASS** |
+
+The sole full-suite failure is the independently reproduced unchanged callback
+inventory above; no new failures remain. The Spirit service/domain, database,
+schema, persistence, runtime manager and composition are byte-identical to starting
+HEAD. No gameplay, effects, calculation, schema or transaction changes occurred.
+Live Telegram appearance remains unverified. Stop after G13 for independent
+review; do not begin G14.

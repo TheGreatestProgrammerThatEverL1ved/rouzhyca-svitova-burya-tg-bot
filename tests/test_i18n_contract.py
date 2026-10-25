@@ -166,6 +166,9 @@ DYNAMIC_KEYS_BY_SLOT = {
     ("bot/telegram/admin_spirits.py", "_prompt", "spirits"): {
         "prompt_name", "prompt_description", "prompt_append", "prompt_modifier",
     },
+    ("bot/telegram/admin_spirits.py", "field_label", "spirits"): {
+        "name", "description", "modifiers", "manual_action",
+    },
     ("bot/telegram/admin_spirits.py", "handle_admin_spirits", "spirits"): {
         "created", "updated", "unchanged", "stale_revision", "referenced",
         "id_reserved", "not_found", "unauthorized",
