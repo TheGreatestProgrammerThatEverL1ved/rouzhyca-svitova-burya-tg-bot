@@ -184,10 +184,12 @@ async def _show_spirit_detail(query, context, db, country_name, token, index, pa
 async def _show_country_selector(
     query, context, countries: tuple[str, ...], *,
     page: int = 0, token: str | None = None,
+    destination: str | None = None, return_callback: str | None = None,
 ) -> None:
     translate = _get_translator(context, query.from_user.id)
     if token is None:
-        token = country_context.create(context, query, countries=countries)
+        token = country_context.create(context, query, countries=countries,
+                                       destination=destination, return_callback=return_callback)
     pages = max(1, (len(countries) + 5) // 6)
     page = max(0, min(page, pages - 1))
     rows = [
@@ -228,6 +230,7 @@ async def show_country_view(
     query, context, config: BotConfig, db: Database, *,
     country_name: str | None = None,
     page: int = 0,
+    destination: str | None = None, return_callback: str | None = None,
 ) -> None:
     snapshot = db.snapshot()
     user_id = query.from_user.id
@@ -240,7 +243,8 @@ async def show_country_view(
         else ()
     )
     if country_name is None and len(owned) > 1:
-        await _show_country_selector(query, context, owned)
+        await _show_country_selector(query, context, owned, destination=destination,
+                                     return_callback=return_callback)
         return
     if country_name is None and len(owned) == 1:
         country_name = owned[0]
@@ -257,6 +261,12 @@ async def show_country_view(
                 admin_user, translate, is_sysadmin=sysadmin_user
             ),
         )
+        return
+
+    if destination == "wars":
+        token = country_context.create(context, query, country=country_name,
+                                       return_callback=return_callback)
+        await _show_my_wars(query, context, db, country_name, token, page=0)
         return
 
     country_record = snapshot["countries"][country_name]
@@ -583,7 +593,8 @@ async def handle_country_actions(
                                          flow["countries"], page=page, token=token)
             return
         if parts[2] == "back":
-            await menu_handler(query, "main", context, config, db, record_history=False)
+            target = "world" if flow.get("return_callback") == "menu:world" else "main"
+            await menu_handler(query, target, context, config, db, record_history=False)
             return
         try:
             index = int(parts[2])
@@ -593,7 +604,9 @@ async def handle_country_actions(
         except (ValueError, IndexError):
             await _stale_country(query, context)
             return
-        await show_country_view(query, context, config, db, country_name=country_name)
+        await show_country_view(query, context, config, db, country_name=country_name,
+                                destination=flow.get("destination"),
+                                return_callback=flow.get("return_callback"))
         return
     if len(parts) < 2:
         await _stale_country(query, context)
@@ -638,6 +651,9 @@ async def handle_country_actions(
     if action == "wars_info" and not args:
         return
     if action == "wars_back" and not args:
+        if flow.get("return_callback") == "menu:world":
+            await menu_handler(query, "world", context, config, db, record_history=False)
+            return
         await show_country_view(query, context, config, db, country_name=country_name)
         return
     if action == "spirits_back":

@@ -18,7 +18,6 @@ record of completed tasks. Preserve gameplay, permissions, recipients and schema
 | P1 | Scheduled/Conditional previews need clearer schedules and eligibility | Preview inclusive start/end/interval moves and matched countries/results; preserve field/draft through Help. Scheduled inline syntax help is already present |
 | P1 | Spirit activation commits immediately while draft metadata is unsaved | Label immediate state controls and saved/draft state distinctly; retain existing transaction boundaries |
 | P1 | Help/errors are dense, some examples expose raw schema rather than sendable input | Smaller contextual topics, copyable `tree:` / `effects:` examples, localized validation summaries and resume destination |
-| P1 | WT receipts, independent World War and wars span several screens | World-state overview and consequence preview; explicit Fire once receipt and live WT price rules; no combat adjudication |
 | P2 | Deal/trade editing takes several text steps | Resource/bundle pickers, optional offer-field editing, quantity/remaining-limit and regular/exempt summaries |
 | P2 | Localization keys/placeholders and diagnostic labels need polish | Friendly placeholder-aware text previews and consistent Test Performance naming/details |
 

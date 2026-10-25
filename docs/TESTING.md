@@ -1467,4 +1467,75 @@ The sole full-suite failure is the independently reproduced unchanged callback
 inventory above. No new failures remain. No valid assertions/fixtures were weakened;
 only the explicitly authorized Resolution delivery-exclusion expectations changed.
 No live data/Telegram access, production activation, issue #223 edit, deployment
-or merge occurred. Stop after G11-Rb for independent review; do not begin G11b.
+or merge occurred. That was the G11-Rb review gate; the separately authorized
+G11b implementation and validation are recorded below.
+
+## Player World Overview (G11b)
+
+Main menu → **🌍 World Overview** (`menu:world`) is read-only and available to
+registered players without country selection or assignment (Q12 Option B).
+`tests/test_world_overview.py` uses temporary JSON, `remote_mirror=None`, fake
+Telegram and real routing. No live data, Telegram, notification cutover or deployment
+is involved.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_world_overview.py tests/test_wt_rules.py tests/test_player_wars_ui.py tests/test_i18n_contract.py tests/test_building_pricing.py tests/test_private_chat_boundary.py
+.venv/bin/python -m pytest -q tests/test_ownership.py tests/test_country_pagination.py tests/test_public_countries.py tests/test_test_mode.py tests/test_showcase_mode.py
+.venv/bin/python -m pytest -q tests/test_keyboards.py tests/test_world_overview.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+git diff --cached --check
+```
+
+The new Core module exercises both languages, no/single/multiple country ownership,
+every default threshold boundary, upcoming/reached-but-unfired/automatic/manual
+receipts, receipt reload and edited definition revisions, falling/rising WT,
+custom/empty/pricing-only definitions and additive live pricing matched against
+purchase calculations. World War changes independently in both directions.
+My Wars reuses the existing history/selector and preserves its destination across
+selector pages, with Back to the overview and live ownership checks. Long lists
+cover 100 definitions, custom HTML/astral resource labels and 50 historical receipts.
+User/message/chat/database/session/registration controls reject stale or forged
+callbacks. All six Normal/Testing/Showcase transitions invalidate overview/war
+controls, display the active mode’s WT/language and preserve all three database
+snapshots and files. Player and operator views expose no Admin controls or private
+country balances; successful and rejected reads never send notifications or write.
+
+Executed acceptance (2026-10-25). Final Core/full runs include the composition
+import correction:
+
+| Gate | Result |
+| --- | --- |
+| WT/world/player-war/i18n/pricing/private-chat focused checks | **387 passed**, 77.38 s |
+| Ownership/country pagination/public discovery/three-mode regressions | **123 passed**, 25.16 s |
+| Keyboard/World Overview checks (all 65 new Core cases included) | **77 passed**, 9.78 s |
+| Final architecture/World Overview/public discovery routing checks | **88 passed / 1 known inventory failure**, 19.09 s |
+| Full Core after composition import correction | **2,671 passed**, 81.01 s |
+| Full hermetic suite after composition import correction | **5,010 passed / 1 known inventory failure**, 159.95 s |
+| Test-mode classification | **PASS**: 2,671 Core + 2,340 Edge = 5,011, no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 513 internal links/anchors, 198 source references |
+| Working/staged whitespace checks | **PASS** |
+
+The sole final-suite failure is the known inventory mismatch detailed below.
+No new failures remain. All checks are hermetic; live Telegram appearance remains
+unverified. No gameplay/schema/notification changes, live database access,
+production activation, issue #223 edit, deployment or merge occurred. Stop after
+G11b for independent review; G12 remains unstarted.
+
+The callback-inventory assertion/fixture is unchanged. Its failure independently
+reproduces in an isolated tracked-code archive of starting HEAD
+`cd12082ef6dfabcde49fe012c4b533a2f8d9a0c6`: **391 actual / 385 expected** in
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`.
+The starting AST inventory has SHA256
+`a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+The G11b inventory has **397** expressions, SHA256
+`ca1aae65077f03f0c86e41ef96e5b1414af71e48f8de408b20623580989ccc7f`.
+A multiset AST comparison retains every pre-existing callback expression and adds
+exactly six: the World Overview menu button, its Back button, previous/next page,
+Refresh and My Wars. The six additions are covered by the new routing tests.
+The main-menu layout assertion now explicitly checks all six rows and every old
+button plus World Overview; no valid behavior assertion was weakened. The
+composition-root size/import-cycle checks retain their original assertions.

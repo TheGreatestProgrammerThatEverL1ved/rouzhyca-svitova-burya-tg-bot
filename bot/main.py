@@ -37,6 +37,7 @@ from .telegram import country as country_workflow
 from .telegram import resolutions as resolution_workflow
 from .telegram import registration as registration_workflow
 from .telegram import trades as trade_workflow
+from .telegram import public_countries, world_overview
 from .telegram.admin_router import handle_admin_actions
 from .telegram.auth import (
     bootstrap_roles as _bootstrap_roles_from_env,
@@ -183,8 +184,11 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_menu_actions(query, data.split(":", 1)[1], context, config, db)
         return
 
+    if data.startswith("world:"):
+        await world_overview.handle(query, data.split(":")[1:], context, config, db)
+        return
+
     if data.startswith("countries:"):
-        from .telegram import public_countries
         await public_countries.handle(query, data.split(":")[1:], context, db)
         return
 
@@ -255,8 +259,11 @@ async def handle_menu_actions(
             history.append("main")
         _record_menu_action(context, action)
 
+    if action == "world":
+        await world_overview.show(query, context, db)
+        return
+
     if action == "view_countries":
-        from .telegram import public_countries
         await public_countries.show(query, context, db)
         return
 

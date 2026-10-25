@@ -18,8 +18,10 @@ is implemented; [G11-Sb delivery](POSTGAME_G11SB_TRIGGER_DELIVERY.md) is impleme
 through the shared worker. [G11-Ra capture](POSTGAME_G11RA_RESOLUTION_CAPTURE.md)
 is implemented for non-Decision terminal Resolution effects;
 [G11-Rb delivery](POSTGAME_G11RB_RESOLUTION_DELIVERY.md) now admits these records
-through the same worker/CAS/runtime path with generic EN/UK presentation. Stop
-after G11-Rb for independent review; do not begin G11b.
+through the same worker/CAS/runtime path with generic EN/UK presentation.
+**G11b player World Overview is implemented**, separately authorized from `cd12082`
+on `post-2026-1910-refinement`; [validation](TESTING.md#player-world-overview-g11b).
+Stop after G11b for independent review; do not begin G12.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -155,7 +157,7 @@ game does not prevent generic usability work.
 | **UX-08 / P2 — partial** | Scheduled preview prints start/end/interval and conditions (`bot/telegram/admin_campaign_effects.py:71`, `:691`); modifier preview exists (`bot/telegram/admin_campaign_modifiers.py:560`). Inline schedule examples already parse (`tests/test_admin_campaign_effects.py:410`); Help/state routes already tested (`tests/test_admin_help.py:189`). | G15a: enumerate inclusive example moves, current matched targets/results and preserve the named field/draft through Help. Preview is read-only; it cannot emit facts or rewards. |
 | **UX-09 / P2 — partial** | Spirit metadata draft/save and immediate state operation are separate (`bot/telegram/admin_spirits.py:126`, `:347`, `:361`). State update retains edited draft values (`:373`); the timing distinction is not explicit enough. `tests/test_admin_spirits.py:98`, `:244`, `:279` cover lifecycle/stale/Back. | G13: label saved versus draft state and immediate activation. Keep transaction boundaries, unsaved fields and revision behavior. |
 | **UX-10 / P2 — partial** | Contextual topic Help, Back destinations and parseable examples exist (`bot/telegram/admin_help.py:12`, `:30`, `:251`; `tests/test_admin_help.py:94`, `:189`, `:358`, `tests/test_admin_triggers.py:616`). Some validation exposes raw parser exceptions (`bot/telegram/admin_triggers.py:660`); topics are rendered as a whole. | Action-failure text belongs to **G5 / PG-09**. G16c handles remaining short Help topics, actual sendable examples, localized validation and return context. Do not claim all current Help is broken. |
-| **UX-11 / P2 — partial** | Country active opponents and My Wars are implemented (`bot/telegram/country.py:333`, `:432`; `tests/test_player_wars_ui.py:35`, `:69`, `:92`). Operator WT overview and Fire once receipts exist (`bot/telegram/admin_wt_rules.py:44`; `tests/test_wt_rules.py`). | G10 includes affected-player WT explanation (PG-02). G11b adds unified world overview/consequence preview using those receipts; do not rebuild My Wars or infer World War from WT. |
+| **UX-11 / P2 — implemented (G11b)** | Country active opponents and My Wars retain their existing history. Main-menu World Overview combines current definitions, receipt history, ongoing pricing and independent World War (`bot/telegram/world_overview.py`; `tests/test_world_overview.py`). | G10 supplies affected-player WT explanations (PG-02). G11b reuses My Wars/country selection without combat adjudication or player Fire once controls. Independent review next. |
 | **UX-12 / P2 — partial** | Player trade resource picker exists (`bot/keyboards.py:198`); proposal stays visible without recipient stocks (`tests/test_trade_creation.py:121`). Deal bundle summaries exist (`bot/telegram/admin_deals.py:35`); quantity/cancel is implemented (`bot/telegram/country.py:895`, `:1206`; `tests/test_deal_quantity_cancel.py`). | G6 handles white peace alone. G18b handles remaining Deal authoring resource/bundle pickers and optional field edits/remaining-limit previews; never reveal foreign balances. |
 | **UX-13 / P2 — partial** | Locale key/placeholder parity and override precedence are covered (`tests/test_i18n_contract.py:450`, `:466`, `:495`). Text editor shows raw keys/current template (`bot/telegram/admin_localization.py:762`). Diagnostic UI still says self-test (`bot/keyboards.py:563`, `bot/locales/en.json:1180`), whereas operations documentation says Test Performance; detailed timings already exist (`bot/telegram/sysadmin_self_test.py:103`). | G19: friendly placeholder-aware sample preview and consistent visible diagnostic naming, retaining routes, keys/override compatibility and timing detail. Existing contracts stay closed. |
 | **ENG-01 / P2 — unverified cause** | Runtime update lock serializes entire handlers (`bot/runtime_database.py:199–213`); compute/save inside an async handler can delay other updates, but this is a hypothesis, not measured root cause. Remote upload already has a worker (`bot/persistence.py:42`); diagnostic already runs off-thread (`bot/telegram/sysadmin_self_test.py:197`). `tests/test_sysadmin_self_test.py:306`, `:379` protect responsiveness/worker lifetime. | G3 measures before proposing any narrow optimization. Do not move DB work outside serialization, add speculative caching, or confuse a Telegram network timeout with CPU starvation. |
@@ -663,7 +665,7 @@ opposing deltas, reload/import/modes, existing-family coexistence and the
 original worker/CAS/renderer/permit exclusion at the Ra gate. G11-Rb now admits
 Resolution delivery while preserving capture content/provenance.
 
-**G11-Rb (P1, implemented; independent review next)**:
+**G11-Rb (P1, implemented)**:
 [contract](POSTGAME_G11RB_RESOLUTION_DELIVERY.md). Generic EN/UK Resolution
 rendering/pagination and explicit shared worker/CAS/runtime admission preserve
 current registered ownership before every page, immutable content, chronological
@@ -671,15 +673,22 @@ ordering and shared retries/recovery/whole-group acknowledgements. No private
 source names or choices are inferred.
 [Validation](TESTING.md#private-resolution-delivery-g11-rb) includes fake transports,
 faults/drains/modes, four-family queues and bounded growing accepted/event/attempt
-history. **Stop after G11-Rb for independent review; do not begin G11b.** Scheduled
+history. G11b is separately authorized and implemented below. Scheduled
 effects and long-war losses remain separately scoped; no live activation, issue
 #223 edit, deployment or merge.
 
-**G11b (P2, code after G10)**: Combine existing WT receipts/pricing, independent
-World War state and links to existing My Wars. Acceptance: one-shot versus ongoing
-rules, not-yet-fired preview, no Fire once for ordinary players, EN/UK and long
-lists. Run WT/player-war/auth/pagination tests and Core. Risk: duplicating My Wars
-or implying combat adjudication.
+**G11b (P2, implemented; independent review next)**: Main-menu read-only World
+Overview uses current WT definitions, durable receipt move/WT/source/revision and
+the purchase pricing helper, with an independent World War flag. Q12 Option B:
+registered players need no selected or assigned country for global information.
+Configured one-time effects are explicitly current previews, distinct from receipts
+and ongoing pricing; no historical country balances or Admin controls are exposed.
+My Wars reuses the existing history and country selector with a return to the overview.
+[Validation](TESTING.md#player-world-overview-g11b) covers all threshold states,
+receipt reload/revisions, custom/additive pricing, independent World War, EN/UK,
+long lists, permissions/stale controls and all six mode transitions.
+Stop after G11b for independent review; do not begin G12. No live activation,
+issue #223 edit, deployment or merge.
 
 ### G12 — Country return context (P2, code)
 

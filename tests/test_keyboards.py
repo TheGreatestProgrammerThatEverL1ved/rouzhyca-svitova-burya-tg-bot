@@ -32,11 +32,14 @@ def test_main_menu_structure_translated_labels():
 
     keyboard = keyboards.main_menu(True, translator, is_sysadmin=True)
 
-    assert len(keyboard.inline_keyboard) == 5
-    assert [len(row) for row in keyboard.inline_keyboard] == [2, 1, 1, 1, 1]
+    assert len(keyboard.inline_keyboard) == 6
+    assert [len(row) for row in keyboard.inline_keyboard] == [2, 1, 1, 1, 1, 1]
 
-    assert keyboard.inline_keyboard[1][0].text == "menu:view_countries"
-    assert keyboard.inline_keyboard[1][0].callback_data == "menu:view_countries"
+    assert keyboard.inline_keyboard[2][0].text == "menu:view_countries"
+    assert keyboard.inline_keyboard[2][0].callback_data == "menu:view_countries"
+
+    assert keyboard.inline_keyboard[1][0].text == "menu:world_overview"
+    assert keyboard.inline_keyboard[1][0].callback_data == "menu:world"
 
     first_row = keyboard.inline_keyboard[0]
     assert first_row[0].text == "menu:my_country"
@@ -44,14 +47,14 @@ def test_main_menu_structure_translated_labels():
     assert first_row[1].text == "menu:trades"
     assert first_row[1].callback_data == "menu:trades"
 
-    assert keyboard.inline_keyboard[2][0].text == "menu:language_settings"
-    assert keyboard.inline_keyboard[2][0].callback_data == "menu:language"
+    assert keyboard.inline_keyboard[3][0].text == "menu:language_settings"
+    assert keyboard.inline_keyboard[3][0].callback_data == "menu:language"
 
-    assert keyboard.inline_keyboard[3][0].text == "menu:admin_panel"
-    assert keyboard.inline_keyboard[3][0].callback_data == "menu:admin"
+    assert keyboard.inline_keyboard[4][0].text == "menu:admin_panel"
+    assert keyboard.inline_keyboard[4][0].callback_data == "menu:admin"
 
-    assert keyboard.inline_keyboard[4][0].text == "menu:sysadmin_panel"
-    assert keyboard.inline_keyboard[4][0].callback_data == "menu:sysadmin"
+    assert keyboard.inline_keyboard[5][0].text == "menu:sysadmin_panel"
+    assert keyboard.inline_keyboard[5][0].callback_data == "menu:sysadmin"
 
 
 def test_trades_menu_structure_callbacks_and_labels():

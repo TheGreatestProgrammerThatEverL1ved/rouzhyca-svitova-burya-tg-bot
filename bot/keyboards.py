@@ -44,6 +44,10 @@ def main_menu(
         ]
     ]
     buttons.append([InlineKeyboardButton(
+        text=_resolve_text(translate, "menu", "world_overview", "🌍 World Overview"),
+        callback_data="menu:world",
+    )])
+    buttons.append([InlineKeyboardButton(
         text=_resolve_text(translate, "menu", "view_countries", "🌍 View Countries"),
         callback_data="menu:view_countries",
     )])

@@ -26,6 +26,7 @@ def create(
     context: Any, query: Any, *, country: str | None = None,
     countries: tuple[str, ...] = (), deals: tuple[str, ...] = (),
     spirits: tuple[str, ...] = (),
+    destination: str | None = None, return_callback: str | None = None,
 ) -> str:
     flows = context.user_data.setdefault(_KEY, {})
     token = token_urlsafe(9)
@@ -37,6 +38,8 @@ def create(
         "countries": countries,
         "deals": deals,
         "spirits": spirits,
+        "destination": destination,
+        "return_callback": return_callback,
     }
     while len(flows) > 100:
         flows.pop(next(iter(flows)))

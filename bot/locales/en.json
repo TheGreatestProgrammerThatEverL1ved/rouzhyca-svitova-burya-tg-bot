@@ -1115,7 +1115,8 @@
     "sysadmin_panel": "🖥️ SysAdmin Panel",
     "trade_hub_title": "🔁 Trade Hub",
     "trades": "🔁 Trades",
-    "view_countries": "🌍 View Countries"
+    "view_countries": "🌍 View Countries",
+    "world_overview": "🌍 World Overview"
   },
   "buildings": {
     "factory": "Factory",
@@ -1754,5 +1755,26 @@
     "adjusted": "Adjusted by resource limits; the amount above is the actual change.",
     "reference": "Notice {reference}",
     "part": "Part {part}/{total}"
+  },
+  "world_overview": {
+    "heading": "🌍 World Overview",
+    "tension": "Current World Tension: {wt}",
+    "war_on": "World War: active (1)",
+    "war_off": "World War: inactive (0)",
+    "independent": "World War is set independently by an Admin. WT, even 100, does not set it.",
+    "pricing": "Current ongoing WT infrastructure base-cost increase: +{increment} finances.",
+    "pricing_explanation": "Applies to factories, military factories and shipyards before price multipliers. Follows current WT, regardless of one-time receipts; switches off below the relevant thresholds. Final prices depend on modifiers (see My Country).",
+    "thresholds": "Configured WT thresholds",
+    "preview": "Effects below are current one-time definitions for each country, not historical balance changes. Actual amounts may be limited by available resources and caps. A fired consequence never repeats after WT falls and rises again.",
+    "empty": "No WT thresholds configured.",
+    "threshold": "WT ≥ {threshold} · current definition revision {revision}",
+    "receipt": "Fired in move {move} at WT {wt} ({source}; receipt revision {revision}).",
+    "no_once": "No one-time effects configured; no firing receipt required.",
+    "upcoming": "Upcoming · not fired. The one-time effects below are potential consequences, not applied changes.",
+    "reached_unfired": "Threshold reached · no firing receipt. The one-time effects below are not recorded as applied.",
+    "once": "Configured one-time effects per country:",
+    "threshold_pricing": "Ongoing while current WT meets this threshold: +{increment} to infrastructure base costs ({status}). Separate from one-time effects.",
+    "refresh": "🔄 Refresh",
+    "stale": "This world view expired. Reopen World Overview from the main menu."
   }
 }

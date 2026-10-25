@@ -24,11 +24,26 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Scheduled Effects | Inclusive start/end/every schedule, country one/selected/all or global scope, conditions and effects; create/edit/toggle/delete and inline input examples |
 | Conditional Modifiers | Live condition-based multiplication of eight production/cap/cost capabilities; separate from editable base modifiers; create/edit/toggle/delete |
 | Wars | Admin start/end, stable occurrence identity and move age, peace integration; player Country view shows only active opponents, with a session-bound paginated My Wars history showing move-based details, while Admin war views retain timestamps; automatic flat country happiness penalty from active move 4, without overlapping-war stacking |
-| WT / World War | Numeric tension, once-only threshold receipts and current-WT construction inflation; separately editable Admin 0/1 World War flag and manual political-rule guidance |
+| WT / World War | Numeric tension, once-only threshold receipts and current-WT construction inflation; separately editable Admin 0/1 World War flag and manual political-rule guidance; read-only EN/UK World Overview directly from the main menu without country selection, with paginated configured consequences, firing history, live price surcharge and links to existing My Wars |
 | Campaign bootstrap | Validated complete fresh-state installation with atomic dataset receipt, existing-campaign refusal and no resurrection of deleted/edited definitions |
 | Diagnostics | Deterministic whole-system CLI and confirmed isolated SysAdmin Test Performance worker, same core/digest, timings/counts and remote activity checks |
 | Campaign presentation | Semantic effects grouped by flagged/localized recipient and localized resources/globals; deferred consumed Decisions publish description and option labels without effects; terminal Decision resolutions (including Decision-sourced Triggers) publish only the chosen path and actual applied receipts to every player; ordinary Decisions retain public semantic effects; private responder detail retains effects and has safe HTML page navigation; Decisions/Spirits mark optional EN/UK manual instructions with 🟡; country view shows only nonneutral effective base × Spirit × Conditional modifiers |
 | EN/UK | Player, Admin, SysAdmin and Help localization, individual language choice and persisted defaults/overrides; callback/placeholder/size contracts |
+
+World Overview (`bot/telegram/world_overview.py`, G11b) is available to registered
+players, including those without assigned countries. Current definitions and
+receipt revisions are labelled separately: a receipt proves when a threshold fired,
+not a country’s historical applied loss. Upcoming and reached-but-unfired effects
+are previews. The ongoing construction base surcharge uses the same current-WT
+helper as purchases, before modifiers, independently of receipts. World War is
+shown from its separate Admin-managed flag. The overview reads only public global
+data; political/combat adjudication remains with humans. My Wars opens the existing
+private history directly for one controlled country or uses the existing paginated
+country selector for several; Back returns to World Overview. With no assignment,
+the existing assignment message/main menu remains available. Session controls bind
+the user, message, chat and active database; runtime mode/import generation changes
+invalidate them. There are no new writes, notifications or activation controls.
+[Acceptance checks](TESTING.md#player-world-overview-g11b) use hermetic fake transports.
 
 G10a implements [durable WT notification capture](POSTGAME_G10A_NOTIFICATION_CAPTURE.md)
 as an internal persistence foundation. After separate explicit SysAdmin maintenance
