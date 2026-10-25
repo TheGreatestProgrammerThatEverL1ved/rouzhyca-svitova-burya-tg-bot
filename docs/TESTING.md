@@ -1400,3 +1400,71 @@ The only full-suite failure is the independently reproduced unchanged callback
 inventory above; no new failures remain. No existing assertions or fixtures were
 weakened. No live data/Telegram access, activation, deployment or merge occurred.
 Stop after G11-Ra for independent review; G11-Rb is not authorized by capture.
+
+## Private Resolution delivery (G11-Rb)
+
+[G11-Rb contract](POSTGAME_G11RB_RESOLUTION_DELIVERY.md). All checks use temporary
+files, synthetic requests/facts, `remote_mirror=None` and fake Telegram. No live
+activation, production data access, issue #223 edit, deployment or merge occurs.
+
+```bash
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_resolution_notification_delivery.py tests/test_resolution_notification_capture.py tests/test_trigger_notification_delivery.py tests/test_trigger_notification_capture.py tests/test_production_notification_delivery.py tests/test_notification_worker.py tests/test_notification_delivery.py tests/test_private_notification_capture.py tests/test_production_notification_capture.py tests/test_resolutions.py tests/test_resolution_foreign_conditions.py tests/test_action_delivery.py tests/test_i18n_contract.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+git diff --cached --check
+```
+
+The 37 new Core cases cover generic EN/UK messages/HTML/UTF-16 pagination/privacy,
+terminal success and applied decline effects, foreign/multiple controllers and
+empty envelopes, caps/opposing deltas/military pools, whole-group partial retries
+in the current language, ambiguous/temporary/permanent outcomes, claim/ack save
+failures, both crash windows and restart/stale-token recovery, current ownership
+before/between pages, in-flight mode/identity/import drains, independent mode
+queues/languages/instances, import archives/prospective reactivation, public
+Decision duplicate exclusion and independent child Trigger effects, four-family
+chronological queues, shared server cooldown and ordinary retry fairness.
+
+Eight growing-history cases use 80/400 groups, 20/100 Resolutions, 20/100 Trigger
+occurrences, growing event facts and 160/800 retained prior attempts. Every family
+is selected first at each size. Assertions bound claim-to-request under five
+seconds, one live sender/claim save, no extra scans writing while the request is
+held, an available runtime lock, two real localized pages and exactly one whole-
+group acknowledgement save with gameplay unchanged. These are bounded local
+regressions, not a production SLA. The offline fixture gains optional synthetic
+Resolution history; existing probe CLI modes retain their meanings.
+
+Ra's six original family-exclusion cases now assert authorized shared delivery,
+lease recovery and rate waits without changing frozen content. Its permit case
+now admits an exact owned Resolution claim and rejects a stale token. The remaining
+capture/rollback/provenance/privacy/import checks retain their original assertions.
+The Trigger allowlist assertion includes the newly authorized family. The i18n
+inventory lists the new finite keys and shared pool descriptions.
+
+The known callback-inventory failure independently reproduces in an isolated
+tracked-code archive of starting HEAD
+`3328a159d952dc7432605ef158252497e7a81117`:
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`,
+391 actual versus 385 expected. Starting/current callback AST inventories are
+identical, SHA256 `a6c76a44afee62a0168503333c15835b00c14baec3e493c335f7c2521cac0603`.
+Its assertion/fixture and every callback expression are unchanged.
+
+Executed acceptance (2026-10-25), on the final source state:
+
+| Gate | Result |
+| --- | --- |
+| New Resolution delivery module | **37 passed**, 42.46 s |
+| Focused capture/delivery/Resolution/i18n regressions (13 modules) | **832 passed**, 96.87 s |
+| Full Core | **2,606 passed**, 115.52 s |
+| Full hermetic suite | **4,945 passed, 1 failed**, 232.09 s |
+| Test-mode classification | **PASS**: 2,606 Core + 2,340 Edge = 4,946, no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 506 internal links/anchors, 196 source references |
+| Working/staged whitespace checks | **PASS** |
+
+The sole full-suite failure is the independently reproduced unchanged callback
+inventory above. No new failures remain. No valid assertions/fixtures were weakened;
+only the explicitly authorized Resolution delivery-exclusion expectations changed.
+No live data/Telegram access, production activation, issue #223 edit, deployment
+or merge occurred. Stop after G11-Rb for independent review; do not begin G11b.

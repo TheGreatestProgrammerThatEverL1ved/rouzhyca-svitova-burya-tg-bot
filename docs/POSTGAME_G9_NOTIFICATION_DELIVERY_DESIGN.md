@@ -14,8 +14,9 @@ only. [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) now implements production
 delivery through that same worker. [G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md)
 adds Trigger/verified Spirit effect capture; [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md)
 now delivers those records. [G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md) adds
-capture-only non-Decision terminal Resolution effects. Resolution delivery remains
-a separate G11-Rb task.
+non-Decision terminal Resolution capture.
+[G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md) now delivers these records with
+generic wording through the same shared worker and runtime fences.
 The design and historical
 G9 validation below retain their original scope; current behavior is in those
 implementation contracts.

@@ -1,4 +1,4 @@
-"""G11-Ra: capture terminal applied facts, never admit Resolution delivery."""
+"""G11-Ra capture regressions and G11-Rb shared-delivery integration."""
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import replace
@@ -14,7 +14,6 @@ from bot.application.resolutions import ResolutionService
 from bot.domain.event_facts import reconcile_caps, resource_change
 from bot.domain.notification_delivery import DELIVERY_FAMILIES, DeliveryConflict
 from bot.domain.private_notifications import NotificationValidationError, validate_extension
-from bot.telegram.private_wt_notifications import notification_pages
 from test_private_notification_capture import _activate, _reload, _assert_original
 from test_production_notification_capture import _world, activate as activate_production, groups, produce
 from test_trigger_notification_capture import activate as activate_trigger, effect, trigger
@@ -403,61 +402,42 @@ def test_concurrent_activation_and_finalizers_capture_once(tmp_path):
 @pytest.mark.anyio
 @pytest.mark.parametrize('mixed', [False, True])
 @pytest.mark.parametrize('status', ['pending', 'claimed', 'rate_limited'])
-async def test_worker_cas_renderer_and_runtime_leave_resolution_capture_only(world, mixed, status):
+async def test_shared_resolution_delivery_preserves_captured_content(world, mixed, status):
     from bot.application.notification_delivery import DeliveryExpectation
     env = world
     if not mixed:
         env.db.replace_data(env.db.snapshot(), event_mode='recovery')
     activate(env.db)
-    record = request(env.db)
-    resolve(env.db, record)
+    resolve(env.db, request(env.db))
     if mixed:
         activate_production(env.db)
         activate_trigger(env.db)
         trigger(env.db)
         env.db.commit(lambda s: s['countries']['A']['resources'].update(factories=1, happiness=80))
         produce(env.db)
-    captured = deepcopy(notices(env.db))
-    content = captured[0]['content']
+    captured = deepcopy([g['content'] for g in notices(env.db)])
+    content = captured[0]
+    env.clock.now = max(env.clock.now, content['created_at'])
     service = env.worker._service(env.db, env.manager.generation)
     expected = DeliveryExpectation(instance_id=content['instance_id'], mode=content['mode'], generation=env.manager.generation,
         group_id=content['id'], recipient_id=101, status='pending', attempt_count=0, claim_token=None)
-    with pytest.raises(DeliveryConflict):
-        service.claim(expected, lease_seconds=30)
-    with pytest.raises(ValueError, match='unsupported'):
-        notification_pages(content, env.db.snapshot(), Mock(), {})
     if status != 'pending':
-        # Synthetic persisted future/corrupt-writer transport states must never
-        # enter recovery or the shared server cooldown, either.
-        from bot.domain.notification_delivery import DeliveryOperation, transition_delivery
-        state = env.db.snapshot()
-        group = state['private_notifications']['groups'][content['id']]
-        now = content['created_at']
-        args = dict(now=now, worker_boot_id='boot:' + 'a' * 32, generation=env.manager.generation,
-                    instance_id=content['instance_id'], mode=content['mode'], token='attempt:' + 'b' * 32)
-        row = transition_delivery(group['transport']['recipients']['101'], operation=DeliveryOperation.CLAIM,
-                                  duration=1, **args)
+        claimed = service.claim(expected, lease_seconds=1).expectation
         if status == 'rate_limited':
-            row = transition_delivery(row, operation=DeliveryOperation.RATE_LIMIT, duration=100000,
-                                      error_code='rate_limited', **args)
-        group['transport']['recipients']['101'] = row
-        validate_extension(state, mode=env.db.database_mode)
-        with env.db._lock:
-            env.db._store.save(state)
-            env.db._data = state
-        captured = deepcopy(notices(env.db))
+            service.rate_limit(claimed, retry_after_seconds=100000)
     env.worker.settings = replace(env.worker.settings, scan_limit=1)
     env.worker.render = Mock(wraps=env.worker.render)
     for _ in range(10):
-        env.clock.now += 1000
+        env.clock.now += 100001
         env.mono.now += 1000
         await tick(env)
-    assert notices(env.db) == captured
-    assert DELIVERY_FAMILIES == {'wt', 'production', 'trigger'}
+    assert [g['content'] for g in notices(env.db)] == captured
+    assert all(r['status'] == 'confirmed' for g in notices(env.db) for r in g['transport']['recipients'].values())
+    assert DELIVERY_FAMILIES == {'wt', 'production', 'trigger', 'resolution'}
     assert env.worker.inspect()['pending_groups'] == 0
-    assert {call.args[0]['family'] for call in env.worker.render.call_args_list} == ({'wt', 'production', 'trigger'} if mixed else set())
-    if not mixed:
-        assert env.calls == []
+    assert {call.args[0]['family'] for call in env.worker.render.call_args_list} == (
+        {'wt', 'production', 'trigger', 'resolution'} if mixed else {'resolution'})
+    assert env.calls
 
 
 def test_pending_before_cutover_is_prospective_and_capture_does_not_change_gameplay(tmp_path):
@@ -512,7 +492,7 @@ def test_accepted_optional_target_slots_keep_operation_indices_and_private_bindi
 
 
 @pytest.mark.anyio
-async def test_runtime_send_permit_explicitly_rejects_resolution_family(world):
+async def test_runtime_send_permit_admits_owned_resolution_and_rejects_stale_claim(world):
     import asyncio
     from bot.application.notification_delivery import DeliveryExpectation
     from bot.notification_runtime import SendPermit
@@ -520,15 +500,18 @@ async def test_runtime_send_permit_explicitly_rejects_resolution_family(world):
     activate(env.db)
     resolve(env.db, request(env.db))
     content = notices(env.db)[0]['content']
-    permit = SendPermit(env.db, content['instance_id'], content['mode'], env.manager.generation,
-                        'A', 101, 'token:synthetic')
+    env.clock.now = max(env.clock.now, content['created_at'])
     expected = DeliveryExpectation(content['instance_id'], content['mode'], env.manager.generation,
-                                   content['id'], 101, 'claimed', 1, permit.claim_token)
+                                   content['id'], 101, 'pending', 0, None)
+    claimed = env.worker._service(env.db, env.manager.generation).claim(expected, lease_seconds=120).expectation
+    permit = SendPermit(env.db, content['instance_id'], content['mode'], env.manager.generation,
+                        'A', 101, claimed.claim_token)
     task = asyncio.current_task()
     env.manager.notifications.register(permit, task)
     try:
-        with pytest.raises(DeliveryConflict, match='group'):
-            env.manager.notifications.validate(permit, expected, task=task)
+        env.manager.notifications.validate(permit, claimed, task=task)
+        with pytest.raises(DeliveryConflict):
+            env.manager.notifications.validate(permit, replace(claimed, claim_token='stale'), task=task)
     finally:
         env.manager.notifications.tasks.pop(permit.claim_token)
 

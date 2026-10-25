@@ -457,7 +457,7 @@ async def test_trigger_delivery_admitted_without_changing_captured_content(world
     assert [g['content'] for g in notices(env.db)] == captured
     assert all(row['status'] == 'confirmed' for g in notices(env.db)
                for row in g['transport']['recipients'].values())
-    assert DELIVERY_FAMILIES == {'wt', 'production', 'trigger'}
+    assert DELIVERY_FAMILIES == {'wt', 'production', 'trigger', 'resolution'}
     assert env.worker.inspect()['pending_groups'] == 0
     assert {call.args[0]['family'] for call in env.worker.render.call_args_list} == (
         {'wt', 'production', 'trigger'} if mixed else {'trigger'})

@@ -1,4 +1,4 @@
-"""Private WT/production/Trigger presentation and the single-call PTB adapter."""
+"""Private effect notifications and the single-call PTB adapter."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -23,6 +23,8 @@ def notification_pages(content, snapshot, translate, emojis):
         return production_notification_pages(content, translate, emojis)
     if content["family"] == "trigger":
         return trigger_notification_pages(content, snapshot, translate, emojis)
+    if content["family"] == "resolution":
+        return resolution_notification_pages(content, translate, emojis)
     if content["family"] != "wt":
         raise ValueError("unsupported private notification family")
 
@@ -89,6 +91,30 @@ def trigger_notification_pages(content, snapshot, translate, emojis):
     else:
         lines.append(text("generic"))
     lines.extend([text("timing_" + metadata["timing"]), text("applied")])
+    for change in content["changes"]:
+        delta = change["applied_delta"]
+        if delta == 0:
+            continue
+        resource = change["resource"]
+        label = format_resource_label(resource, emojis, translator=translate)
+        pool = ""
+        if resource in MILITARY_RESOURCES:
+            pool = " · " + translate("private_wt", "pool_" + change["pool"])
+        lines.append(escape(f"• {label}{pool}: {delta:+d}"))
+        if change["requested_delta"] != delta:
+            lines.append(text("adjusted"))
+    return _pages(content, lines, text)
+
+
+def resolution_notification_pages(content, translate, emojis):
+    def text(key, **values):
+        return escape(translate("private_resolution", key, **values))
+
+    # Only frozen affected-country rows are presented. Accepted source snapshots,
+    # choices and current Trigger/Spirit definitions never grant label disclosure.
+    lines = ["<b>" + text("heading") + "</b>",
+             text("context", move=content["move"], country=campaign_text(content["country"], translate)),
+             text("generic"), text("applied")]
     for change in content["changes"]:
         delta = change["applied_delta"]
         if delta == 0:

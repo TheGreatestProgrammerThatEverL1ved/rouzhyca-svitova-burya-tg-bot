@@ -1,5 +1,10 @@
 # G11-Ra — Durable non-Decision Resolution capture
 
+Current delivery: [G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md) now admits
+Resolution records through the shared worker with generic EN/UK wording. Capture
+and content remain unchanged. Capture-only/exclusion statements below record
+the original Ra gate.
+
 Implemented on `post-2026-1910-refinement` from
 `1d43e8f3640bead436d168d545c6eae5b7e3e3b1`. **Capture only; stop for independent
 review.** No live database access, activation, Telegram run, deployment or merge.

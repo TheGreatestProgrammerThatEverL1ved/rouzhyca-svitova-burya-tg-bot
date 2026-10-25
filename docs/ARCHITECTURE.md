@@ -55,8 +55,11 @@ through that same atomic boundary, with exact accepted occurrence provenance and
 conservative Spirit attribution. [G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md)
 projects non-Decision terminal Resolution facts under an independent prospective
 cutover, verifies exact accepted paths and shares the existing public Decision
-classification to avoid duplicates. Resolution records stay capture-only; the
-delivery allowlist remains WT/production/Trigger.
+classification to avoid duplicates.
+[G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md) adds a generic EN/UK Resolution
+formatter and admits the family through the shared allowlist used by the worker,
+CAS and runtime permits. Chronological scheduling, acknowledgement, retry/recovery
+and per-page current ownership checks remain shared across all four families.
 [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) admits
 `trigger` into the shared worker and renders EN/UK actual effects. Frozen Spirit
 names require valid retained evidence and current own-source visibility, rechecked

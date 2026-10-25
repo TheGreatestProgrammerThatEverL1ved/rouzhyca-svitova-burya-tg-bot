@@ -1,4 +1,4 @@
-"""One bounded durable WT/production/Trigger scheduler with injected transport/rendering.
+"""One bounded durable effect scheduler with injected transport/rendering.
 
 No gameplay replay and no inner network retry. Every request has a persisted
 claim and a manager permit; failure to persist an outcome leaves recovery work.

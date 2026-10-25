@@ -631,7 +631,10 @@ facts after exact accepted-path verification. Public Decision-classified outcome
 are excluded. Resolution source ID/revision identify the terminal Resolution itself;
 metadata contains only generic attribution, origin kind and null label/Spirit.
 Independent child Trigger effects keep their own family. The delivery allowlist
-stays WT/production/Trigger: Resolution groups remain capture-only until G11-Rb.
+now includes WT/production/Trigger/Resolution through
+[G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md). This delivery upgrade adds no
+schema/marker or capture change: existing pending Resolution content uses its
+established cutover, current ownership and shared transport/runtime fences.
 The same prospective activation, atomic rollback, frozen recipients and import/mode
 isolation apply without a load migration or historical backfill.
 

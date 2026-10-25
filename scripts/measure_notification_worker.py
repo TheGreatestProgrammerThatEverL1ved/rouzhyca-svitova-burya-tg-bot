@@ -1,4 +1,4 @@
-"""Offline WT/production probe: temporary JSON, fake Telegram, no credentials.
+"""Offline shared-notification probe: temporary JSON, fake Telegram, no credentials.
 
 Run: .venv/bin/python scripts/measure_notification_worker.py
 Mixed G11-Pb queues: add --mixed; three G11-Sb families: add --triggers
@@ -19,6 +19,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from bot.application.notification_maintenance import NotificationMaintenanceService
 from bot.application.moves import MoveService
+from bot.application.resolutions import ResolutionService
 from bot.application.spirits import SpiritService
 from bot.application.triggers import TriggerService
 from bot.application.notification_worker import NotificationWorker, SendFailure
@@ -33,7 +34,7 @@ from bot.runtime_database import RuntimeDatabaseManager
 from bot.telegram.private_wt_notifications import PrivateWtTelegramAdapter
 
 
-def fixture(directory, thresholds, *, production_moves=0, trigger_moves=0):
+def fixture(directory, thresholds, *, production_moves=0, trigger_moves=0, resolution_moves=0):
     db = Database(path=directory / "normal.json", remote_mirror=None, process_owned=True)
     def populate(state):
         state["sysadmins"] = [900]
@@ -74,9 +75,28 @@ def fixture(directory, thresholds, *, production_moves=0, trigger_moves=0):
         ext = db.snapshot()["private_notifications"]
         NotificationMaintenanceService(db).activate_production(actor_user_id=900, target_path=db.path,
             target_mode="normal", expected_instance_id=ext["instance_id"], expected_cutover=None)
+    if resolution_moves:
+        ext = db.snapshot()["private_notifications"]
+        NotificationMaintenanceService(db).activate_resolution(actor_user_id=900, target_path=db.path,
+            target_mode="normal", expected_instance_id=ext["instance_id"], expected_cutover=None)
+        resolutions = ResolutionService(db)
     with db.batch_update():
-        for move in range(1, max(production_moves, trigger_moves) + 1):
+        for move in range(1, max(production_moves, trigger_moves, resolution_moves) + 1):
             MoveService(db).progress(caps={}, expected_move=move)
+            if move <= resolution_moves:
+                for n in range(10):
+                    country = f"Synthetic country {n}"
+                    created = resolutions.create(source_kind="trigger", source_id=f"source-{n}",
+                        source_country=country, source_use_id=f"sample:{move}:{n}", source_move=move,
+                        source_definition={}, title="Private request", description="Private description",
+                        available_move=move, stages=[dict(id="choice", kind="choice",
+                            scope=dict(kind="country", country=country), options=[dict(id="yes",
+                                label="Private option", result="success", effects=[dict(type="add_resource",
+                                    target="acting", resource="money", value=7)])])])
+                    assert created.status == "created"
+                    result = resolutions.respond(resolution_id=created.resolution["id"], expected_revision=1,
+                        stage_id="choice", expected_stage_revision=1, option_id="yes", actor_user_id=100+n*2)
+                    assert result.status == "resolved"
     state = db.snapshot()
     ext = state["private_notifications"]
     now = max(group["content"]["created_at"] for group in ext["groups"].values())
@@ -91,7 +111,7 @@ def fixture(directory, thresholds, *, production_moves=0, trigger_moves=0):
             group["transport"]["recipients"][user] = row
     # Long localized text forces real HTML pagination with both languages.
     state["locale_overrides"] = {lang: {context: {"applied": text * 180}
-        for context in ("private_wt", "private_production", "private_trigger")}
+        for context in ("private_wt", "private_production", "private_trigger", "private_resolution")}
         for lang, text in (("en", "Applied consequences. "), ("uk", "Застосовані наслідки. "))}
     validate_extension(state, mode="normal")
     db._store.save(state); db._data = state

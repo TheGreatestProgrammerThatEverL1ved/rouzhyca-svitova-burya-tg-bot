@@ -1745,5 +1745,14 @@
     "adjusted": "Adjusted by resource limits; the amount above is the actual change.",
     "reference": "Notice {reference}",
     "part": "Part {part}/{total}"
+  },
+  "private_resolution": {
+    "heading": "📋 Applied Resolution effects",
+    "context": "Move {move} · Country: {country}",
+    "generic": "A resolved request applied resource changes.",
+    "applied": "Actual applied changes:",
+    "adjusted": "Adjusted by resource limits; the amount above is the actual change.",
+    "reference": "Notice {reference}",
+    "part": "Part {part}/{total}"
   }
 }

@@ -30,9 +30,12 @@ password; SysAdmin can toggle its requirement. Gameplay defaults/bundle are in
 
 [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements WT delivery and
 [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) adds production to the same worker.
-[G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md) adds capture-only Resolution records
-with a separate explicit prospective maintenance cutover. Resolution delivery is
-disabled pending G11-Rb; no live cutover is performed by implementation/testing.
+[G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md) adds Resolution capture
+with a separate explicit prospective maintenance cutover.
+[G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md) admits this family to the same
+worker with generic EN/UK wording. Existing captured pending records use their
+established marker without a new activation/migration side effect. No live cutover
+is performed by implementation/testing.
 [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) also admits captured Trigger effects,
 with verified/currently visible own-Spirit attribution or generic wording.
 No deployment or production cutover is implied. Startup does not activate

@@ -16,8 +16,10 @@ next. **G11-Pa production capture is implemented**, pending independent review;
 pending independent review. [G11-Sa Trigger capture](POSTGAME_G11SA_TRIGGER_CAPTURE.md)
 is implemented; [G11-Sb delivery](POSTGAME_G11SB_TRIGGER_DELIVERY.md) is implemented
 through the shared worker. [G11-Ra capture](POSTGAME_G11RA_RESOLUTION_CAPTURE.md)
-is implemented for non-Decision terminal Resolution effects; G11-Rb delivery stays
-disabled pending separate review/authorization.
+is implemented for non-Decision terminal Resolution effects;
+[G11-Rb delivery](POSTGAME_G11RB_RESOLUTION_DELIVERY.md) now admits these records
+through the same worker/CAS/runtime path with generic EN/UK presentation. Stop
+after G11-Rb for independent review; do not begin G11b.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -127,7 +129,7 @@ coverage that has already passed.
 | **PG-02 / P1 — implemented G10b2** | G10a atomically captures immutable actual WT deltas and frozen controllers; G10b1 persists transport state/CAS; G10b2 implements private delivery, automatic retries/recovery, local process ownership, runtime/controller/mode fences and EN/UK current-price explanations on this feature branch. | Independent review remains. Explicit prospective cutover is required; no production activation/deployment or historical backfill. Receipts prevent effect replay, while unconfirmed delivery may duplicate under Q4 B. G11 remains separate. |
 | **PG-03 / P1 — implemented G7** | Private My Country renders saved global/country bounds and inherited ratios via `assess_resource_limits`, sharing calculation/order with enforcement. It shows effective floor/ceiling, current regular headroom, exempt/total strength, sources, disabled resources and Admin editability. EN/UK, overrides, live edits/reload, ownership, pagination and mode isolation are tested. | Stop for independent review. Clearing an override restores the matching global bound. No automatic expiry or player override; G8 separately assesses purchase affordability after payment. See TESTING for executed gates and the unchanged inventory failure. |
 | **PG-04 / G8 — implemented** | G1’s global-only enforcement fix remains. One read-only building assessment now serves private My Country text/buttons and transactional execution. It retains price/funds/cap precedence, free construction, WT-before-modifier pricing and selected-resource caps after payment. Disabled, unpriced, unaffordable and capped types have explanations and no Buy action. | Focused and Core pass; full suite retains only the pre-existing callback inventory mismatch. Live ownership/state/modifier/WT checks, atomic rejection, EN/UK, long pages and three-mode privacy are covered. See G8 validation. G9/G10a status is recorded above; G10b2 implementation now awaits independent review. |
-| **PG-05 / P1** | **partial**: committed Trigger effects/occurrences/facts already exist (`bot/application/triggers.py:145`, `:213`). Pending responder notifications exist (`bot/telegram/resolution_notifications.py:33`). Public terminal outcomes cover direct Decisions **and Decision-sourced Triggers** (`bot/telegram/resolutions.py:404`); ordinary move Decisions also broadcast (`bot/telegram/admin_moves.py:217`). `tests/test_admin_triggers.py:151`, `tests/test_admin_spirits.py:430`, `tests/test_action_delivery.py` protect parts of application/presentation. | G11-Sa now captures direct/delayed/recurring applied Trigger effects and verified own-Spirit attribution. G11-Sb delivers these records through the existing worker; G11-Ra captures non-Decision terminal Resolution effects, with delivery still disabled. Preserve existing public recipients; private notices target only affected controllers. Spirit multipliers alone are not separate grants. |
+| **PG-05 / P1** | **partial**: committed Trigger effects/occurrences/facts already exist (`bot/application/triggers.py:145`, `:213`). Pending responder notifications exist (`bot/telegram/resolution_notifications.py:33`). Public terminal outcomes cover direct Decisions **and Decision-sourced Triggers** (`bot/telegram/resolutions.py:404`); ordinary move Decisions also broadcast (`bot/telegram/admin_moves.py:217`). `tests/test_admin_triggers.py:151`, `tests/test_admin_spirits.py:430`, `tests/test_action_delivery.py` protect parts of application/presentation. | G11-Sa now captures direct/delayed/recurring applied Trigger effects and verified own-Spirit attribution. G11-Sb delivers these records through the existing worker; G11-Ra captures non-Decision terminal Resolution effects and G11-Rb delivers them with generic wording through the same worker. Preserve existing public recipients; private notices target only affected controllers. Spirit multipliers alone are not separate grants. |
 | **PG-06 / P1, early security work** | **partial**: formatting/context/suppression already exist at `bot/telegram/error_alerts.py:33`, `:47`, `:120`; `:155` retains the **head** of long alerts. Raw callback data, whole keyboard and exception strings lack redaction (`:99`, `:113`, `:153`); full update is also logged (`:134`). `tests/test_main_helpers.py:81`, `:92`, `:108`, `:156` cover existing formatting/suppression/context and benign-error suppression, not safe tail retention. | G2: retain bounded app frames and exception tail with explicit sanitization; preserve full stack structure in controlled logs without secrets. Use `context.error` explicitly when logging so behavior also works outside an active `except`. Bound context before adding traceback. |
 | **PG-07 / P1; incident cause unverified** | **unverified** timeout cause/frequency; **confirmed-missing** concise transport classification in `bot/telegram/error_alerts.py:129` (only benign `BadRequest` gets special handling). Existing bounded transport retries at `bot/telegram/common.py:660` must be preserved. `tests/test_main_helpers.py` covers error helpers; `tests/test_action_delivery.py` covers delivery failures. Supplied gameplay excerpt has no exceptions. | G2 classifies known Telegram transport exceptions; G3 measures handler/queue/CPU/persistence/network latency before any optimization. Built-in/compute/deadline errors must not all be reclassified as harmless transport failures. Failed business operations remain visible. |
 | **PG-08 / P0 investigation** | **unverified historical exploit**; known-price free purchase **not reproduced**. Service recalculates cost and performs debit/credit/facts in one commit (`bot/application/countries.py:94–160`; `bot/database.py:257`). Paid, race, replay and stale-price probes are detailed below. **Confirmed configurable zero-cost paths** exist (`bot/domain/economy.py:34`, `bot/config.py:45`, `:69`, `bot/domain/campaign_modifiers.py:176`). Existing live-price protection: `tests/test_campaign_modifiers.py:537`, `:638`, `tests/test_wt_rules.py:177`, `:193`; ownership race: `tests/test_admin_multi_country_assignment.py:277`. | G3 can correlate new sanitized incident evidence; G3b hardening needs Q1 about intentional free construction. Do not label the Greece report false, fixed, or a confirmed player exploit. No evidence permits a country-specific patch or refund. |
@@ -621,7 +623,7 @@ Stop after Pb for independent review; do not begin Trigger/Spirit notifications.
 | `production`; `bot/domain/moves.py`, `bot/telegram/admin_moves.py` | Genuine missing player notices for all three building yields. G11-Pa captures them and G11-Pb implements private delivery after explicit cutover. Production modifiers are already reflected in the final facts, without invented Spirit attribution. |
 | `wt_threshold`; `bot/application/private_notifications.py`, `bot/application/notification_worker.py` | G10 durable capture and private WT delivery after explicit cutover; preserved. |
 | `decision_used`; `bot/telegram/admin_moves.py` | Existing public move Decision announcements; no private duplicate of parent effects. Child Trigger grants have separate G11-Sa capture, with delivery through G11-Sb. |
-| `resolution`; `bot/telegram/resolutions.py`, `bot/telegram/resolution_notifications.py` | Existing public direct Decision and Decision-sourced Trigger terminal outcomes plus private actionable prompts. G11-Ra captures non-Decision terminal applied resource effects under an independent cutover; G11-Rb delivery remains a separate gate. A prompt is not a grant notice. |
+| `resolution`; `bot/telegram/resolutions.py`, `bot/telegram/resolution_notifications.py` | Existing public direct Decision and Decision-sourced Trigger terminal outcomes plus private actionable prompts. G11-Ra captures non-Decision terminal applied resource effects under an independent cutover; G11-Rb adds generic private delivery through the shared worker. A prompt is not a grant notice. |
 | `trigger_occurrence`, including Spirit-linked/counter effects; `bot/application/triggers.py` | G11-Sa captures applied direct/delayed/recurring occurrences under its independent prospective `trigger` cutover, with conservative verified own-Spirit attribution. G11-Sb delivers these records; Decision/Resolution facts are excluded. Modifier-only changes are not separate grants. |
 | `scheduled_effect`; `bot/domain/campaign_effects.py`, `bot/telegram/admin_moves.py` | Applied scheduled effects have facts but no dedicated player delta notice; genuine future gap, outside G11-Pa/Pb production. |
 | `building_purchase`, `deal_purchase`; `bot/application/countries.py`, `bot/telegram/country.py` | Existing purchase responses cover the acting purchase; no unrelated duplicate notice added. Descendant Trigger rewards have separate G11-Sa capture; G11-Sb implements delivery. |
@@ -651,20 +653,27 @@ long-war losses remain separately scoped.
 
 ### G11 / G11b — Remaining source notices, then world overview
 
-**G11-Ra (P1, implemented; independent review next)**:
+**G11-Ra (P1, capture implemented)**:
 [contract](POSTGAME_G11RA_RESOLUTION_CAPTURE.md). Independent prospective `resolution`
 cutover; final nonzero terminal facts; exact accepted stage/option/operation/country
 provenance; successful decline bundles; no public Decision-outcome duplication;
 independent child Trigger grants; frozen controllers and atomic rollback.
 [Validation](TESTING.md#durable-resolution-capture-g11-ra) covers privacy, caps,
-opposing deltas, reload/import/modes, existing-family coexistence and explicit
-worker/CAS/renderer/permit exclusion. **Stop after G11-Ra for independent review.**
+opposing deltas, reload/import/modes, existing-family coexistence and the
+original worker/CAS/renderer/permit exclusion at the Ra gate. G11-Rb now admits
+Resolution delivery while preserving capture content/provenance.
 
-**G11-Rb (P1, separate authorization required)**: private generic EN/UK Resolution
-rendering/pagination, explicit shared delivery admission, live ownership/source
-visibility and fake-transport retry/recovery/ack/drain/mode/coexistence coverage.
-Capture does not authorize claims or sending. Scheduled effects and long-war losses
-remain separately scoped; no live activation, deployment or merge.
+**G11-Rb (P1, implemented; independent review next)**:
+[contract](POSTGAME_G11RB_RESOLUTION_DELIVERY.md). Generic EN/UK Resolution
+rendering/pagination and explicit shared worker/CAS/runtime admission preserve
+current registered ownership before every page, immutable content, chronological
+ordering and shared retries/recovery/whole-group acknowledgements. No private
+source names or choices are inferred.
+[Validation](TESTING.md#private-resolution-delivery-g11-rb) includes fake transports,
+faults/drains/modes, four-family queues and bounded growing accepted/event/attempt
+history. **Stop after G11-Rb for independent review; do not begin G11b.** Scheduled
+effects and long-war losses remain separately scoped; no live activation, issue
+#223 edit, deployment or merge.
 
 **G11b (P2, code after G10)**: Combine existing WT receipts/pricing, independent
 World War state and links to existing My Wars. Acceptance: one-shot versus ongoing

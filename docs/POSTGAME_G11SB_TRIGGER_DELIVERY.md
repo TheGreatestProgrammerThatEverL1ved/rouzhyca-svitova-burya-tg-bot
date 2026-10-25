@@ -1,8 +1,9 @@
 # G11-Sb — Private Trigger/Spirit notification delivery
 
 Current Resolution boundary: [G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md) now
-captures non-Decision terminal effects only. The delivery allowlist stays
-WT/production/Trigger; G11-Rb requires separate review/authorization.
+captures non-Decision terminal effects. [G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md)
+now admits them through the same worker with generic EN/UK wording, alongside
+WT/production/Trigger.
 
 Implemented on `post-2026-1910-refinement` from
 `9dadf2ec91a6e5e7ef26b203e01316dd805063f4`. Stop for independent review.
