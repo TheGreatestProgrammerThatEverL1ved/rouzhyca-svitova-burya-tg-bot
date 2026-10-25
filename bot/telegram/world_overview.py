@@ -4,6 +4,7 @@ from secrets import token_urlsafe
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.constants import ParseMode
+from telegram.error import BadRequest
 
 from ..domain.ownership import is_registered_player
 from ..domain.wt_rules import building_base_increment, tension
@@ -101,8 +102,13 @@ async def show(query, context, db, *, token=None, page=0):
     rows.append([InlineKeyboardButton(translate("country_view", "my_wars_button"),
                                      callback_data=f"world:{token}:wars")])
     rows.append([InlineKeyboardButton(translate("general", "back"), callback_data="menu:main")])
-    await query.edit_message_text(pages[page], parse_mode=ParseMode.HTML,
-                                  reply_markup=InlineKeyboardMarkup(rows))
+    try:
+        await query.edit_message_text(pages[page], parse_mode=ParseMode.HTML,
+                                      reply_markup=InlineKeyboardMarkup(rows))
+    except BadRequest as exc:
+        # Refresh or repeated page clicks can leave both text and markup unchanged.
+        if "message is not modified" not in str(exc).lower():
+            raise
 
 
 async def handle(query, parts, context, config, db):

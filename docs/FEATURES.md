@@ -43,6 +43,8 @@ country selector for several; Back returns to World Overview. With no assignment
 the existing assignment message/main menu remains available. Session controls bind
 the user, message, chat and active database; runtime mode/import generation changes
 invalidate them. There are no new writes, notifications or activation controls.
+Unchanged Refresh/repeated page edits are harmless when Telegram reports
+“Message is not modified”; other edit failures still propagate.
 [Acceptance checks](TESTING.md#player-world-overview-g11b) use hermetic fake transports.
 
 G10a implements [durable WT notification capture](POSTGAME_G10A_NOTIFICATION_CAPTURE.md)

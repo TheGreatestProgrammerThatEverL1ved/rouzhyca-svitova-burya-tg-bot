@@ -1539,3 +1539,52 @@ Refresh and My Wars. The six additions are covered by the new routing tests.
 The main-menu layout assertion now explicitly checks all six rows and every old
 button plus World Overview; no valid behavior assertion was weakened. The
 composition-root size/import-cycle checks retain their original assertions.
+
+
+### Safe World Overview refresh refinement
+
+World Overview catches only Telegram `BadRequest` containing “Message is not
+modified”, case-insensitively, around its message edit. Unchanged Refresh and
+repeated page callbacks complete quietly. Other `BadRequest` and transport errors
+propagate unchanged. Validation, ownership/session/mode checks and callback routes
+remain outside this edit-only handling; there are no gameplay or storage changes.
+
+The 12 new EN/UK Core cases use actual `telegram.error.BadRequest` objects from
+fake Telegram edits: unchanged Refresh and repeated second-page callbacks, entity
+and missing-message failures, a different exception type with the same text, and
+a successful WT/pricing refresh after a previous unchanged response. Every path
+preserves the database snapshot/file and sends no notifications. Before the fix,
+the six benign-response/recovery cases reproduced the exception; the six genuine
+failure cases passed.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_world_overview.py tests/test_wt_rules.py tests/test_player_wars_ui.py tests/test_main_helpers.py tests/test_private_chat_boundary.py tests/test_admin_countries_table_pagination.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+git diff --cached --check
+```
+
+Executed refinement acceptance (2026-10-25), from starting HEAD
+`38cb948ba1d2dd65ac254ba59211dacee4dda1a7`:
+
+| Gate | Result |
+| --- | --- |
+| Focused World Overview/routing/WT/My Wars/edit-error checks | **267 passed**, 73.36 s |
+| Full Core | **2,683 passed**, 83.43 s |
+| Full hermetic suite | **5,022 passed / 1 known failure**, 144.43 s |
+| Test-mode classification | **PASS**: 2,683 Core + 2,340 Edge = 5,023, no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 513 internal links/anchors, 198 source references |
+| Working/staged whitespace checks | **PASS** |
+
+The only full-suite failure remains
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+**397 actual / 385 expected**. The fixture/assertion is unchanged. Starting/current
+callback AST inventories are identical, SHA256
+`ca1aae65077f03f0c86e41ef96e5b1414af71e48f8de408b20623580989ccc7f`.
+No new failures remain. Validation uses fake transports and isolated JSON only;
+live Telegram appearance remains unverified. No gameplay, live database, issue
+#223, activation, deployment or merge changes. Stop for independent review;
+do not begin G12.

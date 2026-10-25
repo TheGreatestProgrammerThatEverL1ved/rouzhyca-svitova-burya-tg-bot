@@ -372,3 +372,105 @@ async def test_world_my_wars_selector_pages_retain_destination_and_recheck_owner
     await route(context, query, "menu:world")
     assert text(context, "heading") in body(query)
     unchanged(db, before, disk, context)
+
+
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("page", [0, 1])
+async def test_unchanged_refresh_and_reopened_page_are_harmless(tmp_path, language, page):
+    from telegram.error import BadRequest
+
+    db, config = make_world(tmp_path / "unchanged.json")
+    db.register_player(22)
+    db.set_player_language(22, language)
+    if page:
+        db.commit(lambda state: state.update(wt_thresholds={
+            str(i): {"revision": 1, "effects": {"steel": i}} for i in range(1, 31)},
+            wt_threshold_receipts={}))
+    context, query = telegram_context(db, config), callback_query(22)
+    await route(context, query, "menu:world")
+    if page:
+        target = next(b.callback_data for b in buttons(query)
+                      if b.text == get_translator(context, 22)("admin_list_navigation", "next"))
+        await route(context, query, target)
+    else:
+        target = callback(query, ":page:0")
+    displayed = query.edit_message_text.await_args
+
+    async def unchanged_edit(*args, **kwargs):
+        assert args == displayed.args and kwargs == displayed.kwargs
+        raise BadRequest("Message is not modified: specified new message content and reply markup "
+                         "are exactly the same as a current content and reply markup of the message")
+
+    query.edit_message_text.side_effect = unchanged_edit
+    before, disk = db.snapshot(), db.path.read_bytes()
+    query.answer.reset_mock()
+    query.edit_message_text.reset_mock()
+    for _ in range(2):
+        await route(context, query, target)
+    assert query.edit_message_text.await_count == 2
+    assert query.answer.await_count == 2
+    assert all(not call.kwargs.get("show_alert") for call in query.answer.await_args_list)
+    unchanged(db, before, disk, context)
+
+
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("failure", ["entities", "missing", "transport"])
+async def test_world_refresh_propagates_genuine_edit_failures(tmp_path, language, failure):
+    from telegram.error import BadRequest, NetworkError
+
+    db, config = make_world(tmp_path / "failure.json")
+    db.register_player(22)
+    db.set_player_language(22, language)
+    context, query = telegram_context(db, config), callback_query(22)
+    await route(context, query, "menu:world")
+    target = callback(query, ":page:0")
+    # Matching text alone must not hide a transport error of another type.
+    error = {"entities": BadRequest("Can't parse entities"),
+             "missing": BadRequest("Message to edit not found"),
+             "transport": NetworkError("Message is not modified")}[failure]
+    query.edit_message_text.side_effect = error
+    query.edit_message_text.reset_mock()
+    before, disk = db.snapshot(), db.path.read_bytes()
+    with pytest.raises(type(error)) as caught:
+        await route(context, query, target)
+    assert caught.value is error
+    query.edit_message_text.assert_awaited_once()
+    unchanged(db, before, disk, context)
+
+
+@pytest.mark.parametrize("language", ["en", "uk"])
+async def test_refresh_edits_changed_wt_after_unchanged_response(tmp_path, language):
+    from telegram.error import BadRequest
+
+    db, config = make_world(tmp_path / "changed.json")
+    db.register_player(22)
+    db.set_player_language(22, language)
+    context, query = telegram_context(db, config), callback_query(22)
+    validate_edit = query.edit_message_text.side_effect
+    displayed = None
+    edits = []
+
+    async def telegram_edit(*args, **kwargs):
+        nonlocal displayed
+        await validate_edit(*args, **kwargs)
+        proposed = (args, kwargs)
+        if proposed == displayed:
+            raise BadRequest("Message is not modified")
+        displayed = proposed
+        edits.append(proposed)
+
+    query.edit_message_text.side_effect = telegram_edit
+    await route(context, query, "menu:world")
+    target = callback(query, ":page:0")
+    before, disk = db.snapshot(), db.path.read_bytes()
+    await route(context, query, target)
+    assert len(edits) == 1
+    unchanged(db, before, disk, context)
+    db.update_global({"tension": 60})
+    before, disk = db.snapshot(), db.path.read_bytes()
+    await route(context, query, target)
+    assert len(edits) == 2
+    assert text(context, "tension", wt=60) in body(query)
+    assert text(context, "pricing", increment=50) in body(query)
+    assert displayed[1]["reply_markup"] == edits[0][1]["reply_markup"]
+    unchanged(db, before, disk, context)
