@@ -160,7 +160,7 @@ These 13 items are carried forward, not silently deleted. Codex must revalidate 
 | ID | Priority | Open improvement | Grounding |
 | --- | --- | --- | --- |
 | UX-01 | P2 | Group SysAdmin operations and selected-country hub; show controller Add/Replace before/after; preserve direct routes | `docs/UX_BACKLOG.md` row 1 |
-| UX-02 | P2 | Pending response inbox Back retains originating country, pending count and one-responder vs trade-signature explanation | row 2 |
+| UX-02 — implemented G12 | P2 | Pending response country/page context, count and one-responder vs trade-signature explanation; see [validation](TESTING.md#country-return-context-for-pending-choices-g12) | completed; independent review |
 | UX-03 | P2 | Guided `all/any/not` conditions, typed effects and option-field editing, keeping advanced grammar | row 3 |
 | UX-04 | P2 | Human-friendly non-Decision Trigger source, counter, country, Spirit selectors and previews | row 4 |
 | UX-05 | P2 | Friendly target-slot roles, cardinality and bound-effect previews | row 5 |

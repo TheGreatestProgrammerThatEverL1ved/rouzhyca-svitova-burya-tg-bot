@@ -705,7 +705,7 @@ async def edit_html_pages(query, context, text, *, reply_markup=None):
 
 
 async def edit_detail_page(query, text, *, translate, prefix, reply_markup,
-                           page=0, heading=""):
+                           page=0, heading="", markup_transform=None):
     """Keep one navigable detail message, using the shared safe HTML splitter."""
     from ..presentation import paginate_html
     pages = paginate_html(text)
@@ -726,5 +726,7 @@ async def edit_detail_page(query, text, *, translate, prefix, reply_markup,
         label = translate("admin_list_navigation", "page_indicator",
                           current=page + 1, total=len(pages))
         content = f"<b>{escape(heading[:80], quote=False)}</b> · {escape(label)}\n\n" + content
-    await query.edit_message_text(content, parse_mode="HTML",
-                                  reply_markup=InlineKeyboardMarkup(rows))
+    markup = InlineKeyboardMarkup(rows)
+    if markup_transform is not None:
+        markup = markup_transform(markup)
+    await query.edit_message_text(content, parse_mode="HTML", reply_markup=markup)

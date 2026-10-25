@@ -14,6 +14,11 @@ from ..domain.ownership import (
 _KEY = "player_country_flows"
 
 
+def _database_session(context: Any) -> tuple[int, int | None]:
+    data = context.application.bot_data
+    return id(data.get("db")), getattr(data.get("database_manager"), "generation", None)
+
+
 def _message_id(query: Any) -> int | None:
     return getattr(getattr(query, "message", None), "message_id", None)
 
@@ -27,6 +32,7 @@ def create(
     countries: tuple[str, ...] = (), deals: tuple[str, ...] = (),
     spirits: tuple[str, ...] = (),
     destination: str | None = None, return_callback: str | None = None,
+    page: int = 0,
 ) -> str:
     flows = context.user_data.setdefault(_KEY, {})
     token = token_urlsafe(9)
@@ -34,12 +40,14 @@ def create(
         "user": query.from_user.id,
         "message": _message_id(query),
         "chat": _chat_id(query),
+        "database_session": _database_session(context),
         "country": country,
         "countries": countries,
         "deals": deals,
         "spirits": spirits,
         "destination": destination,
         "return_callback": return_callback,
+        "page": page,
     }
     while len(flows) > 100:
         flows.pop(next(iter(flows)))

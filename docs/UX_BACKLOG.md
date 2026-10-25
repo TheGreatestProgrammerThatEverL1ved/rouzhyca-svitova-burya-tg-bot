@@ -5,11 +5,12 @@
 These are unimplemented usability improvements, to be scoped and authorized as
 separate work. Evidence is current handlers, keyboards and Help; this is not a
 record of completed tasks. Preserve gameplay, permissions, recipients and schemas.
+Country return context for Pending Choices is implemented in G12; see
+[FEATURES](FEATURES.md) and [validation](TESTING.md#country-return-context-for-pending-choices-g12).
 
 | Priority | Remaining problem / code | Intended improvement |
 | --- | --- | --- |
 | P1 | SysAdmin remains a flat operational menu; country actions repeatedly select the country | Purpose groups and a selected-country hub; show existing controllers and Add/Replace before→after; retain direct routes |
-| P1 | Pending responses lose originating country context on Back | Consistent pending count/link and return context; explain one responder versus trade signatures; no extra recipients |
 | P1 | Complex conditions require `tree:` JSON; typed effects and options need grammar recall | Guided all/any/not predicates and effect/optional option-field editing; keep advanced input and readable previews |
 | P1 | Non-Decision Trigger sources/counters still require JSON and raw IDs | Source-kind/Spirit/country selectors, relevant timing/pool/cause options and requested/applied/cutover previews |
 | P1 | Target slots/bindings expose technical names/cardinality | Named roles, readable bound effects and minimum/maximum/self examples, preserving stable keys |

@@ -316,6 +316,7 @@ async def show_country_view(
         context, query, country=country_name,
         deals=tuple(deal.id for deal in country.deals),
         spirits=tuple(spirit["id"] for spirit in visible_spirits),
+        page=page,
     )
     keyboard = _build_country_view_keyboard(
         config,
@@ -327,6 +328,7 @@ async def show_country_view(
         resource_emojis=emoji_map,
         has_control_decisions=bool(decisions),
         has_pending_choices=bool(pending_choices),
+        pending_choice_count=len(pending_choices),
         flow_token=flow_token,
         snapshot=snapshot,
         has_spirits=bool(visible_spirits),
@@ -420,6 +422,7 @@ def _build_country_view_keyboard(
     resource_emojis: Optional[Dict[str, str]] = None,
     has_control_decisions: bool = False,
     has_pending_choices: bool = False,
+    pending_choice_count: int = 0,
     effective_modifiers: Optional[Dict[str, float]] = None,
     flow_token: str | None = None,
     snapshot: Optional[Dict[str, Any]] = None,
@@ -443,7 +446,7 @@ def _build_country_view_keyboard(
         )
     if has_pending_choices:
         rows.append([InlineKeyboardButton(
-            text=translate("resolution", "inbox_button", default="🔀 Pending player choices"),
+            text=translate("resolution", "inbox_count_button", count=pending_choice_count),
             callback_data=f"country:{flow_token}:pending" if flow_token else "r:i",
         )])
     if (has_spirits if has_spirits is not None else bool(country.active_spirits)) and flow_token:
@@ -710,7 +713,8 @@ async def handle_country_actions(
         )
         return
     if action == "pending":
-        await resolution_workflow.show_inbox(query, context, config, db, country=country_name)
+        await resolution_workflow.show_inbox(
+            query, context, config, db, country=country_name, country_token=token)
         return
     if action == "decision_select" and args:
         page = 0

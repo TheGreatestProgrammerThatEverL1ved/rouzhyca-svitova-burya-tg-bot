@@ -22,6 +22,7 @@ from .common import edit_detail_page, resource_emojis, send_html_pages, edit_htm
 from ..domain.resolutions import has_public_decision_outcome, localized
 from .common import get_translator
 from .resolution_notifications import notify_resolution
+from . import resolution_context
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 
 
@@ -74,9 +75,18 @@ def _present_effects(effects: list[dict], view: dict, translate, state, emojis=N
 
 
 async def show_inbox(query, context, config: BotConfig, db: Database,
-                     *, country: str | None = None, page: int = 0) -> None:
+                     *, country: str | None = None, page: int = 0,
+                     country_token: str | None = None, navigation=None) -> None:
     actor_id = query.from_user.id
     translate = get_translator(context, actor_id)
+    if country_token is not None:
+        navigation = resolution_context.create(country_token)
+    if navigation is not None:
+        flow = resolution_context.country_flow(context, query, db, navigation)
+        if flow is None:
+            await _stale_navigation(query, context)
+            return
+        country = flow["country"]
     service = ResolutionService(db, config=config)
     views = [view for view in service.list_pending(language=_language(db, actor_id))
              if _is_player_choice(view) and actor_id in view["eligible_actor_ids"]
@@ -84,9 +94,16 @@ async def show_inbox(query, context, config: BotConfig, db: Database,
     views.sort(key=lambda view: (view["available_move"], view["source"]["country"], view["id"]))
     pages = max(1, (len(views) + 7) // 8)
     page = max(0, min(page, pages - 1))
-    context.user_data["resolution_inbox_page"] = page
+    if navigation is None:
+        context.user_data["resolution_inbox_page"] = page
+    else:
+        navigation = {**navigation, "page": page}
     snapshot = db.snapshot()
     lines = [translate("resolution", "inbox_heading", default="<b>Pending resolutions</b>")]
+    if country is not None:
+        lines = [translate("resolution", "country_inbox_heading",
+                           country=escape(country_label(country, snapshot, translate)),
+                           count=len(views)), translate("resolution", "response_rules")]
     rows = []
     for view in views[page * 8:(page + 1) * 8]:
         target_country = view["stage"]["scope"].get("country")
@@ -106,27 +123,35 @@ async def show_inbox(query, context, config: BotConfig, db: Database,
     if not views:
         lines.append(translate("resolution", "inbox_empty", default="No pending resolutions for you."))
     if pages > 1:
-        navigation = []
+        page_buttons = []
         if page:
-            navigation.append(InlineKeyboardButton(
+            page_buttons.append(InlineKeyboardButton(
                 text=translate("admin_list_navigation", "prev", default="⬅️ Prev"),
                 callback_data=f"r:i:{page - 1}"))
         if page + 1 < pages:
-            navigation.append(InlineKeyboardButton(
+            page_buttons.append(InlineKeyboardButton(
                 text=translate("admin_list_navigation", "next", default="Next ➡️"),
                 callback_data=f"r:i:{page + 1}"))
-        rows.append(navigation)
+        rows.append(page_buttons)
     rows.append([InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
-                                      callback_data=("sysadmin:panel" if actor_id in role_ids_from_state(
+                                      callback_data=("r:b" if navigation is not None else
+                                          "sysadmin:panel" if actor_id in role_ids_from_state(
                                           "sysadmin", config, snapshot) else "menu:main"))])
-    await edit_html_pages(query, context, "\n".join(lines), reply_markup=InlineKeyboardMarkup(rows))
+    markup = InlineKeyboardMarkup(rows)
+    if navigation is not None:
+        markup = resolution_context.bind(context, navigation, markup)
+    await edit_html_pages(query, context, "\n".join(lines), reply_markup=markup)
 
 
 async def show_detail(query, context, config: BotConfig, db: Database,
                       resolution_id: str, *, page: int = 0,
-                      expected_revision: int | None = None) -> None:
+                      expected_revision: int | None = None, navigation=None) -> None:
     actor_id = query.from_user.id
     translate = get_translator(context, actor_id)
+    if navigation is not None and resolution_context.country_flow(
+            context, query, db, navigation) is None:
+        await _stale_navigation(query, context)
+        return
     snapshot = db.snapshot()
     emojis = resource_emojis(context)
     service = ResolutionService(db, config=config)
@@ -182,6 +207,7 @@ async def show_detail(query, context, config: BotConfig, db: Database,
         lines.append(translate("resolution", "held_effects",
                                default="Earlier stage effects are held for final success. Decline discards them."))
     if view["status"] == "pending":
+        lines.append(translate("resolution", "response_rules"))
         if not view["available"]:
             lines.append(translate("resolution", "not_yet_available",
                                    default="Wait until the available move."))
@@ -258,34 +284,61 @@ async def show_detail(query, context, config: BotConfig, db: Database,
                                               translate, emojis, outcomes=True))
         else:
             lines.append(translate("resolution", "no_effects", default="No numeric effects."))
-    inbox_page = context.user_data.get("resolution_inbox_page", 0)
+    inbox_page = (navigation["page"] if navigation is not None else
+                  context.user_data.get("resolution_inbox_page", 0))
     rows.append([InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
                                       callback_data=f"r:i:{inbox_page}" if inbox_page else "r:i")])
-    if view["target_slots"]:
+    if view["target_slots"] or navigation is not None:
         rows.insert(-1, [InlineKeyboardButton(
             text=translate("admin_help", "button", default="❓ Help"),
             callback_data=f"r:h:{view['id']}")])
+    detail_navigation = {**navigation, "detail_page": page} if navigation is not None else None
     await edit_detail_page(query, "\n".join(lines), translate=translate,
         prefix=f"r:d:{view['id']}:{view['revision']}", page=page, heading=campaign_text(view["title"], translate),
-        reply_markup=InlineKeyboardMarkup(rows))
+        reply_markup=InlineKeyboardMarkup(rows),
+        markup_transform=(lambda markup: resolution_context.bind(context, detail_navigation, markup))
+            if navigation is not None else None)
+
+
+async def _stale_navigation(query, context):
+    await query.answer(get_translator(context, query.from_user.id)(
+        "resolution", "stale_navigation"), show_alert=True)
 
 
 async def handle_actions(query, parts: list[str], context, config: BotConfig,
-                         db: Database) -> None:
+                         db: Database, *, navigation=None) -> None:
     translate = get_translator(context, query.from_user.id)
+    if len(parts) == 3 and parts[0] == "c":
+        resolved = resolution_context.resolve(context, query, db, parts[1], parts[2])
+        if resolved is None:
+            await _stale_navigation(query, context)
+            return
+        navigation, callback = resolved
+        await handle_actions(query, callback.split(":")[1:], context, config, db,
+                             navigation=navigation)
+        return
+    if parts == ["b"] and navigation is not None:
+        flow = resolution_context.country_flow(context, query, db, navigation)
+        if flow is None:
+            await _stale_navigation(query, context)
+            return
+        from .country import show_country_view
+        await show_country_view(query, context, config, db,
+                                country_name=flow["country"], page=flow["page"])
+        return
     if parts == ["i"]:
-        await show_inbox(query, context, config, db)
+        await show_inbox(query, context, config, db, navigation=navigation)
         return
     if len(parts) == 2 and parts[0] == "i" and parts[1].isdigit():
-        await show_inbox(query, context, config, db, page=int(parts[1]))
+        await show_inbox(query, context, config, db, page=int(parts[1]), navigation=navigation)
         return
     if len(parts) == 2 and parts[0] == "v" and _ID.fullmatch(parts[1]):
-        await show_detail(query, context, config, db, parts[1])
+        await show_detail(query, context, config, db, parts[1], navigation=navigation)
         return
     if (len(parts) == 4 and parts[0] == "d" and _ID.fullmatch(parts[1])
             and parts[2].isdigit() and parts[3].isdigit()):
         await show_detail(query, context, config, db, parts[1],
-                          expected_revision=int(parts[2]), page=int(parts[3]))
+                          expected_revision=int(parts[2]), page=int(parts[3]), navigation=navigation)
         return
     if len(parts) == 2 and parts[0] == "h" and _ID.fullmatch(parts[1]):
         view = ResolutionService(db, config=config).view(parts[1])
@@ -293,12 +346,19 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
             await query.answer(translate("resolution", "not_available",
                                          default="This request is unavailable to you."), show_alert=True)
             return
-        await query.edit_message_text(translate("resolution", "target_help", default=(
+        help_text = translate("resolution", "response_rules")
+        if view["target_slots"]:
+            help_text += "\n\n" + translate("resolution", "target_help", default=(
             "Choose the required countries in this next-move Resolution, then confirm the whole proposal. "
             "Selections are saved and can be reopened after Back, Help, or restart. "
-            "The choice applies only if current targets and resources remain valid when it resolves.")),
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
-                translate("general", "back", default="⬅️ Back"), callback_data=f"r:v:{parts[1]}")]]))
+            "The choice applies only if current targets and resources remain valid when it resolves."))
+        back = (f"r:d:{parts[1]}:{view['revision']}:{navigation.get('detail_page', 0)}"
+                if navigation is not None else f"r:v:{parts[1]}")
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton(
+            translate("general", "back", default="⬅️ Back"), callback_data=back)]])
+        if navigation is not None:
+            markup = resolution_context.bind(context, navigation, markup)
+        await query.edit_message_text(help_text, reply_markup=markup)
         return
     if (len(parts) == 4 and parts[0] == "o" and _ID.fullmatch(parts[1])
             and _OPTION.fullmatch(parts[2]) and parts[3].isdigit()):
@@ -306,7 +366,7 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
             resolution_id=parts[1], option_id=parts[2],
             expected_revision=int(parts[3]), actor_user_id=query.from_user.id)
         if result.status == "updated":
-            await show_detail(query, context, config, db, parts[1])
+            await show_detail(query, context, config, db, parts[1], navigation=navigation)
         else:
             await query.answer(translate("resolution", "stale_proposal",
                                          default="Proposal changed or is unavailable. Reopen it."), show_alert=True)
@@ -341,7 +401,7 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
                 actor_user_id=query.from_user.id,
                 slot_binding=slot["bindings"][0], target_country=country)
             if result.status == "updated":
-                await show_detail(query, context, config, db, resolution_id)
+                await show_detail(query, context, config, db, resolution_id, navigation=navigation)
             else:
                 await query.answer(translate("resolution", "invalid_target",
                                              default="Proposal changed or target is unavailable."), show_alert=True)
@@ -357,6 +417,8 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
             labels={key: (country_label(key, snapshot, translate) if key in countries else
                           translate("resolution", "removed_target", default="{name} (removed)", name=key))
                     for key in eligible})
+        if navigation is not None:
+            markup = resolution_context.bind(context, navigation, markup)
         await query.edit_message_text(translate("resolution", "select_targets",
                                                 default="Select countries; tap a selected country to remove it."),
                                       reply_markup=markup)
@@ -380,11 +442,11 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
             return
         if result.status == "resolved":
             await broadcast_control_decision_outcome(context, db, service.get(resolution_id))
-            await show_detail(query, context, config, db, resolution_id)
+            await show_detail(query, context, config, db, resolution_id, navigation=navigation)
             return
         if result.status == "advanced":
             await notify_resolution(context, config, db, resolution_id)
-            await show_detail(query, context, config, db, resolution_id)
+            await show_detail(query, context, config, db, resolution_id, navigation=navigation)
             return
         if result.status == "prerequisites_unavailable":
             await query.answer(get_translator(context, query.from_user.id)(

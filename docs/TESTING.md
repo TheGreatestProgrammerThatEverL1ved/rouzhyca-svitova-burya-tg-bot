@@ -1588,3 +1588,76 @@ No new failures remain. Validation uses fake transports and isolated JSON only;
 live Telegram appearance remains unverified. No gameplay, live database, issue
 #223, activation, deployment or merge changes. Stop for independent review;
 do not begin G12.
+
+## Country return context for Pending Choices (G12)
+
+`tests/test_pending_country_context.py` uses synthetic accepted requests, temporary
+JSON with `remote_mirror=None`, fake Telegram and the real callback router. Country
+screens retain the originating country/page, filtered inbox page and detail page
+through Help, target selection, proposal edits and response rendering. EN/UK counts
+include future requests; unavailable requests expose no response controls.
+
+The 61 new Core cases cover multiple controlled countries and independent messages,
+filtered pagination, long escaped/astral text, Help/Back, target selection and saved
+proposal revisions; current ownership/registration, forwarded users/messages/chats,
+forged tokens/indexes, lost sessions, reloaded DB identity, generation changes,
+active snapshot replacement and all six Normal/Testing/Showcase transitions.
+A stage advancing to a third country keeps the original return country and sends
+only the existing next-stage recipient. One controller resolves a shared-country
+stage without extra signatures; repeated/stale responses leave data unchanged.
+Navigation reads preserve the database snapshot/file and send no notifications.
+Global/SysAdmin and future-request routing retain their existing behavior.
+
+The two existing routed London approval cases now select the rendered buttons
+because country entry uses opaque callbacks; all outcome/stale-response assertions
+remain, with an added source-country balance check. No valid gameplay assertion
+or callback-inventory fixture was weakened. Other country/Spirit read callbacks
+retain their existing behavior across an in-process database reload; the new
+database-identity check is confined to G12 entry and navigation.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_pending_country_context.py
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_pending_country_context.py tests/test_player_country_flows.py tests/test_country_pagination.py tests/test_resolutions.py tests/test_resolution_foreign_conditions.py tests/test_decision_approvals.py tests/test_hotfix_1910_approvals.py tests/test_decision_target_slots.py tests/test_approval_contribution_timing.py tests/test_ownership.py tests/test_sandbox_role_isolation.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_i18n_contract.py tests/test_private_chat_boundary.py tests/test_player_wars_ui.py tests/test_world_overview.py tests/test_player_spirits.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+git diff --cached --check
+```
+
+The known failure
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`
+independently reproduces in an isolated tracked-code archive of starting HEAD
+`cd3449c3bde09bd044ba8dafc793d99486fd1e07`: **397 actual / 385 expected**,
+SHA256 `ca1aae65077f03f0c86e41ef96e5b1414af71e48f8de408b20623580989ccc7f`.
+G12 has **398** expressions, SHA256
+`626744507e2f21835c48e160ffe81b60b4a146aa7b441859924f046d90b596f4`.
+The AST multiset adds the session envelope and replaces two navigation expressions
+(country inbox Back and Help Back); global destinations retain their values.
+The inventory fixture/assertion is unchanged.
+
+No live database/Telegram access, issue #223 edit, activation, deployment or merge.
+Live Telegram appearance remains unverified. Stop after G12 for independent
+review; do not begin G13.
+
+Executed acceptance (2026-10-25), after confining database identity checks to G12:
+
+| Gate | Result |
+| --- | --- |
+| New G12 Core module | **61 passed**, 5.97 s |
+| Focused country/Resolution/approval/role/mode/i18n/Spirit checks (18 modules) | **654 passed**, 47.67 s |
+| Full Core | **2,744 passed**, 101.51 s |
+| Full hermetic suite | **5,083 passed / 1 known inventory failure**, 175.31 s |
+| Test-mode classification | **PASS**: 2,744 Core + 2,340 Edge = 5,084; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 522 internal links/anchors, 199 source references |
+| Working/staged whitespace checks | **PASS** |
+
+The sole full-suite failure is the independently reproduced callback inventory
+above; no new failures remain. The Resolution service/domain, actionable
+notification module, composition, database/schema/persistence and runtime manager
+are byte-identical to starting HEAD. View-authority helpers and the public terminal
+broadcast function have identical ASTs. Tests verify unchanged numeric approval
+outcomes, one-response resolution and the exact next-stage recipient set.
+No gameplay/schema/recipient changes, live access, activation, deployment or merge.
+G12 is ready for independent review; G13 remains unstarted.

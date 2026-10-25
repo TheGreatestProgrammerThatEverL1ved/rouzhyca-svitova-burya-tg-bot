@@ -21,7 +21,8 @@ is implemented for non-Decision terminal Resolution effects;
 through the same worker/CAS/runtime path with generic EN/UK presentation.
 **G11b player World Overview is implemented**, separately authorized from `cd12082`
 on `post-2026-1910-refinement`; [validation](TESTING.md#player-world-overview-g11b).
-Stop after G11b for independent review; do not begin G12.
+G12 country return context is separately authorized and implemented below.
+Stop after G12 for independent review; do not begin G13.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -148,7 +149,7 @@ game does not prevent generic usability work.
 | Item / priority | Existing behavior, evidence and coverage | Open part and phase |
 | --- | --- | --- |
 | **UX-01 / P2 — partial** | Admin purpose groups/direct routes already exist (`bot/keyboards.py:308`, `:338`; `tests/test_alpha_navigation.py:18`). SysAdmin remains flat (`bot/keyboards.py:497`). Add/Replace is implemented (`bot/telegram/admin_countries.py:999`, `:1264`), and country inspection shows controllers (`:2778`; `tests/test_admin_resource_adjust.py:181`). `tests/test_admin_multi_country_assignment.py:62` covers both assignment modes. | G18: selected-country hub and purpose-based SysAdmin navigation; visible before/after assignment preview. Do not reimplement assignment semantics or country-table pagination. |
-| **UX-02 / P2 — partial** | Country pending button and filtered entry exist (`bot/telegram/country.py:422`; `bot/telegram/resolutions.py:76`). Inbox lists origin/stage/availability but stores only page and returns to panel/main (`:87`, `:119`). SysAdmin discovery is already fixed. One-responder/trade distinction already documented in Help (`bot/telegram/admin_help.py:126`). `tests/test_player_country_flows.py:144`, `tests/test_hotfix_1910_approvals.py` cover related routing. | G12: preserve originating country through inbox/detail/page/Back and show count/explanation in context, without extra responders or recipients. |
+| **UX-02 / P2 — implemented (G12)** | Country count/link, filtered inbox pagination, detail/Help/target selection and Back preserve the originating country/page with session-only callbacks and live ownership/database checks. `tests/test_pending_country_context.py` covers EN/UK and stale controls. Global/SysAdmin inbox and one-responder versus trade-signature semantics are preserved. | G12 validation is recorded in TESTING. Stop for independent review; no extra responders or recipients. |
 | **UX-03 / P2 — partial** | Structured parser/renderer exists (`bot/telegram/admin_primitives.py:18`, `:169`); general all/any/not editor is missing. Optional Decision-field editor already exists (`bot/telegram/admin_decision_editor.py:24`; `tests/test_control_decision_edit_menu.py:62`, `:90`). Bound-effect pickers exist (`bot/telegram/admin_decision_bound_effects.py:36`); branch option editing/conditions already exist (`bot/telegram/admin_decision_branches.py:50`). | G16a guided predicates, then G16b remaining typed-effect/option-field editing. Preserve advanced parsers; do not redo the optional-field overview. |
 | **UX-04 / P2 — partial** | Decision-source/Spirit selectors and readable counter diagnostics exist. Non-Decision sources still render JSON and accept JSON (`bot/telegram/admin_triggers.py:375`, `:611`); counters already show progress/cutover (`:239`). `tests/test_admin_triggers.py:644`, `:677`, `:706`, `:736` cover transitions/opening/counter previews. | G17: source-kind-specific selectors and timing/pool/cause fields; retain diagnostics and source snapshots, avoid resetting receipts/counter cutovers. Reuse G16 predicates where applicable. |
 | **UX-05 / P2 — partial** | Target min/max/self buttons and bound target/resource/operation pickers exist (`bot/telegram/admin_decision_slots.py:29`, `:42`; `bot/telegram/admin_decision_bound_effects.py:52`). Summaries still expose `t1`-style bindings. `tests/test_admin_triggers.py:508`, `tests/test_decision_target_slots.py` cover authoring/runtime identity. | G17b: readable roles/examples and bound-effect previews; stable binding keys must survive. If persisted role labels are proposed, separately specify backward-compatible optional metadata. |
@@ -687,17 +688,27 @@ My Wars reuses the existing history and country selector with a return to the ov
 [Validation](TESTING.md#player-world-overview-g11b) covers all threshold states,
 receipt reload/revisions, custom/additive pricing, independent World War, EN/UK,
 long lists, permissions/stale controls and all six mode transitions.
-Stop after G11b for independent review; do not begin G12. No live activation,
-issue #223 edit, deployment or merge.
+That G11b review gate did not authorize G12; its separately authorized work is
+recorded below. No live activation, issue #223 edit, deployment or merge.
 
-### G12 — Country return context (P2, code)
+### G12 — Country return context (P2, implemented; independent review next)
 
-`/goal`: Carry country and page through pending inbox/detail/help/Back, show
-pending count and one-responder versus signatures explanation. Acceptance:
-multiple controlled countries, forwarded/stale messages, changed ownership,
-SysAdmin/global entry, future availability, reload/mode invalidation, no extra
-responders. Run player-flow/resolution/approval/role tests and Core. Risk: confusing
-source country with responding country or persisting a session token as an ID.
+My Country's pending-choice count and filtered inbox include future requests.
+The originating country and country/inbox/detail pages survive pagination,
+Help, target selection, proposal edits, responses and Back. Session-only action
+tokens reuse country identities with actor/message/chat, active database generation,
+registration and live ownership checks; mutations retain service eligibility,
+availability and revision checks. A later stage's responding country does not
+replace the originating return country. Global/SysAdmin entry and notifications
+keep their existing routes, authority and recipients. EN/UK text explains one
+eligible response per stage versus trade signatures.
+
+[Validation](TESTING.md#country-return-context-for-pending-choices-g12) covers
+multiple countries, stale/forwarded controls, ownership/eligibility changes,
+future availability, reload/import and all mode switches. No gameplay, schema,
+notification recipient or response-count changes. Stop after G12 for independent
+review; G13 is not authorized. No live DB access, issue #223 edits, activation,
+deployment or merge.
 
 ### G13 — Spirit saved/draft state (P2, code)
 

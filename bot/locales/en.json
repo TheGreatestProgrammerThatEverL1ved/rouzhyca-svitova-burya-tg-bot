@@ -1402,6 +1402,10 @@
     "without_decisions": "Start without decision markers"
   },
   "resolution": {
+    "inbox_count_button": "🔀 Pending player choices ({count})",
+    "country_inbox_heading": "<b>Pending player choices · {country}</b>\nPending: {count} (includes future choices).",
+    "response_rules": "One eligible current controller’s response is enough for each country choice or approval stage. One SysAdmin responds to Admin Approval, or for a country with no controllers. Trades have their own required controller signatures; these choices do not collect all signatures.",
+    "stale_navigation": "This choice screen has expired. Open Pending player choices from My Country again.",
     "definition_heading": "Choice available next move after this Decision is consumed:",
     "editor_heading": "<b>Next-move player choice</b>",
     "editor_timing": "The Decision is consumed when this move closes. One current controller chooses in the next move. Branch gains and costs apply only then.",

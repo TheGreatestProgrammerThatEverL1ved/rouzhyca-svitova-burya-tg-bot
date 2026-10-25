@@ -155,6 +155,24 @@ bootstrap is required. E.g. a separate ×1.5 productivity factor yields 150 per
 factory at 100 happiness; the USA's ×2 Spirit yields 200. Resource caps still apply.
 These semantics apply to existing initialized campaigns after code deployment.
 
+My Country → **Pending player choices (count)** retains the selected country
+and country page. The count and filtered inbox include future requests. Inbox
+pagination, detail pages, country-target selection, Help and Back keep this context;
+Back from the inbox returns to that country's overview. The filter follows the
+current responding country, while each entry still identifies its source country.
+After a response advances to another country, the original return destination stays
+fixed and the original inbox is filtered again against current eligibility.
+One eligible controller answers each country stage; Admin Approval or a country
+with no controllers needs one SysAdmin. Trades retain their separate required
+controller signatures. EN/UK Help explains this distinction.
+
+Country navigation tokens live only in the session and bind the actor, chat,
+message and active database generation. Ownership and registration are rechecked
+on each press; service mutations still recheck live eligibility, availability,
+stage and revision. Forwarded controls, restart/reload and mode/import changes
+require reopening My Country. The global inbox, SysAdmin panel and notification
+entry points keep their existing routes and recipients.
+
 SysAdmin's first panel button **⏳ Awaiting Decisions / ⏳ Очікують рішення** opens
 the existing `r:i` inbox, including future requests. Each entry identifies the
 country, Decision, stage and whether it can be answered now. One current SysAdmin

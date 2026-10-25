@@ -330,16 +330,20 @@ async def test_routed_london_country_inbox_and_stale_buttons(tmp_path, option, e
     inbox = await _route(context, 21, pending)
     assert "Britain" in inbox.edit_message_text.await_args.args[0]
     detail_id = next(button.callback_data for button in _buttons(inbox)
-                     if button.callback_data.startswith("r:v:"))
+                     if "#1" in button.text)
+    assert detail_id.startswith("r:c:")
     detail = await _route(context, 21, detail_id)
     assert "Italy" in detail.edit_message_text.await_args.args[0]
+    option_label = next(item["label"] for item in ResolutionService(db, config=config).view(
+        record["id"])["stage"]["options"] if item["id"] == option)
     response = next(button.callback_data for button in _buttons(detail)
-                    if f":{option}:" in button.callback_data)
+                    if button.text == option_label)
     assert len(response.encode()) <= 64
     outcome = await _route(context, 21, response)
     assert ("Success" if option == "accept" else "Failure") in outcome.edit_message_text.await_args.args[0]
     assert ("Money +100" if option == "accept" else "Money −100") in outcome.edit_message_text.await_args.args[0]
     assert db.snapshot()["countries"]["Italy"]["resources"]["money"] == expected_italy
+    assert db.snapshot()["countries"]["Britain"]["resources"]["money"] == expected_britain
     duplicate = await _route(context, 22, response)
     assert duplicate.answer.await_args.kwargs["show_alert"] is True
     assert db.snapshot()["resolutions"][record["id"]]["revision"] == 2

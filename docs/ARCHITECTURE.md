@@ -388,6 +388,17 @@ Trigger/Occurrence and Resolution details reuse `paginate_html` within one
 navigable message; page callbacks recheck authorization and definition evidence
 or Resolution revision. Back keeps the existing destination.
 
+Country-origin Resolution screens use `bot/telegram/resolution_context.py` to
+bind existing callback actions to short opaque session tokens. They retain the
+originating `player_country_context` token, inbox page and detail page, including
+Help/target selectors and post-response rendering. Country context supplies
+actor/message/chat and live registration/ownership checks; G12 additionally checks
+the stored database identity/generation without changing other country workflows. The shared detail paginator transforms markup only after adding its page
+buttons. Resolution mutations keep their existing service authorization and CAS;
+tokens never enter persisted requests, proposals or IDs. A later responding
+country cannot replace the original country return destination. Global/SysAdmin
+callbacks and private notification entry points remain independent.
+
 ## Spirits, Triggers and recurring definitions
 
 National Spirits have stable IDs, revisions, full text, active state and supported

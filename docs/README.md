@@ -57,6 +57,7 @@ Live data initialization and any further Goal D work remain separately authorize
 | Decisions, approvals and moves | [application services](../bot/application), [domain rules](../bot/domain), [Telegram workflows](../bot/telegram) | ARCHITECTURE; `tests/test_decision_selection_privacy.py`, `tests/test_approval_contribution_timing.py`, `tests/test_resolution_foreign_conditions.py` |
 | Trades, signatures and restart expiry | [trade service](../bot/application/trades.py), [trade workflow](../bot/telegram/trades.py) | `tests/test_trade_startup.py`, `tests/test_showcase_trades.py` |
 | Admin selectors and cap edits | [admin_common.py](../bot/telegram/admin_common.py), [cap service](../bot/application/resource_caps.py) | `tests/test_admin_selector_identity.py`, `tests/test_resource_cap_safety.py` |
+| Country Pending Player Choices | [resolutions.py](../bot/telegram/resolutions.py), [resolution_context.py](../bot/telegram/resolution_context.py), [country context](../bot/telegram/player_country_context.py) | [G12 validation](TESTING.md#country-return-context-for-pending-choices-g12); `tests/test_pending_country_context.py` |
 | Player World Overview and My Wars | [world_overview.py](../bot/telegram/world_overview.py), [country.py](../bot/telegram/country.py) | [G11b validation](TESTING.md#player-world-overview-g11b); `tests/test_world_overview.py`, `tests/test_player_wars_ui.py` |
 | Country-source review and campaign import schema | [RECONCILIATION](Games/Third-Svitova-Burya-1910/RECONCILIATION.md), [bootstrap](../bot/campaign_bootstrap.py) | `tests/test_artifact_schema.py`, `tests/test_campaign_bootstrap.py`; source/correction review remains separate |
 | Complete player snapshot, routed upload and future live import | [DATABASE](DATABASE.md#separate-1910-player-snapshot), [PLAYER_IMPORT_READINESS](PLAYER_IMPORT_READINESS.md) | `scripts/build_1910_players.py`, `tests/test_player_snapshots.py`, `tests/test_database_upload.py`, `tests/test_artifact_schema.py` |
@@ -86,7 +87,9 @@ Resolution capture under an independent prospective `resolution` cutover.
 [G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md) adds generic EN/UK delivery through
 the same shared worker, CAS and runtime fences. G11b adds the read-only
 [player World Overview](FEATURES.md) with existing My Wars navigation.
-Stop after G11b for independent review; do not begin G12.
+G12 adds [country return context for Pending Choices](FEATURES.md) with session-only
+navigation and unchanged response rules/recipients. Stop after G12 for independent
+review; do not begin G13.
 There is no startup activation, production cutover or deployment. See
 [WT regression validation](TESTING.md#private-wt-worker-g10b2) and
 [production delivery validation](TESTING.md#private-production-delivery-g11-pb) and
