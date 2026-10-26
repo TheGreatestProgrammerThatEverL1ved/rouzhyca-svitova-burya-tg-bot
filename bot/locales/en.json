@@ -1812,5 +1812,30 @@
     "threshold_pricing": "Ongoing while current WT meets this threshold: +{increment} to infrastructure base costs ({status}). Separate from one-time effects.",
     "refresh": "🔄 Refresh",
     "stale": "This world view expired. Reopen World Overview from the main menu."
+  },
+  "campaign_preview": {
+    "configured": "<b>Configured definition (unsaved)</b>",
+    "snapshot": "<b>Current-state assessment — move {move}</b>",
+    "samples": "Configured sample moves (inclusive start/end): {moves}. Conditions will be checked at each due move; no-end schedules continue.",
+    "due": "Schedule and enabled status: eligible at this move.",
+    "not_due": "Schedule or enabled status: inactive at this move.",
+    "modifier_note": "No separate schedule. Matching means the conditions pass now; the enabled definition contributes its configured factor. This does not calculate production or a composed modifier product.",
+    "matched": "Conditions currently matched: {countries}",
+    "none": "None",
+    "global": "Global",
+    "empty": "No configured countries currently exist.",
+    "missing": "Missing country; no eligible target.",
+    "conditions": "Conditions do not match.",
+    "disabled": "Conditions match; definition disabled.",
+    "unaffordable": "Conditions match; direct bundle cannot be paid or assigned.",
+    "eligible": "Eligible in this snapshot; conditional estimate only.",
+    "invalid": "Invalid target or effect configuration; no reliable result.",
+    "outcome": "{effect} → {before} → {after}",
+    "factor": "Expected direct contribution: {modifier} ×{multiplier}.",
+    "readonly": "Preview only; nothing executed. Direct results use the current snapshot and configured target order, before move-boundary caps. Decisions, production, other effects, WT consequences and later state changes may alter execution. Saving stores the definition; it does not execute these estimates.",
+    "page": "Preview page {page}/{pages}",
+    "foreign_results": "Foreign operations (configured; foreign balances are hidden):\n{effects}",
+    "yes": "Yes",
+    "no": "No"
   }
 }

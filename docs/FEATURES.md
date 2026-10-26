@@ -101,7 +101,21 @@ are session-only and do not create facts, rewards, receipts or writes. Existing
 Trigger effects run separately on confirmation; displayed deltas describe the direct
 adjustment and cap reconciliation. Existing notifications remain post-commit.
 See [G14 validation](TESTING.md#resource-adjustment-guidance-and-preview-g14).
-Stop after G14 for independent review; G15a remains separately authorized work.
+G15a adds read-only EN/UK Scheduled Effect and Conditional Modifier draft previews.
+Scheduled samples include the start and an aligned end; no-end schedules show a
+bounded prefix with an ellipsis. Current conditions, enabled/schedule eligibility,
+missing countries and expected direct outcomes are distinct from execution.
+Typed operations share the effect engine on an isolated copy, with WT cascades,
+facts and receipt consumption excluded. Estimates follow configured target order from
+the current snapshot, before move-boundary caps and other move
+work. Foreign operations show configured instructions without foreign balances;
+condition evaluation never prints private operands. Modifiers show their own
+configured factor for currently eligible targets; composed contributor products
+remain G15b work. Previews paginate within Telegram limits and refresh from the
+active database on navigation. Help returns to the named field and unsaved draft;
+Help Back/Cancel resume, while the preview's Cancel discards the draft.
+See [G15a validation](TESTING.md#schedule-and-conditional-previews-g15a).
+Stop after G15a for independent review; do not begin G15b.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes

@@ -260,6 +260,7 @@ async def render_admin_help(
     *,
     back_callback: str,
     extra_text: str = "",
+    cancel_callback: str | None = None,
 ) -> None:
     markup = InlineKeyboardMarkup(
         [
@@ -271,6 +272,9 @@ async def render_admin_help(
             ]
         ]
     )
+    if cancel_callback:
+        markup = InlineKeyboardMarkup([*markup.inline_keyboard, [InlineKeyboardButton(
+            translate("general", "cancel", default="Cancel"), callback_data=cancel_callback)]])
     await query.edit_message_text(
         admin_help_text(translate, topic) + (f"\n\n{extra_text}" if extra_text else ""),
         parse_mode=ParseMode.HTML,

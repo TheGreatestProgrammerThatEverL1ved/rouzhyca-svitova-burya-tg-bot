@@ -11,6 +11,8 @@ Spirit saved/draft labels and immediate activation guidance are implemented in
 G13; see [validation](TESTING.md#national-spirit-saved-and-draft-state-g13).
 Resource adjustment Help, immediate single-country results and bulk confirmation
 are implemented in G14; see [validation](TESTING.md#resource-adjustment-guidance-and-preview-g14).
+Schedule/conditional preview matching, inclusive samples and field-preserving Help
+are implemented in G15a; see [validation](TESTING.md#schedule-and-conditional-previews-g15a).
 
 | Priority | Remaining problem / code | Intended improvement |
 | --- | --- | --- |
@@ -19,7 +21,6 @@ are implemented in G14; see [validation](TESTING.md#resource-adjustment-guidance
 | P1 | Non-Decision Trigger sources/counters still require JSON and raw IDs | Source-kind/Spirit/country selectors, relevant timing/pool/cause options and requested/applied/cutover previews |
 | P1 | Target slots/bindings expose technical names/cardinality | Named roles, readable bound effects and minimum/maximum/self examples, preserving stable keys |
 | P1 | Caps and composed modifiers are hard to predict | Show bound source, regular/exempt strength, effective cap/haircut and contributor product; clearing restores defaults; modifier inactive reasons |
-| P1 | Scheduled/Conditional previews need clearer schedules and eligibility | Preview inclusive start/end/interval moves and matched countries/results; preserve field/draft through Help. Scheduled inline syntax help is already present |
 | P1 | Help/errors are dense, some examples expose raw schema rather than sendable input | Smaller contextual topics, copyable `tree:` / `effects:` examples, localized validation summaries and resume destination |
 | P2 | Deal/trade editing takes several text steps | Resource/bundle pickers, optional offer-field editing, quantity/remaining-limit and regular/exempt summaries |
 | P2 | Localization keys/placeholders and diagnostic labels need polish | Friendly placeholder-aware text previews and consistent Test Performance naming/details |

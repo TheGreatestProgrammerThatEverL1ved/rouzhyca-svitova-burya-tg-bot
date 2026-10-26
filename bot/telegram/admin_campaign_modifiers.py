@@ -32,6 +32,7 @@ from .admin_entities import _sorted_countries
 from .admin_help import render_admin_help
 from .admin_primitives import parse_conditions, render_conditions_html, spirit_names
 from .common import _paginate, _set_awaiting_input
+from .campaign_preview import assessment_text, preview_page
 
 
 _LIST_NAMESPACE = "admin:campaign_modifiers:list"
@@ -284,6 +285,7 @@ async def _prompt_name(context, state: Dict[str, Any], *, query=None) -> None:
     )
     state.update(
         {
+            "input_help_callback": "admin:campaign_modifiers:help:name",
             "input_header": header,
             "input_back_callback": (
                 "admin:campaign_modifiers:detail"
@@ -410,6 +412,8 @@ def _target_keyboard(
             )
         ]
     )
+    rows.append([InlineKeyboardButton(
+        translate("admin_help", "button"), callback_data="admin:campaign_modifiers:help:targets")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -463,6 +467,8 @@ def _modifier_key_keyboard(context, state: Dict[str, Any]) -> InlineKeyboardMark
             )
         ]
     )
+    rows.append([InlineKeyboardButton(
+        translate("admin_help", "button"), callback_data="admin:campaign_modifiers:help:modifier")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -489,6 +495,7 @@ async def _prompt_multiplier(context, state: Dict[str, Any], *, query=None) -> N
     )
     state.update(
         {
+            "input_help_callback": "admin:campaign_modifiers:help:multiplier",
             "input_header": header,
             "input_back_callback": "admin:campaign_modifiers:modifier",
             "input_cancel_callback": "admin:campaign_modifiers:list",
@@ -535,6 +542,7 @@ async def _prompt_conditions(context, state: Dict[str, Any], *, query=None) -> N
     )
     state.update(
         {
+            "input_help_callback": "admin:campaign_modifiers:help:conditions",
             "input_header": header,
             "input_back_callback": "admin:campaign_modifiers:multiplier",
             "input_cancel_callback": "admin:campaign_modifiers:list",
@@ -557,7 +565,7 @@ def _preview_definition(state: Dict[str, Any]) -> dict[str, Any]:
     return CampaignModifier.from_mapping(draft).to_dict()
 
 
-async def _render_preview(context, state: Dict[str, Any], *, query=None) -> None:
+async def _render_preview(context, state: Dict[str, Any], *, query=None, page=0) -> None:
     preview = _preview_definition(state)
     markup = InlineKeyboardMarkup(
         [
@@ -579,16 +587,15 @@ async def _render_preview(context, state: Dict[str, Any], *, query=None) -> None
             ],
         ]
     )
-    await _edit_state_message(
-        context,
-        state,
-        _tr(state["translator"], "preview_header", "<b>Preview before save</b>")
-        + "\n\n"
-        + _modifier_text(preview, state["translator"],
-                         spirit_names(context.application.bot_data["db"].snapshot())),
-        markup,
-        query=query,
-    )
+    translate = state["translator"]
+    snapshot = context.application.bot_data["db"].snapshot()
+    text = (_tr(translate, "preview_header", "<b>Preview before save</b>") + "\n\n"
+            + translate("campaign_preview", "configured") + "\n\n"
+            + _modifier_text(preview, translate, spirit_names(snapshot)) + "\n\n"
+            + assessment_text(snapshot, preview, translate, scheduled=False))
+    text, markup, page = preview_page(text, markup, translate, "admin:campaign_modifiers", page)
+    state["preview_page"] = page
+    await _edit_state_message(context, state, text, markup, query=query)
 
 
 async def _invalid_input(
@@ -707,6 +714,7 @@ async def _admin_campaign_modifiers(
     translate = _admin_translator(context, query.from_user.id if query else None)
     state["translator"] = translate
     _clear_awaiting_input(context)
+    state.pop("input_help_callback", None)
 
     if not params:
         state.clear()
@@ -717,7 +725,10 @@ async def _admin_campaign_modifiers(
     action = params[0]
     if action == "help":
         destination = params[1] if len(params) > 1 else "list"
-        if destination == "target_mode" and _active_draft(state) is None:
+        draft_fields = {
+            "conditions", "modifier", "multiplier", "name", "preview", "target_mode", "targets"
+        }
+        if destination in draft_fields and _active_draft(state) is None:
             await _expired(query, context, db, state)
             return
         if destination == "detail":
@@ -727,10 +738,9 @@ async def _admin_campaign_modifiers(
             if modifier is None:
                 await _expired(query, context, db, state)
                 return
-        back_callbacks = {
-            "detail": "admin:campaign_modifiers:detail",
-            "target_mode": "admin:campaign_modifiers:target_mode",
-        }
+        back_callbacks = {field: f"admin:campaign_modifiers:{field}" for field in draft_fields}
+        back_callbacks["preview"] = f"admin:campaign_modifiers:preview:page:{int(state.get('preview_page', 0))}"
+        back_callbacks["detail"] = "admin:campaign_modifiers:detail"
         await render_admin_help(
             query,
             translate,
@@ -738,6 +748,7 @@ async def _admin_campaign_modifiers(
             back_callback=back_callbacks.get(
                 destination, "admin:campaign_modifiers:list"
             ),
+            cancel_callback=back_callbacks.get(destination) if destination in draft_fields - {"scope", "target_mode"} else None,
         )
         return
     if action == "list":
@@ -995,7 +1006,8 @@ async def _admin_campaign_modifiers(
             await _render_detail(query, context, state, saved)
             return
         try:
-            await _render_preview(context, state, query=query)
+            page = int(params[2]) if len(params) > 2 and params[1] == "page" else 0
+            await _render_preview(context, state, query=query, page=page)
         except ValueError as exc:
             await query.answer(
                 _tr(

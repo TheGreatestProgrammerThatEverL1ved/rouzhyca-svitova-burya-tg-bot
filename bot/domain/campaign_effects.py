@@ -236,6 +236,22 @@ def _skip(
     result.skipped.append(entry)
 
 
+def scheduled_effect_targets(
+    state: Mapping[str, Any], effect: ScheduledCampaignEffect,
+) -> tuple[list[str], list[str]]:
+    """Resolve configured targets once, retaining missing names for diagnostics."""
+    targets = (list(state.get("countries", {})) if effect.target_mode == "all"
+               else effect.target_countries)
+    resolved, missing = [], []
+    for name in targets:
+        country = match_country(state, name)
+        if country is None:
+            missing.append(name)
+        elif country not in resolved:
+            resolved.append(country)
+    return resolved, missing
+
+
 def apply_scheduled_effects(
     state: dict[str, Any], move: int, definitions: Any
 ) -> ScheduledEffectsResult:
@@ -281,30 +297,18 @@ def apply_scheduled_effects(
             )
             continue
 
-        if effect.target_mode == "all":
-            targets = list(evaluation_state.get("countries", {}))
-        else:
-            targets = list(effect.target_countries)
-        resolved_targets: list[tuple[str, str]] = []
-        seen_targets: set[str] = set()
-        for configured_name in targets:
-            country = match_country(evaluation_state, configured_name)
-            if country is None:
-                if effect.effects:
-                    raise EffectError(f"unknown country: {configured_name}")
-                _skip(result, effect, "missing_country", country=configured_name)
-                continue
-            if country in seen_targets:
-                continue
-            resolved_targets.append((configured_name, country))
-            seen_targets.add(country)
+        resolved_targets, missing = scheduled_effect_targets(evaluation_state, effect)
+        for configured_name in missing:
+            if effect.effects:
+                raise EffectError(f"unknown country: {configured_name}")
+            _skip(result, effect, "missing_country", country=configured_name)
 
         definition = {
             "conditions": list(effect.conditions),
             "resource_changes": effect.resource_changes,
             "effects": list(effect.effects),
         }
-        for _, country in resolved_targets:
+        for country in resolved_targets:
             if not conditions_pass(definition, evaluation_state, country,
                                    context=EvaluationContext(country, move)):
                 _skip(result, effect, "conditions", country=country)

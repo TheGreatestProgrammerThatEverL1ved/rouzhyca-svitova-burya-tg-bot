@@ -24,7 +24,8 @@ on `post-2026-1910-refinement`; [validation](TESTING.md#player-world-overview-g1
 G12 country return context is separately authorized and implemented below.
 G13 Spirit saved/draft state is separately authorized and implemented below.
 G14 adjustment guidance/preview is separately authorized and implemented below.
-Stop after G14 for independent review; do not begin G15a.
+G15a is separately authorized and implemented below.
+Stop after G15a for independent review; do not begin G15b.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -155,9 +156,9 @@ game does not prevent generic usability work.
 | **UX-03 / P2 — partial** | Structured parser/renderer exists (`bot/telegram/admin_primitives.py:18`, `:169`); general all/any/not editor is missing. Optional Decision-field editor already exists (`bot/telegram/admin_decision_editor.py:24`; `tests/test_control_decision_edit_menu.py:62`, `:90`). Bound-effect pickers exist (`bot/telegram/admin_decision_bound_effects.py:36`); branch option editing/conditions already exist (`bot/telegram/admin_decision_branches.py:50`). | G16a guided predicates, then G16b remaining typed-effect/option-field editing. Preserve advanced parsers; do not redo the optional-field overview. |
 | **UX-04 / P2 — partial** | Decision-source/Spirit selectors and readable counter diagnostics exist. Non-Decision sources still render JSON and accept JSON (`bot/telegram/admin_triggers.py:375`, `:611`); counters already show progress/cutover (`:239`). `tests/test_admin_triggers.py:644`, `:677`, `:706`, `:736` cover transitions/opening/counter previews. | G17: source-kind-specific selectors and timing/pool/cause fields; retain diagnostics and source snapshots, avoid resetting receipts/counter cutovers. Reuse G16 predicates where applicable. |
 | **UX-05 / P2 — partial** | Target min/max/self buttons and bound target/resource/operation pickers exist (`bot/telegram/admin_decision_slots.py:29`, `:42`; `bot/telegram/admin_decision_bound_effects.py:52`). Summaries still expose `t1`-style bindings. `tests/test_admin_triggers.py:508`, `tests/test_decision_target_slots.py` cover authoring/runtime identity. | G17b: readable roles/examples and bound-effect previews; stable binding keys must survive. If persisted role labels are proposed, separately specify backward-compatible optional metadata. |
-| **UX-06 / P2 — implemented (G14)** | Distinct adjustment parsers and EN/UK contextual Help retain integer tolerance, delta direction, bulk conditions and exempt exact sets. Single-country results show actual requested/applied changes; bulk previews include affected/skipped countries, pools, bounds and collateral reconciliation. `tests/test_resource_adjustment_preview.py` covers binding, failures and isolation. | G14 validation is recorded in TESTING. Bulk requires explicit token-bound Confirm/Cancel; single-country changes remain immediate (approved Q13 Option B). Stop for independent review; do not begin G15a. |
+| **UX-06 / P2 — implemented (G14)** | Distinct adjustment parsers and EN/UK contextual Help retain integer tolerance, delta direction, bulk conditions and exempt exact sets. Single-country results show actual requested/applied changes; bulk previews include affected/skipped countries, pools, bounds and collateral reconciliation. `tests/test_resource_adjustment_preview.py` covers binding, failures and isolation. | G14 validation is recorded in TESTING. Bulk requires explicit token-bound Confirm/Cancel; single-country changes remain immediate (approved Q13 Option B). G15a is separately authorized below. |
 | **UX-07 / P2 — partial; caps implemented G7** | G7 / PG-03 explains effective caps, origins and regular headroom from current state with shared enforcement arithmetic. Effective modifier products remain visible, as before. | G15b still owns modifier contributor/product/inactive-reason explanation without private foreign predicate values. Current cap headroom remains separate from G8’s purchase assessment after payment. |
-| **UX-08 / P2 — partial** | Scheduled preview prints start/end/interval and conditions (`bot/telegram/admin_campaign_effects.py:71`, `:691`); modifier preview exists (`bot/telegram/admin_campaign_modifiers.py:560`). Inline schedule examples already parse (`tests/test_admin_campaign_effects.py:410`); Help/state routes already tested (`tests/test_admin_help.py:189`). | G15a: enumerate inclusive example moves, current matched targets/results and preserve the named field/draft through Help. Preview is read-only; it cannot emit facts or rewards. |
+| **UX-08 / P2 — implemented (G15a)** | Inclusive bounded schedule samples, current matched targets and direct snapshot outcomes reuse authoritative evaluators and effect calculations. EN/UK previews paginate and Help resumes the named field/draft. | [G15a validation](TESTING.md#schedule-and-conditional-previews-g15a); `tests/test_campaign_previews.py`. No execution, writes, facts, Trigger occurrences, receipt consumption or notifications; no foreign predicate operand values. |
 | **UX-09 / P2 — implemented in G13** | The Spirit editor labels current saved activation/revision, differing unsaved fields, Save contents and immediate activation. State changes retain draft fields; stale editors retain their revision. | [G13 validation](TESTING.md#national-spirit-saved-and-draft-state-g13); existing service transactions and gameplay are unchanged. |
 | **UX-10 / P2 — partial** | Contextual topic Help, Back destinations and parseable examples exist (`bot/telegram/admin_help.py:12`, `:30`, `:251`; `tests/test_admin_help.py:94`, `:189`, `:358`, `tests/test_admin_triggers.py:616`). Some validation exposes raw parser exceptions (`bot/telegram/admin_triggers.py:660`); topics are rendered as a whole. | Action-failure text belongs to **G5 / PG-09**. G16c handles remaining short Help topics, actual sendable examples, localized validation and return context. Do not claim all current Help is broken. |
 | **UX-11 / P2 — implemented (G11b)** | Country active opponents and My Wars retain their existing history. Main-menu World Overview combines current definitions, receipt history, ongoing pricing and independent World War (`bot/telegram/world_overview.py`; `tests/test_world_overview.py`). | G10 supplies affected-player WT explanations (PG-02). G11b reuses My Wars/country selection without combat adjudication or player Fire once controls. Independent review next. |
@@ -749,15 +750,29 @@ rounding, delta/exact-set, regular/exempt pools, single/bulk, caps/floors and co
 reductions, disabled/extra resources, stale state/authority, atomic failures,
 cancellation, reload, concurrency and Normal/Testing/Showcase isolation.
 No live data/Telegram access, issue #223 edits, production activation, deployment
-or merge. **Stop after G14 for independent review; do not begin G15a.**
+or merge. G14 ended at its independent review gate; G15a was separately authorized below.
 
 ### G15a / G15b — Schedule and modifier explanation (P2, separate code goals)
 
-**G15a:** Expand existing schedule/conditional previews into inclusive sample
-moves and currently matched targets/results; retain field and draft across Help.
-Acceptance: start/end/interval boundary, no-end, now inactive, mode/language changes,
-no emitted facts or consumed receipts. Run campaign-effect/modifier/Help tests and
-Core. Risk: a preview accidentally runs real scheduled effects.
+**G15a (implemented):** Separately authorized on `post-2026-1910-refinement`
+from `a719adc8d264c9423ae22932aa5f0d8c501f3195`. Existing EN/UK draft previews now
+show inclusive schedule samples (bounded for no-end schedules), current matching,
+disabled/not-due/missing/invalid targets and expected direct results. The shared
+schedule, target and condition evaluators determine eligibility. Direct effect
+calculations reuse the engine on isolated state with WT cascades disabled, no fact
+source and no execution orchestration. Estimates follow configured target order from the current snapshot,
+before caps and other move work; they do not predict a complete future move.
+Foreign operations remain configured instructions without foreign balances.
+Modifier previews show matching and their own configured factor only. Paginated
+previews refresh from current state; Help Back/Cancel preserve the named field,
+preview page and unsaved draft. Preview Cancel discards the draft as before.
+
+[Acceptance](TESTING.md#schedule-and-conditional-previews-g15a) covers schedule
+boundaries, no-end/inactive/missing cases, authoritative eligibility/result parity,
+privacy, typed effects, EN/UK, long pages, Help/drafts, authorization and all database
+modes. No schema/gameplay changes, live DB/Telegram access, issue #223 edits,
+production activation, deployment or merge. **Stop after G15a for independent
+review; do not begin G15b.**
 
 **G15b (after G7):** Explain effective modifier contributor product and safe
 inactive reasons. Acceptance: base × Spirit × conditional, aliases/full-happiness

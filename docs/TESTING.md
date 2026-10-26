@@ -1777,4 +1777,57 @@ separately from behavioral acceptance.
 No live database/Telegram access, issue #223 edit, production activation, deployment
 or merge. Live Telegram appearance remains unverified. Full-snapshot staleness is
 intentionally conservative: unrelated saved changes also require a fresh preview.
-Stop after G14 for independent review; do not begin G15a.
+G14 ended at its independent review gate. G15a was separately authorized; see below.
+
+
+## Schedule and conditional previews (G15a)
+
+`tests/test_campaign_previews.py` compares draft assessments with authoritative
+scheduled execution and conditional modifier composition. It covers inclusive
+start/end, aligned and unaligned ends, intervals, no-end/huge schedules, disabled
+and not-due definitions, matching/nonmatching and missing/case-insensitive targets.
+Direct typed estimates cover ordered add/set, overlapping targets with pre-effect
+condition snapshots, later bundle failure, clamps, exempt pools, Spirit state,
+trade flags and invalid resources or predicate references. Global WT estimates are guarded against cascade
+and fact calls; complete snapshot/file comparisons and a failing save double prove
+no writes, facts, Trigger occurrences, receipts or notifications in every mode.
+Routed EN/UK cases cover every Help field, Back/Cancel and unsaved drafts,
+permission denial, current-state/language refresh, mode-switch invalidation and
+long balanced HTML pages/callback byte limits. Foreign predicates expose matching
+only, and foreign operations keep configured instructions without balances.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_campaign_previews.py tests/test_admin_campaign_effects.py tests/test_admin_campaign_modifiers.py tests/test_campaign_effects.py tests/test_campaign_modifiers.py tests/test_admin_help.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_structured_conditions.py tests/test_strict_payments.py tests/test_phase2_admin_authoring.py tests/test_admin_authorization_boundaries.py
+.venv/bin/python -m pytest -q -m core
+.venv/bin/python -m pytest -q
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+Executed acceptance (2026-10-26):
+
+| Gate | Result |
+| --- | --- |
+| Focused preview/effect/modifier/Help/authoring/authorization/i18n checks (12 modules) | **345 passed**, 12.14 s |
+| Final Core (four workers) | **3,023 passed**, 111.98 s |
+| Full hermetic suite (four workers) | **5,362 passed / 1 known inventory failure**, 174.97 s |
+| Test-mode classification | **PASS**: 3,023 Core + 2,340 Edge = 5,363; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 546 internal links/anchors, 202 source references |
+| Compilation and working/staged whitespace checks | **PASS** |
+
+The known `tests/test_phase6_architecture.py::test_callback_data_expression_inventory`
+failure was reproduced before edits at starting HEAD
+`a719adc8d264c9423ae22932aa5f0d8c501f3195`: **402 actual / 385 expected**.
+G15a has **409** expressions, SHA256
+`9967a6f22f64e582d35d2cb8ff4cccc77a641f913e99de474cceeba1741a42a1`.
+The seven new expressions are four selector Help buttons, shared Help Cancel,
+preview pagination and preview Help. The assertion/fixture is unchanged; this
+known failure is separate from behavioral acceptance.
+
+Direct estimates follow configured target order from the current snapshot,
+before move-boundary caps,
+production, other definitions and WT consequences. They do not execute a move or
+predict its complete future state. Live Telegram appearance remains unverified.
+No gameplay/schema changes, live DB access, production activation, issue #223 edits,
+deployment or merge. Stop after G15a for independent review; do not begin G15b.
