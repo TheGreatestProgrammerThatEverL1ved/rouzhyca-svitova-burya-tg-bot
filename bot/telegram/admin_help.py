@@ -18,6 +18,9 @@ AdminHelpTopic = Literal[
     "campaign_modifiers",
     "resource_caps",
     "resource_pools",
+    "resource_adjust_single",
+    "resource_adjust_exempt",
+    "resource_adjust_bulk",
     "trade_access",
     "deals",
     "triggers",
@@ -64,6 +67,8 @@ def _global_condition_help(translate: Translator) -> str:
 
 
 def admin_help_text(translate: Translator, topic: AdminHelpTopic) -> str:
+    if topic in {"resource_adjust_single", "resource_adjust_exempt", "resource_adjust_bulk"}:
+        return translate("admin_help", topic)
     if topic == "wars":
         return translate("admin_help", "wars")
     if topic == "wt_rules":

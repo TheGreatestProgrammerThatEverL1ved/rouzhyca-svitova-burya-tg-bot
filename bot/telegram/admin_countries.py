@@ -19,7 +19,9 @@ from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
 from ..application import OwnershipService
-from ..application.admin_resources import AdminResourceService
+from ..application.admin_resources import (
+    AdminResourceService, ResourceAdjustmentDetails, StaleResourcePreview,
+)
 from ..config import BotConfig, CountryConfig
 from ..database import Database, country_record_from_template
 from ..domain.wt_rules import global_values
@@ -34,11 +36,12 @@ from ..keyboards import admin_panel_keyboard
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import BASE_RESOURCES
 from ..domain.resources import (
-    MILITARY_RESOURCES, ResourceBalanceError, cap_exempt_balance,
+    MILITARY_RESOURCES, INFRASTRUCTURE_RESOURCES, ResourceBalanceError, cap_exempt_balance,
     regular_balance, total_military_strength, is_reserved_pool_name,
 )
 from ..domain.wars import is_reserved_country_name
 from ..presentation import describe_country, paginate_html
+from ..runtime_database import database_manager
 from ..resource_filters import (
     all_resource_names as _all_resource_names,
     resource_list_for_country,
@@ -1662,10 +1665,15 @@ async def _admin_resource_adjust(
                 prompt=prompt,
                 page=0,
                 translate=translate,
+                help_callback="admin:resource_adjust:help",
             )
         return
 
     stage = params[0]
+    if stage in {"preview", "confirm", "cancel"}:
+        await _handle_resource_preview(query, params, context, config, db)
+        return
+    state.pop("resource_preview", None)
     if stage == "country":
         if len(params) > 1 and params[1] == "page" and len(params) > 2:
             try:
@@ -1870,6 +1878,7 @@ async def _admin_resource_adjust(
                 {
                     "input_header": header,
                     "input_back_callback": "admin:resource_adjust:resource:back",
+                    "input_help_callback": "admin:resource_adjust:help",
                     "input_cancel_callback": "admin:panel:back",
                 }
             )
@@ -3995,6 +4004,165 @@ def _evaluate_condition_expression(
     raise _ConditionParseError("Unsupported condition.")
 
 
+def _resource_adjustment_inputs(state):
+    return tuple(state.get(key) for key in ("resource", "pool", "scope", "mode", "skip_disabled"))
+
+
+def _resource_adjustment_details(translate, before, after, resource, requested, pool, limits):
+    lines = []
+    for name, delta in requested.items():
+        old = before["countries"][name]
+        new = after["countries"][name]
+        balance = (cap_exempt_balance if pool == "cap_exempt" else
+                   total_military_strength if resource in MILITARY_RESOURCES else regular_balance)
+        start, end = balance(old, resource), balance(new, resource)
+        resource_label = (translate("admin_resource_adjust", "cap_exempt_label", resource=resource)
+                          if pool == "cap_exempt" else resource)
+        lines.append(translate(
+            "admin_resource_adjust", "requested_applied",
+            country=escape(campaign_text(name, translate)), resource=escape(resource_label),
+            requested=f"{delta:+d}", applied=f"{end - start:+d}", before=start, after=end,
+        ))
+        if resource in MILITARY_RESOURCES:
+            lines.append(translate(
+                "admin_resource_adjust", "pool_result",
+                regular_before=regular_balance(old, resource), regular_after=regular_balance(new, resource),
+                exempt_before=cap_exempt_balance(old, resource), exempt_after=cap_exempt_balance(new, resource),
+                total_before=total_military_strength(old, resource), total_after=total_military_strength(new, resource),
+            ))
+        if pool == "cap_exempt":
+            lines.append(translate("admin_resource_adjust", "exempt_limits"))
+        bounded_resources = set()
+        for limit in limits.get(name, ()):
+            bounded_resources.add(limit.resource)
+            lines.append(translate(
+                "admin_resource_adjust", "limit_result", resource=escape(limit.resource),
+                floor=limit.floor if limit.floor is not None else "—",
+                cap=limit.ceiling if limit.ceiling is not None else "—",
+            ))
+        if resource not in bounded_resources:
+            floor = 0 if resource in INFRASTRUCTURE_RESOURCES | MILITARY_RESOURCES else "—"
+            lines.append(translate("admin_resource_adjust", "limit_result",
+                                   resource=escape(resource), floor=floor, cap="—"))
+        resource_keys = (old.get("resources", {}).keys() | new.get("resources", {}).keys()
+                         | old.get("extra_resources", {}).keys() | new.get("extra_resources", {}).keys())
+        for key in sorted(resource_keys):
+            if key == resource:
+                continue
+            start_other = regular_balance(old, key)
+            end_other = regular_balance(new, key)
+            if start_other != end_other:
+                lines.append(translate(
+                    "admin_resource_adjust", "cap_side_effect", resource=escape(key),
+                    before=start_other, after=end_other, applied=f"{end_other - start_other:+d}",
+                ))
+    return "\n".join(lines)
+
+
+async def _render_resource_preview(context, state, translate, *, page, query=None, user_message=None):
+    pending = state["resource_preview"]
+    preview = pending["calculation"]
+    lines = [translate("admin_resource_adjust", "preview_header",
+                       resource=escape(preview.resource), amount=escape(pending["amount"]),
+                       affected=preview.applied, skipped=len(pending["reasons"]))]
+    lines.append(_resource_adjustment_details(
+        translate, preview.before, preview.after, preview.resource, preview.deltas,
+        "regular", preview.limits,
+    ))
+    for name, reason in pending["reasons"].items():
+        lines.append(translate("admin_resource_adjust", reason,
+                               country=escape(campaign_text(name, translate))))
+    pages = paginate_html("\n\n".join(lines), limit=3200)
+    page = max(0, min(page, len(pages) - 1))
+    token = pending["token"]
+    rows = []
+    navigation = []
+    for index, label in ((page - 1, "◀"), (page + 1, "▶")):
+        if 0 <= index < len(pages):
+            navigation.append(InlineKeyboardButton(
+                label, callback_data=f"admin:resource_adjust:preview:{token}:{index}"))
+    if navigation:
+        rows.append(navigation)
+    if page == len(pages) - 1 and preview.applied:
+        rows.append([InlineKeyboardButton(
+            translate("admin_resource_adjust", "confirm"),
+            callback_data=f"admin:resource_adjust:confirm:{token}")])
+    rows.append([InlineKeyboardButton(
+        translate("general", "cancel", default="Cancel"),
+        callback_data=f"admin:resource_adjust:cancel:{token}")])
+    text = pages[page] + "\n\n" + translate(
+        "admin_resource_adjust", "preview_footer", page=page + 1, pages=len(pages))
+    markup = InlineKeyboardMarkup(rows)
+    if query is not None:
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+    elif state.get("message_context") and getattr(context, "bot", None) is not None:
+        await context.bot.edit_message_text(
+            text, **state["message_context"], parse_mode=ParseMode.HTML, reply_markup=markup)
+    elif user_message is not None:
+        await user_message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+
+
+async def _handle_resource_preview(query, params, context, config, db):
+    state = _admin_state(context)
+    translate = state["translator"]
+    pending = state.get("resource_preview")
+    manager = database_manager(context)
+    if (not pending or state.get("stage") != "preview" or len(params) < 2 or params[1] != pending["token"]
+            or pending["actor_id"] != query.from_user.id
+            or pending["inputs"] != _resource_adjustment_inputs(state)
+            or pending["calculation"].database is not db
+            or (manager is not None and (manager.active is not db
+                or manager.generation != pending["generation"]))):
+        await query.answer(translate("admin_resource_adjust", "preview_expired"), show_alert=True)
+        return
+    if params[0] == "preview":
+        try:
+            page = int(params[2])
+        except (ValueError, IndexError):
+            return
+        await _render_resource_preview(context, state, translate, page=page, query=query)
+        return
+    preview = pending["calculation"]
+    if params[0] == "confirm" and not preview.applied:
+        await query.answer(translate("admin_resource_adjust", "preview_expired"), show_alert=True)
+        return
+    state.pop("resource_preview", None)
+    if params[0] == "cancel":
+        _clear_admin_state(context)
+        await query.edit_message_text(
+            translate("admin_resource_adjust", "preview_cancelled"),
+            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
+        )
+        return
+    try:
+        changes = AdminResourceService(db).confirm_many(
+            preview, caps=_runtime_resource_caps(context, config, db),
+            config=config, actor_id=query.from_user.id,
+        )
+    except StaleResourcePreview:
+        state["stage"] = "amount"
+        _set_awaiting_input(context, {"flow": "admin", "handler": "resource_adjust", "input_type": "string"})
+        await _display_input_prompt(
+            context, state, translate("admin_resource_adjust", "preview_expired") + "\n\n" + state.get("input_header", ""),
+            query=query,
+        )
+        return
+    except OSError:
+        state["stage"] = "amount"
+        _set_awaiting_input(context, {"flow": "admin", "handler": "resource_adjust", "input_type": "string"})
+        await _display_input_prompt(
+            context, state, translate("admin_resource_adjust", "preview_write_failed") + "\n\n" + state.get("input_header", ""),
+            query=query,
+        )
+        return
+    await _finish_resource_adjustment(
+        context, db, state, translate, changes,
+        translate("admin_resource_adjust", "preview_applied", count=preview.applied),
+        preview.resource, "regular", state["scope"], state["mode"], pending["expression"],
+        actor_from_user(query.from_user, role="admin"), time.time(),
+    )
+
+
 async def _apply_resource_adjustment(
     context, config: BotConfig, db: Database, amount: int | str, user_message=None
 ) -> None:
@@ -4162,48 +4330,36 @@ async def _apply_resource_adjustment(
         if not country:
             return
 
+        details = ResourceAdjustmentDetails()
         try:
             changes = AdminResourceService(db).adjust_single(
                 country=country, resource=resource, delta=delta, pool=pool,
-                set_amount=set_amount, caps=caps if caps_active else None,
+                set_amount=set_amount, caps=caps if caps_active else None, details=details,
+                config=config if user_message is not None else None,
                 actor_id=getattr(getattr(user_message, "from_user", None), "id", None),
             )
+        except PermissionError:
+            _clear_admin_state(context)
+            if user_message is not None:
+                await user_message.reply_text(translate("errors", "not_admin", default="You are not an administrator."))
+            return
         except ResourceBalanceError:
             if user_message is not None:
                 await user_message.reply_text(translate(
                     "admin_resource_adjust", "insufficient_total",
                     default="The country does not have enough units in that pool."))
             return
-        action_key = "action_added" if delta > 0 else "action_removed"
-        action_text = translate(
-            "admin_resource_adjust",
-            action_key,
-            default="added to" if delta > 0 else "removed from",
+        result_text = translate(
+            "admin_resource_adjust", "single_applied",
+            country=escape(campaign_text(country, translate)),
         )
         if set_amount is not None:
-            result_text = translate(
+            result_text += "\n" + translate(
                 "admin_resource_adjust", "result_exempt_set",
-                default="Set cap-exempt {resource} to {amount} for <b>{country}</b>.",
-                resource=escape(format_resource_label(resource, _resource_emojis(context),
-                                                      translator=translate)),
+                resource=escape(format_resource_label(resource, _resource_emojis(context), translator=translate)),
                 amount=set_amount, country=escape(campaign_text(country, translate)),
             )
-        else:
-            display_resource = (
-                translate("admin_resource_adjust", "cap_exempt_label",
-                          default="Cap-exempt {resource}",
-                          resource=format_resource_label(resource, _resource_emojis(context),
-                                                         translator=translate))
-                if pool == "cap_exempt" else resource
-            )
-            result_text = translate(
-                "admin_resource_adjust", "result_single",
-                default="{amount} {resource} {action} <b>{country}</b>.",
-                amount=abs(delta),
-                resource=escape(display_resource),
-                action=action_text,
-                country=escape(campaign_text(country, translate)),
-            )
+
     else:
         skip_disabled = state.get("skip_disabled", True)
         if resource not in BASE_RESOURCES:
@@ -4229,9 +4385,7 @@ async def _apply_resource_adjustment(
             )
             return
 
-        applied = 0
         total_countries = 0
-        eligible_countries = 0
         expression_deltas: Dict[str, int] = {}
         expression_used = expression is not None
         do_update = True
@@ -4274,7 +4428,6 @@ async def _apply_resource_adjustment(
                 disabled = set(country_data.get("disabled_resources", []))
                 if skip_disabled and resource in disabled:
                     continue
-                eligible_countries += 1
                 variables = _resource_expression_variables(
                     country_data, allowed_identifiers, global_values
                 )
@@ -4321,164 +4474,61 @@ async def _apply_resource_adjustment(
                     default="No countries registered to adjust.",
                 )
                 do_update = False
-            elif skip_disabled and eligible_countries == 0:
-                result_text = translate(
-                    "admin_resource_adjust",
-                    "result_global_disabled",
-                    default=(
-                        "No eligible countries to adjust — <b>{resource}</b> is disabled everywhere."
-                    ),
-                    resource=escape(resource),
-                )
-                do_update = False
-            elif not expression_deltas:
-                result_text = translate(
-                    "admin_resource_adjust",
-                    "nothing_to_change",
-                    default="Nothing to change.",
-                )
-                do_update = False
 
         if do_update:
-            condition_used = False
-            allowed_identifiers: Optional[set[str]] = None
-            global_values: Optional[Dict[str, float]] = None
-            if not expression_used and condition_text:
+            # The same snapshot supplies variables, conditions, balances and caps.
+            if not expression_used:
                 snapshot = db.snapshot()
-                allowed_identifiers, global_values = _resource_expression_identifiers(
-                    snapshot
-                )
-                try:
-                    condition_expr = _parse_condition_expression(
-                        condition_text, allowed_identifiers
-                    )
-                except _ConditionParseError:
-                    if user_message is not None:
-                        await user_message.reply_text(
-                            translate(
-                                "admin_resource_adjust",
-                                "condition_invalid",
-                                default=(
-                                    "Couldn't parse that condition. Use comparisons like "
-                                    "<code>factories &gt;= 2</code> combined with <code>and</code>/<code>or</code>."
-                                ),
-                            ),
-                            parse_mode=ParseMode.HTML,
-                        )
-                    default_header = translate(
-                        "admin_resource_adjust",
-                        "prompt_value_default",
-                        default="Enter a value.",
-                    )
-                    await _display_input_prompt(
-                        context,
-                        state,
-                        state.get("input_header", default_header),
-                    )
-                    return
-                condition_used = True
-
-            def eligible(_country_name, country_data):
-                if not condition_expr or expression_used:
-                    return True
-                variables = _resource_expression_variables(
-                    country_data, allowed_identifiers or set(), global_values or {}
-                )
-                return _evaluate_condition_expression(condition_expr, variables)
-
+                total_countries = len(snapshot.get("countries", {}))
+                expression_deltas = {
+                    name: delta for name, record in snapshot.get("countries", {}).items()
+                    if not skip_disabled or resource not in record.get("disabled_resources", [])
+                }
             try:
-                changes, applied, counted = AdminResourceService(db).adjust_many(
-                    resource=resource, delta=delta,
-                    expression_deltas=expression_deltas if expression_used else None,
-                    skip_disabled=skip_disabled, eligible=eligible,
-                    caps=caps if caps_active else None,
-                    actor_id=getattr(getattr(user_message, "from_user", None), "id", None),
-                    count_countries=not expression_used,
+                preview = AdminResourceService(db).preview_many(
+                    snapshot=snapshot, resource=resource, deltas=expression_deltas, caps=caps,
+                    skip_disabled=skip_disabled,
                 )
-                total_countries += counted
             except ResourceBalanceError:
                 if user_message is not None:
                     await user_message.reply_text(translate(
                         "admin_resource_adjust", "insufficient_total",
                         default="A country does not have enough units for this adjustment."))
                 return
+            reasons = {}
+            for name, record in snapshot.get("countries", {}).items():
+                if name not in expression_deltas:
+                    reasons[name] = ("skip_disabled" if skip_disabled and resource in
+                                     record.get("disabled_resources", []) else "skip_condition_zero")
+            manager = database_manager(context)
+            state["resource_preview"] = {
+                "calculation": preview, "token": secrets.token_urlsafe(8),
+                "actor_id": getattr(getattr(user_message, "from_user", None), "id", None),
+                "inputs": _resource_adjustment_inputs(state), "expression": expression,
+                "amount": str(amount), "reasons": reasons,
+                "generation": manager.generation if manager else None,
+            }
+            state["stage"] = "preview"
+            _clear_awaiting_input(context)
+            await _render_resource_preview(context, state, translate, page=0, user_message=user_message)
+            return
 
-            if expression_used and applied == 0:
-                result_text = translate(
-                    "admin_resource_adjust",
-                    "nothing_to_change",
-                    default="Nothing to change.",
-                )
-            elif expression_used:
-                noun_key = "noun_country" if applied == 1 else "noun_countries"
-                noun = translate(
-                    "admin_resource_adjust",
-                    noun_key,
-                    default="country" if applied == 1 else "countries",
-                )
-                result_text = translate(
-                    "admin_resource_adjust",
-                    "result_global_expression_limited" if skip_disabled else "result_global_expression",
-                    default=(
-                        "Expression applied to {count} eligible {noun}."
-                        if skip_disabled
-                        else "Expression applied to {count} {noun}."
-                    ),
-                    count=applied,
-                    noun=noun,
-                )
-            else:
-                action_key = "action_added" if delta > 0 else "action_removed"
-                action_text = translate(
-                    "admin_resource_adjust",
-                    action_key,
-                    default="added to" if delta > 0 else "removed from",
-                )
-                if skip_disabled:
-                    if total_countries == 0:
-                        result_text = translate(
-                            "admin_resource_adjust",
-                            "no_countries",
-                            default="No countries registered to adjust.",
-                        )
-                    elif applied:
-                        noun_key = "noun_country" if applied == 1 else "noun_countries"
-                        noun = translate(
-                            "admin_resource_adjust",
-                            noun_key,
-                            default="country" if applied == 1 else "countries",
-                        )
-                        result_text = translate(
-                            "admin_resource_adjust",
-                            "result_global_limited",
-                            default="{amount} {resource} {action} {count} eligible {noun}.",
-                            amount=abs(delta),
-                            resource=escape(resource),
-                            action=action_text,
-                            count=applied,
-                            noun=noun,
-                        )
-                    else:
-                        result_text = translate(
-                            "admin_resource_adjust",
-                            "nothing_to_change" if condition_used else "result_global_disabled",
-                            default=(
-                                "Nothing to change."
-                                if condition_used
-                                else "No eligible countries to adjust — <b>{resource}</b> is disabled everywhere."
-                            ),
-                            resource=escape(resource),
-                        )
-                else:
-                    result_text = translate(
-                        "admin_resource_adjust",
-                        "result_global",
-                        default="{amount} {resource} {action} all countries.",
-                        amount=abs(delta),
-                        resource=escape(resource),
-                        action=action_text,
-                    )
+    if scope == "single" and changes:
+        requested = {country: set_amount - changes[country][0] if set_amount is not None else delta}
+        result_text += "\n\n" + _resource_adjustment_details(
+            translate, details.before, details.after, resource, requested, pool, details.limits,
+        )
 
+    await _finish_resource_adjustment(
+        context, db, state, translate, changes, result_text, resource, pool, scope, mode,
+        expression, actor, timestamp, user_message,
+    )
+
+
+async def _finish_resource_adjustment(
+    context, db, state, translate, changes, result_text, resource, pool, scope, mode,
+    expression, actor, timestamp, user_message=None,
+):
     message_context = state.get("message_context")
     translate = translate or _admin_translator(context)
     _clear_admin_state(context)
@@ -4565,16 +4615,21 @@ async def _apply_resource_adjustment(
                 timestamp=timestamp,
                 logger=game_logger,
             )
-    if message_context:
-        await context.bot.edit_message_text(
-            result_text,
-            chat_id=message_context["chat_id"],
-            message_id=message_context["message_id"],
-            parse_mode=ParseMode.HTML,
-            reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
-        )
-    elif user_message is not None:
-        await user_message.reply_text(result_text, parse_mode=ParseMode.HTML)
+    pages = paginate_html(result_text)
+    panel = admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"]))
+    for index, page in enumerate(pages):
+        markup = panel if index == len(pages) - 1 else None
+        if message_context and index == 0:
+            await context.bot.edit_message_text(
+                page, **message_context, parse_mode=ParseMode.HTML, reply_markup=markup,
+            )
+        elif message_context:
+            await context.bot.send_message(
+                chat_id=message_context["chat_id"], text=page,
+                parse_mode=ParseMode.HTML, reply_markup=markup,
+            )
+        elif user_message is not None:
+            await user_message.reply_text(page, parse_mode=ParseMode.HTML, reply_markup=markup)
 
 
 async def _apply_extra_resources(

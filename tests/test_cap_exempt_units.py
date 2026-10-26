@@ -202,7 +202,7 @@ def test_admin_ordinary_and_explicit_pool_adjustments(tmp_path):
     db.register_player(11)
     db.add_player_country(11, "A")
     db.add_player_country(11, "B")
-    config = BotConfig(bot_token="token", enable_i18n=True)
+    config = BotConfig(bot_token="token", admins=[99], enable_i18n=True)
     translator = I18nManager(config).get_translator("en")
     message = SimpleNamespace(reply_text=AsyncMock(), from_user=SimpleNamespace(id=99))
 

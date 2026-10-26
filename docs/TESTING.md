@@ -1717,5 +1717,64 @@ The sole full-suite failure is the independently reproduced unchanged callback
 inventory above; no new failures remain. The Spirit service/domain, database,
 schema, persistence, runtime manager and composition are byte-identical to starting
 HEAD. No gameplay, effects, calculation, schema or transaction changes occurred.
-Live Telegram appearance remains unverified. Stop after G13 for independent
-review; do not begin G14.
+Live Telegram appearance remains unverified. G13 ended at its independent review
+gate; separately authorized G14 is recorded below.
+
+## Resource adjustment guidance and preview (G14)
+
+`tests/test_resource_adjustment_preview.py` adds 92 Core cases using temporary JSON, `remote_mirror=None`,
+real Admin/text routing, fake Telegram and the runtime database manager. EN/UK
+coverage includes integer/formula/condition examples and existing integral-result
+tolerance, delta and exempt exact set, regular/exempt balances, caps/floors,
+collateral base/extra-resource cap reductions, negative extras and disabled resources. Single changes
+remain immediate; bulk previews create no writes, facts, rewards, receipts or
+notifications. Multi-page reviews retain every country, stay within Telegram
+limits and offer Confirm only on the final page. All-skipped previews cannot commit.
+
+Confirmation covers actor/input/token/database binding, changed balances, globals,
+move, country roster, disabled resources, extra resources, caps, modifiers and
+Admin authority, cancellation, failed-write rollback and fresh-input retry, reload,
+single-use and concurrent submissions. Normal/Testing/Showcase tests cover bulk
+commit, cancellation/failure, immediate exempt sets, independent Normal bytes and
+all six mode transitions. Trigger tests distinguish direct adjustment results from
+downstream rewards and ensure preview never consumes an occurrence or counter.
+Existing resource notification and cap-order assertions now explicitly confirm
+bulk previews before checking the unchanged outcomes. The i18n inventory names the
+new finite Help/skip keys; no valid accounting assertion is weakened.
+
+```bash
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_resource_adjustment_preview.py tests/test_admin_resource_adjust.py tests/test_cap_exempt_units.py tests/test_cap_exempt_queries.py tests/test_resource_cap_safety.py tests/test_effective_resource_limits.py tests/test_admin_help.py tests/test_admin_authorization_boundaries.py tests/test_admin_selector_identity.py tests/test_trigger_counters.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_i18n.py tests/test_i18n_contract.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+git diff --cached --check
+```
+
+Executed acceptance (2026-10-26):
+
+| Gate | Result |
+| --- | --- |
+| Focused adjustment/pool/cap/Help/authorization/Trigger/mode/i18n checks (14 modules) | **461 passed**, 11.36 s |
+| Full Core | **2,912 passed**, 88.54 s |
+| Full hermetic suite | **5,251 passed / 1 known inventory failure**, 170.22 s |
+| Test-mode classification | **PASS**: 2,912 Core + 2,340 Edge = 5,252; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 537 internal links/anchors, 201 source references |
+| Adjustment parser compatibility | All eight expression/condition helpers retain their starting ASTs |
+| Compilation and working/staged whitespace checks | **PASS** |
+
+The known `tests/test_phase6_architecture.py::test_callback_data_expression_inventory`
+failure independently reproduces in an isolated tracked-code archive of starting
+HEAD `6ca49b975c2ee22315b956890f188c84e5ba56df`: **398 actual / 385 expected**,
+SHA256 `626744507e2f21835c48e160ffe81b60b4a146aa7b441859924f046d90b596f4`.
+G14 has **402** callback expressions, SHA256
+`f8517f961da5bae3089ffd858db2a02bb9eb957a029b07d72e4bdd68c73b6514`.
+The four added expressions are preview pagination, Confirm, Cancel and contextual
+input Help. The stale inventory assertion/fixture remains unchanged and is reported
+separately from behavioral acceptance.
+
+No live database/Telegram access, issue #223 edit, production activation, deployment
+or merge. Live Telegram appearance remains unverified. Full-snapshot staleness is
+intentionally conservative: unrelated saved changes also require a fresh preview.
+Stop after G14 for independent review; do not begin G15a.

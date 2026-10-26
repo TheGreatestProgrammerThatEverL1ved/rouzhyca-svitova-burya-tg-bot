@@ -164,7 +164,7 @@ These 13 items are carried forward, not silently deleted. Codex must revalidate 
 | UX-03 | P2 | Guided `all/any/not` conditions, typed effects and option-field editing, keeping advanced grammar | row 3 |
 | UX-04 | P2 | Human-friendly non-Decision Trigger source, counter, country, Spirit selectors and previews | row 4 |
 | UX-05 | P2 | Friendly target-slot roles, cardinality and bound-effect previews | row 5 |
-| UX-06 | P2 | Resource adjustment formula Help with exact/delta/exempt requested→applied previews | row 6 |
+| UX-06 — implemented G14 | P2 | Contextual grammar Help, immediate single-country requested/applied results and state-bound bulk preview/Confirm/Cancel; see [validation](TESTING.md#resource-adjustment-guidance-and-preview-g14) | completed; independent review |
 | UX-07 | P2 | Effective caps and bound origins implemented in G7 / PG-03; composed modifier sources/haircuts/inactive reasons remain open | row 7; remaining modifier explanation belongs to G15b |
 | UX-08 | P2 | Scheduled/conditional timing and eligibility previews with retained drafts across Help | row 8 |
 | UX-09 — implemented G13 | P2 | Saved activation/revision and unsaved field labels, immediate controls and retained draft metadata; see [validation](TESTING.md#national-spirit-saved-and-draft-state-g13) | completed; independent review |

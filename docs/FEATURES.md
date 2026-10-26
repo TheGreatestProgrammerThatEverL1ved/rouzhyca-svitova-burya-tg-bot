@@ -88,6 +88,21 @@ actual applied deltas/pools/cap adjustments through the existing shared worker,
 CAS and runtime permits. No source names, choices or hidden conditions are inferred.
 Stop after G11-Rb for independent review; G11b remains separate.
 
+G14 adds contextual EN/UK Help for Admin adjustment integers, bulk arithmetic and
+conditions, and single-country cap-exempt exact sets (`=N`). Single-country changes
+apply immediately and report requested → applied deltas, pool balances and bounds.
+Bulk changes first show a paginated, read-only preview of every affected/skipped
+country, requested/applied deltas, regular/exempt totals and cap/floor reconciliation
+(including reductions to other resources). Confirm appears on the final page;
+Cancel discards the review. A confirmation is single-use, tied to its actor, inputs,
+database and runtime generation. Any saved-state or effective-cap change requires
+a fresh preview; Admin authority is checked again within the transaction. Previews
+are session-only and do not create facts, rewards, receipts or writes. Existing
+Trigger effects run separately on confirmation; displayed deltas describe the direct
+adjustment and cap reconciliation. Existing notifications remain post-commit.
+See [G14 validation](TESTING.md#resource-adjustment-guidance-and-preview-g14).
+Stop after G14 for independent review; G15a remains separately authorized work.
+
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes
 inherited/overridden fixed bounds, inherited ratios, calculated ceilings,

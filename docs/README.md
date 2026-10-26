@@ -58,6 +58,7 @@ Live data initialization and any further Goal D work remain separately authorize
 | Trades, signatures and restart expiry | [trade service](../bot/application/trades.py), [trade workflow](../bot/telegram/trades.py) | `tests/test_trade_startup.py`, `tests/test_showcase_trades.py` |
 | Admin selectors and cap edits | [admin_common.py](../bot/telegram/admin_common.py), [cap service](../bot/application/resource_caps.py) | `tests/test_admin_selector_identity.py`, `tests/test_resource_cap_safety.py` |
 | Country Pending Player Choices | [resolutions.py](../bot/telegram/resolutions.py), [resolution_context.py](../bot/telegram/resolution_context.py), [country context](../bot/telegram/player_country_context.py) | [G12 validation](TESTING.md#country-return-context-for-pending-choices-g12); `tests/test_pending_country_context.py` |
+| Admin resource adjustments | [Admin workflow](../bot/telegram/admin_countries.py), [resource service](../bot/application/admin_resources.py) | [G14 validation](TESTING.md#resource-adjustment-guidance-and-preview-g14); `tests/test_resource_adjustment_preview.py` |
 | Admin Spirit saved/draft state | [admin_spirits.py](../bot/telegram/admin_spirits.py), [Spirit service](../bot/application/spirits.py) | [G13 validation](TESTING.md#national-spirit-saved-and-draft-state-g13); `tests/test_spirit_editor_state.py`, `tests/test_admin_spirits.py` |
 | Player World Overview and My Wars | [world_overview.py](../bot/telegram/world_overview.py), [country.py](../bot/telegram/country.py) | [G11b validation](TESTING.md#player-world-overview-g11b); `tests/test_world_overview.py`, `tests/test_player_wars_ui.py` |
 | Country-source review and campaign import schema | [RECONCILIATION](Games/Third-Svitova-Burya-1910/RECONCILIATION.md), [bootstrap](../bot/campaign_bootstrap.py) | `tests/test_artifact_schema.py`, `tests/test_campaign_bootstrap.py`; source/correction review remains separate |
@@ -91,7 +92,9 @@ the same shared worker, CAS and runtime fences. G11b adds the read-only
 G12 adds [country return context for Pending Choices](FEATURES.md) with session-only
 navigation and unchanged response rules/recipients. G13 adds explicit saved/draft
 Spirit editor labels and immediate activation guidance while retaining draft fields
-and existing transactions. Stop after G13 for independent review; do not begin G14.
+and existing transactions. Separately authorized G14 adds contextual adjustment Help,
+immediate requested→applied single-country results and state-bound bulk confirmation.
+Stop after G14 for independent review; do not begin G15a.
 There is no startup activation, production cutover or deployment. See
 [WT regression validation](TESTING.md#private-wt-worker-g10b2) and
 [production delivery validation](TESTING.md#private-production-delivery-g11-pb) and

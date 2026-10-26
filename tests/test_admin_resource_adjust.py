@@ -75,7 +75,7 @@ def _seed_country(db, config, name="Testland", extra_resources=None):
 
 def test_give_resources_flow_prompts_for_amount(tmp_path):
     config = _config()
-    db = main.Database(path=tmp_path / "db.json")
+    db = main.Database(path=tmp_path / "db.json", remote_mirror=None)
     _seed_country(db, config)
 
     context = _context(config)
@@ -180,7 +180,7 @@ def test_give_resources_flow_prompts_for_amount(tmp_path):
 
 def test_admin_check_country_lists_players(tmp_path):
     config = _config()
-    db = main.Database(path=tmp_path / "db.json")
+    db = main.Database(path=tmp_path / "db.json", remote_mirror=None)
     country_name = "Rosterland"
     _seed_country(db, config, name=country_name)
     db.assign_player(1001, country_name, name="Alpha & Beta")
@@ -232,7 +232,7 @@ def test_admin_check_country_lists_players(tmp_path):
 
 def test_give_all_flow_prompts_for_amount(tmp_path):
     config = _config()
-    db = main.Database(path=tmp_path / "db.json")
+    db = main.Database(path=tmp_path / "db.json", remote_mirror=None)
     _seed_country(db, config)
 
     context = _context(config)
@@ -306,7 +306,7 @@ def test_give_all_flow_prompts_for_amount(tmp_path):
 
 def test_apply_resource_adjustment_notifies_single_country(tmp_path):
     config = _config()
-    db = main.Database(path=tmp_path / "db.json")
+    db = main.Database(path=tmp_path / "db.json", remote_mirror=None)
     country_name = "Testland"
     _seed_country(db, config, name=country_name)
     player_id = 777
@@ -365,7 +365,7 @@ def test_apply_resource_adjustment_notifies_single_country(tmp_path):
 def test_admin_resource_adjust_caps_keep_extras_separate(tmp_path):
     config = _config()
     config.resource_caps = {"money": config_module.ResourceCapConfig(max=100)}
-    db = main.Database(path=tmp_path / "db.json")
+    db = main.Database(path=tmp_path / "db.json", remote_mirror=None)
     _seed_country(db, config, extra_resources={"gems": 2})
 
     context = _context(config)
@@ -392,7 +392,7 @@ def test_admin_resource_adjust_caps_keep_extras_separate(tmp_path):
 
 def test_extra_resource_editor_uses_source_aware_application_write(tmp_path):
     config = _config()
-    db = main.Database(path=tmp_path / "db.json")
+    db = main.Database(path=tmp_path / "db.json", remote_mirror=None)
     _seed_country(db, config, extra_resources={"gems": 2})
     context = _context(config)
     admin_common._admin_state(context)["country"] = "Testland"
@@ -412,7 +412,7 @@ def test_extra_resource_editor_uses_source_aware_application_write(tmp_path):
 
 def test_apply_resource_adjustment_notifies_global_players(tmp_path):
     config = _config()
-    db = main.Database(path=tmp_path / "db.json")
+    db = main.Database(path=tmp_path / "db.json", remote_mirror=None)
     first_country = "Testland"
     second_country = "Allied"
     _seed_country(db, config, name=first_country)
@@ -441,7 +441,13 @@ def test_apply_resource_adjustment_notifies_global_players(tmp_path):
         }
     )
 
-    asyncio.run(admin_countries._apply_resource_adjustment(context, config, db, 2))
+    message = SimpleNamespace(from_user=SimpleNamespace(id=ADMIN_ID), reply_text=AsyncMock())
+    before = db.snapshot()
+    asyncio.run(admin_countries._apply_resource_adjustment(context, config, db, 2, message))
+    assert db.snapshot() == before
+    assert context.bot.send_message.await_count == 0
+    token = state["resource_preview"]["token"]
+    asyncio.run(main.handle_admin_actions(_query(), f"resource_adjust:confirm:{token}", context, config, db))
 
     send_calls = context.bot.send_message.await_args_list
     assert len(send_calls) == 2
@@ -477,7 +483,7 @@ def test_global_adjustment_uses_one_post_adjustment_cap_snapshot(tmp_path):
                 per_resource={"steel": 1.0}
             )
         }
-        db = main.Database(path=tmp_path / str(index) / "db.json")
+        db = main.Database(path=tmp_path / str(index) / "db.json", remote_mirror=None)
         for country in order:
             _seed_country(db, config, name=country)
         db.commit(
@@ -531,9 +537,13 @@ def test_global_adjustment_uses_one_post_adjustment_cap_snapshot(tmp_path):
         save = Mock(wraps=db._store.save)
         db._store.save = save
 
-        asyncio.run(
-            admin_countries._apply_resource_adjustment(context, config, db, 5)
-        )
+        message = SimpleNamespace(from_user=SimpleNamespace(id=ADMIN_ID), reply_text=AsyncMock())
+        before = db.snapshot()
+        asyncio.run(admin_countries._apply_resource_adjustment(context, config, db, 5, message))
+        assert db.snapshot() == before
+        assert save.call_count == 0
+        token = state["resource_preview"]["token"]
+        asyncio.run(main.handle_admin_actions(_query(), f"resource_adjust:confirm:{token}", context, config, db))
 
         snapshot = db.snapshot()
         events = [

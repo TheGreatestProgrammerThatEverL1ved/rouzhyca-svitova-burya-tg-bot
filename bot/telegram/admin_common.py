@@ -295,6 +295,11 @@ async def _display_input_prompt(
         header=header,
     )
     markup = _build_text_input_markup(back_callback, cancel_callback, translate)
+    if state.get("input_help_callback"):
+        rows = list(markup.inline_keyboard) if markup else []
+        rows.append([InlineKeyboardButton(
+            translate("general", "help", default="Help"), callback_data=state["input_help_callback"])])
+        markup = InlineKeyboardMarkup(rows)
     message_context = state.get("message_context")
     if query is not None:
         _store_message_context(state, query)

@@ -240,7 +240,17 @@ increment is applied before configured multipliers with the shared rounding.
 Simple numeric/global/foreign-resource/war predicates coexist with structured
 all/any/not trees, Decision history, completed trades, Spirit state and war age.
 Resource-adjustment arithmetic has a separate parser; it is not arbitrary
-arithmetic in Decision conditions.
+arithmetic in Decision conditions. G14 bulk previews run the existing two-pass
+Admin resource calculation on a detached snapshot, without facts or persistence.
+Confirmation checks database identity, a conservative full-snapshot comparison,
+effective caps and live Admin authority inside `Database.commit`, then uses the
+same calculation and checks it against the reviewed country balances. Telegram
+also binds the session token to the actor, inputs and runtime generation. Single
+adjustments capture their direct before/after balances and limit assessment within
+the mutation, before downstream Trigger rewards. The service preserves gameplay
+facts versus explicit recovery cutovers; preview is neither gameplay nor recovery.
+No preview or new receipt is persisted, and the existing runtime switch lock and
+session invalidation continue to fence Normal/Testing/Showcase.
 
 The shared effect engine handles ordinary add/set, foreign or runtime-bound
 country/resource references, exempt add/set, global deltas, Spirit activation and

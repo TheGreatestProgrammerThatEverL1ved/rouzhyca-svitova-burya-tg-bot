@@ -23,7 +23,8 @@ through the same worker/CAS/runtime path with generic EN/UK presentation.
 on `post-2026-1910-refinement`; [validation](TESTING.md#player-world-overview-g11b).
 G12 country return context is separately authorized and implemented below.
 G13 Spirit saved/draft state is separately authorized and implemented below.
-Stop after G13 for independent review; do not begin G14.
+G14 adjustment guidance/preview is separately authorized and implemented below.
+Stop after G14 for independent review; do not begin G15a.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -154,7 +155,7 @@ game does not prevent generic usability work.
 | **UX-03 / P2 — partial** | Structured parser/renderer exists (`bot/telegram/admin_primitives.py:18`, `:169`); general all/any/not editor is missing. Optional Decision-field editor already exists (`bot/telegram/admin_decision_editor.py:24`; `tests/test_control_decision_edit_menu.py:62`, `:90`). Bound-effect pickers exist (`bot/telegram/admin_decision_bound_effects.py:36`); branch option editing/conditions already exist (`bot/telegram/admin_decision_branches.py:50`). | G16a guided predicates, then G16b remaining typed-effect/option-field editing. Preserve advanced parsers; do not redo the optional-field overview. |
 | **UX-04 / P2 — partial** | Decision-source/Spirit selectors and readable counter diagnostics exist. Non-Decision sources still render JSON and accept JSON (`bot/telegram/admin_triggers.py:375`, `:611`); counters already show progress/cutover (`:239`). `tests/test_admin_triggers.py:644`, `:677`, `:706`, `:736` cover transitions/opening/counter previews. | G17: source-kind-specific selectors and timing/pool/cause fields; retain diagnostics and source snapshots, avoid resetting receipts/counter cutovers. Reuse G16 predicates where applicable. |
 | **UX-05 / P2 — partial** | Target min/max/self buttons and bound target/resource/operation pickers exist (`bot/telegram/admin_decision_slots.py:29`, `:42`; `bot/telegram/admin_decision_bound_effects.py:52`). Summaries still expose `t1`-style bindings. `tests/test_admin_triggers.py:508`, `tests/test_decision_target_slots.py` cover authoring/runtime identity. | G17b: readable roles/examples and bound-effect previews; stable binding keys must survive. If persisted role labels are proposed, separately specify backward-compatible optional metadata. |
-| **UX-06 / P2 — partial** | Distinct adjustment parser exists (`bot/telegram/admin_countries.py:3728`, `:3781`, `:3833`); exempt pool exact-set prompt and pool counts exist (`:1855`), plus pool Help. Mutations apply from text (`:3998`) without a general requested→applied precommit preview. `tests/test_admin_resource_adjust.py:307`, `:365`, `tests/test_cap_exempt_units.py` protect notification/pool semantics. | G14: local identifiers/operators/rounding Help and truthful delta/set/exempt/recovery previews. Preserve the adjustment grammar separately from Decision conditions; protect against a stale preview changing the action. |
+| **UX-06 / P2 — implemented (G14)** | Distinct adjustment parsers and EN/UK contextual Help retain integer tolerance, delta direction, bulk conditions and exempt exact sets. Single-country results show actual requested/applied changes; bulk previews include affected/skipped countries, pools, bounds and collateral reconciliation. `tests/test_resource_adjustment_preview.py` covers binding, failures and isolation. | G14 validation is recorded in TESTING. Bulk requires explicit token-bound Confirm/Cancel; single-country changes remain immediate (approved Q13 Option B). Stop for independent review; do not begin G15a. |
 | **UX-07 / P2 — partial; caps implemented G7** | G7 / PG-03 explains effective caps, origins and regular headroom from current state with shared enforcement arithmetic. Effective modifier products remain visible, as before. | G15b still owns modifier contributor/product/inactive-reason explanation without private foreign predicate values. Current cap headroom remains separate from G8’s purchase assessment after payment. |
 | **UX-08 / P2 — partial** | Scheduled preview prints start/end/interval and conditions (`bot/telegram/admin_campaign_effects.py:71`, `:691`); modifier preview exists (`bot/telegram/admin_campaign_modifiers.py:560`). Inline schedule examples already parse (`tests/test_admin_campaign_effects.py:410`); Help/state routes already tested (`tests/test_admin_help.py:189`). | G15a: enumerate inclusive example moves, current matched targets/results and preserve the named field/draft through Help. Preview is read-only; it cannot emit facts or rewards. |
 | **UX-09 / P2 — implemented in G13** | The Spirit editor labels current saved activation/revision, differing unsaved fields, Save contents and immediate activation. State changes retain draft fields; stale editors retain their revision. | [G13 validation](TESTING.md#national-spirit-saved-and-draft-state-g13); existing service transactions and gameplay are unchanged. |
@@ -724,18 +725,31 @@ unchanged. [Acceptance](TESTING.md#national-spirit-saved-and-draft-state-g13)
 covers EN/UK, saved/draft independence, Save, navigation, lost Admin, stale revisions,
 atomic write failure/retry, reload and all database modes. No live data/Telegram
 access, issue #223 edits, production activation, deployment or merge. Stop after
-G13 for independent review; G14 is not authorized.
+G13 for independent review. That gate did not authorize G14; its separate scope is below.
 
-### G14 — Adjustment guidance and preview (P2, code)
+### G14 — Adjustment guidance and preview (P2, implemented)
 
-`/goal`: Add formula-local Help and requested→applied preview for delta/exact set,
-regular/exempt pools and caps/recovery. Any confirm step binds reviewed inputs
-to current state and requires refresh if its calculation changed.
+Separately authorized on `post-2026-1910-refinement` from
+`6ca49b975c2ee22315b956890f188c84e5ba56df`. **Q13 Option B:** only global/bulk
+adjustments require confirmation; single-country adjustments remain immediate.
+Contextual EN/UK Help uses each actual parser's grammar, including integer-result
+tolerance, conditions and cap-exempt exact sets. Single results show requested →
+applied deltas, pools and bounds. Bulk previews show all affected/skipped countries,
+requested/applied deltas and collateral cap reconciliation, with paginated review
+and explicit Confirm/Cancel. The service reuses the existing calculation on a
+copy, then fences confirmation against its database, full saved snapshot, current
+caps and live Admin authority. The UI also binds inputs, actor and runtime
+generation; only the final page offers Confirm. Preview and cancellation do not
+write or create facts/rewards. Failed writes and stale state require fresh input;
+double confirmation cannot apply twice. Direct deltas remain separate from
+existing downstream Trigger rewards and post-commit notifications.
 
-Acceptance: actual parser examples/operators/rounding, single/bulk/disabled/extra
-resources, cap haircut, no rewards from recovery, stale authority/balance and
-atomic failure. Run adjustment/cap-exempt/Help/permission tests and Core. Risk:
-merging distinct grammars or previewing a draft then executing a different amount.
+[Acceptance](TESTING.md#resource-adjustment-guidance-and-preview-g14) covers grammar,
+rounding, delta/exact-set, regular/exempt pools, single/bulk, caps/floors and collateral
+reductions, disabled/extra resources, stale state/authority, atomic failures,
+cancellation, reload, concurrency and Normal/Testing/Showcase isolation.
+No live data/Telegram access, issue #223 edits, production activation, deployment
+or merge. **Stop after G14 for independent review; do not begin G15a.**
 
 ### G15a / G15b — Schedule and modifier explanation (P2, separate code goals)
 

@@ -56,6 +56,12 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/telegram/admin_help.py", "admin_help_text", "admin_help"): {
+        "resource_adjust_single", "resource_adjust_exempt", "resource_adjust_bulk",
+    },
+    ("bot/telegram/admin_countries.py", "_render_resource_preview", "admin_resource_adjust"): {
+        "skip_disabled", "skip_condition_zero",
+    },
     ("bot/telegram/world_overview.py", "text", "world_overview"): {
         "heading", "tension", "war_on", "war_off", "independent", "pricing",
         "pricing_explanation", "thresholds", "preview", "empty", "threshold",
@@ -215,11 +221,6 @@ DYNAMIC_KEYS_BY_SLOT = {
         "_admin_resource_adjust",
         "admin_resource_adjust",
     ): {"verb_give", "verb_take"},
-    (
-        "bot/telegram/admin_countries.py",
-        "_apply_resource_adjustment",
-        "admin_resource_adjust",
-    ): {"action_added", "action_removed", "noun_countries", "noun_country"},
     (
         "bot/telegram/admin_deals.py",
         "_show_deal_list",

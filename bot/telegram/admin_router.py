@@ -39,6 +39,8 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
     user_id = query.from_user.id
     translate = _get_translator(context, user_id)
     if not (is_admin(user_id, config, db) or is_sysadmin(user_id, config, db)):
+        if action.startswith("resource_adjust:"):
+            _clear_admin_state(context)
         await query.edit_message_text(
             translate("admin_panel", "not_admin", default="You are not an administrator.")
         )
@@ -210,8 +212,12 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
             )
             return
         if len(parts) > 1 and parts[1] == "help":
-            await render_admin_help(query, translate, "resource_pools",
-                                    back_callback="admin:resource_adjust:resource:page:0")
+            topic = ("resource_adjust_bulk" if scope != "single" else
+                     "resource_adjust_exempt" if state.get("pool") == "cap_exempt" else
+                     "resource_adjust_single" if state.get("stage") == "amount" else "resource_pools")
+            await render_admin_help(query, translate, topic,
+                                    back_callback=("admin:resource_adjust:amount" if state.get("stage") == "amount"
+                                                   else "admin:resource_adjust:resource:page:0"))
             return
         await _admin_resource_adjust(query, parts[1:], context, config, db, mode=mode, scope=scope)
         return
