@@ -22,7 +22,7 @@ from bot.telegram.admin_decisions import (
     _apply_control_decision_description,
     _apply_control_decision_name,
 )
-from bot.telegram.admin_help import admin_help_text
+from bot.telegram.admin_help import admin_help_text, topic_text
 from bot.telegram.admin_router import handle_admin_actions
 
 
@@ -91,6 +91,13 @@ def _callbacks(mock: AsyncMock) -> list[str]:
     ]
 
 
+def _help_destinations(mock, context):
+    state = context.user_data["admin_state"]
+    tokens = state["keyboard_tokens"]["help_topics"]["values"]
+    return [state["help_session"]["back"] for callback in _callbacks(mock)
+            if tokens.get(callback.rsplit(":", 1)[-1]) == "back"]
+
+
 def test_localized_help_examples_match_the_real_condition_engine() -> None:
     manager = I18nManager(_config())
     english = manager.get_translator("en")
@@ -114,26 +121,26 @@ def test_localized_help_examples_match_the_real_condition_engine() -> None:
     assert "Контрольні рішення" in admin_help_text(
         ukrainian, "control_decisions"
     )
-    decision_help = admin_help_text(english, "control_decisions")
+    decision_help = topic_text(english, "decision_changes")
     for change_example in ("money:100", "oil:-5", "global.tension:2"):
         assert change_example in decision_help
     assert "button editor" in decision_help
     assert "cross-country changes" in decision_help
 
-    effect_help = admin_help_text(english, "campaign_effects")
+    effect_help = topic_text(english, "campaign") + topic_text(english, "schedule_start") + topic_text(english, "conditions")
     assert "2, 5, 8" in effect_help
     assert "once per eligible move" in effect_help
-    assert "one, selected, or all" in effect_help
+    assert "one, selected or all" in effect_help
 
     modifier_help = admin_help_text(english, "campaign_modifiers")
     assert "multiply together" in modifier_help
     assert "not written into Base country modifiers" in modifier_help
     assert "income_multiplier" not in modifier_help
 
-    cap_help = admin_help_text(english, "resource_caps")
+    cap_help = topic_text(english, "ratios")
     assert "tightest limit wins" in cap_help
     assert "lower effective maximum wins" in cap_help
-    assert "steel = <code>20</code>" in cap_help
+    assert "steel 20" in cap_help
 
     condition_help = unescape(effect_help)
     examples = (
@@ -215,7 +222,7 @@ async def test_contextual_help_is_reachable_and_preserves_feature_state(
     )
     assert context.user_data["admin_state"]["draft"] == effect_draft
     assert "awaiting_input" not in context.user_data
-    assert _callbacks(query.edit_message_text) == [
+    assert _help_destinations(query.edit_message_text, context) == [
         "admin:campaign_effects:scope"
     ]
     await handle_admin_actions(
@@ -241,7 +248,7 @@ async def test_contextual_help_is_reachable_and_preserves_feature_state(
         query, "campaign_modifiers:help:target_mode", context, config, db
     )
     assert context.user_data["admin_state"]["draft"] == modifier_draft
-    assert _callbacks(query.edit_message_text) == [
+    assert _help_destinations(query.edit_message_text, context) == [
         "admin:campaign_modifiers:target_mode"
     ]
     await handle_admin_actions(
@@ -269,7 +276,7 @@ async def test_contextual_help_is_reachable_and_preserves_feature_state(
         query, "resource_caps:help:detail", context, config, db
     )
     assert context.user_data["admin_state"]["resource"] == selected_resource
-    assert _callbacks(query.edit_message_text) == ["admin:resource_caps:detail"]
+    assert _help_destinations(query.edit_message_text, context) == ["admin:resource_caps:detail"]
     await handle_admin_actions(
         query, "resource_caps:detail", context, config, db
     )
@@ -307,7 +314,7 @@ async def test_contextual_help_is_reachable_and_preserves_feature_state(
         context.user_data["admin_state"]["pending_decision"]
         == decision_draft
     )
-    assert _callbacks(query.edit_message_text) == [
+    assert _help_destinations(query.edit_message_text, context) == [
         "admin:control_decisions:changes:editor"
     ]
     await handle_admin_actions(
@@ -395,13 +402,13 @@ async def test_every_contextual_help_callback_is_routed(tmp_path) -> None:
     )
     for action, expected_back in list_routes:
         await handle_admin_actions(query, action, context, config, db)
-        assert _callbacks(query.edit_message_text) == [expected_back]
+        assert _help_destinations(query.edit_message_text, context) == [expected_back]
 
     context.user_data["admin_state"] = {"selected_effect_id": effect["id"]}
     await handle_admin_actions(
         query, "campaign_effects:help:detail", context, config, db
     )
-    assert _callbacks(query.edit_message_text) == [
+    assert _help_destinations(query.edit_message_text, context) == [
         "admin:campaign_effects:detail"
     ]
 
@@ -411,7 +418,7 @@ async def test_every_contextual_help_callback_is_routed(tmp_path) -> None:
     await handle_admin_actions(
         query, "campaign_modifiers:help:detail", context, config, db
     )
-    assert _callbacks(query.edit_message_text) == [
+    assert _help_destinations(query.edit_message_text, context) == [
         "admin:campaign_modifiers:detail"
     ]
 
@@ -422,6 +429,6 @@ async def test_every_contextual_help_callback_is_routed(tmp_path) -> None:
     await handle_admin_actions(
         query, "control_decisions:help:list", context, config, db
     )
-    assert _callbacks(query.edit_message_text) == [
+    assert _help_destinations(query.edit_message_text, context) == [
         "admin:control_decisions:list"
     ]

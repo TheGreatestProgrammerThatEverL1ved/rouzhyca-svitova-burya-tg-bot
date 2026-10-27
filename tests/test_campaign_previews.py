@@ -234,10 +234,16 @@ async def test_help_back_and_cancel_preserve_each_named_field_and_unsaved_draft(
         assert f"admin:{prefix}:help:{field}" in callbacks(query)
         expected_input = deepcopy(context.user_data.get("awaiting_input"))
         await handle_admin_actions(query, f"{prefix}:help:{field}", context, config, db)
-        assert "awaiting_input" not in context.user_data
-        routes = callbacks(query)
-        assert routes and all(value.startswith(f"admin:{prefix}:{field}") for value in routes)
-        for value in routes:
+        assert context.user_data.get("awaiting_input") == expected_input
+        tokens = context.user_data["admin_state"]["keyboard_tokens"]["help_topics"]["values"]
+        routes = [value for value in callbacks(query) if tokens.get(value.rsplit(":", 1)[-1]) == "back"]
+        assert routes
+        assert context.user_data["admin_state"]["help_session"]["back"] == (f"admin:{prefix}:preview:page:0" if field == "preview" else f"admin:{prefix}:{field}")
+        for index in range(len(routes)):
+            if index:
+                await handle_admin_actions(query, f"{prefix}:help:{field}", context, config, db)
+            tokens = context.user_data["admin_state"]["keyboard_tokens"]["help_topics"]["values"]
+            value = [value for value in callbacks(query) if tokens.get(value.rsplit(":", 1)[-1]) == "back"][index]
             await handle_admin_actions(query, value.removeprefix("admin:"), context, config, db)
             assert context.user_data.get("awaiting_input") == expected_input
             assert context.user_data["admin_state"]["draft"] == raw
@@ -274,8 +280,12 @@ async def test_long_previews_have_bounded_balanced_pages_and_help_returns_to_pag
         action = next_action.removeprefix("admin:")
     assert len(texts) > 2 and "Country 79" in unescape("".join(texts))
     await handle_admin_actions(query, f"{prefix}:help:preview", context, config, db)
-    assert callbacks(query) == [f"admin:{prefix}:preview:page:{page}"] * 2
-    await handle_admin_actions(query, callbacks(query)[0].removeprefix("admin:"), context, config, db)
+    state = context.user_data["admin_state"]
+    assert state["help_session"]["back"] == f"admin:{prefix}:preview:page:{page}"
+    tokens = state["keyboard_tokens"]["help_topics"]["values"]
+    returns = [value for value in callbacks(query) if tokens.get(value.rsplit(":", 1)[-1]) == "back"]
+    assert len(returns) == 2
+    await handle_admin_actions(query, returns[0].removeprefix("admin:"), context, config, db)
     assert context.user_data["admin_state"]["preview_page"] == page
     await handle_admin_actions(query, f"{prefix}:list", context, config, db)
     assert "draft" not in context.user_data["admin_state"]

@@ -1101,6 +1101,7 @@ async def _admin_resource_caps(
                 if destination == "detail"
                 else "admin:resource_caps"
             ),
+            context=context,
         )
         return
 

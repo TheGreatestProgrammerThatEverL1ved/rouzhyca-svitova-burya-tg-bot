@@ -20,7 +20,7 @@ from bot.telegram.admin_countries import (
     _evaluate_resource_expression, _parse_condition_expression, _evaluate_condition_expression,
     _resource_expression_identifiers, _resource_expression_variables,
 )
-from bot.telegram.admin_help import admin_help_text
+from bot.telegram.admin_help import admin_help_text, help_topics, topic_text
 from bot.telegram.admin_router import handle_admin_actions
 from bot.telegram.text_router import handle_text_message
 
@@ -304,7 +304,8 @@ async def test_context_help_back_preserves_selection_and_input_grammar(tmp_path,
     translate = state["translator"]
     assert admin_help_text(translate, topic) in text
     assert len(text.encode("utf-16-le")) // 2 <= 4096
-    await route(env, callbacks(query.edit_message_text)[0])
+    token = next(k for k,v in state["keyboard_tokens"]["help_topics"]["values"].items() if v == "back")
+    await route(env, f"admin:help_topic:{token}")
     assert (state.get("country"), state["resource"], state["pool"], context.user_data["awaiting_input"]) == selection
     assert db.snapshot() == before and db.path.read_bytes() == disk
     amount = "=10" if pool == "cap_exempt" else "(factories + 2) * 3; if steel >= 2" if scope == "all" else "-5"
@@ -331,7 +332,7 @@ def test_help_examples_use_actual_grammars(tmp_path, language):
     translate = env[2].application.bot_data["i18n"].get_translator(language)
     allowed, globals_ = _resource_expression_identifiers(state)
     variables = _resource_expression_variables(state["countries"]["A & B"], allowed, globals_)
-    text = admin_help_text(translate, "resource_adjust_bulk")
+    text = "\n".join(topic_text(translate, topic) for topic in help_topics("resource_adjust_bulk"))
     examples = [unescape(x) for x in re.findall(r"<code>(.*?)</code>", text)]
     for example in examples:
         if example in {"5", "(factories + 2) * 3", "steel / 2"} or "; if " in example:

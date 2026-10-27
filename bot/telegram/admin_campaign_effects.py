@@ -26,7 +26,7 @@ from .admin_common import (
     _store_message_context,
 )
 from .admin_entities import _sorted_countries
-from .admin_help import render_admin_help
+from .admin_help import render_admin_help, validation_text
 from .admin_primitives import (
     parse_assignments,
     parse_conditions,
@@ -838,17 +838,12 @@ async def _apply_campaign_effect_conditions(context, db: Database, value: str, u
     global_only = draft.get("scope") == "global"
     try:
         entries = parse_conditions(value, global_only=global_only)
-    except ValueError as exc:
+    except ValueError:
         await _reply_and_repeat(
             user_message,
             context,
             state,
-            _tr(
-                state["translator"],
-                "invalid_condition",
-                "Unsupported condition: {condition}",
-                condition=escape(str(exc)),
-            ),
+            validation_text(state["translator"], "conditions"),
         )
         return
     draft["conditions"] = entries
@@ -867,8 +862,8 @@ async def _apply_campaign_effect_changes(context, db: Database, value: str, user
             typed = parse_assignments(value)
             preview = dict(draft, effects=typed, id=draft.get("id", "preview"))
             ScheduledCampaignEffect.from_mapping(preview)
-        except ValueError as exc:
-            await _reply_and_repeat(user_message, context, state, escape(str(exc)))
+        except ValueError:
+            await _reply_and_repeat(user_message, context, state, escape(validation_text(state["translator"], "changes")))
             return
         draft["effects"] = typed
         _clear_awaiting_input(context)
@@ -882,8 +877,8 @@ async def _apply_campaign_effect_changes(context, db: Database, value: str, user
     ]
     try:
         exact = parse_assignments("\n".join(exact_lines)) if exact_lines else None
-    except ValueError as exc:
-        await _reply_and_repeat(user_message, context, state, escape(str(exc)))
+    except ValueError:
+        await _reply_and_repeat(user_message, context, state, escape(validation_text(state["translator"], "changes")))
         return
     changes = _parse_changes("\n".join(delta_lines))
     invalid = (
@@ -921,12 +916,7 @@ async def _apply_campaign_effect_changes(context, db: Database, value: str, user
             user_message,
             context,
             state,
-            _tr(
-                state["translator"],
-                "invalid_definition",
-                "The effect is invalid: {error}",
-                error=escape(str(exc)),
-            ),
+            validation_text(state["translator"], error=exc),
         )
         return
     draft.update(candidate)
@@ -944,8 +934,9 @@ async def _admin_campaign_effects(
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id if query else None)
     state["translator"] = translate
-    _clear_awaiting_input(context)
-    state.pop("input_help_callback", None)
+    if not params or params[0] != "help":
+        _clear_awaiting_input(context)
+        state.pop("input_help_callback", None)
 
     if not params:
         state.clear()
@@ -979,6 +970,8 @@ async def _admin_campaign_effects(
                 destination, "admin:campaign_effects:list"
             ),
             cancel_callback=back_callbacks.get(destination) if destination in draft_fields - {"scope", "target_mode"} else None,
+            context=context, field=destination,
+            global_only=state.get("draft", {}).get("scope") == "global",
         )
         return
     if action == "list":
@@ -1038,7 +1031,7 @@ async def _admin_campaign_effects(
                     effect["id"], not bool(effect.get("enabled", True))
                 )
             except ValueError as exc:
-                await query.answer(str(exc), show_alert=True)
+                await query.answer(validation_text(state["translator"], error=exc), show_alert=True)
                 return
             assert effect is not None
             await _render_detail(query, context, state, effect)
@@ -1209,12 +1202,7 @@ async def _admin_campaign_effects(
                 )
             except ValueError as exc:
                 await query.answer(
-                    _tr(
-                        translate,
-                        "invalid_definition",
-                        "The effect is invalid: {error}",
-                        error=str(exc),
-                    ),
+                    validation_text(state["translator"], error=exc),
                     show_alert=True,
                 )
                 return
@@ -1228,12 +1216,7 @@ async def _admin_campaign_effects(
             await _render_preview(context, state, query=query, page=page)
         except ValueError as exc:
             await query.answer(
-                _tr(
-                    translate,
-                    "invalid_definition",
-                    "The effect is invalid: {error}",
-                    error=str(exc),
-                ),
+                validation_text(state["translator"], error=exc),
                 show_alert=True,
             )
         return

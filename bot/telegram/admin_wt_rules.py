@@ -16,7 +16,7 @@ async def handle_admin_wt_rules(query, params, context, config, db) -> None:
     translate = get_translator(context, query.from_user.id)
     service = WtRuleService(db, config=config)
     if params == ["help"]:
-        await render_admin_help(query, translate, "wt_rules", back_callback="admin:wt_rules")
+        await render_admin_help(query, translate, "wt_rules", back_callback="admin:wt_rules", context=context)
         return
     if len(params) == 2 and params[0] == "world_war":
         try:

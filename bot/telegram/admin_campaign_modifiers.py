@@ -29,7 +29,7 @@ from .admin_common import (
     _store_message_context,
 )
 from .admin_entities import _sorted_countries
-from .admin_help import render_admin_help
+from .admin_help import render_admin_help, validation_text
 from .admin_primitives import parse_conditions, render_conditions_html, spirit_names
 from .common import _paginate, _set_awaiting_input
 from .campaign_preview import assessment_text, preview_page
@@ -668,16 +668,11 @@ async def _apply_campaign_modifier_conditions(
         return
     try:
         entries = parse_conditions(value)
-    except ValueError as exc:
+    except ValueError:
         await _invalid_input(
             context,
             state,
-            _tr(
-                state["translator"],
-                "invalid_condition",
-                "Unsupported condition: <code>{condition}</code>",
-                condition=escape(str(exc)),
-            ),
+            validation_text(state["translator"], "conditions"),
             user_message,
         )
         return
@@ -689,12 +684,7 @@ async def _apply_campaign_modifier_conditions(
         await _invalid_input(
             context,
             state,
-            _tr(
-                state["translator"],
-                "invalid_definition",
-                "The modifier is invalid: {error}",
-                error=escape(str(exc)),
-            ),
+            validation_text(state["translator"], error=exc),
             user_message,
         )
         return
@@ -713,8 +703,9 @@ async def _admin_campaign_modifiers(
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id if query else None)
     state["translator"] = translate
-    _clear_awaiting_input(context)
-    state.pop("input_help_callback", None)
+    if not params or params[0] != "help":
+        _clear_awaiting_input(context)
+        state.pop("input_help_callback", None)
 
     if not params:
         state.clear()
@@ -749,6 +740,7 @@ async def _admin_campaign_modifiers(
                 destination, "admin:campaign_modifiers:list"
             ),
             cancel_callback=back_callbacks.get(destination) if destination in draft_fields - {"scope", "target_mode"} else None,
+            context=context, field=destination,
         )
         return
     if action == "list":
@@ -805,7 +797,7 @@ async def _admin_campaign_modifiers(
                     modifier["id"], not bool(modifier.get("enabled", True))
                 )
             except ValueError as exc:
-                await query.answer(str(exc), show_alert=True)
+                await query.answer(validation_text(state["translator"], error=exc), show_alert=True)
                 return
             assert updated is not None
             await _render_detail(query, context, state, updated)
@@ -991,12 +983,7 @@ async def _admin_campaign_modifiers(
                 )
             except ValueError as exc:
                 await query.answer(
-                    _tr(
-                        translate,
-                        "invalid_definition",
-                        "The modifier is invalid: {error}",
-                        error=str(exc),
-                    ),
+                    validation_text(state["translator"], error=exc),
                     show_alert=True,
                 )
                 return
@@ -1010,12 +997,7 @@ async def _admin_campaign_modifiers(
             await _render_preview(context, state, query=query, page=page)
         except ValueError as exc:
             await query.answer(
-                _tr(
-                    translate,
-                    "invalid_definition",
-                    "The modifier is invalid: {error}",
-                    error=str(exc),
-                ),
+                validation_text(state["translator"], error=exc),
                 show_alert=True,
             )
         return

@@ -176,7 +176,27 @@ labels, effects and Trigger results. Existing conditions, result controls, Decis
 overview and bound selectors remain available. Authoring edits definitions only;
 accepted Resolution/Trigger snapshots and historical choices remain immutable.
 See [G16b validation](TESTING.md#guided-typed-effects-and-option-controls-g16b).
-Stop after G16b for independent review; do not begin G16c.
+G16c adds contextual Help for existing Admin workflows and text fields. Each page
+covers one topic; nearby-topic buttons and a named Back destination preserve the
+active input, unsaved definition, unfinished predicate/operation form and parent
+editor. Closing Help keeps the draft. Help itself makes no gameplay writes.
+Complete `tree:` / `effects:` and text examples use their actual field grammars;
+global Campaign Effect Help shows only the applicable condition/effect examples.
+Trigger Help retains opening, Spirit timer, transition and counter-source guidance
+in separate pages, including requested-versus-applied accumulation and cutover.
+
+EN/UK validation summaries explain fields to check without echoing rejected input,
+foreign predicates or parser exceptions. Known saved-definition conflicts and
+missing source references have safe localized summaries. Topic text and validation
+remain editable through the existing localization system. Existing saved Help
+text overrides remain supported and paginate safely; new topic overrides take
+precedence for that topic. Help text is bounded to
+1,400 UTF-16 units, including oversized saved overrides; callback summaries are
+bounded to 200. Session tokens check the owning draft identity/content, active
+input, database identity and saved snapshot. A saved state change conservatively
+requires reopening Help. Original editor routes, parsers and save checks remain.
+See [G16c validation](TESTING.md#contextual-admin-help-and-validation-g16c).
+Stop after G16c for independent review; do not begin G17.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes

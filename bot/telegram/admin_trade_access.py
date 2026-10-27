@@ -34,7 +34,7 @@ async def handle_admin_trade_access(query, params, context, config, db) -> None:
             ))
         await render_admin_help(query, translate, "trade_access",
                                 back_callback="admin:trade_access",
-                                extra_text=coverage_text)
+                                extra_text=coverage_text, context=context)
         return
     if len(params) >= 2 and params[0] == "set":
         token = params[1]

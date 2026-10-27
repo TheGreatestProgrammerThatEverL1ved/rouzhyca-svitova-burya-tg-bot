@@ -20,7 +20,7 @@ from ..domain.triggers import (COUNTER_KINDS, TriggerError, normalize_definition
                                normalize_occurrence, normalize_source)
 from .admin_common import (_admin_state, _build_list_keyboard, _clear_awaiting_input,
                            _display_input_prompt, _resolve_keyboard_token, _store_message_context)
-from .admin_help import render_admin_help
+from .admin_help import render_admin_help, validation_text
 from .admin_primitives import (parse_branch_effects, parse_conditions,
                                render_conditions_html, render_effects_html, spirit_names)
 from .admin_decision_bound_effects import _resources as _bound_resources
@@ -664,8 +664,8 @@ async def apply_trigger_input(context, db, value, message):
             validate_slot_effects(slots, [candidate])
             option["effects"] = candidate
             state.pop("trigger_bound", None)
-    except (ValueError, KeyError, IndexError, StopIteration) as exc:
-        error = _tr(state, "invalid_field", issue=exc)
+    except (ValueError, KeyError, IndexError, StopIteration):
+        error = validation_text(state["translator"], field)
         await message.reply_text(error)
         return
     _clear_awaiting_input(context)
@@ -788,7 +788,7 @@ async def handle_admin_triggers(query, params, context, config, db):
                 actor_user_id=query.from_user.id, candidate={**definition, "enabled": not definition["enabled"]},
                 expected_revision=definition["revision"])
         except TriggerError as exc:
-            await _alert(query, _tr(state, "operation_error", issue=exc))
+            await _alert(query, validation_text(state["translator"], error=exc))
             return
         if result.status == "deleted":
             await _list(query, context, db, state, "definitions")
@@ -838,7 +838,7 @@ async def handle_admin_triggers(query, params, context, config, db):
             result = service.save(actor_user_id=query.from_user.id, candidate=draft,
                                   expected_revision=state.get("trigger_expected_revision", 0))
         except (TriggerError, ValueError, TypeError, KeyError, AttributeError) as exc:
-            await _alert(query, _tr(state, "operation_error", issue=str(exc)[:150]))
+            await _alert(query, validation_text(state["translator"], error=exc))
             return
         if result.status not in {"created", "updated"}:
             await _alert(query, _operation_status(state, result.status))
@@ -1067,7 +1067,16 @@ async def handle_admin_triggers(query, params, context, config, db):
         await _alert(query, _tr(state, "option_unavailable"))
         return
     if action == "help":
-        await render_admin_help(query, state["translator"], "triggers",
-                                back_callback=f"{ROOT}:{'editor' if len(params) > 1 and params[1] == 'editor' else 'home'}")
+        editor = len(params) > 1 and params[1] == "editor"
+        draft = state.get("trigger_draft")
+        if editor and not isinstance(draft, dict):
+            await _alert(query, _tr(state, "draft_expired"))
+            return
+        source_kind = draft.get("source", {}).get("kind") if editor else None
+        field = {"resource_gain": "source_gain", "spirit_tick": "source_tick",
+                 "construction_count": "source_counters", "completed_trade_count": "source_counters",
+                 "world_war_changed": "source_war", "world_war_war_active": "source_war"}.get(source_kind, "")
+        await render_admin_help(query, state["translator"], "triggers", field=field,
+                                back_callback=f"{ROOT}:{'editor' if editor else 'home'}", context=context)
         return
     await _alert(query, _tr(state, "action_unavailable"))

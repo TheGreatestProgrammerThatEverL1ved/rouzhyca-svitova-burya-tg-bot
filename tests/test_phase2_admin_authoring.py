@@ -25,7 +25,7 @@ from bot.telegram.admin_campaign_modifiers import (_apply_campaign_modifier_cond
 from bot.telegram.admin_decisions import (_apply_control_decision_conditions, _apply_control_decision_description,
                                           _apply_control_decision_exact, _apply_control_decision_name,
                                           _apply_control_decision_uses)
-from bot.telegram.admin_help import admin_help_text
+from bot.telegram.admin_help import admin_help_text, topic_text
 from bot.telegram.admin_router import handle_admin_actions
 from bot.telegram.text_router import handle_text_message
 from bot.telegram.admin_primitives import (parse_assignments, parse_conditions,
@@ -58,7 +58,7 @@ def _setup(tmp_path):
 def test_copyable_help_examples_parse_and_have_readable_output(tmp_path):
     db, _, _, translate = _setup(tmp_path)
     db.upsert_control_decision("A", {"number": 1, "name": "Earlier"})
-    text = unescape(admin_help_text(translate, "control_decisions"))
+    text = unescape("\n".join(topic_text(translate, key) for key in ("tree_or", "tree_history", "typed")))
     examples = re.findall(r"<code>(tree: \{.*?\})</code>", text)
     assert len(examples) == 2
     state = db.snapshot()

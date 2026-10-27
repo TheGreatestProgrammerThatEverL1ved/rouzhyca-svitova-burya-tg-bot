@@ -96,7 +96,10 @@ async def test_admin_inspect_effective_set_clear_remove_and_help(ui):
     await click(ui, help_callback)
     help_text = query.edit_message_text.call_args.args[0]
     assert ("political status" if language == "en" else "політичний статус") in help_text
-    back = buttons(query.edit_message_text)[0].callback_data
+    state = context.user_data["admin_state"]
+    token = next(k for k, value in state["keyboard_tokens"]["help_topics"]["values"].items() if value == "back")
+    back = f"admin:help_topic:{token}"
+    assert back in [button.callback_data for button in buttons(query.edit_message_text)]
     await click(ui, back)
     await click(ui, find_callback(ui, op="set_max"))
     await text(ui, 45)

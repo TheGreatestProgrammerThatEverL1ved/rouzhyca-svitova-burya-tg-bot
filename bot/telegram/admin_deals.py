@@ -253,7 +253,7 @@ async def _admin_deals(query, params: List[str], context, config: BotConfig, db:
 
     stage = params[0]
     if stage == "help":
-        await render_admin_help(query, translate, "deals", back_callback="admin:deals:menu")
+        await render_admin_help(query, translate, "deals", back_callback="admin:deals:menu", context=context)
         return
     if stage == "country":
         if len(params) > 1 and params[1] == "page" and len(params) > 2:

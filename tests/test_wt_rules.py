@@ -354,7 +354,12 @@ def test_admin_cutover_reload_and_live_rule_receipts_in_both_languages(tmp_path)
         asyncio.run(handle_admin_actions(query, "wt_rules:help", context, config, db))
         callbacks = [button.callback_data for row in query.edit_message_text.await_args.kwargs[
             "reply_markup"].inline_keyboard for button in row]
-        assert "admin:wt_rules" in callbacks
+        state = context.user_data["admin_state"]
+        assert state["help_session"]["back"] == "admin:wt_rules"
+        token = next(k for k, v in state["keyboard_tokens"]["help_topics"]["values"].items() if v == "back")
+        assert f"admin:help_topic:{token}" in callbacks
+        asyncio.run(handle_admin_actions(query, f"help_topic:{token}", context, config, db))
+        assert phrase in query.edit_message_text.await_args.args[0]
     before = db.snapshot()
     for action in ("wt_rules:world_war:-1", "wt_rules:world_war:xyz",
                    "wt_rules:fire:75:-1", "wt_rules:fire:999:1"):

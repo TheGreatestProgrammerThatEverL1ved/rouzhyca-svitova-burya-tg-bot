@@ -19,7 +19,7 @@ from bot.domain.deals import normalize_deal
 from bot.domain.resources import total_military_strength
 from bot.i18n import I18nManager
 from bot.telegram import admin_deals, country as country_ui
-from bot.telegram.admin_help import admin_help_text
+from bot.telegram.admin_help import admin_help_text, topic_text
 from bot.utils import build_country
 
 
@@ -363,7 +363,7 @@ async def test_localized_deal_button_prompt_and_confirmation(tmp_path, language,
     config = BotConfig(bot_token="test", enable_i18n=True, default_language=language)
     db.set_player_language(1, language)
     translate = I18nManager(config).get_translator(language)
-    assert label in admin_help_text(translate, "deals")
+    assert label in topic_text(translate, "deal_pools")
     assert label in admin_deals._deal_menu_text("Alpha", db.snapshot(), translate=translate)[0]
     actor = SimpleNamespace(id=1, full_name="Player", username=None)
     context = SimpleNamespace(application=SimpleNamespace(bot_data={

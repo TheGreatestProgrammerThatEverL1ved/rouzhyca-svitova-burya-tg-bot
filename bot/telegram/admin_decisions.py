@@ -38,7 +38,7 @@ from .admin_common import (
     _store_message_context,
 )
 from .admin_entities import _resource_emojis, _show_country_list, _sorted_countries
-from .admin_help import render_admin_help
+from .admin_help import render_admin_help, validation_text
 from .admin_decision_editor import editor_back, editor_cancel, render_editor as render_decision_editor
 from .common import format_war_timing
 from .admin_primitives import parse_assignments, parse_conditions, render_effects_html, spirit_names
@@ -545,7 +545,7 @@ async def _admin_wars(query, params: List[str], context, config: BotConfig, db: 
     if action != "end":
         _clear_awaiting_input(context)
     if action == "help":
-        await render_admin_help(query, translate, "wars", back_callback="admin:wars")
+        await render_admin_help(query, translate, "wars", back_callback="admin:wars", context=context)
         return
     if action == "start":
         await _admin_wars_start(query, params[1:], context, db, translate)
@@ -756,7 +756,8 @@ async def _admin_control_decisions(
         if not _resolve_keyboard_token(context, f"admin:control_decisions:changes:{scope}", token):
             await query.answer(tr("changes_target_missing", default="Selection expired."), show_alert=True)
             return
-    _clear_awaiting_input(context)
+    if not params or params[0] != "help":
+        _clear_awaiting_input(context)
 
     prompt = tr(
         "prompt_country_admin",
@@ -796,6 +797,7 @@ async def _admin_control_decisions(
             "decision_approvals" if destination == "approval" else
             "decision_targets" if destination == "slots" else "control_decisions",
             back_callback=back_callback,
+            context=context, field=destination,
         )
         return
 
@@ -1415,7 +1417,7 @@ async def _admin_control_decisions(
                 country, updated, expected_revision=decision.get("revision", 1)
             )
         except ValueError as exc:
-            await query.answer(str(exc), show_alert=True)
+            await query.answer(validation_text(state["translator"], error=exc), show_alert=True)
             return
         highlight = tr(
             "toggle_enabled" if saved.get("enabled", True) else "toggle_disabled",
@@ -2046,9 +2048,9 @@ async def _apply_control_decision_conditions(
     pending = state["pending_decision"]
     try:
         conditions = parse_conditions(value_text)
-    except ValueError as exc:
+    except ValueError:
         if user_message is not None:
-            await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+            await user_message.reply_text(escape(validation_text(state["translator"], "conditions")), parse_mode=ParseMode.HTML)
         await _display_input_prompt(context, state, state.get("input_header", "Conditions"))
         return
     pending["conditions"] = conditions
@@ -2068,9 +2070,9 @@ async def _apply_control_decision_exact(
         return
     try:
         effects = parse_assignments(value_text)
-    except ValueError as exc:
+    except ValueError:
         if user_message is not None:
-            await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+            await user_message.reply_text(escape(validation_text(state["translator"], "exact")), parse_mode=ParseMode.HTML)
         await _display_input_prompt(
             context, state, state.get("input_header", "Exact assignments")
         )
@@ -2154,9 +2156,9 @@ async def _save_control_decision(context, state, db, *, query=None, user_message
         )
     except ValueError as exc:
         if query is not None:
-            await query.answer(str(exc), show_alert=True)
+            await query.answer(validation_text(state["translator"], error=exc), show_alert=True)
         elif user_message is not None:
-            await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+            await user_message.reply_text(escape(validation_text(state["translator"], error=exc)), parse_mode=ParseMode.HTML)
         return
     highlight = translate(
         "control_decisions",

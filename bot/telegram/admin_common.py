@@ -295,11 +295,6 @@ async def _display_input_prompt(
         header=header,
     )
     markup = _build_text_input_markup(back_callback, cancel_callback, translate)
-    if state.get("input_help_callback"):
-        rows = list(markup.inline_keyboard) if markup else []
-        rows.append([InlineKeyboardButton(
-            translate("general", "help", default="Help"), callback_data=state["input_help_callback"])])
-        markup = InlineKeyboardMarkup(rows)
     from .condition_editor import attach
     from .effect_editor import attach as attach_effects
     guided_button = attach(context, state) or attach_effects(context, state)
@@ -307,6 +302,15 @@ async def _display_input_prompt(
         rows = list(markup.inline_keyboard) if markup else []
         rows.insert(0, [guided_button])
         markup = InlineKeyboardMarkup(rows)
+    from .admin_help import attach_input_help
+    help_button = attach_input_help(context, state)
+    if help_button is None and state.get("input_help_callback"):
+        help_button = InlineKeyboardButton(translate("general", "help", default="Help"),
+                                           callback_data=state["input_help_callback"])
+    if help_button:
+        rows = list(markup.inline_keyboard) if markup else []
+        markup = InlineKeyboardMarkup([*rows, [help_button]])
+    if guided_button:
         from .condition_editor import bounded_page
         instructions, markup = bounded_page(context, state, instructions, markup)
     message_context = state.get("message_context")

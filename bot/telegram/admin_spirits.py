@@ -16,7 +16,7 @@ from ..domain.spirits import SpiritError, normalize_spirit
 from ..presentation import modifier_label, paginate_markdown_html
 from .admin_common import (_admin_state, _build_list_keyboard, _clear_awaiting_input,
                            _display_input_prompt, _resolve_keyboard_token)
-from .admin_help import render_admin_help
+from .admin_help import render_admin_help, validation_text
 from .common import _set_awaiting_input
 
 
@@ -292,7 +292,7 @@ async def handle_admin_spirits(query, params, context, config, db):
         return
     if action == "help":
         back = f"{ROOT}:editor:{state['spirit_editor_nonce']}" if params[1:] == ["editor"] else ROOT
-        await render_admin_help(query, state["translator"], "spirits", back_callback=back)
+        await render_admin_help(query, state["translator"], "spirits", back_callback=back, context=context)
         return
     if action == "countries":
         if len(params) == 3 and params[1] == "page" and params[2].isdigit():
@@ -371,7 +371,7 @@ async def handle_admin_spirits(query, params, context, config, db):
             result = service.save(actor_user_id=query.from_user.id, candidate=draft,
                                   expected_revision=draft.get("revision", 0))
         except (ValueError, TypeError) as exc:
-            await _editor(query, context, db, state, str(exc))
+            await _editor(query, context, db, state, validation_text(state["translator"], error=exc))
             return
         if result.spirit and result.status in {"created", "updated"}:
             state["spirit_draft"] = result.spirit
@@ -387,7 +387,7 @@ async def handle_admin_spirits(query, params, context, config, db):
                                         spirit_id=draft["id"], active=params[1] == "1",
                                         expected_revision=draft["revision"])
         except (ValueError, TypeError) as exc:
-            await _editor(query, context, db, state, str(exc))
+            await _editor(query, context, db, state, validation_text(state["translator"], error=exc))
             return
         if result.spirit and result.status in {"updated", "unchanged"}:
             state["spirit_draft"] = {
@@ -413,7 +413,7 @@ async def handle_admin_spirits(query, params, context, config, db):
             result = service.delete(actor_user_id=query.from_user.id,
                                     spirit_id=draft["id"], expected_revision=draft["revision"])
         except (ValueError, TypeError) as exc:
-            await _editor(query, context, db, state, str(exc))
+            await _editor(query, context, db, state, validation_text(state["translator"], error=exc))
             return
         if result.status == "deleted":
             state.pop("spirit_draft", None)

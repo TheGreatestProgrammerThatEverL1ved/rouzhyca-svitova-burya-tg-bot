@@ -17,7 +17,7 @@ from bot.telegram.admin_router import handle_admin_actions
 from bot.telegram.admin_triggers import _new_stage, apply_trigger_input
 from bot.telegram.resolutions import handle_actions as handle_resolution_actions
 from bot.telegram.target_selectors import token as selector_token
-from bot.telegram.admin_help import admin_help_text
+from bot.telegram.admin_help import admin_help_text, help_topics, topic_text, validation_text
 from bot.telegram.admin_primitives import parse_branch_effects, parse_conditions
 from bot.telegram.admin_decisions import _parse_resource_changes
 
@@ -130,7 +130,10 @@ async def test_routed_create_reload_edit_toggle_stale_and_help(tmp_path):
     draft = deepcopy(context.user_data["admin_state"]["trigger_draft"])
     await _route(env, "triggers:help:editor")
     assert context.user_data["admin_state"]["trigger_draft"] == draft
-    assert _callbacks(query) == ["admin:triggers:editor"]
+    assert context.user_data["admin_state"]["help_session"]["back"] == "admin:triggers:editor"
+    token = next(k for k, value in context.user_data["admin_state"]["keyboard_tokens"]["help_topics"]["values"].items() if value == "back")
+    assert f"admin:help_topic:{token}" in _callbacks(query)
+    await _route(env, f"help_topic:{token}")
     await _route(env, "triggers:editor")
     await _type(env, "name", "Edited follow-up")
     await _route(env, "triggers:save")
@@ -283,7 +286,7 @@ async def test_routed_ukrainian_trigger_screens_and_alerts(tmp_path):
     await _route(env, "triggers:new")
     assert "Редактор тригера" in query.edit_message_text.await_args.args[0]
     await _type(env, "name", "")
-    assert "Назва обов’язкова" in message.reply_text.await_args.args[0]
+    assert message.reply_text.await_args.args[0] == validation_text(context.user_data["admin_state"]["translator"], "name")
     await _type(env, "name", "Пізній наслідок")
     await _route(env, "triggers:source")
     assert "Оберіть країну джерела" in query.edit_message_text.await_args.args[0]
@@ -446,7 +449,7 @@ async def test_safe_delete_and_invalid_effect_input_preserves_draft(tmp_path):
     before = deepcopy(context.user_data["admin_state"]["trigger_draft"])
     await _type(env, "effects", "import os")
     assert context.user_data["admin_state"]["trigger_draft"] == before
-    assert "Invalid Trigger field" in message.reply_text.await_args.args[0]
+    assert message.reply_text.await_args.args[0] == validation_text(context.user_data["admin_state"]["translator"], context.user_data["awaiting_input"]["field"])
     await _type(env, "effects", "add money:1")
     await _route(env, "triggers:save")
     key = next(iter(db.snapshot()["trigger_definitions"]))
@@ -617,10 +620,11 @@ def test_bilingual_help_examples_use_actual_parsers(tmp_path):
     config, db, context, *_ = _setup(tmp_path)
     manager = I18nManager(config)
     for language in ("en", "uk"):
-        text = admin_help_text(manager.get_translator(language), "triggers")
-        assert "N+d" in text and "at war with Germany" in text
+        text = "\n".join(topic_text(manager.get_translator(language), topic) for topic in help_topics("triggers"))
+        assert "N + delay" in text or "N + затримка" in text
+        assert "at war with Germany" in text
         assert "add money:-30" in text and "money:20" in text
-        assert len(text) < 4096
+        assert all(len(topic_text(manager.get_translator(language), topic)) < 1400 for topic in help_topics("triggers"))
         assert parse_conditions("at war with Germany") == ["at war with Germany"]
         assert parse_branch_effects("add money:-30")[0]["value"] == -30
         assert _parse_resource_changes("money:20")["resources"]["money"] == 20
@@ -686,7 +690,10 @@ async def test_admin_authors_and_views_opening_source_in_existing_editor(tmp_pat
     draft = deepcopy(context.user_data["admin_state"]["trigger_draft"])
     await _route(env, "triggers:help:editor")
     assert context.user_data["admin_state"]["trigger_draft"] == draft
-    assert _callbacks(query) == ["admin:triggers:editor"]
+    assert context.user_data["admin_state"]["help_session"]["back"] == "admin:triggers:editor"
+    token = next(k for k, value in context.user_data["admin_state"]["keyboard_tokens"]["help_topics"]["values"].items() if value == "back")
+    assert f"admin:help_topic:{token}" in _callbacks(query)
+    await _route(env, f"help_topic:{token}")
     await _route(env, "triggers:editor")
     await _route(env, "triggers:save")
     definition = next(iter(db.snapshot()["trigger_definitions"].values()))
@@ -768,7 +775,7 @@ async def test_invalid_source_json_keeps_admin_draft(tmp_path):
     await _type(env, "source", '{"kind":"spirit_tick","country":"France",'
                                '"spirit_id":"s","anchor":{},"first_move":0,"interval_moves":1}')
     assert context.user_data["admin_state"]["trigger_draft"] == before
-    assert "invalid" in message.reply_text.await_args.args[0].lower()
+    assert message.reply_text.await_args.args[0] == validation_text(context.user_data["admin_state"]["translator"], "source")
 
 
 @pytest.mark.anyio("asyncio")
@@ -817,7 +824,12 @@ async def test_alpha_discoverable_home_and_full_trigger_authoring(tmp_path, lang
     assert ("Create" if language == "en" else "Створ") in query.edit_message_text.await_args.args[0]
     for action in ("definitions", "occurrences", "facts", "help:home"):
         await route("triggers:" + action)
-        assert any(callback in {"admin:triggers", "admin:triggers:home"} for callback in _callbacks(query))
+        if action == "help:home":
+            assert context.user_data["admin_state"]["help_session"]["back"] == "admin:triggers:home"
+            token = next(k for k, v in context.user_data["admin_state"]["keyboard_tokens"]["help_topics"]["values"].items() if v == "back")
+            await route(f"help_topic:{token}")
+        else:
+            assert any(callback in {"admin:triggers", "admin:triggers:home"} for callback in _callbacks(query))
         await route("triggers:home")
     definition = await _author_effect(env, condition="money >= 0")
     await route("triggers:definitions")

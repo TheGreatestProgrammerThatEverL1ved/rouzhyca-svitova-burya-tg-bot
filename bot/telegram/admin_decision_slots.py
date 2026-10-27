@@ -8,6 +8,7 @@ from telegram.constants import ParseMode
 
 from ..domain.target_slots import normalize_target_slots
 from .admin_common import _clear_awaiting_input, _display_input_prompt, _store_message_context
+from .admin_help import validation_text
 from .admin_primitives import parse_branch_effects, render_effects_html, spirit_names
 from .common import _set_awaiting_input
 from .admin_decision_editor import editor_back, editor_cancel
@@ -198,8 +199,8 @@ async def apply_effects(context, db, value, user_message):
     try:
         effects = parse_branch_effects(value, allow_country_bindings=bool(
             state["pending_decision"].get("target_slots")))
-    except ValueError as exc:
-        await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+    except ValueError:
+        await user_message.reply_text(escape(validation_text(state["translator"], "effects")), parse_mode=ParseMode.HTML)
         return
     state["pending_decision"]["resolution_effects"] = effects or None
     _clear_awaiting_input(context)

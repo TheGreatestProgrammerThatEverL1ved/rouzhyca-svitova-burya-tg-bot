@@ -131,7 +131,7 @@ async def handle_country_caps(query, params, context, config, db):
     if op == "help":
         _clear_awaiting_input(context)
         back = _button(state, "", {"country": country, "resource": resource}).callback_data
-        await render_admin_help(query, state["translator"], "resource_caps", back_callback=back)
+        await render_admin_help(query, state["translator"], "resource_caps", back_callback=back, context=context)
     elif op == "add" or op in {"set_min", "set_max"}:
         _clear_awaiting_input(context)
         state["country_cap_input"] = deepcopy(action)

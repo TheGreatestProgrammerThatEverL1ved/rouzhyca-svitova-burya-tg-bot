@@ -371,7 +371,12 @@ async def test_war_age_and_next_penalty_are_localized_across_views(tmp_path):
         await handle_admin_actions(query, "wars:help", context, config, db)
         callbacks = [button.callback_data for row in query.edit_message_text.await_args.kwargs[
             "reply_markup"].inline_keyboard for button in row]
-        assert "admin:wars" in callbacks
+        state = context.user_data["admin_state"]
+        assert state["help_session"]["back"] == "admin:wars"
+        token = next(k for k, v in state["keyboard_tokens"]["help_topics"]["values"].items() if v == "back")
+        assert f"admin:help_topic:{token}" in callbacks
+        await handle_admin_actions(query, f"help_topic:{token}", context, config, db)
+        assert age in query.edit_message_text.await_args.args[0]
     _advance(db)
     assert "move 5 penalty: eligible" in format_war_lines(
         db.list_wars(), "A", I18nManager(config).get_translator("en"),

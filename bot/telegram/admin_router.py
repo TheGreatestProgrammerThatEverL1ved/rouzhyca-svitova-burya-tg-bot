@@ -50,6 +50,16 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
     state["translator"] = translate
     parts = action.split(":")
     command = parts[0]
+    if command == "help_topic":
+        from .admin_help import handle_help_topic
+        await handle_help_topic(query, parts[1:], context, db)
+        return
+    if command == "field_help":
+        from .admin_help import handle_field_help
+        await handle_field_help(query, parts[1:], context, db)
+        return
+    _reset_keyboard_tokens(state, "help_topics")
+    state.pop("help_session", None)
     if command == "conditions_page":
         from .condition_editor import handle_page
         await handle_page(query, parts[1:], context, db)
@@ -237,7 +247,7 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
                      "resource_adjust_single" if state.get("stage") == "amount" else "resource_pools")
             await render_admin_help(query, translate, topic,
                                     back_callback=("admin:resource_adjust:amount" if state.get("stage") == "amount"
-                                                   else "admin:resource_adjust:resource:page:0"))
+                                                   else "admin:resource_adjust:resource:page:0"), context=context)
             return
         await _admin_resource_adjust(query, parts[1:], context, config, db, mode=mode, scope=scope)
         return

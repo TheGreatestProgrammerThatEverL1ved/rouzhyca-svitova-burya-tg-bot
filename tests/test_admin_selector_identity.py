@@ -50,6 +50,15 @@ def _unchanged(db, snapshot, disk):
     assert db.path.read_bytes() == disk
 
 
+def _help_return(context, query, destination):
+    state = context.user_data["admin_state"]
+    assert state["help_session"]["back"] == destination
+    token = next(k for k, v in state["keyboard_tokens"]["help_topics"]["values"].items() if v == "back")
+    callback = f"admin:help_topic:{token}"
+    assert callback in [button.callback_data for button in _buttons(query)]
+    return callback
+
+
 @pytest.mark.anyio
 @pytest.mark.parametrize("language", ["en", "uk"])
 async def test_old_a_cannot_delete_k_after_pagination(tmp_path, language):
@@ -134,7 +143,7 @@ async def test_structured_pool_selector_help_back_and_stale_draft(tmp_path, lang
     await _route(context, query, _country(query, "A"))
     old = next(button.callback_data for button in _buttons(query) if button.callback_data.split(":")[-1].startswith("e"))
     await _route(context, query, "admin:resource_adjust:help")
-    back = next(button.callback_data for button in _buttons(query) if button.callback_data.endswith(":page:0"))
+    back = _help_return(context, query, "admin:resource_adjust:resource:page:0")
     await _route(context, query, back)
     current = next(button.callback_data for button in _buttons(query) if button.callback_data.split(":")[-1].startswith("e"))
     before, disk = db.snapshot(), db.path.read_bytes()
@@ -275,7 +284,7 @@ async def test_direct_decision_options_reject_stale_tokens_preserving_draft(tmp_
     else:
         assert state["decision_change_target"] == options[-1]
     await _route(context, query, "admin:control_decisions:help:editor")
-    back = next(button.callback_data for button in _buttons(query) if button.callback_data == "admin:control_decisions:changes:editor")
+    back = _help_return(context, query, "admin:control_decisions:changes:editor")
     await _route(context, query, back)
     assert state["pending_decision"] == draft
     await _route(context, query, "admin:control_decisions:changes:" + ("country" if scope == "country_resource" else scope))

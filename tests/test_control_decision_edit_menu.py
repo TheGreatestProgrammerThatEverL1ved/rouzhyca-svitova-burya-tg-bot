@@ -199,7 +199,14 @@ async def test_overview_and_help_fit_even_with_long_escaped_metadata(tmp_path, l
     assert len(query.edit_message_text.await_args.args[0]) < 4096
     query = await route(context, "help:edit_menu")
     assert len(query.edit_message_text.await_args.args[0]) < 4096
-    assert "admin:control_decisions:edit_menu" in callbacks(query)
+    state = context.user_data["admin_state"]
+    assert state["help_session"]["back"] == "admin:control_decisions:edit_menu"
+    token = next(k for k, v in state["keyboard_tokens"]["help_topics"]["values"].items() if v == "back")
+    assert f"admin:help_topic:{token}" in callbacks(query)
+    from bot.telegram.admin_router import handle_admin_actions
+    await handle_admin_actions(query, f"help_topic:{token}", context,
+                               context.application.bot_data["config"], db)
+    assert "admin:control_decisions:save" in callbacks(query)
 
 
 @pytest.mark.anyio("asyncio")

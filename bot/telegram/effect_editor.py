@@ -292,7 +292,8 @@ async def handle(query, params, context, db):
 async def _handle(query, action, context, db, s):
     state = _admin_state(context)
     kind, *args = action
-    _clear_awaiting_input(context)
+    if kind != "help":
+        _clear_awaiting_input(context)
     if kind in {"open", "page", "discard_form"}:
         if kind == "discard_form":
             s.pop("form", None)
@@ -381,7 +382,10 @@ async def _handle(query, action, context, db, s):
         await _show(context, "<pre>" + escape(raw[page * 450:(page + 1) * 450]) + "</pre>", rows, query)
     elif kind == "help":
         _reset_keyboard_tokens(state, NAMESPACE)
-        await _show(context, _tr(state, "help_text"), [[_button(state, _tr(state, "back"), ("resume",))]], query)
+        from .admin_help import render_admin_help
+        back = _button(state, _tr(state, "back"), ("resume",)).callback_data
+        await render_admin_help(query, state["translator"], "guided_effects",
+                                back_callback=back, context=context, global_only=s["owner"].get("scope") == "global")
     elif kind == "resume":
         if s.get("input"):
             await _prompt(context, query, s["input"])

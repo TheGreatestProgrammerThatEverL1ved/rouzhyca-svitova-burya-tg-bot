@@ -10,6 +10,7 @@ from telegram.constants import ParseMode
 
 from .admin_common import (_admin_state, _clear_awaiting_input,
                            _display_input_prompt, _store_message_context)
+from .admin_help import validation_text
 from .admin_primitives import parse_branch_effects, parse_conditions, spirit_names
 from .branch_presentation import branch_summary
 from .common import _set_awaiting_input
@@ -274,8 +275,8 @@ async def _apply_control_decision_branch_effects(context, db, value, user_messag
     try:
         effects = parse_branch_effects(value, allow_country_bindings=bool(
             state["pending_decision"].get("target_slots")))
-    except ValueError as exc:
-        await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+    except ValueError:
+        await user_message.reply_text(escape(validation_text(state["translator"], "effects")), parse_mode=ParseMode.HTML)
         return
     options = state["pending_decision"]["player_branch"]["options"]
     option = next((item for item in options if item["id"] == state["branch_option_id"]), None)
@@ -292,8 +293,8 @@ async def _apply_control_decision_branch_conditions(context, db, value, user_mes
     state = _admin_state(context)
     try:
         conditions = parse_conditions(value)
-    except ValueError as exc:
-        await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+    except ValueError:
+        await user_message.reply_text(escape(validation_text(state["translator"], "conditions")), parse_mode=ParseMode.HTML)
         return
     option = next((item for item in _draft_options(state["pending_decision"])
                    if item["id"] == state.get("branch_option_id")), None)

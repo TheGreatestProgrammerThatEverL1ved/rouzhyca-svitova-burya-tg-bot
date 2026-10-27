@@ -25,8 +25,8 @@ G12 country return context is separately authorized and implemented below.
 G13 Spirit saved/draft state is separately authorized and implemented below.
 G14 adjustment guidance/preview is separately authorized and implemented below.
 G15a and G15b are separately authorized and implemented below.
-G16a and G16b are separately authorized and implemented below.
-Stop after G16b for independent review; do not begin G16c.
+G16a, G16b and G16c are separately authorized and implemented below.
+Stop after G16c for independent review; do not begin G17.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -161,7 +161,7 @@ game does not prevent generic usability work.
 | **UX-07 / P2 — implemented G7 / G15b** | G7 / PG-03 explains effective caps, origins and regular headroom from current state with shared enforcement arithmetic. G15b now explains contributor products and inactive reasons through authoritative resolution. | Private EN/UK views preserve foreign predicate privacy; see G15b below. Current cap headroom remains separate from G8’s purchase assessment after payment. |
 | **UX-08 / P2 — implemented (G15a)** | Inclusive bounded schedule samples, current matched targets and direct snapshot outcomes reuse authoritative evaluators and effect calculations. EN/UK previews paginate and Help resumes the named field/draft. | [G15a validation](TESTING.md#schedule-and-conditional-previews-g15a); `tests/test_campaign_previews.py`. No execution, writes, facts, Trigger occurrences, receipt consumption or notifications; no foreign predicate operand values. |
 | **UX-09 / P2 — implemented in G13** | The Spirit editor labels current saved activation/revision, differing unsaved fields, Save contents and immediate activation. State changes retain draft fields; stale editors retain their revision. | [G13 validation](TESTING.md#national-spirit-saved-and-draft-state-g13); existing service transactions and gameplay are unchanged. |
-| **UX-10 / P2 — partial** | Contextual topic Help, Back destinations and parseable examples exist (`bot/telegram/admin_help.py:12`, `:30`, `:251`; `tests/test_admin_help.py:94`, `:189`, `:358`, `tests/test_admin_triggers.py:616`). Some validation exposes raw parser exceptions (`bot/telegram/admin_triggers.py:660`); topics are rendered as a whole. | Action-failure text belongs to **G5 / PG-09**. G16c handles remaining short Help topics, actual sendable examples, localized validation and return context. Do not claim all current Help is broken. |
+| **UX-10 / P2 — implemented (G16c)** | Existing Help routes now open bounded contextual topics; complete text/JSON examples use their actual parsers. Input and guided forms keep their editing context. | G5 covers action failures; G16c adds localized authoring summaries, tokenized Help navigation and exact returns. See [G16c validation](TESTING.md#contextual-admin-help-and-validation-g16c). |
 | **UX-11 / P2 — implemented (G11b)** | Country active opponents and My Wars retain their existing history. Main-menu World Overview combines current definitions, receipt history, ongoing pricing and independent World War (`bot/telegram/world_overview.py`; `tests/test_world_overview.py`). | G10 supplies affected-player WT explanations (PG-02). G11b reuses My Wars/country selection without combat adjudication or player Fire once controls. Independent review next. |
 | **UX-12 / P2 — partial** | Player trade resource picker exists (`bot/keyboards.py:198`); proposal stays visible without recipient stocks (`tests/test_trade_creation.py:121`). Deal bundle summaries exist (`bot/telegram/admin_deals.py:35`); quantity/cancel is implemented (`bot/telegram/country.py:895`, `:1206`; `tests/test_deal_quantity_cancel.py`). | G6 handles white peace alone. G18b handles remaining Deal authoring resource/bundle pickers and optional field edits/remaining-limit previews; never reveal foreign balances. |
 | **UX-13 / P2 — partial** | Locale key/placeholder parity and override precedence are covered (`tests/test_i18n_contract.py:450`, `:466`, `:495`). Text editor shows raw keys/current template (`bot/telegram/admin_localization.py:762`). Diagnostic UI still says self-test (`bot/keyboards.py:563`, `bot/locales/en.json:1180`), whereas operations documentation says Test Performance; detailed timings already exist (`bot/telegram/sysadmin_self_test.py:103`). | G19: friendly placeholder-aware sample preview and consistent visible diagnostic naming, retaining routes, keys/override compatibility and timing detail. Existing contracts stay closed. |
@@ -825,12 +825,26 @@ Save retains existing transactions/CAS. Accepted requests and history stay froze
 [Acceptance and gates](TESTING.md#guided-typed-effects-and-option-controls-g16b)
 cover parity, defaults, drafts, invalid/stale input, EN/UK, pages, reload and modes.
 No gameplay/schema change, live DB access, issue #223 edit, activation, deployment
-or merge. **Stop after G16b for independent review; do not begin G16c.**
+or merge. **G16b ended at its independent review gate; G16c has separate authorization below.**
 
-**G16c:** Split remaining dense Help into contextual bounded topics and localize
-validation summaries. Acceptance: every example parses in its actual grammar,
-Back resumes named field/draft, no long alert overflow. Run actual Help parser,
-route/locale tests and Core. Risk: presenting unsendable raw schema as an example.
+**G16c (implemented):** Separately authorized from
+`88a8f542f91514815801b2f4e49501f61df1d444` on `post-2026-1910-refinement`.
+Remaining dense Admin Help is split into contextual EN/UK topics, including
+conditions/Boolean examples, typed effects, declared bindings, schedules,
+Decision options, Trigger sources/counters and resource operations. Text fields
+resume their exact input handler and header; guided forms retain unfinished
+fields. Topic/return tokens fence draft identity/content, active input and the
+current database snapshot. Saved state changes conservatively require reopening
+Help. Oversized overrides paginate within 1,400 UTF-16 units. Safe localized
+validation summaries never interpolate rejected values or parser exceptions;
+known revision/source-reference failures have public summaries. Existing advanced
+parsers, domain validators, permissions, save transactions and schemas remain.
+[Acceptance and gates](TESTING.md#contextual-admin-help-and-validation-g16c)
+cover every displayed example's target grammar, EN/UK, invalid input, bounded
+pages/alerts, exact Help/Back/Close returns, drafts, stale callbacks, authority and
+Normal/Testing/Showcase switching/isolation. No live DB/Telegram, issue #223 edit,
+activation, deployment or merge. **Stop after G16c for independent review; do not
+begin G17.**
 
 ### G17 / G17b — Trigger sources and target roles (P2, separate code goals)
 

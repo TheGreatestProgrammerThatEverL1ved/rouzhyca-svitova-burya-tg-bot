@@ -148,6 +148,8 @@ EDIT_TEXTS_CATEGORIES: Dict[str, Dict[str, Any]] = {
             "admin_disabled_resources",
             "admin_extra_resources",
             "admin_flow",
+            "admin_help_topics",
+            "admin_validation",
             "admin_globals",
             "admin_i18n",
             "admin_list_navigation",

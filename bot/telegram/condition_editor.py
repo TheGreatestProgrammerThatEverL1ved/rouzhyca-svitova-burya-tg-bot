@@ -371,7 +371,8 @@ async def _handle(query, params, context, db):
         await query.answer(_tr(state, "stale"), show_alert=True)
         return
     kind, *args = action
-    _clear_awaiting_input(context)
+    if kind != "help":
+        _clear_awaiting_input(context)
     if kind in {"open", "page", "visit", "up", "form_back"}:
         if kind == "visit":
             s["path"] = args[0]
@@ -503,8 +504,10 @@ async def _handle(query, params, context, db):
         await _text_prompt(context, query, action)
     elif kind == "help":
         _reset_keyboard_tokens(state, NAMESPACE)
-        await _show(context, state, _tr(state, "help_text"),
-                    [[_button(state, _tr(state, "back"), ("resume",))]], query)
+        from .admin_help import render_admin_help
+        back = _button(state, _tr(state, "back"), ("resume",)).callback_data
+        await render_admin_help(query, state["translator"], "guided_conditions",
+                                back_callback=back, context=context, global_only=s["owner"].get("scope") == "global")
     elif kind == "resume":
         if s.get("input"):
             await _text_prompt(context, query, s["input"])

@@ -1979,5 +1979,81 @@ Executed acceptance (2026-10-27):
 | Documentation | **PASS**: 37 Markdown files, 566 internal links/anchors, 207 source references |
 | Compilation and whitespace | **PASS** |
 
-Live Telegram appearance is not verified. Stop after G16b for independent review;
-do not begin G16c. No production activation, deployment or merge is performed.
+Live Telegram appearance is not verified. G16b ended at its independent review
+gate; G16c has separate authorization below. No production activation, deployment
+or merge is performed.
+
+
+## Contextual Admin Help and validation (G16c)
+
+`tests/test_contextual_admin_help.py` inventories every displayed code example by
+its actual target grammar in both languages. It exercises condition/assignment/
+branch parsers, declared-slot validation, global-scope model validation, source
+normalization, Deal parsing, numeric/formula/filter parsing and actual exempt
+amount/ratio input handlers. Existing phase-2 and Trigger tests retain the
+Boolean/history and all source-kind examples across the new topics.
+
+Routed tests cover all campaign fields and preview pages, Decision/branch/Spirit
+Help, resource selectors and adjustments, guided predicate/operation subfields,
+Back/Close draft preservation, invalid inputs without diagnostic/private-value
+leaks, EN/UK preferences, legacy Help overrides and oversized stored topic
+overrides, bounded balanced HTML,
+callback bytes and alerts. New stale checks cover parent replacement/content,
+active-input changes, saved revisions, database identity, lost permissions and
+exit. All six runtime mode transitions use the composed callback route and
+compare Normal state/file bytes; all three modes also exercise field Help and
+unsaved drafts. Existing authoring, permission, persistence/reload and atomic
+failure regressions remain intact. The tests are offline with temporary JSON,
+`remote_mirror=None` and fake Telegram transports.
+The final focused rerun also checks restored cap-loss/default/isolation guidance,
+existing multi-country examples, exempt Deal topic access and actual war/limit
+return buttons.
+
+Commands executed:
+
+```bash
+.venv/bin/python -m pytest -q -n 4 tests/test_contextual_admin_help.py tests/test_admin_help.py tests/test_campaign_previews.py tests/test_effect_editor.py tests/test_condition_editor.py tests/test_structured_conditions.py tests/test_typed_effects.py tests/test_phase2_admin_authoring.py tests/test_admin_campaign_effects.py tests/test_admin_campaign_modifiers.py tests/test_admin_triggers.py tests/test_admin_spirits.py tests/test_spirit_editor_state.py tests/test_control_decision_edit_menu.py tests/test_decision_branches.py tests/test_resource_adjustment_preview.py tests/test_admin_authorization_boundaries.py tests/test_admin_selector_identity.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_trade_access.py tests/test_wt_rules.py
+.venv/bin/python -m pytest -q -n 4 tests/test_contextual_admin_help.py tests/test_admin_country_caps.py tests/test_cap_exempt_deals.py tests/test_admin_multi_country_assignment.py tests/test_fixed_deals.py tests/test_war_occurrences.py
+.venv/bin/python -m pytest -q -n 4 -m core
+.venv/bin/python -m pytest -q -n 4
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python -m compileall -q bot scripts tests
+git diff --check
+git diff --cached --check
+```
+
+Final acceptance results (2026-10-27):
+
+| Gate | Result |
+| --- | --- |
+| Focused Help/editor/parser/permission/localization/mode regressions (24 modules) | **867 passed**, 22.07 s |
+| Final Help/cap/Deal/multi-country/war topic regressions (6 modules) | **233 passed**, 3.39 s |
+| Final Core (four workers) | **3,257 passed**, 116.53 s |
+| Final full hermetic suite (four workers) | **5,596 passed / 1 known callback-inventory failure**, 164.62 s |
+| New contextual Help cases (included above) | **60 Core cases** |
+| Authoritative parser/helper compatibility | **15 function ASTs unchanged** from starting HEAD |
+| Test-mode classification | **PASS**: 3,257 Core + 2,340 Edge = 5,597; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 572 internal links/anchors, 208 source references |
+| Compilation and working/staged whitespace | **PASS** |
+
+The final full suite reports only the pre-existing callback-inventory failure
+below; all behavioral checks pass.
+
+The historical callback-inventory assertion/fixture is unchanged. Before G16c
+edits, starting HEAD `88a8f542f91514815801b2f4e49501f61df1d444` reproduced
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+**418 actual / 385 expected**, fingerprint
+`3121daa53a2f3fff786efbb1c2c869a7c87876fd905b3ae9237c1313a96621c1`.
+G16c has **420** callback expressions, fingerprint
+`d2c6fcf7c044c6fb504c3cb18037b4924fa1cb4bfbf654e02d4fe8d812efcc5d`.
+Two added net expressions serve contextual input Help and topic/return navigation;
+existing callback routes remain accepted. The finite command inventory includes
+`field_help` and `help_topic`. No valid behavior assertion was weakened: tests now
+follow actual topic/return tokens and assert the same draft/permission/persistence
+invariants with the new localized summaries. The domain, application, database,
+runtime manager, normalizers and authoritative parsers are unchanged.
+This known architecture inventory failure is separate from behavior acceptance.
+No production activation, live DB access, issue #223 edit, deployment or merge.
+Live Telegram appearance remains unverified. Stop after G16c for independent
+review; do not begin G17.
