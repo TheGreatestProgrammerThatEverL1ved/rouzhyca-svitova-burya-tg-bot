@@ -25,6 +25,7 @@ from ..i18n import Translator
 from ..keyboards import main_menu
 from ..logging_utils import actor_from_user, get_game_logger, log_game_event
 from ..models import Country
+from ..modifier_presentation import describe_modifier_breakdown
 from ..domain.campaign_modifiers import resolve_effective_modifiers
 from ..player_presentation import manual_action_html, manual_marker, spirit_status_label
 from ..presentation import (describe_building_purchases, describe_country, modifier_label,
@@ -279,14 +280,21 @@ async def show_country_view(
         if resolution_workflow._is_player_choice(view)
         and view["stage"]["scope"].get("country") == country_name
         and user_id in view["eligible_actor_ids"]]
+    try:
+        effective = resolve_effective_modifiers(snapshot, country_name)
+        resolution_valid = True
+    except (ValueError, TypeError, OverflowError):
+        effective, resolution_valid = {}, False
+    breakdown = describe_modifier_breakdown(snapshot, country_name, translate)
     text = describe_country(
         country,
         global_values(snapshot),
-        effective_modifiers=resolve_effective_modifiers(snapshot, country_name),
+        effective_modifiers=effective,
+        modifier_breakdown=breakdown,
         resource_emojis=emoji_map,
         translator=translate,
         visible_spirits=visible_spirits,
-        global_caps=snapshot.get("resource_caps", {}),
+        global_caps=snapshot.get("resource_caps", {}) if resolution_valid else None,
     )
     # The country overview shows opponents only; full war details are in My Wars.
     opponents = set()
@@ -304,7 +312,9 @@ async def show_country_view(
             flag = snapshot.get("countries", {}).get(opponent, {}).get("flag", "🏳️")
             war_lines.append(f"• {escape(str(flag))} {escape(campaign_text(opponent, translate))}")
         text = f"{text}\n\n{war_heading}\n" + "\n".join(war_lines)
-    assessments = _country_purchase_assessments(config, country, snapshot=snapshot)
+    assessments = (_country_purchase_assessments(config, country, snapshot=snapshot)
+                   if resolution_valid else {resource: BuildingPurchaseAssessment(resource, "unavailable")
+                                             for resource in PURCHASABLE_BUILDINGS})
     labels = {}
     for resource in PURCHASABLE_BUILDINGS:
         emoji, name = _building_label_parts(resource, emoji_map, translator=translate)
@@ -322,9 +332,7 @@ async def show_country_view(
         config,
         country,
         translate,
-        effective_modifiers=resolve_effective_modifiers(
-            snapshot, country_name, country.modifiers
-        ),
+        effective_modifiers=effective,
         resource_emojis=emoji_map,
         has_control_decisions=bool(decisions),
         has_pending_choices=bool(pending_choices),

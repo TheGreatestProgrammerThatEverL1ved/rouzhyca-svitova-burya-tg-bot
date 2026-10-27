@@ -1830,4 +1830,56 @@ before move-boundary caps,
 production, other definitions and WT consequences. They do not execute a move or
 predict its complete future state. Live Telegram appearance remains unverified.
 No gameplay/schema changes, live DB access, production activation, issue #223 edits,
-deployment or merge. Stop after G15a for independent review; do not begin G15b.
+deployment or merge. G15b has its separate authorization and validation below.
+
+## Effective modifier breakdown (G15b)
+
+`tests/test_modifier_breakdown.py` verifies every supported capability's base,
+ordered Campaign Modifier and Spirit product against authoritative resolution,
+including exact displayed values, legacy alias precedence, multiple contributors,
+duplicate IDs, free/zero and exact-underflow purchase factors, invalid prices,
+safe inactive reasons and invalid references. Factory tests cover multiple core
+happiness copies, legacy/reversed/qualified/structured guards, distinct Spirit,
+foreign and compound rules, and exact 99/100/101 happiness semantics. Foreign
+names/Spirits/operands/values and evaluator diagnostics never enter the output.
+Live private views cover condition/Spirit/base edits, reload, EN/UK, saved text
+overrides, ownership, unchanged snapshot/file bytes and oversized balanced HTML.
+
+`tests/test_private_chat_boundary.py::test_modifier_breakdown_routed_selection_privacy_pagination_and_mode_isolation`
+exercises real routed My Country selection and page navigation plus Admin
+modifier selection, breakdown pages and Back in EN/UK and Normal/Testing/Showcase.
+Each mode has distinct saved factors. All three files/facts/receipts remain
+unchanged; shared chats, nonowners, revoked Admins and callbacks after a mode
+round-trip cannot expose the view. No live transports or storage are used.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_modifier_breakdown.py tests/test_campaign_modifiers.py tests/test_hotfix_happiness_production.py tests/test_spirits.py tests/test_admin_modifiers.py tests/test_country_pagination.py tests/test_effective_resource_limits.py tests/test_decision_selection_privacy.py tests/test_resolution_foreign_conditions.py tests/test_private_chat_boundary.py
+.venv/bin/python -m pytest -q -n 4 -m core
+.venv/bin/python -m pytest -q -n 4
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+Executed acceptance (2026-10-27):
+
+| Gate | Result |
+| --- | --- |
+| Focused modifier/happiness/Spirit/privacy/country/routing regressions (10 modules) | **415 passed**, 77.86 s |
+| Final modifier-breakdown and localization-contract checks | **59 passed**, 3.24 s |
+| Final Core (four workers) | **3,081 passed**, 97.40 s |
+| Final full hermetic suite (four workers) | **5,420 passed / 1 known inventory failure**, 149.90 s |
+| Test-mode classification | **PASS**: 3,081 Core + 2,340 Edge = 5,421; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 555 internal links/anchors, 203 source references |
+| Compilation and whitespace checks | **PASS** |
+
+G15b leaves modifier calculations, persistence schemas and the callback-inventory
+assertion unchanged. Starting HEAD `da16dc7f78ce9a0753bed51f7baf82fd4d04eb44`
+already has **409 expressions / 385 expected**, fingerprint
+`9967a6f22f64e582d35d2cb8ff4cccc77a641f913e99de474cceeba1741a42a1`.
+G15b adds three read-only Admin expressions (open, page navigation and Back),
+for **412**, fingerprint
+`c1b9636c602871eb0c668dfb22985791d5d0c09dac8506c0529e20141d668e15`.
+This known architecture inventory failure is reported separately from behavior.
+Live Telegram appearance remains unverified. Stop after G15b for independent
+review; do not begin G16a, activate production, deploy or merge.

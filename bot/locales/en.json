@@ -1837,5 +1837,25 @@
     "foreign_results": "Foreign operations (configured; foreign balances are hidden):\n{effects}",
     "yes": "Yes",
     "no": "No"
+  },
+  "modifier_breakdown": {
+    "heading": "Effective modifier breakdown",
+    "button": "🔎 Effective modifier breakdown",
+    "note": "Current saved state. Base → Campaign Modifiers → National Spirits. Inactive factors do not enter products; production exclusions are marked separately. Prices, WT surcharges, integer rounding and resource limits apply separately.",
+    "base": "Base country modifier: ×{value}",
+    "base_alias": "Base country modifier (legacy income factor): ×{value}",
+    "base_canonical": "Base country modifier: ×{value} (saved factory-production factor overrides legacy income factor)",
+    "campaign": "Campaign Modifier",
+    "spirit": "National Spirit",
+    "active": "active",
+    "disabled": "disabled",
+    "wrong_target": "wrong target",
+    "conditions": "conditions unmet",
+    "invalid": "invalid definition or reference",
+    "core_duplicate": "included in configured product; excluded from production as a copy of the core happiness bonus",
+    "product": "Configured contributor product: {factors} = ×{value}",
+    "production": "Production contributor product: {factors} = ×{value}; core happiness ×{happiness} → final production multiplier ×{total}",
+    "happiness_note": "At exactly 100% happiness, factory production receives the core ×2 once. Equivalent conditional copies are excluded only from production; distinct Spirit and other factors still multiply.",
+    "unavailable": "Effective value unavailable: authoritative resolution rejects an invalid modifier or reference."
   }
 }

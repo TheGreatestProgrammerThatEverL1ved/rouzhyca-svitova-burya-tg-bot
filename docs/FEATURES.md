@@ -27,7 +27,7 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | WT / World War | Numeric tension, once-only threshold receipts and current-WT construction inflation; separately editable Admin 0/1 World War flag and manual political-rule guidance; read-only EN/UK World Overview directly from the main menu without country selection, with paginated configured consequences, firing history, live price surcharge and links to existing My Wars |
 | Campaign bootstrap | Validated complete fresh-state installation with atomic dataset receipt, existing-campaign refusal and no resurrection of deleted/edited definitions |
 | Diagnostics | Deterministic whole-system CLI and confirmed isolated SysAdmin Test Performance worker, same core/digest, timings/counts and remote activity checks |
-| Campaign presentation | Semantic effects grouped by flagged/localized recipient and localized resources/globals; deferred consumed Decisions publish description and option labels without effects; terminal Decision resolutions (including Decision-sourced Triggers) publish only the chosen path and actual applied receipts to every player; ordinary Decisions retain public semantic effects; private responder detail retains effects and has safe HTML page navigation; Decisions/Spirits mark optional EN/UK manual instructions with 🟡; country view shows only nonneutral effective base × Spirit × Conditional modifiers |
+| Campaign presentation | Semantic effects grouped by flagged/localized recipient and localized resources/globals; deferred consumed Decisions publish description and option labels without effects; terminal Decision resolutions (including Decision-sourced Triggers) publish only the chosen path and actual applied receipts to every player; ordinary Decisions retain public semantic effects; private responder detail retains effects and has safe HTML page navigation; Decisions/Spirits mark optional EN/UK manual instructions with 🟡; private country and Admin modifier views explain base × Conditional × Spirit products and safe exclusions |
 | EN/UK | Player, Admin, SysAdmin and Help localization, individual language choice and persisted defaults/overrides; callback/placeholder/size contracts |
 
 The Admin National Spirit editor (G13) shows current saved activation and revision
@@ -110,12 +110,30 @@ facts and receipt consumption excluded. Estimates follow configured target order
 the current snapshot, before move-boundary caps and other move
 work. Foreign operations show configured instructions without foreign balances;
 condition evaluation never prints private operands. Modifiers show their own
-configured factor for currently eligible targets; composed contributor products
-remain G15b work. Previews paginate within Telegram limits and refresh from the
+configured factor for currently eligible targets; G15b separately explains composed
+contributor products in saved-country views. Previews paginate within Telegram limits and refresh from the
 active database on navigation. Help returns to the named field and unsaved draft;
 Help Back/Cancel resume, while the preview's Cancel discards the draft.
 See [G15a validation](TESTING.md#schedule-and-conditional-previews-g15a).
-Stop after G15a for independent review; do not begin G15b.
+G15b adds a private My Country **Effective modifier breakdown** and a read-only,
+paginated view in **Admin → Modifiers → country**. Relevant country capabilities
+show the saved base (including legacy alias precedence), named local Spirit and
+applicable Campaign Modifier contributions in authoritative multiplication order,
+configured product and effective value. Admins can also inspect neutral factors.
+Disabled, wrong-target, unmet-condition and invalid-definition/reference exclusions
+use generic EN/UK reasons. Foreign-target definitions have no displayed name or
+factor; foreign Spirits, predicate text, operands and evaluator diagnostics remain
+private. A reference that rejects authoritative resolution shows an unavailable
+value, without presenting a partial product or enabling purchases on that view.
+Factory production separately shows its deduplicated configured product and the
+core happiness ×2 exactly once; distinct Spirit/other factors still multiply.
+Construction factors use strict purchase resolution, including free/zero and exact
+underflow arithmetic. Prices, WT surcharges, rounding and caps remain separate.
+Every page refreshes from saved state, including edits, reload and mode changes;
+existing country ownership, Admin authorization and runtime session fences apply.
+No calculation, schema, reward, notification or mutation is added.
+See [G15b validation](TESTING.md#effective-modifier-breakdown-g15b).
+Stop after G15b for independent review; do not begin G16a.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes

@@ -59,6 +59,7 @@ Live data initialization and any further Goal D work remain separately authorize
 | Admin selectors and cap edits | [admin_common.py](../bot/telegram/admin_common.py), [cap service](../bot/application/resource_caps.py) | `tests/test_admin_selector_identity.py`, `tests/test_resource_cap_safety.py` |
 | Country Pending Player Choices | [resolutions.py](../bot/telegram/resolutions.py), [resolution_context.py](../bot/telegram/resolution_context.py), [country context](../bot/telegram/player_country_context.py) | [G12 validation](TESTING.md#country-return-context-for-pending-choices-g12); `tests/test_pending_country_context.py` |
 | Admin resource adjustments | [Admin workflow](../bot/telegram/admin_countries.py), [resource service](../bot/application/admin_resources.py) | [G14 validation](TESTING.md#resource-adjustment-guidance-and-preview-g14); `tests/test_resource_adjustment_preview.py` |
+| Effective modifier contributors | [assessment](../bot/domain/modifier_breakdown.py), [presentation](../bot/modifier_presentation.py), [My Country](../bot/telegram/country.py), [Admin modifiers](../bot/telegram/admin_economy.py) | [G15b validation](TESTING.md#effective-modifier-breakdown-g15b); `tests/test_modifier_breakdown.py` |
 | Admin schedule/conditional previews | [effect editor](../bot/telegram/admin_campaign_effects.py), [modifier editor](../bot/telegram/admin_campaign_modifiers.py), [snapshot assessments](../bot/domain/campaign_preview.py) | [G15a validation](TESTING.md#schedule-and-conditional-previews-g15a); `tests/test_campaign_previews.py` |
 | Admin Spirit saved/draft state | [admin_spirits.py](../bot/telegram/admin_spirits.py), [Spirit service](../bot/application/spirits.py) | [G13 validation](TESTING.md#national-spirit-saved-and-draft-state-g13); `tests/test_spirit_editor_state.py`, `tests/test_admin_spirits.py` |
 | Player World Overview and My Wars | [world_overview.py](../bot/telegram/world_overview.py), [country.py](../bot/telegram/country.py) | [G11b validation](TESTING.md#player-world-overview-g11b); `tests/test_world_overview.py`, `tests/test_player_wars_ui.py` |
@@ -96,8 +97,10 @@ Spirit editor labels and immediate activation guidance while retaining draft fie
 and existing transactions. Separately authorized G14 adds contextual adjustment Help,
 immediate requested→applied single-country results and state-bound bulk confirmation.
 G15a adds inclusive schedule samples, current target matching and direct snapshot
-estimates, with read-only pagination and field-preserving Help. Stop after G15a
-for independent review; do not begin G15b.
+estimates, with read-only pagination and field-preserving Help. G15b adds private EN/UK
+base/Campaign/Spirit contributor products, safe inactive reasons and explicit core
+happiness deduplication through existing resolvers. Stop after G15b for independent
+review; do not begin G16a.
 There is no startup activation, production cutover or deployment. See
 [WT regression validation](TESTING.md#private-wt-worker-g10b2) and
 [production delivery validation](TESTING.md#private-production-delivery-g11-pb) and

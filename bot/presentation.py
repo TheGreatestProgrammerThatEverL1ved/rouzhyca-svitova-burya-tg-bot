@@ -257,6 +257,7 @@ def describe_country(
     language: Optional[str] = None,
     effective_modifiers: Optional[Dict[str, float]] = None,
     visible_spirits: Optional[List[dict]] = None,
+    modifier_breakdown: str = "",
     global_caps: Optional[dict] = None,
 ) -> str:
     if translator is None and i18n is not None:
@@ -300,6 +301,8 @@ def describe_country(
     )
     modifier_section = (f"<b>{label('country', 'modifiers_heading', 'Modifiers')}</b>:\n{modifiers}\n\n"
                         if modifiers else "")
+    if modifier_breakdown:
+        modifier_section = modifier_breakdown + "\n\n"
     limit_section = (describe_resource_limits(country, global_caps, values, resource_emojis, translator)
                      if global_caps is not None else "")
     globals_text = "\n".join(

@@ -24,8 +24,8 @@ on `post-2026-1910-refinement`; [validation](TESTING.md#player-world-overview-g1
 G12 country return context is separately authorized and implemented below.
 G13 Spirit saved/draft state is separately authorized and implemented below.
 G14 adjustment guidance/preview is separately authorized and implemented below.
-G15a is separately authorized and implemented below.
-Stop after G15a for independent review; do not begin G15b.
+G15a and G15b are separately authorized and implemented below.
+Stop after G15b for independent review; do not begin G16a.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -157,7 +157,7 @@ game does not prevent generic usability work.
 | **UX-04 / P2 — partial** | Decision-source/Spirit selectors and readable counter diagnostics exist. Non-Decision sources still render JSON and accept JSON (`bot/telegram/admin_triggers.py:375`, `:611`); counters already show progress/cutover (`:239`). `tests/test_admin_triggers.py:644`, `:677`, `:706`, `:736` cover transitions/opening/counter previews. | G17: source-kind-specific selectors and timing/pool/cause fields; retain diagnostics and source snapshots, avoid resetting receipts/counter cutovers. Reuse G16 predicates where applicable. |
 | **UX-05 / P2 — partial** | Target min/max/self buttons and bound target/resource/operation pickers exist (`bot/telegram/admin_decision_slots.py:29`, `:42`; `bot/telegram/admin_decision_bound_effects.py:52`). Summaries still expose `t1`-style bindings. `tests/test_admin_triggers.py:508`, `tests/test_decision_target_slots.py` cover authoring/runtime identity. | G17b: readable roles/examples and bound-effect previews; stable binding keys must survive. If persisted role labels are proposed, separately specify backward-compatible optional metadata. |
 | **UX-06 / P2 — implemented (G14)** | Distinct adjustment parsers and EN/UK contextual Help retain integer tolerance, delta direction, bulk conditions and exempt exact sets. Single-country results show actual requested/applied changes; bulk previews include affected/skipped countries, pools, bounds and collateral reconciliation. `tests/test_resource_adjustment_preview.py` covers binding, failures and isolation. | G14 validation is recorded in TESTING. Bulk requires explicit token-bound Confirm/Cancel; single-country changes remain immediate (approved Q13 Option B). G15a is separately authorized below. |
-| **UX-07 / P2 — partial; caps implemented G7** | G7 / PG-03 explains effective caps, origins and regular headroom from current state with shared enforcement arithmetic. Effective modifier products remain visible, as before. | G15b still owns modifier contributor/product/inactive-reason explanation without private foreign predicate values. Current cap headroom remains separate from G8’s purchase assessment after payment. |
+| **UX-07 / P2 — implemented G7 / G15b** | G7 / PG-03 explains effective caps, origins and regular headroom from current state with shared enforcement arithmetic. G15b now explains contributor products and inactive reasons through authoritative resolution. | Private EN/UK views preserve foreign predicate privacy; see G15b below. Current cap headroom remains separate from G8’s purchase assessment after payment. |
 | **UX-08 / P2 — implemented (G15a)** | Inclusive bounded schedule samples, current matched targets and direct snapshot outcomes reuse authoritative evaluators and effect calculations. EN/UK previews paginate and Help resumes the named field/draft. | [G15a validation](TESTING.md#schedule-and-conditional-previews-g15a); `tests/test_campaign_previews.py`. No execution, writes, facts, Trigger occurrences, receipt consumption or notifications; no foreign predicate operand values. |
 | **UX-09 / P2 — implemented in G13** | The Spirit editor labels current saved activation/revision, differing unsaved fields, Save contents and immediate activation. State changes retain draft fields; stale editors retain their revision. | [G13 validation](TESTING.md#national-spirit-saved-and-draft-state-g13); existing service transactions and gameplay are unchanged. |
 | **UX-10 / P2 — partial** | Contextual topic Help, Back destinations and parseable examples exist (`bot/telegram/admin_help.py:12`, `:30`, `:251`; `tests/test_admin_help.py:94`, `:189`, `:358`, `tests/test_admin_triggers.py:616`). Some validation exposes raw parser exceptions (`bot/telegram/admin_triggers.py:660`); topics are rendered as a whole. | Action-failure text belongs to **G5 / PG-09**. G16c handles remaining short Help topics, actual sendable examples, localized validation and return context. Do not claim all current Help is broken. |
@@ -520,8 +520,8 @@ explained explicitly. No purchasing, enforcement, definitions or persistence cha
 [Validation and synthetic EN/UK output](TESTING.md#effective-resource-limits-g7)
 cover the acceptance matrix and all required gates. All 391 callback expressions
 are unchanged from starting HEAD; the known inventory test still expects 385.
-PG-03 and UX-07's cap portion are implemented; other modifier explanations remain
-G15b; separately authorized G8 purchase explanations are recorded below.
+PG-03 and UX-07's cap portion are implemented; G15b adds modifier explanations
+below; separately authorized G8 purchase explanations are recorded below.
 
 ### G8 — Purchase availability explanations (P1, implemented; PG-04)
 
@@ -771,14 +771,25 @@ preview page and unsaved draft. Preview Cancel discards the draft as before.
 boundaries, no-end/inactive/missing cases, authoritative eligibility/result parity,
 privacy, typed effects, EN/UK, long pages, Help/drafts, authorization and all database
 modes. No schema/gameplay changes, live DB/Telegram access, issue #223 edits,
-production activation, deployment or merge. **Stop after G15a for independent
-review; do not begin G15b.**
+production activation, deployment or merge. G15b has its separate authorization
+and validation below.
 
-**G15b (after G7):** Explain effective modifier contributor product and safe
-inactive reasons. Acceptance: base × Spirit × conditional, aliases/full-happiness
-deduplication, hidden foreign guards, overrides and reload. Run modifier/happiness/
-privacy/country-display tests and Core. Risk: double-counting the core bonus or
-revealing foreign predicate values.
+**G15b (implemented after G7):** Separately authorized from
+`da16dc7f78ce9a0753bed51f7baf82fd4d04eb44` on `post-2026-1910-refinement`.
+Private My Country and a paginated Admin modifier view explain base, Campaign
+Modifier and local Spirit contributions in engine order, authoritative effective
+values and generic exclusions. Alias precedence, duplicate-ID handling, strict
+purchase factors, free construction and exact underflow follow existing resolvers.
+Factory production shows configured and deduplicated production products, with
+the core happiness bonus once. Foreign-target names/factors, foreign Spirits,
+predicate operands and evaluator errors are not printed. Broken authoritative
+resolution is unavailable rather than a partial total. Views refresh from the
+saved snapshot and preserve ownership, authorization, navigation and mode fences.
+[Acceptance and executed gates](TESTING.md#effective-modifier-breakdown-g15b)
+cover arithmetic/display parity, privacy, exclusions, EN/UK/overrides, edits,
+reload, country selection, long pages and all three modes. Calculation and
+persistence code are unchanged; no gameplay, schema, activation or deployment.
+**Stop after G15b for independent review; do not begin G16a.**
 
 ### G16a / G16b / G16c — Authoring and Help (P2, separate code goals)
 

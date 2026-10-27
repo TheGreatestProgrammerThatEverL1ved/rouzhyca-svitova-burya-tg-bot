@@ -18,6 +18,7 @@ PRODUCTION_PATHS = (
     PROJECT_ROOT / "bot" / "keyboards.py",
     PROJECT_ROOT / "bot" / "presentation.py",
     PROJECT_ROOT / "bot" / "player_presentation.py",
+    PROJECT_ROOT / "bot" / "modifier_presentation.py",
     PROJECT_ROOT / "bot" / "utils.py",
     *sorted((PROJECT_ROOT / "bot" / "telegram").glob("*.py")),
 )
@@ -56,6 +57,11 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/modifier_presentation.py", "tr", "modifier_breakdown"): {
+        "heading", "note", "base", "base_alias", "base_canonical", "campaign", "spirit",
+        "active", "disabled", "wrong_target", "conditions", "invalid", "core_duplicate",
+        "product", "production", "happiness_note", "unavailable",
+    },
     ("bot/telegram/admin_help.py", "admin_help_text", "admin_help"): {
         "resource_adjust_single", "resource_adjust_exempt", "resource_adjust_bulk",
     },

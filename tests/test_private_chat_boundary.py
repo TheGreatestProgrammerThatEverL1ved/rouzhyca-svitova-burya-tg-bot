@@ -608,3 +608,102 @@ async def test_building_purchase_routed_live_authority_and_mode_isolation(routed
     await app.process_update(_update(app, actor=11, callback=buy))
     env.transport['edit_message_text'].assert_not_awaited()
     assert _stored(env) == after
+
+
+@pytest.mark.core
+@pytest.mark.anyio
+@pytest.mark.parametrize('language', ['en', 'uk'])
+@pytest.mark.parametrize('mode', MODES)
+async def test_modifier_breakdown_routed_selection_privacy_pagination_and_mode_isolation(routed, language, mode):
+    from telegram_html_assertions import assert_telegram_html
+    env, app, manager = routed, routed.app, routed.manager
+    for index, target in enumerate(MODES):
+        if manager.mode != target:
+            manager.switch(app, mode=target, actor_user_id=200)
+        db = manager.active
+        db.set_player_language(11, language)
+        db.set_player_language(100, language)
+        db.create_country('Other owned', {'resources': {'happiness': 50},
+                                        'modifiers': {'factory_production': 9}})
+        db.add_player_country(11, 'Other owned')
+        db.create_country('Hidden foreign', {'resources': {'oil': 987654321}})
+        db.commit(lambda state: state['countries']['Sentinel'].update(
+            resources={'happiness': 100, 'money': 500}, modifiers={'factory_production': index + 1}))
+        db.upsert_campaign_modifier({'id': 'copy', 'name': 'Core copy', 'enabled': True,
+            'target_mode': 'one', 'target_countries': ['Sentinel'], 'modifier_key': 'factory_production',
+            'multiplier': 2, 'conditions': ['happiness == 100']})
+        db.upsert_campaign_modifier({'id': 'unmet', 'name': 'Unmet guard', 'enabled': True,
+            'target_mode': 'one', 'target_countries': ['Sentinel'], 'modifier_key': 'factory_production',
+            'multiplier': 2, 'conditions': ['Hidden foreign.oil > 999999999']})
+        for number in range(20):
+            db.upsert_campaign_modifier({'id': f'long-{number:02}', 'name': f'Factor {number} <&> 😀 ' + 'x' * 130,
+                'enabled': True, 'target_mode': 'one', 'target_countries': ['Sentinel'],
+                'modifier_key': 'factory_production', 'multiplier': 1, 'conditions': []})
+    if manager.mode != mode:
+        manager.switch(app, mode=mode, actor_user_id=200)
+    before = _stored(env)
+    translate = get_translator(CallbackContext(app, user_id=11), 11)
+
+    async def collect(actor, next_marker):
+        pages = []
+        while True:
+            call = env.transport['edit_message_text'].await_args.kwargs
+            pages.append(assert_telegram_html(call['text'], limit=3500))
+            buttons = [b for row in call['reply_markup'].inline_keyboard for b in row]
+            assert all(len(b.callback_data.encode()) <= 64 for b in buttons)
+            forward = next((b.callback_data for b in buttons if next_marker in b.callback_data
+                            and b.text == translate('admin_list_navigation', 'next')), None)
+            if forward is None:
+                return '\n'.join(pages)
+            await app.process_update(_update(app, actor=actor, callback=forward))
+            assert len(pages) < 100
+
+    await app.process_update(_update(app, actor=11, callback='menu:my_country'))
+    markup = env.transport['edit_message_text'].await_args.kwargs['reply_markup']
+    selected = next(b.callback_data for row in markup.inline_keyboard for b in row if b.text == 'Sentinel')
+    await app.process_update(_update(app, actor=11, callback=selected))
+    stale_player_page = next(value for value in _callbacks(env) if ':page:' in value)
+    visible = await collect(11, ':page:')
+    assert translate('modifier_breakdown', 'heading') in visible
+    assert translate('modifier_breakdown', 'base', value=MODES.index(mode) + 1) in visible
+    assert translate('modifier_breakdown', 'core_duplicate') in visible
+    assert translate('modifier_breakdown', 'conditions') in visible
+    for value in ('987654321', '999999999', 'Hidden foreign.oil'):
+        assert value not in visible
+    assert 'Factor 19 <&> 😀' in visible
+    assert _stored(env) == before
+    for actor, chat_type in ((100, 'private'), (200, 'private'), (11, 'supergroup')):
+        _reset_transport(env)
+        await app.process_update(_update(app, actor=actor, chat_type=chat_type, callback=stale_player_page))
+        env.transport['edit_message_text'].assert_not_awaited()
+
+    await app.process_update(_update(app, actor=100, callback='admin:modifiers'))
+    state = app.user_data[100]['admin_state']
+    token = next(token for token, name in state['keyboard_tokens']['admin:modifiers:country']['values'].items()
+                 if name == 'Sentinel')
+    await app.process_update(_update(app, actor=100, callback=f'admin:modifiers:country:select:{token}'))
+    assert 'admin:modifiers:breakdown:0' in _callbacks(env)
+    await app.process_update(_update(app, actor=100, callback='admin:modifiers:breakdown:0'))
+    assert translate('modifier_breakdown', 'heading') in env.transport['edit_message_text'].await_args.kwargs['text']
+    stale_admin_page = next(value for value in _callbacks(env) if ':breakdown:' in value)
+    visible = await collect(100, ':breakdown:')
+    assert 'Factor 19 <&> 😀' in visible
+    assert '987654321' not in visible and '999999999' not in visible
+    await app.process_update(_update(app, actor=100, callback='admin:modifiers:modifier:back'))
+    assert any(':modifier:select:' in value for value in _callbacks(env))
+    assert _stored(env) == before
+    await app.process_update(_update(app, actor=11, callback='admin:modifiers:breakdown:0'))
+    assert translate('modifier_breakdown', 'heading') not in env.transport['edit_message_text'].await_args.kwargs['text']
+    manager.active.remove_admin(100)
+    await app.process_update(_update(app, actor=100, callback=stale_admin_page))
+    assert translate('modifier_breakdown', 'heading') not in env.transport['edit_message_text'].await_args.kwargs['text']
+    manager.active.add_admin(100)
+    before = _stored(env)
+    other = next(value for value in MODES if value != mode)
+    manager.switch(app, mode=other, actor_user_id=200)
+    manager.switch(app, mode=mode, actor_user_id=200)
+    for actor, callback in ((11, stale_player_page), (100, stale_admin_page)):
+        _reset_transport(env)
+        await app.process_update(_update(app, actor=actor, callback=callback))
+        env.transport['edit_message_text'].assert_not_awaited()
+    assert _stored(env) == before
