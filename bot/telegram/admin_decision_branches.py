@@ -88,18 +88,20 @@ async def _render_control_decision_branch(context, state, db, *, query=None, use
         InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
                              callback_data=editor_back(state))])
     markup = InlineKeyboardMarkup(rows)
+    from .condition_editor import bounded_page
+    text, markup = bounded_page(context, state, "\n".join(lines), markup)
     if query is not None:
         _store_message_context(state, query)
-        await query.edit_message_text("\n".join(lines), parse_mode=ParseMode.HTML,
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML,
                                       reply_markup=markup)
     elif state.get("message_context"):
         destination = state["message_context"]
         await context.bot.edit_message_text(chat_id=destination["chat_id"],
                                             message_id=destination["message_id"],
-                                            text="\n".join(lines), parse_mode=ParseMode.HTML,
+                                            text=text, parse_mode=ParseMode.HTML,
                                             reply_markup=markup)
     elif user_message is not None:
-        message = await user_message.reply_text("\n".join(lines),
+        message = await user_message.reply_text(text,
                                                 parse_mode=ParseMode.HTML, reply_markup=markup)
         state["message_context"] = {"chat_id": message.chat_id,
                                     "message_id": message.message_id}

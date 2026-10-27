@@ -127,6 +127,10 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         text_value = (raw_text if awaiting.get("handler") == "spirit_input"
                       and panel_state.get("spirit_input") in {"description", "append"}
                       else raw_text.strip())
+        if awaiting.get("handler") == "guided_condition":
+            from .condition_editor import apply_input
+            await apply_input(context, db, text_value, message)
+            return
         input_type = awaiting.get("input_type", "string")
         parsed_value = text_value
         error_prompt = awaiting.get("error_message")

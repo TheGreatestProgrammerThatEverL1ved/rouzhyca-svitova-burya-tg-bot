@@ -133,7 +133,27 @@ Every page refreshes from saved state, including edits, reload and mode changes;
 existing country ownership, Admin authorization and runtime session fences apply.
 No calculation, schema, reward, notification or mutation is added.
 See [G15b validation](TESTING.md#effective-modifier-breakdown-g15b).
-Stop after G15b for independent review; do not begin G16a.
+G16a adds **Guided condition editor** to existing condition input prompts for
+Decisions, Decision branch options, Triggers, Trigger options, Scheduled Effects
+and Campaign Modifiers. AND/OR/NOT groups support nested add, inspect, wrap,
+operator edit and removal; predicate forms cover comparisons, wars/duration,
+Spirit state, Decision history and completed trades. Comparison operands support
+numbers, local/fixed/bound country resources, bound resource names, globals and
+move references. Optional predicate fields can be added or omitted. Reference
+selectors show identities, never current foreign balances or Spirit states.
+
+The workspace is unsaved: Back keeps it; Cancel discards only condition edits;
+Predicate-form Back also keeps a named draft with Resume/Discard controls.
+Apply uses the existing field validator and continuation, leaving the parent
+editor in control of saving. Original text and `tree:` JSON remain available.
+Inspection and oversized prompts/continuations are paginated. Empty groups are
+allowed only while drafting; applying still requires authoritative normalization,
+nonempty groups, depth 12 and 128 total structured nodes. Existing Boolean shape,
+ordering, stable IDs/bindings, global-scope limits and payment rules are preserved.
+Callbacks bind to current tokens, parent identity/content, saved revision and
+active database; normal Admin and runtime fences continue to apply.
+See [G16a validation](TESTING.md#guided-boolean-condition-authoring-g16a).
+Stop after G16a for independent review; do not begin G16b.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes

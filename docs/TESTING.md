@@ -1882,4 +1882,52 @@ for **412**, fingerprint
 `c1b9636c602871eb0c668dfb22985791d5d0c09dac8506c0529e20141d668e15`.
 This known architecture inventory failure is reported separately from behavior.
 Live Telegram appearance remains unverified. Stop after G15b for independent
-review; do not begin G16a, activate production, deploy or merge.
+review at that stage. G16a now has separate authorization below; production
+activation, deployment and merge remain outside this task.
+
+
+## Guided Boolean condition authoring (G16a)
+
+`tests/test_condition_editor.py` exercises actual Admin callbacks and text routing
+with temporary databases and fake transports. Coverage includes all six condition
+entry points; guided AND/OR/NOT creation, group operator edits, nested removal and
+unchanged-leaf editing; every predicate family and Decision history test; local,
+fixed/bound country, bound resource, global, Spirit and move references; optional
+fields; legacy/advanced compatibility; empty/invalid input, depth 12 and aggregate
+128-node bounds; Back/Help/Cancel and retry drafts; paginated selectors, exact JSON
+inspection and large prompt/continuation limits; stale tokens, parent identity,
+draft content, saved revisions, authority and database identity. Runtime switch and
+return tests go through the composed callback route. EN/UK roundtrips save/reload
+in Normal/Testing/Showcase and compare evaluations and unchanged payment fields.
+Per-predicate evaluation checks complement whole-tree equality, avoiding accidental
+truth-value agreement in one Boolean context. All tests are offline.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_condition_editor.py tests/test_structured_conditions.py tests/test_admin_campaign_effects.py tests/test_admin_campaign_modifiers.py tests/test_admin_triggers.py tests/test_control_decision_edit_menu.py tests/test_decision_branches.py tests/test_admin_help.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_decision_selection_privacy.py tests/test_approval_contribution_timing.py tests/test_payment_option_conditions.py tests/test_resolution_foreign_conditions.py tests/test_admin_selector_identity.py
+.venv/bin/python -m pytest -q -n 4 -m core
+.venv/bin/python -m pytest -q -n 4
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+git diff --check
+```
+
+The known `test_callback_data_expression_inventory` failure predates G16a:
+starting HEAD has 412 expressions against 385 expected, fingerprint
+`c1b9636c602871eb0c668dfb22985791d5d0c09dac8506c0529e20141d668e15`.
+G16a adds four tokenized guided/open/result-page expressions, for 416 total,
+fingerprint `39b03dccb48e1b9cc818763360fffac3503e240ec8e8e6be69d7c1616f251e55`.
+The historical assertion is retained and reported separately.
+
+Executed acceptance (2026-10-27):
+
+| Gate | Result |
+| --- | --- |
+| Focused structured-condition/authoring/Help/localization/privacy/payment regressions (15 modules) | **471 passed**, 21.37 s |
+| Core (four workers) | **3,138 passed**, 101.31 s |
+| Full hermetic suite (four workers) | **5,477 passed / 1 known callback-inventory failure**, 186.94 s |
+| Test-mode classification | **PASS**: 3,138 Core + 2,340 Edge = 5,478; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 560 internal links/anchors, 205 source references |
+| Guided Help examples in EN/UK, compilation and whitespace | **PASS** |
+
+Live Telegram appearance is not verified.
+Stop after G16a for independent review; do not begin G16b.

@@ -508,3 +508,22 @@ are bounded too. Delivery remains best effort, with no durable retries or startu
 replay. Runtime generation checks, private ingress and the shared mode-switch lock
 are unchanged. Standard/Silent have no terminal actions. See
 [validation](TESTING.md#terminal-peace-offers-g6b).
+
+
+## Guided condition authoring
+
+`bot/telegram/condition_editor.py` extends the shared Admin condition text prompt
+with a session-only workspace. The legacy outer list remains a conjunction;
+`all`, `any` and `not` nodes retain their exact order and structure. Guided forms
+edit the existing predicate schema, including fixed and bound references, without
+reading resource values or evaluating predicates. `normalize_conditions` remains
+the authoritative validator, including global-only contexts and depth/node limits.
+Transient empty groups never reach the parent draft until valid.
+
+Current render tokens, parent object/content, committed definition revision and
+active Database identity guard callbacks and text submissions. Runtime publication
+still clears all sessions. Apply calls the original Decision/branch/Trigger/option/
+Campaign Effect/Modifier field handler; final saves keep their existing CAS,
+permissions and transactions. No gameplay or persisted format is introduced.
+Large condition prompts and continuations use bounded read-only pages; the guided
+inspector exposes complete authored JSON without substituting evaluated values.

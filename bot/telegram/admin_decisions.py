@@ -1756,6 +1756,8 @@ async def _render_control_decision_changes_editor(
     ]
     keyboard = InlineKeyboardMarkup([*keyboard.inline_keyboard[:-1], *spirit_rows,
                                      keyboard.inline_keyboard[-1]])
+    from .condition_editor import bounded_page
+    text, keyboard = bounded_page(context, state, text, keyboard)
     if query is not None:
         _store_message_context(state, query)
         await query.edit_message_text(

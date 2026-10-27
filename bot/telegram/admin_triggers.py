@@ -422,6 +422,8 @@ async def _editor(query, context, db, state, *, message=None):
         await _show(query, context, state, text, markup)
     else:
         _clear_awaiting_input(context)
+        from .condition_editor import bounded_page
+        text, markup = bounded_page(context, state, text, markup)
         dest = state.get("message_context")
         if dest:
             await context.bot.edit_message_text(chat_id=dest["chat_id"], message_id=dest["message_id"],

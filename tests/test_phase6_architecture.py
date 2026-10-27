@@ -144,7 +144,7 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
     assert admin_commands == {
         "add_admin", "add_player", "announcement", "change_password",
         "campaign_effects", "campaign_modifiers", "check_country",
-        "control_decisions", "countries_table",
+        "conditions", "conditions_page", "control_decisions", "countries_table",
         "country_description", "create_country", "deals", "disabled_resources",
         "edit_texts", "extra_resources", "give_all", "give_resources", "globals", "group",
         "i18n", "modifiers", "national_goal", "next_move", "noop", "panel",

@@ -6,7 +6,7 @@ from telegram.constants import ParseMode
 from ..config import BotConfig
 from ..database import Database
 from ..keyboards import ADMIN_GROUPS, admin_group_keyboard, admin_panel_keyboard
-from .admin_common import _admin_state, _admin_translator, _clear_admin_state
+from .admin_common import _admin_state, _admin_translator, _clear_admin_state, _reset_keyboard_tokens
 from .admin_countries import (
     _admin_add_admin, _admin_add_player, _admin_check_country,
     _admin_countries_table, _admin_country_description, _admin_create_country,
@@ -50,6 +50,16 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
     state["translator"] = translate
     parts = action.split(":")
     command = parts[0]
+    if command == "conditions_page":
+        from .condition_editor import handle_page
+        await handle_page(query, parts[1:], context, db)
+        return
+    _reset_keyboard_tokens(state, "condition_pages")
+    if command == "conditions":
+        from .condition_editor import handle
+        await handle(query, parts[1:], context, db)
+        return
+    _reset_keyboard_tokens(state, "guided_conditions")
     if command == "noop":
         return
 

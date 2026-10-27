@@ -57,6 +57,19 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/telegram/condition_editor.py", "_tr", "condition_editor"): {
+        'open', 'heading', 'draft', 'root', 'add', 'edit',
+        'wrap', 'remove', 'inspect', 'advanced', 'help', 'back',
+        'apply', 'cancel', 'apply_predicate', 'predicate', 'choose', 'acting',
+        'binding', 'enter', 'omit', 'advanced_prompt', 'value_prompt', 'stale',
+        'invalid', 'help_text', 'all', 'any', 'not', 'compare',
+        'war', 'war_duration', 'spirit', 'decision', 'completed_trade_count', 'left',
+        'right', 'op', 'country', 'with', 'moves', 'id',
+        'state', 'test', 'number', 'definition_id', 'value', 'move',
+        'type', 'counterparty', 'global', 'resource', 'name', 'current',
+        'source', 'since_source', 'active', 'inactive', 'used', 'not_used',
+        'count', 'total_count', 'used_in_move', 'trade_standard', 'trade_silent', 'trade_peace', 'resume_predicate', 'discard_predicate',
+    },
     ("bot/modifier_presentation.py", "tr", "modifier_breakdown"): {
         "heading", "note", "base", "base_alias", "base_canonical", "campaign", "spirit",
         "active", "disabled", "wrong_target", "conditions", "invalid", "core_duplicate",

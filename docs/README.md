@@ -56,6 +56,7 @@ Live data initialization and any further Goal D work remain separately authorize
 | Transactions, compatibility and recovery | [database.py](../bot/database.py), [database_schema.py](../bot/database_schema.py), [persistence.py](../bot/persistence.py), [R2](../bot/storage/r2.py) | DATABASE, OPERATIONS; `tests/test_r2_recovery.py`, `tests/test_database_delete_backup.py` |
 | Decisions, approvals and moves | [application services](../bot/application), [domain rules](../bot/domain), [Telegram workflows](../bot/telegram) | ARCHITECTURE; `tests/test_decision_selection_privacy.py`, `tests/test_approval_contribution_timing.py`, `tests/test_resolution_foreign_conditions.py` |
 | Trades, signatures and restart expiry | [trade service](../bot/application/trades.py), [trade workflow](../bot/telegram/trades.py) | `tests/test_trade_startup.py`, `tests/test_showcase_trades.py` |
+| Guided Boolean condition authoring | [condition_editor.py](../bot/telegram/condition_editor.py), [admin_primitives.py](../bot/telegram/admin_primitives.py) | [G16a validation](TESTING.md#guided-boolean-condition-authoring-g16a); `tests/test_condition_editor.py` |
 | Admin selectors and cap edits | [admin_common.py](../bot/telegram/admin_common.py), [cap service](../bot/application/resource_caps.py) | `tests/test_admin_selector_identity.py`, `tests/test_resource_cap_safety.py` |
 | Country Pending Player Choices | [resolutions.py](../bot/telegram/resolutions.py), [resolution_context.py](../bot/telegram/resolution_context.py), [country context](../bot/telegram/player_country_context.py) | [G12 validation](TESTING.md#country-return-context-for-pending-choices-g12); `tests/test_pending_country_context.py` |
 | Admin resource adjustments | [Admin workflow](../bot/telegram/admin_countries.py), [resource service](../bot/application/admin_resources.py) | [G14 validation](TESTING.md#resource-adjustment-guidance-and-preview-g14); `tests/test_resource_adjustment_preview.py` |
@@ -99,8 +100,10 @@ immediate requested→applied single-country results and state-bound bulk confir
 G15a adds inclusive schedule samples, current target matching and direct snapshot
 estimates, with read-only pagination and field-preserving Help. G15b adds private EN/UK
 base/Campaign/Spirit contributor products, safe inactive reasons and explicit core
-happiness deduplication through existing resolvers. Stop after G15b for independent
-review; do not begin G16a.
+happiness deduplication through existing resolvers. G16a now adds shared guided Boolean condition authoring in existing
+Decision, Trigger, Campaign Effect and Campaign Modifier fields, including
+Decision branch and Trigger option conditions. Stop after G16a for independent
+review; do not begin G16b.
 There is no startup activation, production cutover or deployment. See
 [WT regression validation](TESTING.md#private-wt-worker-g10b2) and
 [production delivery validation](TESTING.md#private-production-delivery-g11-pb) and

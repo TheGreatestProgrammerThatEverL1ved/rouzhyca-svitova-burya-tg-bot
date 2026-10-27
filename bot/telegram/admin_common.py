@@ -300,6 +300,14 @@ async def _display_input_prompt(
         rows.append([InlineKeyboardButton(
             translate("general", "help", default="Help"), callback_data=state["input_help_callback"])])
         markup = InlineKeyboardMarkup(rows)
+    from .condition_editor import attach
+    guided_button = attach(context, state)
+    if guided_button:
+        rows = list(markup.inline_keyboard) if markup else []
+        rows.insert(0, [guided_button])
+        markup = InlineKeyboardMarkup(rows)
+        from .condition_editor import bounded_page
+        instructions, markup = bounded_page(context, state, instructions, markup)
     message_context = state.get("message_context")
     if query is not None:
         _store_message_context(state, query)
