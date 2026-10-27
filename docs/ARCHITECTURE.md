@@ -527,3 +527,15 @@ Campaign Effect/Modifier field handler; final saves keep their existing CAS,
 permissions and transactions. No gameplay or persisted format is introduced.
 Large condition prompts and continuations use bounded read-only pages; the guided
 inspector exposes complete authored JSON without substituting evaluated values.
+
+`bot/telegram/effect_editor.py` uses the same session-only authoring pattern for
+ordered typed operations. No operation is converted to a legacy delta, sorted or
+coalesced. Form validation retains the distinction between absent, false and true
+`clamp_at_zero`, with existing scope and delayed-binding restrictions. Apply calls
+the original typed-field continuation; final saves remain unchanged. Pending
+operation forms survive Back/Help and list reorder with their index adjusted;
+Apply requires keeping or explicitly discarding the form. `option_editor.py`
+adds tokenized reorder/condition-omission and independent branch label/effect
+entry controls against the current parent draft and saved definition. Neither
+workspace holds or edits accepted gameplay records. All reference lists display
+identities, without reading foreign balances or Spirit state into presentation.

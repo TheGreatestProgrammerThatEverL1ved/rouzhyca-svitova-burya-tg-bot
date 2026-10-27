@@ -57,6 +57,17 @@ IGNORED_DYNAMIC_WRAPPERS = {
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/telegram/effect_editor.py", "_tr", "effect_editor"): {
+        'open', 'heading', 'add', 'inspect', 'resume', 'discard_form',
+        'apply', 'back', 'cancel', 'help', 'choose', 'operation',
+        'save_operation', 'edit', 'up', 'down', 'remove', 'add_resource',
+        'set_resource', 'add_cap_exempt', 'set_cap_exempt', 'add_global', 'set_country_flag', 'activate_spirit',
+        'deactivate_spirit', 'target', 'resource', 'value', 'name', 'flag',
+        'spirit_id', 'clamp_at_zero', 'default', 'acting', 'binding', 'can_trade',
+        'true', 'false', 'value_prompt', 'binding_prompt', 'stale', 'invalid',
+        'label', 'omit_conditions', 'help_text', 'clamp_true', 'clamp_false', 'unfinished',
+    },
+    ("bot/telegram/option_editor.py", "controls", "effect_editor"): {"up", "down", "label", "open", "omit_conditions"},
     ("bot/telegram/condition_editor.py", "_tr", "condition_editor"): {
         'open', 'heading', 'draft', 'root', 'add', 'edit',
         'wrap', 'remove', 'inspect', 'advanced', 'help', 'back',

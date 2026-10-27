@@ -521,7 +521,12 @@ async def _option(query, context, db, state, index, option_id):
                   (_tr(state, "continue"), "result:continue"),
                   (_tr(state, "failure"), "result:failure")],
                  [(_tr(state, "back"), "stages")]])
-    await _show(query, context, state, "\n".join(lines), _markup(*rows))
+    from .option_editor import controls
+    markup = _markup(*rows)
+    extra = controls(context, db, state["trigger_draft"], stages[index]["options"], "trigger", index=index, option_id=option_id)
+    from .condition_editor import bounded_page
+    text, markup = bounded_page(context, state, "\n".join(lines), Markup([*markup.inline_keyboard, *extra]))
+    await _show(query, context, state, text, markup)
 
 
 async def _slots(query, context, state):

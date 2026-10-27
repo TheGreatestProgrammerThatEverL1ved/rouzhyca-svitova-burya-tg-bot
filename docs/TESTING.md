@@ -1930,4 +1930,54 @@ Executed acceptance (2026-10-27):
 | Guided Help examples in EN/UK, compilation and whitespace | **PASS** |
 
 Live Telegram appearance is not verified.
-Stop after G16a for independent review; do not begin G16b.
+G16a ended at its independent review gate; G16b has separate authorization below.
+
+## Guided typed effects and option controls (G16b)
+
+`tests/test_effect_editor.py` routes Admin callbacks/text through temporary local
+Normal/Testing/Showcase databases. Guided and advanced fields produce identical
+complete drafts. Tests cover all eight operation families, explicit execution
+order, edit/reorder/removal, zero/negative values, absent/strict/clamped policy,
+fixed/runtime references, declared delayed-country bindings and resource-binding
+restrictions, Spirit identity expiry, operation limits and invalid input. They
+also cover independently editable branch labels/effects, optional condition
+omission, stable option ordering/IDs/results, actual pending and accepted
+Resolution/history immutability, paginated selectors/JSON, UTF-16/HTML/callback
+limits, Help/Back/Cancel/form preservation, stale tokens/draft/revisions and
+permission rejection. Runtime switch/return checks use the composed callback
+route; saves reload through the existing definition APIs in all modes and EN/UK.
+Existing typed-effect, branch/approval/slot, payment, Trigger, authoring and
+localization tests remain the regression boundary. All checks are offline.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_effect_editor.py tests/test_typed_effects.py tests/test_condition_editor.py tests/test_admin_campaign_effects.py tests/test_admin_triggers.py tests/test_control_decision_edit_menu.py tests/test_decision_branches.py tests/test_decision_approvals.py tests/test_decision_target_slots.py tests/test_admin_help.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_strict_payments.py tests/test_payment_option_conditions.py tests/test_resolution_foreign_conditions.py tests/test_approval_contribution_timing.py tests/test_admin_selector_identity.py
+.venv/bin/python -m pytest -q -n 4 -m core
+.venv/bin/python -m pytest -q -n 4
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python -m compileall -q bot scripts tests
+git diff --check
+```
+
+The known `test_callback_data_expression_inventory` failure is retained separately.
+The starting HEAD has 416 expressions (expected 385), fingerprint
+`39b03dccb48e1b9cc818763360fffac3503e240ec8e8e6be69d7c1616f251e55`.
+G16b adds two tokenized expressions, for 418, fingerprint
+`3121daa53a2f3fff786efbb1c2c869a7c87876fd905b3ae9237c1313a96621c1`.
+The finite router and localization inventories include the new commands/keys;
+the historical callback-count assertion is unchanged.
+
+Executed acceptance (2026-10-27):
+
+| Gate | Result |
+| --- | --- |
+| Focused authoring/typed-effect/payment/localization regressions (17 modules) | **611 passed**, 33.41 s |
+| Final navigation/authoring regressions (3 modules) | **114 passed**, 4.70 s |
+| Core (four workers, final code) | **3,197 passed**, 119.36 s |
+| Full hermetic suite (four workers, final code) | **5,536 passed / 1 known callback-inventory failure**, 195.06 s |
+| Test-mode classification | **PASS**: 3,197 Core + 2,340 Edge = 5,537; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 566 internal links/anchors, 207 source references |
+| Compilation and whitespace | **PASS** |
+
+Live Telegram appearance is not verified. Stop after G16b for independent review;
+do not begin G16c. No production activation, deployment or merge is performed.

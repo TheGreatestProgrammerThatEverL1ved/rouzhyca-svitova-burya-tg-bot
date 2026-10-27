@@ -13,13 +13,14 @@ Resource adjustment Help, immediate single-country results and bulk confirmation
 are implemented in G14; see [validation](TESTING.md#resource-adjustment-guidance-and-preview-g14).
 Schedule/conditional preview matching, inclusive samples and field-preserving Help
 are implemented in G15a; see [validation](TESTING.md#schedule-and-conditional-previews-g15a).
+Guided Boolean conditions and ordered typed effects/optional option controls are
+implemented in G16a/G16b; see [validation](TESTING.md#guided-typed-effects-and-option-controls-g16b).
 Effective cap origins are implemented in G7, and modifier contributor products/safe
 inactive reasons in G15b; see [validation](TESTING.md#effective-modifier-breakdown-g15b).
 
 | Priority | Remaining problem / code | Intended improvement |
 | --- | --- | --- |
 | P1 | SysAdmin remains a flat operational menu; country actions repeatedly select the country | Purpose groups and a selected-country hub; show existing controllers and Add/Replace before→after; retain direct routes |
-| P1 | Complex conditions require `tree:` JSON; typed effects and options need grammar recall | Guided all/any/not predicates and effect/optional option-field editing; keep advanced input and readable previews |
 | P1 | Non-Decision Trigger sources/counters still require JSON and raw IDs | Source-kind/Spirit/country selectors, relevant timing/pool/cause options and requested/applied/cutover previews |
 | P1 | Target slots/bindings expose technical names/cardinality | Named roles, readable bound effects and minimum/maximum/self examples, preserving stable keys |
 | P1 | Help/errors are dense, some examples expose raw schema rather than sendable input | Smaller contextual topics, copyable `tree:` / `effects:` examples, localized validation summaries and resume destination |

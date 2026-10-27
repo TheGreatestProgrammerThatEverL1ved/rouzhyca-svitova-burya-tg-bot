@@ -60,6 +60,16 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
         await handle(query, parts[1:], context, db)
         return
     _reset_keyboard_tokens(state, "guided_conditions")
+    if command == "effects":
+        from .effect_editor import handle
+        await handle(query, parts[1:], context, db)
+        return
+    _reset_keyboard_tokens(state, "guided_effects")
+    if command == "option_fields":
+        from .option_editor import handle
+        await handle(query, parts[1:], context, db)
+        return
+    _reset_keyboard_tokens(state, "option_fields")
     if command == "noop":
         return
 

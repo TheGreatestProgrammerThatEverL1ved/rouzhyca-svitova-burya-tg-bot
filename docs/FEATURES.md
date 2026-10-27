@@ -153,7 +153,30 @@ ordering, stable IDs/bindings, global-scope limits and payment rules are preserv
 Callbacks bind to current tokens, parent identity/content, saved revision and
 active database; normal Admin and runtime fences continue to apply.
 See [G16a validation](TESTING.md#guided-boolean-condition-authoring-g16a).
-Stop after G16a for independent review; do not begin G16b.
+G16b adds **Guided effect editor** to existing typed-effect prompts in Decisions,
+branch options, approval accept/decline paths, standalone delayed effects,
+Triggers, Trigger options and Scheduled Campaign Effects. Forms cover resource
+add/set, cap-exempt divisions/ships, global adjustments, trade-access flags and
+Spirit activation/deactivation. Selectors retain fixed identities and supported
+runtime bindings. Delayed options allow declared country bindings only; direct
+Trigger effects retain their existing unbound grammar and eight-operation limit.
+Campaign scope restrictions remain. No new runtime target/resource selection is introduced.
+
+The numbered operation list supports inspection, edit, explicit move up/down and
+removal, retaining execution order after legacy changes. Negative ordinary adds
+keep policy omission distinct from explicit strict cost (`false`) and zero clamp
+(`true`). Back/Help retain the workspace and pending operation form; unfinished
+forms must be kept or discarded before Apply. Apply returns to the parent draft
+through its existing validator. Save still checks authority and revision.
+Advanced `effects:` JSON and existing text input remain available.
+
+Branch labels and effects can be edited independently. Branch and Trigger options
+support reordering and omission of optional conditions, preserving IDs, bilingual
+labels, effects and Trigger results. Existing conditions, result controls, Decision
+overview and bound selectors remain available. Authoring edits definitions only;
+accepted Resolution/Trigger snapshots and historical choices remain immutable.
+See [G16b validation](TESTING.md#guided-typed-effects-and-option-controls-g16b).
+Stop after G16b for independent review; do not begin G16c.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes

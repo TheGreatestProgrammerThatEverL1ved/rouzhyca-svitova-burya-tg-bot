@@ -25,8 +25,8 @@ G12 country return context is separately authorized and implemented below.
 G13 Spirit saved/draft state is separately authorized and implemented below.
 G14 adjustment guidance/preview is separately authorized and implemented below.
 G15a and G15b are separately authorized and implemented below.
-G16a is separately authorized and implemented below.
-Stop after G16a for independent review; do not begin G16b.
+G16a and G16b are separately authorized and implemented below.
+Stop after G16b for independent review; do not begin G16c.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -154,7 +154,7 @@ game does not prevent generic usability work.
 | --- | --- | --- |
 | **UX-01 / P2 — partial** | Admin purpose groups/direct routes already exist (`bot/keyboards.py:308`, `:338`; `tests/test_alpha_navigation.py:18`). SysAdmin remains flat (`bot/keyboards.py:497`). Add/Replace is implemented (`bot/telegram/admin_countries.py:999`, `:1264`), and country inspection shows controllers (`:2778`; `tests/test_admin_resource_adjust.py:181`). `tests/test_admin_multi_country_assignment.py:62` covers both assignment modes. | G18: selected-country hub and purpose-based SysAdmin navigation; visible before/after assignment preview. Do not reimplement assignment semantics or country-table pagination. |
 | **UX-02 / P2 — implemented (G12)** | Country count/link, filtered inbox pagination, detail/Help/target selection and Back preserve the originating country/page with session-only callbacks and live ownership/database checks. `tests/test_pending_country_context.py` covers EN/UK and stale controls. Global/SysAdmin inbox and one-responder versus trade-signature semantics are preserved. | G12 validation is recorded in TESTING. Stop for independent review; no extra responders or recipients. |
-| **UX-03 / P2 — partial** | Structured parser/renderer exists (`bot/telegram/admin_primitives.py:18`, `:169`); G16a now adds the shared guided all/any/not editor. Optional Decision-field editor already exists (`bot/telegram/admin_decision_editor.py:24`; `tests/test_control_decision_edit_menu.py:62`, `:90`). Bound-effect pickers exist (`bot/telegram/admin_decision_bound_effects.py:36`); branch option editing/conditions already exist (`bot/telegram/admin_decision_branches.py:50`). | G16a implemented; G16b requires separate authorization for remaining typed-effect/option-field editing. Preserve advanced parsers; do not redo the optional-field overview. |
+| **UX-03 / P2 — implemented (G16a/G16b)** | Structured parser/renderer exists (`bot/telegram/admin_primitives.py:18`, `:169`); G16a now adds the shared guided all/any/not editor. Optional Decision-field editor already exists (`bot/telegram/admin_decision_editor.py:24`; `tests/test_control_decision_edit_menu.py:62`, `:90`). Bound-effect pickers exist (`bot/telegram/admin_decision_bound_effects.py:36`); branch option editing/conditions already exist (`bot/telegram/admin_decision_branches.py:50`). | G16a and separately authorized G16b implemented: shared guided conditions, ordered typed effects and missing option controls. Preserve advanced parsers; do not redo the optional-field overview. |
 | **UX-04 / P2 — partial** | Decision-source/Spirit selectors and readable counter diagnostics exist. Non-Decision sources still render JSON and accept JSON (`bot/telegram/admin_triggers.py:375`, `:611`); counters already show progress/cutover (`:239`). `tests/test_admin_triggers.py:644`, `:677`, `:706`, `:736` cover transitions/opening/counter previews. | G17: source-kind-specific selectors and timing/pool/cause fields; retain diagnostics and source snapshots, avoid resetting receipts/counter cutovers. Reuse G16 predicates where applicable. |
 | **UX-05 / P2 — partial** | Target min/max/self buttons and bound target/resource/operation pickers exist (`bot/telegram/admin_decision_slots.py:29`, `:42`; `bot/telegram/admin_decision_bound_effects.py:52`). Summaries still expose `t1`-style bindings. `tests/test_admin_triggers.py:508`, `tests/test_decision_target_slots.py` cover authoring/runtime identity. | G17b: readable roles/examples and bound-effect previews; stable binding keys must survive. If persisted role labels are proposed, separately specify backward-compatible optional metadata. |
 | **UX-06 / P2 — implemented (G14)** | Distinct adjustment parsers and EN/UK contextual Help retain integer tolerance, delta direction, bulk conditions and exempt exact sets. Single-country results show actual requested/applied changes; bulk previews include affected/skipped countries, pools, bounds and collateral reconciliation. `tests/test_resource_adjustment_preview.py` covers binding, failures and isolation. | G14 validation is recorded in TESTING. Bulk requires explicit token-bound Confirm/Cancel; single-country changes remain immediate (approved Q13 Option B). G15a is separately authorized below. |
@@ -809,13 +809,23 @@ No evaluator or foreign private values are used by the guided editor.
 roundtrips/evaluation parity, all entry points, empty/invalid/limits, EN/UK,
 pagination, drafts, revisions, permissions, reload and all database modes.
 No domain/schema changes, live DB access, issue #223 edits, activation, deployment
-or merge. **Stop after G16a for independent review; do not begin G16b.**
+or merge. **G16a ended at its independent review gate; G16b has separate authorization below.**
 
-**G16b:** Remaining typed-effect and optional option-field pickers using existing
-schemas; keep existing optional Decision overview/bound selectors. Acceptance:
-add/set/flags/Spirit effects, branch option edits/reorder/removal, stable IDs,
-invalid input and stale save. Run typed-effect/branch/editor tests and Core.
-Risk: editing immutable accepted requests or changing strict/clamped defaults.
+**G16b (implemented):** Separately authorized from
+`5116a3ea0452eb97625db2094af9c5c82bd2eaad` on `post-2026-1910-refinement`.
+Shared EN/UK guided ordered typed-effect editing attaches to existing Decision,
+branch, approval, delayed-effect, Trigger/action/option and Campaign Effect prompts.
+All existing operation families, fixed/runtime-bound references where supported,
+policy omission/strict/clamped choices, inspection, edits, reorder and removal use
+existing validators and field continuations. Branch labels/effects can be edited
+independently; branch/Trigger options can reorder and omit optional conditions.
+Existing overview, bound selectors, text/JSON and result/condition controls remain.
+Sessions fence parent identity/content, revisions, tokens and database identity;
+Save retains existing transactions/CAS. Accepted requests and history stay frozen.
+[Acceptance and gates](TESTING.md#guided-typed-effects-and-option-controls-g16b)
+cover parity, defaults, drafts, invalid/stale input, EN/UK, pages, reload and modes.
+No gameplay/schema change, live DB access, issue #223 edit, activation, deployment
+or merge. **Stop after G16b for independent review; do not begin G16c.**
 
 **G16c:** Split remaining dense Help into contextual bounded topics and localize
 validation summaries. Acceptance: every example parses in its actual grammar,

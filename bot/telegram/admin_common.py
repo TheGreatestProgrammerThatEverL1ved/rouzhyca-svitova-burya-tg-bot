@@ -301,7 +301,8 @@ async def _display_input_prompt(
             translate("general", "help", default="Help"), callback_data=state["input_help_callback"])])
         markup = InlineKeyboardMarkup(rows)
     from .condition_editor import attach
-    guided_button = attach(context, state)
+    from .effect_editor import attach as attach_effects
+    guided_button = attach(context, state) or attach_effects(context, state)
     if guided_button:
         rows = list(markup.inline_keyboard) if markup else []
         rows.insert(0, [guided_button])
