@@ -207,6 +207,12 @@ thresholds, repeat and optional opponent/counterparty use the existing schema.
 Changing a country/resource retains the other fields so invalid combinations can
 be repaired explicitly. Switching source kind starts a form for that kind.
 Advanced JSON and the original Decision-source selector remain available.
+The G17 activation-offset refinement matches the existing timer schema: Spirit
+`first_move` accepts 0 or greater with `anchor="activation"`; 0 means the
+activation move itself. Campaign first moves, intervals, opening moves, war
+durations and counter thresholds remain positive integers. Switching anchors
+retains the entered value; a campaign timer retaining 0 must be repaired before
+Apply. EN/UK prompts, errors, Help and previews explain the distinction.
 
 Apply copies a valid source into the Trigger draft; the existing Save commits it.
 Back retains the source form, Cancel discards it, and Help returns to its field.

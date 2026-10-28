@@ -222,6 +222,11 @@ async def _choices(context, key, query=None, page=0):
     await _show(context, _tr(state, key) + "\n" + _tr(state, "multi_hint" if key in MULTIPLE else "choose"), rows, query)
 
 
+def _number_minimum(form, key):
+    return 0 if (key == "first_move" and form.get("kind") == "spirit_tick"
+                 and form.get("anchor") == "activation") else 1
+
+
 async def _prompt(context, key, query=None):
     state = _admin_state(context)
     s = state[NAMESPACE]
@@ -229,7 +234,8 @@ async def _prompt(context, key, query=None):
     s["awaiting"] = {"flow": "admin", "handler": "trigger_source_field", "input_type": "string", "token": uuid4().hex}
     _set_awaiting_input(context, s["awaiting"])
     _reset_keyboard_tokens(state, NAMESPACE)
-    await _show(context, _tr(state, "number_prompt", field=_tr(state, key)),
+    prompt = "activation_offset_prompt" if _number_minimum(s["form"], key) == 0 else "number_prompt"
+    await _show(context, _tr(state, prompt, field=_tr(state, key)),
                 [[_button(state, "back", ("open",)), _button(state, "help", ("help",))]], query)
 
 
@@ -391,10 +397,11 @@ async def apply_input(context, db, value, message):
         return
     try:
         number = int(value)
-        if number < 1:
-            raise ValueError("nonpositive")
+        if number < _number_minimum(s["form"], s["input"]):
+            raise ValueError("below minimum")
     except (ValueError, TypeError):
-        await message.reply_text(_tr(state, "invalid_number"))
+        error = "invalid_activation_offset" if _number_minimum(s["form"], s["input"]) == 0 else "invalid_number"
+        await message.reply_text(_tr(state, error))
         return
     s["form"][s["input"]] = number
     await render(context)

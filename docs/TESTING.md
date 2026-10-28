@@ -2131,3 +2131,62 @@ failure is separate from behavioral acceptance.
 No production activation, live DB access, historical backfill, issue #223 edit,
 deployment or merge. Live Telegram appearance remains unverified. Stop after
 G17 for independent review; do not begin G17b.
+
+## Spirit activation offset zero (G17 refinement)
+
+Separately authorized from `08ef144860b677688c52c6048dc4bd83c6eeecf3`, the
+refinement fixes guided numeric input to accept `first_move=0` only for a
+`spirit_tick` with `anchor="activation"`. The authoritative schema already
+supports this value. Its existing dispatcher can schedule on the activation
+move itself; campaign-anchored first moves, intervals, opening moves, war
+durations and counter thresholds still require positive integers.
+
+`tests/test_trigger_activation_offset_editor.py` adds 39 Core cases. Routed
+EN/UK × Normal/Testing/Showcase × offsets 0/1 checks preserve values through
+Help/Back, Apply, final Save, reopen, reload and advanced JSON. Actual activation,
+move progression, deactivation and reactivation produce identical source moves,
+availability, status and effects for guided/JSON definitions. Previously
+accepted occurrences remain unchanged through reload and later activations.
+
+Negative/invalid input retains the numeric prompt, source form and file bytes
+with contextual localized feedback. Every other numeric field rejects zero.
+Anchor switches retain zero without coercion; campaign Apply rejects it until
+repaired, or switching back permits the original activation offset. Old Help
+callbacks and stale saved revisions reject edits, including zero submissions.
+Existing G17 tests retain permission, runtime mode-switch, immutable history and
+counter-cutover coverage. All checks use temporary files, fake transports and
+`remote_mirror=None`.
+
+Commands executed:
+
+```bash
+.venv/bin/python -m pytest -q -n 4 tests/test_trigger_activation_offset_editor.py tests/test_trigger_source_editor.py tests/test_trigger_sources.py tests/test_trigger_counters.py tests/test_triggers.py tests/test_trigger_dispatch.py tests/test_admin_triggers.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_contextual_admin_help.py
+.venv/bin/python -m pytest -q -n 4 -m core
+.venv/bin/python -m pytest -q -n 4
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python -m compileall -q bot scripts tests
+git diff --check
+git diff --cached --check
+```
+
+Acceptance evidence (2026-10-28):
+
+| Gate | Result |
+| --- | --- |
+| Focused Trigger/source/counter/editor/Help/localization regressions (10 modules) | **377 passed**, 7.46 s |
+| Core (four workers) | **3,418 passed**, 112.79 s |
+| Full hermetic suite (four workers) | **5,757 passed / 1 known callback-inventory failure**, 188.20 s |
+| New regression cases (included above) | **39 Core cases** |
+| Test-mode classification | **PASS**: 3,418 Core + 2,340 Edge = 5,758; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 581 internal links/anchors, 211 source references |
+| Compilation and whitespace | **PASS** |
+| Authoritative engine/parser and callback preservation | **unchanged** from starting HEAD |
+
+The known callback-inventory failure independently reproduces at the starting
+HEAD: **421 actual / 385 expected**. This refinement changes no callback
+expression or inventory assertion/fixture. Domain/application code, source and
+counter schemas, runtime manager and advanced parsers remain unchanged. No live
+DB access, issue #223 edit, backfill, activation, deployment or merge. Live
+Telegram appearance remains unverified. Stop for independent review; do not
+begin G17b.

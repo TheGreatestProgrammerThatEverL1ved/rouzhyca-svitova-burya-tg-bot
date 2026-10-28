@@ -868,6 +868,18 @@ No schema/gameplay change, historical backfill, live DB access, issue edit,
 production activation, deployment or merge. **Stop after G17 for independent
 review; do not begin G17b.**
 
+**G17 activation-offset refinement (implemented):** Separately authorized from
+`08ef144860b677688c52c6048dc4bd83c6eeecf3`. Guided Spirit timers now accept
+`first_move=0` only with `anchor="activation"`, matching the unchanged schema
+and activation-move scheduling. Campaign first moves and other numeric fields
+remain positive. Localized prompts/errors/Help/previews distinguish the cases;
+anchor switches preserve the value and final normalization rejects a campaign
+zero until repaired. Routed tests cover offsets 0/1, Help/Back, Apply, advanced
+JSON, reload, actual scheduling parity, stale callbacks, EN/UK and all modes.
+See [refinement validation](TESTING.md#spirit-activation-offset-zero-g17-refinement).
+No domain, schema, counter or historical-receipt change. **Stop for independent
+review; do not begin G17b.**
+
 **G17b:** Friendly target role labels/cardinality/self examples and bound-effect
 previews. Acceptance: optional/multiple/self targets, renamed visible roles keep
 binding IDs, stale/reloaded accepted proposals unaffected, old JSON still loads.

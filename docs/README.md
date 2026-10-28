@@ -111,8 +111,9 @@ validators and definition saves. Separately authorized G16c adds bounded field/t
 Help, complete input examples and safe EN/UK validation summaries. Help returns
 to the active field with its draft intact. Separately authorized G17 adds guided
 non-Decision Trigger source/counter forms and read-only eligibility/counting/
-cutover previews, preserving advanced JSON and accepted history. Stop after G17
-for independent review; do not begin G17b.
+cutover previews, preserving advanced JSON and accepted history. Its activation-offset
+refinement also supports offset 0 on the activation move, matching the existing
+Spirit timer schema. Stop after G17 for independent review; do not begin G17b.
 There is no startup activation, production cutover or deployment. See
 [WT regression validation](TESTING.md#private-wt-worker-g10b2) and
 [production delivery validation](TESTING.md#private-production-delivery-g11-pb) and

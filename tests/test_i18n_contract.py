@@ -115,7 +115,7 @@ HELP_TOPIC_KEYS = {
 
 DYNAMIC_KEYS_BY_SLOT = {
     ("bot/telegram/trigger_source_editor.py", "_tr", "trigger_source_editor"): {
-        "non_player_country", "timing_matches",
+        "non_player_country", "timing_matches", "activation_offset_prompt", "invalid_activation_offset",
         'accumulation', 'activation', 'active', 'active_no', 'active_yes',
         'admin_extra_resource', 'admin_resource', 'aggregate', 'anchor', 'apply',
         'back', 'building_purchase', 'campaign', 'cancel', 'cap_exempt',
