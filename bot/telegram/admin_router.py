@@ -50,6 +50,8 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
     state["translator"] = translate
     parts = action.split(":")
     command = parts[0]
+    if parts[:2] not in (["triggers", "guided"], ["triggers", "guided_begin"]):
+        _reset_keyboard_tokens(state, "trigger_source_editor")
     if command == "help_topic":
         from .admin_help import handle_help_topic
         await handle_help_topic(query, parts[1:], context, db)

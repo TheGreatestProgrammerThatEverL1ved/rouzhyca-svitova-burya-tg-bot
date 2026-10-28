@@ -57,6 +57,7 @@ Live data initialization and any further Goal D work remain separately authorize
 | Decisions, approvals and moves | [application services](../bot/application), [domain rules](../bot/domain), [Telegram workflows](../bot/telegram) | ARCHITECTURE; `tests/test_decision_selection_privacy.py`, `tests/test_approval_contribution_timing.py`, `tests/test_resolution_foreign_conditions.py` |
 | Trades, signatures and restart expiry | [trade service](../bot/application/trades.py), [trade workflow](../bot/telegram/trades.py) | `tests/test_trade_startup.py`, `tests/test_showcase_trades.py` |
 | Guided Boolean condition authoring | [condition_editor.py](../bot/telegram/condition_editor.py), [admin_primitives.py](../bot/telegram/admin_primitives.py) | [G16a validation](TESTING.md#guided-boolean-condition-authoring-g16a); `tests/test_condition_editor.py` |
+| Guided Trigger sources and counters | [trigger_source_editor.py](../bot/telegram/trigger_source_editor.py), [Trigger editor](../bot/telegram/admin_triggers.py) | [G17 validation](TESTING.md#guided-trigger-source-and-counter-editor-g17); `tests/test_trigger_source_editor.py` |
 | Contextual Admin Help and safe validation | [admin_help.py](../bot/telegram/admin_help.py) | [G16c validation](TESTING.md#contextual-admin-help-and-validation-g16c); `tests/test_contextual_admin_help.py` |
 | Guided typed effects and optional option controls | [effect_editor.py](../bot/telegram/effect_editor.py), [option_editor.py](../bot/telegram/option_editor.py) | [G16b validation](TESTING.md#guided-typed-effects-and-option-controls-g16b); `tests/test_effect_editor.py` |
 | Admin selectors and cap edits | [admin_common.py](../bot/telegram/admin_common.py), [cap service](../bot/application/resource_caps.py) | `tests/test_admin_selector_identity.py`, `tests/test_resource_cap_safety.py` |
@@ -108,8 +109,10 @@ Decision branch and Trigger option conditions. Separately authorized G16b adds
 shared ordered typed-effect forms and missing option controls through existing
 validators and definition saves. Separately authorized G16c adds bounded field/topic
 Help, complete input examples and safe EN/UK validation summaries. Help returns
-to the active field with its draft intact. Stop after G16c for independent review;
-do not begin G17.
+to the active field with its draft intact. Separately authorized G17 adds guided
+non-Decision Trigger source/counter forms and read-only eligibility/counting/
+cutover previews, preserving advanced JSON and accepted history. Stop after G17
+for independent review; do not begin G17b.
 There is no startup activation, production cutover or deployment. See
 [WT regression validation](TESTING.md#private-wt-worker-g10b2) and
 [production delivery validation](TESTING.md#private-production-delivery-g11-pb) and

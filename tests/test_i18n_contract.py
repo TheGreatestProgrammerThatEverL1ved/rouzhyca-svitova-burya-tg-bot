@@ -114,6 +114,31 @@ HELP_TOPIC_KEYS = {
 }
 
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/telegram/trigger_source_editor.py", "_tr", "trigger_source_editor"): {
+        "non_player_country", "timing_matches",
+        'accumulation', 'activation', 'active', 'active_no', 'active_yes',
+        'admin_extra_resource', 'admin_resource', 'aggregate', 'anchor', 'apply',
+        'back', 'building_purchase', 'campaign', 'cancel', 'cap_exempt',
+        'choose', 'completed_trade', 'completed_trade_count', 'conditions_note', 'construction_count',
+        'counterparty', 'country', 'deal_purchase', 'decision_used', 'done',
+        'draft_only', 'each_move', 'each_threshold', 'factories', 'first_move',
+        'heading', 'help', 'help_text', 'interval_moves', 'invalid',
+        'invalid_number', 'kind', 'long_war_penalty', 'matching_wars', 'military_factories',
+        'minimum_moves', 'move', 'multi_hint', 'no', 'number_prompt',
+        'omit', 'omitted', 'once', 'once_per_war', 'open',
+        'opening_move', 'peace', 'pool', 'positive_applied_per_move', 'positive_requested_per_move',
+        'preview', 'preview_heading', 'prior_progress', 'production', 'prospective',
+        'prospective_cursor', 'receipts', 'references_missing', 'references_ok', 'regular',
+        'repeat', 'resolution', 'resource', 'resource_gain', 'rule_completed_trade_count',
+        'rule_construction_count', 'rule_opening_move', 'rule_resource_gain', 'rule_spirit_changed', 'rule_spirit_tick',
+        'rule_war_duration', 'rule_war_ended', 'rule_war_started', 'rule_world_war_changed', 'rule_world_war_war_active',
+        'rule_wt_threshold_fired', 'scheduled_effect', 'shipyards', 'silent', 'snapshot',
+        'source_kinds', 'spirit_changed', 'spirit_id', 'spirit_state', 'spirit_tick',
+        'stale', 'standard', 'threshold', 'to', 'trigger_occurrence',
+        'types', 'war_duration', 'war_ended', 'war_started', 'with',
+        'world_off', 'world_on', 'world_war_changed', 'world_war_war_active', 'wt_consumed',
+        'wt_threshold', 'wt_threshold_fired', 'yes',
+    },
     ("bot/telegram/effect_editor.py", "_tr", "effect_editor"): {
         'open', 'heading', 'add', 'inspect', 'resume', 'discard_form',
         'apply', 'back', 'cancel', 'help', 'choose', 'operation',

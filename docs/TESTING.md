@@ -2057,3 +2057,77 @@ This known architecture inventory failure is separate from behavior acceptance.
 No production activation, live DB access, issue #223 edit, deployment or merge.
 Live Telegram appearance remains unverified. Stop after G16c for independent
 review; do not begin G17.
+
+## Guided Trigger source and counter editor (G17)
+
+G17 is separately authorized from `15df1f7cbe5c42f117a995ccdbfe5e211ca4520c`
+on `post-2026-1910-refinement`. `tests/test_trigger_source_editor.py` exercises
+all twelve non-Decision source kinds through real Admin callback/text routes,
+in EN/UK and Normal/Testing/Showcase. Guided sources equal advanced JSON after
+`normalize_source`; stable IDs, absent optional fields and explicit repeat values
+survive Apply, final Save and reload. The existing Decision selector and advanced
+JSON parser remain unchanged.
+
+Coverage includes regular/aggregate/cap-exempt pools, requested/applied gains,
+source-kind and building/trade filters, positive thresholds, each-threshold/once
+boundaries, per-move remainder expiry, optional opponent/counterparty omission,
+Spirit ownership/reference expiry and WT threshold selection. Existing source/
+counter suites retain actual opening, activation/campaign timer, inclusive war
+age, transition, construction quantity and committed-trade/zero-resource peace
+semantics, rollback, concurrency and idempotency checks.
+
+Preview checks compare current timing, active Spirits/wars, saved activation
+anchors, coverage, current progress, proposed cutover sequences and consumed once
+identities. Preview leaves snapshot/file bytes unchanged. Long Unicode IDs and
+oversized escaped resource names exercise token payloads and navigable HTML pages.
+Changed-source saves preserve accepted occurrences, pending requests, WT receipts
+and fact/trade history; unchanged-source saves retain progress. Changed counters
+use the existing fresh-progress cutover and only count subsequent evidence.
+Disabled definitions retain the service's unchanged-source/missing-reference
+compatibility allowance.
+
+Session tests cover parent identity/content, saved revision/deletion, database
+identity, active numeric input, permission rejection, expired selectors and
+post-Apply source expiry. Help returns to the field, Back retains the form and
+Cancel discards it explicitly. All six runtime mode transitions invalidate old
+callbacks/input and compare independent database state/file bytes. Checks use
+temporary local files, `remote_mirror=None` and fake Telegram transports.
+
+Commands executed:
+
+```bash
+.venv/bin/python -m pytest -q -n 4 tests/test_trigger_source_editor.py tests/test_trigger_sources.py tests/test_trigger_counters.py tests/test_triggers.py tests/test_trigger_dispatch.py tests/test_admin_triggers.py tests/test_condition_editor.py tests/test_effect_editor.py tests/test_contextual_admin_help.py tests/test_admin_selector_identity.py tests/test_admin_authorization_boundaries.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_test_mode.py tests/test_showcase_mode.py
+.venv/bin/python -m pytest -q -n 4 -m core
+.venv/bin/python -m pytest -q -n 4
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python -m compileall -q bot scripts tests
+git diff --check
+git diff --cached --check
+```
+
+Acceptance evidence (2026-10-28):
+
+| Gate | Result |
+| --- | --- |
+| Focused Trigger/source/counter/editor/permission/localization/mode regressions (15 modules) | **580 passed**, 12.26 s |
+| Core (four workers) | **3,379 passed**, 95.70 s |
+| Final full hermetic suite (four workers) | **5,718 passed / 1 known callback-inventory failure**, 153.39 s |
+| New guided-source cases (included above) | **122 Core cases** |
+| Test-mode classification | **PASS**: 3,379 Core + 2,340 Edge = 5,719; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 580 internal links/anchors, 210 source references |
+| Compilation and whitespace | **PASS** |
+| Authoritative schema/service/database/runtime/advanced parser preservation | **7 files byte-for-byte unchanged** from starting HEAD |
+
+The callback-inventory assertion/fixture remains unchanged. Before G17 edits,
+the starting HEAD independently reproduced
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+**420 actual / 385 expected**. G17 has **421 actual / 385 expected**,
+fingerprint `265c98ff718b7622042c6593152b3b2ae4e25cf61f13e4695843e66e73571423`.
+G17 adds one tokenized guided-source callback expression; existing routes remain
+accepted. This known architecture inventory
+failure is separate from behavioral acceptance.
+
+No production activation, live DB access, historical backfill, issue #223 edit,
+deployment or merge. Live Telegram appearance remains unverified. Stop after
+G17 for independent review; do not begin G17b.

@@ -196,7 +196,29 @@ bounded to 200. Session tokens check the owning draft identity/content, active
 input, database identity and saved snapshot. A saved state change conservatively
 requires reopening Help. Original editor routes, parsers and save checks remain.
 See [G16c validation](TESTING.md#contextual-admin-help-and-validation-g16c).
-Stop after G16c for independent review; do not begin G17.
+G16c ended at its independent review gate; G17 is separately authorized below.
+
+G17 adds **Guided source / counter** in the existing Trigger editor for every
+non-Decision source: opening move, Spirit change/tick, World War change,
+war start/end/active/duration, WT threshold, resource gain, construction and
+completed trades. EN/UK forms select current countries, country-owned Spirits,
+resources, pools, source kinds, building/trade types and WT threshold IDs; timing,
+thresholds, repeat and optional opponent/counterparty use the existing schema.
+Changing a country/resource retains the other fields so invalid combinations can
+be repaired explicitly. Switching source kind starts a form for that kind.
+Advanced JSON and the original Decision-source selector remain available.
+
+Apply copies a valid source into the Trigger draft; the existing Save commits it.
+Back retains the source form, Cancel discards it, and Help returns to its field.
+Read-only, paginated previews explain counting/exclusions, inclusive timing,
+current references/active state, coverage, existing progress and receipts. Changed
+counter sources start after the current fact/trade sequence at Save, with fresh
+progress; unchanged sources retain progress. Existing history, occurrences,
+consumed identities and accepted pending requests are preserved. No source edit
+replays old evidence or fires a reward. The preview is a snapshot, not a reserved
+save point. Final Save keeps current authorization, references and revision checks.
+See [G17 validation](TESTING.md#guided-trigger-source-and-counter-editor-g17).
+Stop after G17 for independent review; do not begin G17b.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes

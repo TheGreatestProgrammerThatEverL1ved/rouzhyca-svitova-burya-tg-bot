@@ -351,6 +351,12 @@ source/conditions and either an effect or Resolution action. Occurrences retain
 accepted source/action evidence and pending/terminal status; counter progress
 retains source cutover/cursor/remainder. Changing an unrelated display field must
 not reset counters. Reactivation must not replay once-only consumed transitions.
+The guided G17 source form is session-only and adds no persisted fields. Final
+Save uses the same source normalization and service as advanced JSON. An actual
+counter source change replaces current progress with a prospective cutover at
+the then-current fact/trade sequences; unchanged sources preserve progress with
+the new definition revision. Earlier facts/trades, occurrence receipts and
+accepted pending requests are never rewritten or backfilled by editing.
 
 Resolutions persist source snapshots, availability, staged choices/approvals,
 bindings/proposals, responses, status/outcome and stage/record revisions. Old

@@ -135,6 +135,10 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
             from .effect_editor import apply_input
             await apply_input(context, db, text_value, message)
             return
+        if awaiting.get("handler") == "trigger_source_field":
+            from .trigger_source_editor import apply_input
+            await apply_input(context, db, text_value, message)
+            return
         if awaiting.get("handler") == "control_decision_branch_label":
             from .admin_decision_branches import _apply_control_decision_branch_label
             await _apply_control_decision_branch_label(context, db, text_value, message)

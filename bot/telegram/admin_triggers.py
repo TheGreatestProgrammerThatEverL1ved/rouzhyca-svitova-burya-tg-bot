@@ -400,6 +400,7 @@ async def _editor(query, context, db, state, *, message=None):
         lines.append(_tr(state, "editor_stages", count=len(action.get("stages", []))))
         lines.append(_tr(state, "editor_slots", count=len(action.get("target_slots", []))))
     rows = [[(_tr(state, "edit_name"), "input:name"), (_tr(state, "select_source"), "source")],
+            [(state["translator"]("trigger_source_editor", "open"), "guided_begin")],
             [(_tr(state, "source_json"), "input:source")],
             [(_tr(state, "edit_conditions"), "input:conditions")],
             [(state["translator"]("spirits", "require_active"), "sp:c:active"),
@@ -678,6 +679,13 @@ async def handle_admin_triggers(query, params, context, config, db):
         await _alert(query, state["translator"]("admin_panel", "not_admin"))
         return
     state["detail_actor"] = query.from_user.id
+    if params and params[0] in {"guided_begin", "guided"}:
+        from .trigger_source_editor import begin, handle
+        if params[0] == "guided_begin":
+            await begin(query, context, db)
+        else:
+            await handle(query, params[1:], context, db)
+        return
     service = TriggerService(db, config=config)
     action = params[0] if params else "home"
     if action == "home":

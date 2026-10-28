@@ -430,6 +430,24 @@ purchases; Deals/grants/assignments/bootstrap do not count. Committed trades,
 including zero-resource peace agreements, count once; drafts/signatures/broadcasts
 and human political treaties outside the trade workflow do not.
 
+`bot/telegram/trigger_source_editor.py` adds a session-only source form to the
+existing Trigger editor. It uses `normalize_source`, current selector membership
+and the unchanged `TriggerService.save` reference/revision/transaction boundary.
+Country/Spirit/resource/WT identities remain stored values in token payloads;
+optional fields remain absent unless explicitly selected. Parent identity/content,
+saved record/revision, active input and Database identity guard the form. Mode
+publication clears sessions. Back retains the form; Cancel discards it. Apply
+changes only the parent draft; advanced JSON keeps its existing continuation.
+
+The preview reads a snapshot, reuses source eligibility and existing counter
+explanations, and never dispatches evidence. It shows current timing/active state,
+coverage, progress, prospective sequences and retained occurrence/once identities.
+Changing a counter source uses the service's existing fresh-progress cutover;
+unchanged sources retain cursors and remainders. History and accepted occurrences/
+requests are never edited. No schema, gameplay or runtime switching change is
+introduced; [G17 validation](TESTING.md#guided-trigger-source-and-counter-editor-g17)
+covers the routed forms and immutable-history boundary.
+
 Scheduled Effects use inclusive start/end and intervals anchored at start;
 country one/selected/all targets or global numeric effects. Conditional Modifiers
 multiply one of eight supported capabilities while current conditions pass;

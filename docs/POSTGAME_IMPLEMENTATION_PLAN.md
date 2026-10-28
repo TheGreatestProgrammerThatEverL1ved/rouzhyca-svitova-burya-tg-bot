@@ -26,7 +26,8 @@ G13 Spirit saved/draft state is separately authorized and implemented below.
 G14 adjustment guidance/preview is separately authorized and implemented below.
 G15a and G15b are separately authorized and implemented below.
 G16a, G16b and G16c are separately authorized and implemented below.
-Stop after G16c for independent review; do not begin G17.
+G17 is separately authorized and implemented below.
+Stop after G17 for independent review; do not begin G17b.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -155,7 +156,7 @@ game does not prevent generic usability work.
 | **UX-01 / P2 — partial** | Admin purpose groups/direct routes already exist (`bot/keyboards.py:308`, `:338`; `tests/test_alpha_navigation.py:18`). SysAdmin remains flat (`bot/keyboards.py:497`). Add/Replace is implemented (`bot/telegram/admin_countries.py:999`, `:1264`), and country inspection shows controllers (`:2778`; `tests/test_admin_resource_adjust.py:181`). `tests/test_admin_multi_country_assignment.py:62` covers both assignment modes. | G18: selected-country hub and purpose-based SysAdmin navigation; visible before/after assignment preview. Do not reimplement assignment semantics or country-table pagination. |
 | **UX-02 / P2 — implemented (G12)** | Country count/link, filtered inbox pagination, detail/Help/target selection and Back preserve the originating country/page with session-only callbacks and live ownership/database checks. `tests/test_pending_country_context.py` covers EN/UK and stale controls. Global/SysAdmin inbox and one-responder versus trade-signature semantics are preserved. | G12 validation is recorded in TESTING. Stop for independent review; no extra responders or recipients. |
 | **UX-03 / P2 — implemented (G16a/G16b)** | Structured parser/renderer exists (`bot/telegram/admin_primitives.py:18`, `:169`); G16a now adds the shared guided all/any/not editor. Optional Decision-field editor already exists (`bot/telegram/admin_decision_editor.py:24`; `tests/test_control_decision_edit_menu.py:62`, `:90`). Bound-effect pickers exist (`bot/telegram/admin_decision_bound_effects.py:36`); branch option editing/conditions already exist (`bot/telegram/admin_decision_branches.py:50`). | G16a and separately authorized G16b implemented: shared guided conditions, ordered typed effects and missing option controls. Preserve advanced parsers; do not redo the optional-field overview. |
-| **UX-04 / P2 — partial** | Decision-source/Spirit selectors and readable counter diagnostics exist. Non-Decision sources still render JSON and accept JSON (`bot/telegram/admin_triggers.py:375`, `:611`); counters already show progress/cutover (`:239`). `tests/test_admin_triggers.py:644`, `:677`, `:706`, `:736` cover transitions/opening/counter previews. | G17: source-kind-specific selectors and timing/pool/cause fields; retain diagnostics and source snapshots, avoid resetting receipts/counter cutovers. Reuse G16 predicates where applicable. |
+| **UX-04 / P2 — implemented G17** | `bot/telegram/trigger_source_editor.py` adds guided non-Decision source/counter fields, current selectors and read-only counting/eligibility/progress/cutover previews. Advanced JSON and Decision selection remain. | Source changes use existing prospective cutover semantics; unchanged sources retain progress and all accepted occurrences/receipts/history remain immutable. [Validation](TESTING.md#guided-trigger-source-and-counter-editor-g17). Stop before G17b. |
 | **UX-05 / P2 — partial** | Target min/max/self buttons and bound target/resource/operation pickers exist (`bot/telegram/admin_decision_slots.py:29`, `:42`; `bot/telegram/admin_decision_bound_effects.py:52`). Summaries still expose `t1`-style bindings. `tests/test_admin_triggers.py:508`, `tests/test_decision_target_slots.py` cover authoring/runtime identity. | G17b: readable roles/examples and bound-effect previews; stable binding keys must survive. If persisted role labels are proposed, separately specify backward-compatible optional metadata. |
 | **UX-06 / P2 — implemented (G14)** | Distinct adjustment parsers and EN/UK contextual Help retain integer tolerance, delta direction, bulk conditions and exempt exact sets. Single-country results show actual requested/applied changes; bulk previews include affected/skipped countries, pools, bounds and collateral reconciliation. `tests/test_resource_adjustment_preview.py` covers binding, failures and isolation. | G14 validation is recorded in TESTING. Bulk requires explicit token-bound Confirm/Cancel; single-country changes remain immediate (approved Q13 Option B). G15a is separately authorized below. |
 | **UX-07 / P2 — implemented G7 / G15b** | G7 / PG-03 explains effective caps, origins and regular headroom from current state with shared enforcement arithmetic. G15b now explains contributor products and inactive reasons through authoritative resolution. | Private EN/UK views preserve foreign predicate privacy; see G15b below. Current cap headroom remains separate from G8’s purchase assessment after payment. |
@@ -843,16 +844,29 @@ parsers, domain validators, permissions, save transactions and schemas remain.
 cover every displayed example's target grammar, EN/UK, invalid input, bounded
 pages/alerts, exact Help/Back/Close returns, drafts, stale callbacks, authority and
 Normal/Testing/Showcase switching/isolation. No live DB/Telegram, issue #223 edit,
-activation, deployment or merge. **Stop after G16c for independent review; do not
-begin G17.**
+activation, deployment or merge. **G16c ended at its independent review gate;
+G17 has separate authorization below.**
 
 ### G17 / G17b — Trigger sources and target roles (P2, separate code goals)
 
-**G17 (after G16a where reused):** Guided non-Decision source/counter fields.
-Acceptance: opening/transition/Spirit/country/resource source kinds, requested
-versus applied pools/cause filters and cutover preview, edit retains once receipts,
-JSON remains available. Run source/counter/admin-Trigger tests and Core. Risk:
-retroactive rewards from redefining a source.
+**G17 (implemented):** Separately authorized from
+`15df1f7cbe5c42f117a995ccdbfe5e211ca4520c` on
+`post-2026-1910-refinement`. Guided EN/UK forms cover all twelve non-Decision
+source kinds, current country/Spirit/resource/pool/WT selectors, requested versus
+applied gains, source/type filters, timing, thresholds, repeat policies and
+optional opponent/counterparty fields. Advanced JSON and Decision selection remain.
+`normalize_source` and existing final service validators own the semantics.
+
+Read-only previews explain source eligibility/counting, current coverage/progress,
+prospective cutover and existing consumed identities. Changed counter sources use
+the existing fresh-progress cutover at Save; unchanged sources retain progress.
+Accepted occurrences, once receipts, pending requests and fact/trade history stay
+immutable. Draft, Help/Back/Cancel, current authority/reference/revision checks and
+Normal/Testing/Showcase isolation remain. See
+[G17 validation](TESTING.md#guided-trigger-source-and-counter-editor-g17).
+No schema/gameplay change, historical backfill, live DB access, issue edit,
+production activation, deployment or merge. **Stop after G17 for independent
+review; do not begin G17b.**
 
 **G17b:** Friendly target role labels/cardinality/self examples and bound-effect
 previews. Acceptance: optional/multiple/self targets, renamed visible roles keep
