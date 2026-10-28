@@ -355,6 +355,7 @@ class I18nManager:
         def _translator(context: str, key: str, **kwargs: Any) -> str:
             return self.translate(context, key, language=language, **kwargs)
 
+        _translator.language = language
         return _translator
 
 

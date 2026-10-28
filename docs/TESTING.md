@@ -2190,3 +2190,72 @@ counter schemas, runtime manager and advanced parsers remain unchanged. No live
 DB access, issue #223 edit, backfill, activation, deployment or merge. Live
 Telegram appearance remains unverified. Stop for independent review; do not
 begin G17b.
+
+## Friendly target roles and bound-effect previews (G17b)
+
+`tests/test_target_role_labels.py` exercises real Admin callbacks/text and player
+Decision/Resolution navigation with temporary local JSON, `remote_mirror=None`
+and fake Telegram transports. EN/UK × Normal/Testing/Showcase checks create,
+rename and remove independent translations, Apply into parent drafts, final Save,
+reopen and reload. Tests retain stable definition/binding IDs and exact effect
+references. Missing translations and legacy JSON use friendly fallbacks without
+adding metadata to old definitions.
+
+Single, multiple and optional roles retain authoritative cardinality, group-local
+distinct-country and self-target validation. Preview tests compare every selected
+prefix against `selected_effects`, including optional skips and all five bound
+operation families, and verify unchanged state/file bytes. Actual pending and
+accepted Decision/Trigger requests retain source/slot snapshots, choices,
+occurrences and history through definition edits/reload. Tests also cover new
+Decision authoring, player views, duplicate labels, stale tokens/parent identity/
+content/revisions/database/input, permission loss, draft-preserving Help/Back,
+explicit label-form discard, all six runtime mode transitions and switch-back,
+64-binding Unicode/HTML pagination, read-only pages for long selected-country
+names, safe rejection of invalid preview bindings and callback/message limits.
+
+Commands:
+
+```bash
+.venv/bin/python -m pytest -q -n 4 tests/test_target_role_labels.py tests/test_decision_target_slots.py tests/test_decision_branches.py tests/test_decision_approvals.py tests/test_admin_triggers.py tests/test_trigger_sources.py tests/test_trigger_counters.py tests/test_triggers.py tests/test_trigger_dispatch.py tests/test_resolutions.py tests/test_resolution_foreign_conditions.py tests/test_effect_editor.py tests/test_contextual_admin_help.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_admin_authorization_boundaries.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_alpha_campaign_display.py tests/test_pending_country_context.py
+.venv/bin/python -m pytest -q -n 4 -m core
+.venv/bin/python -m pytest -q -n 4
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python -m compileall -q bot scripts tests
+git diff --check
+git diff --cached --check
+```
+
+Final acceptance evidence (2026-10-28):
+
+| Gate | Result |
+| --- | --- |
+| Focused target/branch/Trigger/Resolution/player/permission/localization/mode regressions (20 modules) | **660 passed**, 16.90 s |
+| Core (four workers, final code) | **3,480 passed**, 91.09 s |
+| Full hermetic suite (four workers, final code) | **5,819 passed / 1 known callback-inventory failure**, 156.48 s |
+| New G17b cases (included above) | **62 Core cases** |
+| Test-mode classification | **PASS**: 3,480 Core + 2,340 Edge = 5,820; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 591 internal links/anchors, 211 source references |
+| Compilation and working/staged whitespace | **PASS** |
+| Target selection, optional-effect filtering and effect validation functions | **ASTs unchanged** from starting HEAD |
+
+Application, database/compatibility normalizer, persistence and runtime-manager
+files are unchanged. Only `normalize_target_slots` admits the optional label
+metadata; execution/cardinality/self/distinct semantics are unchanged. Existing
+player-formatting tests remain intact, including the plain-text presentation
+contract. No valid assertion was weakened.
+
+The starting HEAD independently reproduced the known
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`
+failure: **421 expressions / 385 expected**. Its historical assertion and
+fingerprint fixture remain unchanged. The finite command/localization inventories
+include the new tokenized role editor; callback inventory is reported separately
+from behavioral validation. G17b has **422 expressions / 385 expected**,
+fingerprint `e8b82d765307e4bd2388048e651aa673906f89dfcf4de2190fe9d26f9136335b`.
+The single added expression serves tokenized role-form navigation. Existing
+callback routes remain accepted; selector text pagination adds an optional page
+suffix to the read-only selector route, retaining its live revision checks.
+
+No live DB access, historical backfill, issue #223 edit, production activation,
+deployment or merge. Live Telegram appearance is not verified. Stop after G17b
+for independent review; do not begin G18.

@@ -50,6 +50,12 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
     state["translator"] = translate
     parts = action.split(":")
     command = parts[0]
+    if command == "target_roles":
+        from .target_role_editor import handle
+        await handle(query, parts[1:], context, db)
+        return
+    if command != "conditions_page" and parts[:2] != ["triggers", "read"]:
+        _reset_keyboard_tokens(state, "target_roles")
     if parts[:2] not in (["triggers", "guided"], ["triggers", "guided_begin"]):
         _reset_keyboard_tokens(state, "trigger_source_editor")
     if command == "help_topic":

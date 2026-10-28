@@ -147,7 +147,7 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
         "conditions", "conditions_page", "control_decisions", "countries_table", "help_topic", "field_help",
         "country_description", "create_country", "deals", "disabled_resources",
         "edit_texts", "extra_resources", "give_all", "give_resources", "globals", "group",
-        "i18n", "modifiers", "national_goal", "next_move", "noop", "panel", "effects", "option_fields",
+        "i18n", "modifiers", "national_goal", "next_move", "noop", "panel", "effects", "option_fields", "target_roles",
         "remove_country", "remove_player", "resource_adjust", "resource_caps",
         "take_all", "take_resources", "wt_rules",
             "tradable_resources", "trade_access", "triggers", "spirits", "spirit_pick", "wars",

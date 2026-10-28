@@ -331,6 +331,30 @@ player branches, approval stages and terminal resolution effects. Normal capacit
 is one selected Decision per country per move. Consumption history stores the
 accepted definition/use identity; later edits or deletion do not erase that use.
 
+Decision `target_slots` and Trigger Resolution-action `target_slots` accept optional
+`labels` presentation metadata, keyed by an existing binding ID:
+
+```json
+{"kind":"countries","bindings":["t1","t2"],"min":1,"max":2,"allow_self":false,
+ "labels":{"t1":{"en":"Recipient","uk":"Отримувач"},"t2":{"en":"Optional ally"}}}
+```
+
+Each EN/UK translation is independently optional, nonempty, one line and at most
+80 characters. Other languages and undeclared binding keys are rejected. Labels
+may repeat; they never identify countries, effects or selections. A missing
+translation uses a localized numbered country-role fallback. Legacy slots without
+`labels` normalize and reload without added metadata. Removing the final label
+through the editor omits the metadata again. There is no migration or backfill.
+
+G17b Admin forms edit EN/UK independently, Apply into the unsaved parent draft,
+then use the existing definition Save/revision checks. Back retains the form;
+Discard resets only unapplied label edits. Labels are copied through the existing
+source/slot snapshots for new occurrences and requests. Editing a definition does
+not change existing pending/accepted Resolutions, occurrences or historical choices.
+Cardinality remains 1–8, with distinct countries within each slot group; positions
+above its minimum are optional. Read-only binding previews use the authoritative
+slot/effect validators and optional-effect selector, without executing gameplay.
+
 Spirits are keyed by stable ID and carry country, text, revision, active state and
 supported modifiers. Decisions and Spirits may also carry optional `manual_action`: an
 object with nonempty `uk` and `en` instructions (up to 2000 characters each).

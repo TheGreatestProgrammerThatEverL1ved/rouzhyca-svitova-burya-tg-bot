@@ -57,6 +57,7 @@ Live data initialization and any further Goal D work remain separately authorize
 | Decisions, approvals and moves | [application services](../bot/application), [domain rules](../bot/domain), [Telegram workflows](../bot/telegram) | ARCHITECTURE; `tests/test_decision_selection_privacy.py`, `tests/test_approval_contribution_timing.py`, `tests/test_resolution_foreign_conditions.py` |
 | Trades, signatures and restart expiry | [trade service](../bot/application/trades.py), [trade workflow](../bot/telegram/trades.py) | `tests/test_trade_startup.py`, `tests/test_showcase_trades.py` |
 | Guided Boolean condition authoring | [condition_editor.py](../bot/telegram/condition_editor.py), [admin_primitives.py](../bot/telegram/admin_primitives.py) | [G16a validation](TESTING.md#guided-boolean-condition-authoring-g16a); `tests/test_condition_editor.py` |
+| Friendly target roles and binding previews | [role editor](../bot/telegram/target_role_editor.py), [shared presentation](../bot/telegram/target_presentation.py), [slot schema](../bot/domain/target_slots.py) | [G17b validation](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b); `tests/test_target_role_labels.py` |
 | Guided Trigger sources and counters | [trigger_source_editor.py](../bot/telegram/trigger_source_editor.py), [Trigger editor](../bot/telegram/admin_triggers.py) | [G17 validation](TESTING.md#guided-trigger-source-and-counter-editor-g17); `tests/test_trigger_source_editor.py` |
 | Contextual Admin Help and safe validation | [admin_help.py](../bot/telegram/admin_help.py) | [G16c validation](TESTING.md#contextual-admin-help-and-validation-g16c); `tests/test_contextual_admin_help.py` |
 | Guided typed effects and optional option controls | [effect_editor.py](../bot/telegram/effect_editor.py), [option_editor.py](../bot/telegram/option_editor.py) | [G16b validation](TESTING.md#guided-typed-effects-and-option-controls-g16b); `tests/test_effect_editor.py` |
@@ -113,7 +114,10 @@ to the active field with its draft intact. Separately authorized G17 adds guided
 non-Decision Trigger source/counter forms and read-only eligibility/counting/
 cutover previews, preserving advanced JSON and accepted history. Its activation-offset
 refinement also supports offset 0 on the activation move, matching the existing
-Spirit timer schema. Stop after G17 for independent review; do not begin G17b.
+Spirit timer schema. Separately authorized G17b adds persistent optional EN/UK
+binding labels, cardinality/self/distinct examples and read-only bound-effect previews.
+Legacy definitions and existing request/history snapshots remain unchanged. Stop
+after G17b for independent review; do not begin G18.
 There is no startup activation, production cutover or deployment. See
 [WT regression validation](TESTING.md#private-wt-worker-g10b2) and
 [production delivery validation](TESTING.md#private-production-delivery-g11-pb) and

@@ -16,6 +16,7 @@ from .admin_common import _clear_awaiting_input, _display_input_prompt
 from .common import _set_awaiting_input
 from .admin_decision_editor import editor_cancel
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
+from .target_presentation import binding_labels
 
 
 def _bindings(state):
@@ -55,6 +56,8 @@ async def show_targets(query, state, *, page):
     names = _bindings(state)
     markup = selector_keyboard(names, page=page,
         prefix="admin:control_decisions:binding:target", back=_back(state),
+        labels={name: f"{label} [{name}]" for name, label in binding_labels(
+            state["pending_decision"]["target_slots"], translate).items()},
         back_label=translate("general", "back", default="⬅️ Back"))
     await query.edit_message_text(translate("resolution", "bound_target_prompt",
                                             default="Choose a declared country binding:"),

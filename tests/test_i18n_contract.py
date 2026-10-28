@@ -114,6 +114,13 @@ HELP_TOPIC_KEYS = {
 }
 
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/telegram/target_role_editor.py", "_tr", "target_roles"): {
+        "edit", "preview", "heading", "draft", "prompt", "apply", "cancel", "back", "help", "page",
+        "help_text", "stale", "invalid", "empty", "invalid_preview",
+    },
+    ("bot/telegram/target_presentation.py", "bound_preview", "effect_editor"): {
+        "add_resource", "set_resource", "add_cap_exempt", "set_cap_exempt", "set_country_flag", "true", "false",
+    },
     ("bot/telegram/trigger_source_editor.py", "_tr", "trigger_source_editor"): {
         "non_player_country", "timing_matches", "activation_offset_prompt", "invalid_activation_offset",
         'accumulation', 'activation', 'active', 'active_no', 'active_yes',

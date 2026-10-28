@@ -24,6 +24,7 @@ from .common import get_translator
 from .resolution_notifications import notify_resolution
 from . import resolution_context
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
+from .target_presentation import binding_labels, role_title, guidance, bound_preview
 
 
 logger = logging.getLogger(__name__)
@@ -190,7 +191,9 @@ async def show_detail(query, context, config: BotConfig, db: Database,
     if view["target_slots"] and any("target_bindings" in response for response in view["responses"]):
         bound = view["target_bindings"]["countries"]
         lines.append(translate("resolution", "accepted_targets", default="Accepted targets:"))
-        lines.extend(f"• {escape(country_label(country, snapshot, translate))}" for country in bound.values())
+        labels = binding_labels(view["target_slots"], translate)
+        lines.extend(f"• {escape(labels.get(name, name))} [{escape(name)}]: " +
+                     escape(country_label(country, snapshot, translate)) for name, country in bound.items())
     rows = []
     for index, response in enumerate(view["responses"][:-1] if view["status"] == "resolved" else view["responses"]):
         previous = view["stages"][index]
@@ -216,10 +219,11 @@ async def show_detail(query, context, config: BotConfig, db: Database,
         if slots:
             for index, slot in enumerate(slots):
                 selected = [bindings[name] for name in slot["bindings"] if name in bindings]
-                slot_label = translate("campaign_display", "target_slot", default="Country selection {number}", number=index + 1)
+                slot_label = role_title(slots, slot, translate)
                 selected_labels = [country_label(name, snapshot, translate) for name in selected]
                 lines.append(f"{escape(slot_label)} ({slot['min']}–{slot['max']}): " +
                              (", ".join(escape(name) for name in selected_labels) or "—"))
+                lines.append(escape(guidance(slot, translate)))
                 if view["available"] and actor_id in view["eligible_actor_ids"]:
                     callback = f"r:x:{view['id']}:{index}:{view['revision']}:p:0"
                     if len(callback.encode("utf-8")) <= 64:
@@ -235,6 +239,10 @@ async def show_detail(query, context, config: BotConfig, db: Database,
             label = escape(option["label"])
             effects = _present_effects(option["effects"], view, translate, snapshot, emojis)
             lines.append(f"\n<b>{label}</b>" + (f"\n{effects}" if effects else ""))
+            preview = bound_preview(option["effects"], view["target_slots"], translate,
+                                    bindings=bindings) if view["target_slots"] else ""
+            if preview:
+                lines.append(preview)
             if option.get("conditions"):
                 lines.append(player_conditions_html(option["conditions"], view["source"]["country"],
                                                     snapshot, translate, emojis))
@@ -371,8 +379,9 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
             await query.answer(translate("resolution", "stale_proposal",
                                          default="Proposal changed or is unavailable. Reopen it."), show_alert=True)
         return
-    if (len(parts) == 6 and parts[0] == "x" and _ID.fullmatch(parts[1])
-            and parts[2].isdigit() and parts[3].isdigit() and parts[4] in {"p", "s"}):
+    if (len(parts) in {6, 7} and parts[0] == "x" and _ID.fullmatch(parts[1])
+            and parts[2].isdigit() and parts[3].isdigit() and parts[4] in {"p", "s"}
+            and (len(parts) == 6 or parts[4] == "p" and parts[6].isdigit())):
         resolution_id, slot_index, revision = parts[1], int(parts[2]), int(parts[3])
         service = ResolutionService(db, config=config)
         view = service.view(resolution_id)
@@ -417,11 +426,17 @@ async def handle_actions(query, parts: list[str], context, config: BotConfig,
             labels={key: (country_label(key, snapshot, translate) if key in countries else
                           translate("resolution", "removed_target", default="{name} (removed)", name=key))
                     for key in eligible})
-        if navigation is not None:
-            markup = resolution_context.bind(context, navigation, markup)
-        await query.edit_message_text(translate("resolution", "select_targets",
-                                                default="Select countries; tap a selected country to remove it."),
-                                      reply_markup=markup)
+        labels = binding_labels(view["target_slots"], translate)
+        text = "\n".join([role_title(view["target_slots"], slot, translate), guidance(slot, translate),
+            *[f"{labels[name]} [{name}]: " + (country_label(view["target_bindings"]["countries"][name], snapshot, translate)
+                if name in view["target_bindings"]["countries"] else "—") for name in slot["bindings"]],
+            translate("resolution", "select_targets")])
+        await edit_detail_page(query, escape(text), translate=translate,
+            prefix=f"r:x:{resolution_id}:{slot_index}:{revision}:p:{parts[5]}",
+            page=int(parts[6]) if len(parts) == 7 else 0,
+            heading=role_title(view["target_slots"], slot, translate), reply_markup=markup,
+            markup_transform=(lambda markup: resolution_context.bind(context, navigation, markup))
+                if navigation is not None else None)
         return
     if (len(parts) == 6 and parts[0] == "p" and _ID.fullmatch(parts[1])
             and _OPTION.fullmatch(parts[2]) and parts[3].isdigit()

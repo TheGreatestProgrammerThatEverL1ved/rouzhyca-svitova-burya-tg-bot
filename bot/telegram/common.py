@@ -121,6 +121,7 @@ def get_translator(context, user_id: Optional[int] = None) -> Translator:
             **kwargs,
         )
 
+    translate.language = resolved_language
     return translate
 
 

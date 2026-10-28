@@ -13,6 +13,7 @@ from .admin_primitives import parse_branch_effects, render_effects_html, spirit_
 from .common import _set_awaiting_input
 from .admin_decision_editor import editor_back, editor_cancel
 from .admin_decision_bound_effects import start as start_bound_effect
+from .target_presentation import guidance, role_title
 
 
 def _next_names(slots, count):
@@ -36,7 +37,7 @@ def slot_summary(raw, translate):
         return translate("resolution", "invalid_slots",
                          default="Invalid target slots. Clear them to repair this definition.")
     return translate("resolution", "slots_list_summary", default="Next-move targets: {slots}",
-                     slots="; ".join(f"{', '.join(slot['bindings'])} ({slot['min']}–{slot['max']})"
+                     slots="; ".join(f"{escape(role_title(slots, slot, translate))} ({slot['min']}–{slot['max']})"
                                      for slot in slots))
 
 
@@ -54,6 +55,8 @@ async def render_editor(context, state, db, *, query=None, user_message=None):
     rows = []
     if valid:
         for index, slot in enumerate(normalized):
+            lines.append(f"<b>{escape(role_title(normalized, slot, translate))}</b>\n" +
+                         escape(guidance(slot, translate)))
             lines.append(translate("resolution", "slot_summary",
                                    default="{index}. {names}: {min}–{max} distinct countries; self target {self_state}",
                                    index=index + 1, names=escape(', '.join(slot['bindings'])),
@@ -108,17 +111,21 @@ async def render_editor(context, state, db, *, query=None, user_message=None):
                                       callback_data="admin:control_decisions:help:slots")])
     rows.append([InlineKeyboardButton(translate("general", "back", default="⬅️ Back"),
                                       callback_data=editor_back(state))])
+    from .target_role_editor import controls
+    rows[0:0] = controls(context, db, pending, "decision") if valid else []
     markup = InlineKeyboardMarkup(rows)
+    from .condition_editor import bounded_page
+    text, markup = bounded_page(context, state, "\n".join(lines), markup)
     if query is not None:
         _store_message_context(state, query)
-        await query.edit_message_text("\n".join(lines), parse_mode=ParseMode.HTML, reply_markup=markup)
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
     elif state.get("message_context"):
         dest = state["message_context"]
         await context.bot.edit_message_text(chat_id=dest["chat_id"], message_id=dest["message_id"],
-                                            text="\n".join(lines), parse_mode=ParseMode.HTML,
+                                            text=text, parse_mode=ParseMode.HTML,
                                             reply_markup=markup)
     elif user_message is not None:
-        await user_message.reply_text("\n".join(lines), parse_mode=ParseMode.HTML, reply_markup=markup)
+        await user_message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
 
 
 async def handle_editor(query, params, context, db, state):

@@ -231,7 +231,9 @@ async def _field(context, db, query, key):
         choices = [(_tr(state, "acting"), ("value", key, "acting"))]
         choices += [(campaign_text(name, state["translator"]), ("value", key, {"fixed": name})) for name in db.snapshot()["countries"]]
         if _delayed(s):
-            choices += [(f"[{name}]", ("value", key, {"binding": name})) for slot in _slots(s) for name in slot["bindings"]]
+            from .target_presentation import binding_labels
+            choices += [(f"{label} [{name}]", ("value", key, {"binding": name}))
+                        for name, label in binding_labels(_slots(s), state["translator"]).items()]
         elif not _branch_schema(s):
             choices.append((_tr(state, "binding"), ("text", key, "binding")))
     elif key == "resource":

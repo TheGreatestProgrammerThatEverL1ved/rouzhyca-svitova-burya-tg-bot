@@ -17,7 +17,7 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Control Decisions | Current-country selection/replacement, one normal slot per move, finite/unlimited lifetime uses, full descriptions/history; localized selection rejection reasons and private post-move failures for current registered controllers, preserving public summaries and foreign privacy; optional-field atomic Edit overview with explicit Save/discard; deletion confirmation bound to stable ID/revision and the exact reviewed definition |
 | Conditions and effects | Simple comparisons/foreign war/resource checks and structured AND/OR/NOT, history, Spirit, trade-count and war-duration predicates; ordinary/global/foreign deltas, exact assignments, exemptions, Spirit/flag effects |
 | Branches and approvals | Persistent next-move choices, Country Approval by one current controller, Admin Approval by one SysAdmin; zero-controller fallback; explicit decline bundles, atomic terminal effects with foreign source-prerequisite revalidation and reload-safe pending retries |
-| Runtime targets | One/multiple country targets and own-resource selections, named slots, minimum/maximum/self rules, saved proposals and final bound-effect confirmation |
+| Runtime targets | One/multiple country targets and own-resource selections; Admin-editable persistent EN/UK role labels with stable binding IDs, friendly fallbacks, minimum/maximum/distinct/self examples, read-only bound-effect previews and explicit optional-target skips; saved proposals and final confirmation |
 | National Spirits | Create/edit/activate/deactivate, explicit saved activation and unsaved draft field labels; immediate activation retains draft fields until Save; supported modifiers and player descriptions; stable IDs/revisions/reference-safe deletion; timed behavior through Triggers |
 | Triggers | One engine for Decision delays, opening moves, Spirit ticks/transitions, war/World War/WT events; direct effects or Resolutions; occurrences/facts/progress diagnostics and confirmed once-only campaign initialization; complete navigable Trigger/Occurrence details |
 | Counter sources | Requested/applied positive resource gains with source/pool filters and per-move accumulation; cumulative actual construction and committed-trade counts; threshold repeats/once and durable cutovers |
@@ -356,3 +356,27 @@ The completed 1910 game no longer requires these proposed Step: Last automations
 - Remaining usability work is in [UX_BACKLOG](UX_BACKLOG.md).
 - Production cutover/player import and any later final Goal D changes remain separate tasks.
   A clean reproducible 1910 baseline is now tracked for safe preparation; see [DATABASE](DATABASE.md).
+
+## Friendly target roles and previews (G17b)
+
+Decision Targets and Trigger Resolution Targets offer **Role labels EN/UK** and
+**Bound-effect preview**. Edit each binding’s EN and UK name independently; send
+`-` in a label field to remove that language. Apply changes the definition draft;
+its normal Save persists the labels. Back keeps the label form; Discard removes
+only unapplied label edits. IDs such as `t1` remain visible beside roles in binding
+selectors and previews, and remain the only effect references.
+
+Admin and player views explain required and optional counts, distinct countries
+within each group, selection order and whether the acting country is eligible,
+with concrete Country A/B examples. Player Decision descriptions and Resolution
+selectors show the translated roles. Resolution previews show each bound operation,
+resource/flag and amount, the binding ID and selected country; an unselected extra
+position above the minimum explicitly skips its effect. Definition previews show
+that rule before any proposal exists. These previews do not execute effects or
+promise a successful outcome; the existing resolution validation still applies.
+
+Existing pending and accepted requests retain their own role/definition snapshots,
+including legacy friendly fallbacks. No gameplay, recipients, usage rules, database
+mode behavior or historical records change. See [metadata](DATABASE.md#definitions-identities-and-history)
+and [validation](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b).
+Stop after G17b for independent review; G18 requires separate authorization.

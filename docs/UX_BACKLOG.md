@@ -19,13 +19,14 @@ Contextual bounded Help, sendable examples and safe localized validation summari
 are implemented in G16c; see [validation](TESTING.md#contextual-admin-help-and-validation-g16c).
 Guided non-Decision Trigger sources/counters and eligibility/progress/cutover previews
 are implemented in G17; see [validation](TESTING.md#guided-trigger-source-and-counter-editor-g17).
+Friendly persistent bilingual target roles, selection examples and read-only
+bound-effect previews are implemented in G17b; see [validation](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b).
 Effective cap origins are implemented in G7, and modifier contributor products/safe
 inactive reasons in G15b; see [validation](TESTING.md#effective-modifier-breakdown-g15b).
 
 | Priority | Remaining problem / code | Intended improvement |
 | --- | --- | --- |
 | P1 | SysAdmin remains a flat operational menu; country actions repeatedly select the country | Purpose groups and a selected-country hub; show existing controllers and Add/Replace before→after; retain direct routes |
-| P1 | Target slots/bindings expose technical names/cardinality | Named roles, readable bound effects and minimum/maximum/self examples, preserving stable keys |
 | P2 | Deal/trade editing takes several text steps | Resource/bundle pickers, optional offer-field editing, quantity/remaining-limit and regular/exempt summaries |
 | P2 | Localization keys/placeholders and diagnostic labels need polish | Friendly placeholder-aware text previews and consistent Test Performance naming/details |
 

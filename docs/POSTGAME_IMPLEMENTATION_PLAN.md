@@ -26,8 +26,8 @@ G13 Spirit saved/draft state is separately authorized and implemented below.
 G14 adjustment guidance/preview is separately authorized and implemented below.
 G15a and G15b are separately authorized and implemented below.
 G16a, G16b and G16c are separately authorized and implemented below.
-G17 is separately authorized and implemented below.
-Stop after G17 for independent review; do not begin G17b.
+G17 and G17b are separately authorized and implemented below.
+Stop after G17b for independent review; do not begin G18.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -157,7 +157,7 @@ game does not prevent generic usability work.
 | **UX-02 / P2 — implemented (G12)** | Country count/link, filtered inbox pagination, detail/Help/target selection and Back preserve the originating country/page with session-only callbacks and live ownership/database checks. `tests/test_pending_country_context.py` covers EN/UK and stale controls. Global/SysAdmin inbox and one-responder versus trade-signature semantics are preserved. | G12 validation is recorded in TESTING. Stop for independent review; no extra responders or recipients. |
 | **UX-03 / P2 — implemented (G16a/G16b)** | Structured parser/renderer exists (`bot/telegram/admin_primitives.py:18`, `:169`); G16a now adds the shared guided all/any/not editor. Optional Decision-field editor already exists (`bot/telegram/admin_decision_editor.py:24`; `tests/test_control_decision_edit_menu.py:62`, `:90`). Bound-effect pickers exist (`bot/telegram/admin_decision_bound_effects.py:36`); branch option editing/conditions already exist (`bot/telegram/admin_decision_branches.py:50`). | G16a and separately authorized G16b implemented: shared guided conditions, ordered typed effects and missing option controls. Preserve advanced parsers; do not redo the optional-field overview. |
 | **UX-04 / P2 — implemented G17** | `bot/telegram/trigger_source_editor.py` adds guided non-Decision source/counter fields, current selectors and read-only counting/eligibility/progress/cutover previews. Advanced JSON and Decision selection remain. | Source changes use existing prospective cutover semantics; unchanged sources retain progress and all accepted occurrences/receipts/history remain immutable. [Validation](TESTING.md#guided-trigger-source-and-counter-editor-g17). Stop before G17b. |
-| **UX-05 / P2 — partial** | Target min/max/self buttons and bound target/resource/operation pickers exist (`bot/telegram/admin_decision_slots.py:29`, `:42`; `bot/telegram/admin_decision_bound_effects.py:52`). Summaries still expose `t1`-style bindings. `tests/test_admin_triggers.py:508`, `tests/test_decision_target_slots.py` cover authoring/runtime identity. | G17b: readable roles/examples and bound-effect previews; stable binding keys must survive. If persisted role labels are proposed, separately specify backward-compatible optional metadata. |
+| **UX-05 / P2 — implemented G17b** | Shared bilingual role-label forms, localized cardinality/self/distinct examples and read-only bound-effect previews in Decision/Trigger authoring and player target views. Q14 Option B authorizes optional `labels` metadata keyed by unchanged binding IDs. | Legacy slots load unchanged; missing translations have friendly fallbacks. Existing request/occurrence/history snapshots remain immutable. [Validation](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b). Stop before G18. |
 | **UX-06 / P2 — implemented (G14)** | Distinct adjustment parsers and EN/UK contextual Help retain integer tolerance, delta direction, bulk conditions and exempt exact sets. Single-country results show actual requested/applied changes; bulk previews include affected/skipped countries, pools, bounds and collateral reconciliation. `tests/test_resource_adjustment_preview.py` covers binding, failures and isolation. | G14 validation is recorded in TESTING. Bulk requires explicit token-bound Confirm/Cancel; single-country changes remain immediate (approved Q13 Option B). G15a is separately authorized below. |
 | **UX-07 / P2 — implemented G7 / G15b** | G7 / PG-03 explains effective caps, origins and regular headroom from current state with shared enforcement arithmetic. G15b now explains contributor products and inactive reasons through authoritative resolution. | Private EN/UK views preserve foreign predicate privacy; see G15b below. Current cap headroom remains separate from G8’s purchase assessment after payment. |
 | **UX-08 / P2 — implemented (G15a)** | Inclusive bounded schedule samples, current matched targets and direct snapshot outcomes reuse authoritative evaluators and effect calculations. EN/UK previews paginate and Help resumes the named field/draft. | [G15a validation](TESTING.md#schedule-and-conditional-previews-g15a); `tests/test_campaign_previews.py`. No execution, writes, facts, Trigger occurrences, receipt consumption or notifications; no foreign predicate operand values. |
@@ -880,11 +880,22 @@ See [refinement validation](TESTING.md#spirit-activation-offset-zero-g17-refinem
 No domain, schema, counter or historical-receipt change. **Stop for independent
 review; do not begin G17b.**
 
-**G17b:** Friendly target role labels/cardinality/self examples and bound-effect
-previews. Acceptance: optional/multiple/self targets, renamed visible roles keep
-binding IDs, stale/reloaded accepted proposals unaffected, old JSON still loads.
-Run target-slot/branch/Trigger-authoring tests and Core; add reload/compatibility
-checks for any approved metadata. Risk: display labels accidentally become IDs.
+**G17b — implemented on branch**, separately authorized from
+`a1e2fbcfd8693dab0429063d6b5879974bb51263` with **Q14 Option B approved**:
+Admin-editable persistent optional EN/UK labels are stored inside each slot as
+`labels[binding_id][language]`. Stable bindings and execution semantics remain
+unchanged. Decision/Trigger forms support independent EN/UK creation, rename and
+removal, draft-preserving Help/Back and explicit label-form discard. Friendly
+fallbacks, cardinality/distinct/self examples and read-only bound-effect previews
+serve Admin selectors and player Decision/Resolution views. Selected optional
+positions match the authoritative effect selector; unselected ones explicitly skip.
+
+[Metadata compatibility](DATABASE.md#definitions-identities-and-history) and
+[acceptance evidence](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b)
+cover old JSON, all modes/languages, stable IDs/reloads, stale/permission checks,
+large Unicode labels and unchanged pending/accepted request/occurrence/history
+snapshots. No migration/backfill, issue #223 edit, live access, activation,
+deployment or merge. **Stop after G17b for independent review; do not begin G18.**
 
 ### G18 / G18b — Operator menus and Deal editing (P2, separate code goals)
 

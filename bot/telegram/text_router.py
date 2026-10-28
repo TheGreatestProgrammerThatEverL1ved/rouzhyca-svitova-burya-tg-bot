@@ -127,6 +127,10 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         text_value = (raw_text if awaiting.get("handler") == "spirit_input"
                       and panel_state.get("spirit_input") in {"description", "append"}
                       else raw_text.strip())
+        if awaiting.get("handler") == "target_role_label":
+            from .target_role_editor import apply_input
+            await apply_input(context, db, text_value, message)
+            return
         if awaiting.get("handler") == "guided_condition":
             from .condition_editor import apply_input
             await apply_input(context, db, text_value, message)

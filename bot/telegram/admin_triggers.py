@@ -30,6 +30,7 @@ from .auth import is_admin, is_sysadmin
 from ..domain.resolutions import localized
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 from .spirit_authoring import begin as begin_spirit_authoring
+from .target_presentation import binding_labels, guidance, role_title, bound_preview
 
 
 ROOT = "admin:triggers"
@@ -172,7 +173,9 @@ def _action_details(action, state, db):
                 lines.append(render_conditions_html(option["conditions"], state["translator"],
                                                     spirit_names(db.snapshot())))
     if action.get("target_slots"):
-        lines.append(_tr(state, "source_detail", source=_safe(json.dumps(action["target_slots"], ensure_ascii=False))))
+        for slot in action["target_slots"]:
+            lines.append(f"<b>{escape(role_title(action['target_slots'], slot, state['translator']))}</b>\n" +
+                         escape(guidance(slot, state["translator"])))
     return lines
 
 
@@ -517,6 +520,11 @@ async def _option(query, context, db, state, index, option_id):
     rows.append([(state["translator"]("spirits", "effect_activate"), "sp:o:activate"),
                  (state["translator"]("spirits", "effect_deactivate"), "sp:o:deactivate")])
     if state["trigger_draft"]["action"].get("target_slots"):
+        try:
+            lines.append(bound_preview(option["effects"], state["trigger_draft"]["action"]["target_slots"],
+                                       state["translator"]))
+        except (TypeError, ValueError):
+            lines.append(state["translator"]("target_roles", "invalid_preview"))
         rows.append([(_tr(state, "add_bound_effect"), "bound:start")])
     rows.extend([[(_tr(state, "success"), "result:success"),
                   (_tr(state, "continue"), "result:continue"),
@@ -536,6 +544,8 @@ async def _slots(query, context, state):
     lines = [_tr(state, "slots_heading"), _tr(state, "slots_description")]
     rows = []
     for index, slot in enumerate(slots):
+        lines.append(f"<b>{escape(role_title(slots, slot, state['translator']))}</b>\n" +
+                     escape(guidance(slot, state["translator"])))
         lines.append(_tr(state, "slot_line", number=index + 1, bindings=_safe(', '.join(slot['bindings'])),
                          minimum=slot['min'], maximum=slot['max'],
                          self_status=_tr(state, "self_allowed" if slot['allow_self'] else "self_excluded")))
@@ -546,7 +556,10 @@ async def _slots(query, context, state):
         for first in range(1, 9, 2):
             rows.append([(_tr(state, "slot_count", count=count), f"slots:add:{count}") for count in (first, first + 1)])
     rows.append([(_tr(state, "clear_slots"), "slots:clear"), (_tr(state, "back"), "editor")])
-    await _show(query, context, state, "\n".join(lines), _markup(*rows))
+    from .target_role_editor import controls
+    markup = _markup(*rows)
+    extra = controls(context, context.application.bot_data["db"], state["trigger_draft"], "trigger")
+    await _show(query, context, state, "\n".join(lines), Markup([*extra, *markup.inline_keyboard]))
 
 
 async def _bound_selector(query, context, db, state, kind, page=0):
@@ -554,6 +567,8 @@ async def _bound_selector(query, context, db, state, kind, page=0):
     values = ([name for slot in action.get("target_slots", []) for name in slot["bindings"]]
               if kind == "binding" else _bound_resources(db))
     markup = selector_keyboard(values, page=page, prefix=f"{ROOT}:bound:{kind}",
+                               labels={name: f"{label} [{name}]" for name, label in binding_labels(
+                                   action.get("target_slots", []), state["translator"]).items()} if kind == "binding" else None,
                                back=f"{ROOT}:stages", back_label=_tr(state, "back"))
     title = _tr(state, "choose_binding" if kind == "binding" else "choose_resource")
     await _show(query, context, state, title, markup)
