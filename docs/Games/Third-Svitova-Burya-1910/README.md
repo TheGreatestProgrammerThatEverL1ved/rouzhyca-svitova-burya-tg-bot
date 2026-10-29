@@ -1,7 +1,11 @@
 # Third Svitova Burya — 1910
 
-**Третя Світова Буря** is the current military-political campaign, beginning in
+**Третя Світова Буря** is the completed military-political campaign that began in
 1910. Each move represents three months; moves 1–4 cover the starting year.
+This home preserves its accepted rules, source provenance, manual responsibilities
+and offline artifacts. It does not define the next campaign or authorize further
+1910 automation. Current generic work is tracked in the
+[postgame plan](../../POSTGAME_IMPLEMENTATION_PLAN.md#current-status-and-release-boundaries).
 
 | Canonical document | Use |
 | --- | --- |
@@ -31,7 +35,7 @@ text is checked separately from complete rulebook content. The runtime bundle
 is an initializer, not a second editable rulebook.
 
 A validated pristine [database baseline](database.json) is now generated from the
-accepted bootstrap for future Production preparation. A separate
+accepted bootstrap as an offline preparation artifact. A separate
 [player-populated snapshot](database_with_players.json) adds 35 registered
 IDs in 18 countries; it is an offline artifact, distinct from ignored Normal state.
 The clean baseline preserves the current
@@ -40,4 +44,6 @@ credentials or fabricated history. Provenance and reproducible validation are in
 [DATABASE](../../DATABASE.md); separately authorized initialization/recovery and
 R2 precautions are in [OPERATIONS](../../OPERATIONS.md). It never automatically
 replaces Normal. Live Production cutover/player import, later final Goal D work,
-the combined Markdown export and Step: Last automation remain separate tasks.
+and the combined Markdown export require separate authorization. The three
+historical Step: Last automation proposals remain parked, as does the old
+pre-merge audit; neither is an active implementation task.

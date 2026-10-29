@@ -1,12 +1,21 @@
 # Testing and diagnostics
 
+Current commands and safety guidance remain below. Dated phase acceptance
+sections record the named phase/starting SHA, including historical failures and
+review stops; they are not fresh test results or instructions to restart phases.
+See [current postgame status](POSTGAME_IMPLEMENTATION_PLAN.md#current-status-and-release-boundaries)
+for deliveries through G19 and the G20 documentation review boundary. G20 uses
+documentation/source/link and consistency checks; it does not change behavior or
+rerun the historical gameplay acceptance matrices. Tests passing do not establish
+independent review, `main` inclusion, deployment or activation.
+
 All automated checks are hermetic: temporary local files, fake Telegram transports
 and fake mirrors. `tests/conftest.py` removes R2 environment variables, disables
 dotenv loading, redirects the default gameplay audit log to each test's temporary
 directory and restores its logger handlers/level afterward. Direct diagnostic/test
 helpers must explicitly use
 `Database(..., remote_mirror=None)` on isolated paths. Never point checks at the
-active Normal/Testing database or use developer credentials.
+active Normal/Testing/Showcase database or use developer credentials.
 
 ## Focused and full checks
 
@@ -462,7 +471,7 @@ below are existing high-level suites, run by the full hermetic test gate.
 | Peace/silent trade, cancellation/expiry, invalid offers | Mutually exclusive trade endings and timer/failure injection require separate timelines | `test_trade_creation.py`, `test_trade_access.py`, `test_application_services.py`, `test_completed_trades.py`, `test_trade_notifications.py` |
 | Formula rendering, localized text overrides, keyboard/command surface | Broad rendering and route contracts complement representative actual views; no separate game-state primitive | `test_player_adapters.py`, `test_admin_resource_adjust.py`, `test_admin_help.py`, `test_resource_formatting.py`, `test_runtime_config.py`, `test_keyboards.py`, `test_i18n_contract.py`, `test_phase6_architecture.py` |
 | Campaign import schema and reusable mechanics | Compact diagnostics do not verify country prose or adjudicate human rules | `test_artifact_schema.py`, `test_capability_workflows.py`, `test_capability_e2e.py`, `test_campaign_bootstrap.py` |
-| Human diplomacy/combat/fronts and deferred Russia/Serbia mechanics | No automated primitive exists or is requested; manual until Step: Last | [campaign MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md) |
+| Human diplomacy/combat/fronts and deferred Russia/Serbia mechanics | Human adjudication remains manual; Russia/Serbia Step: Last automation proposals are historical and parked | [campaign MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md) |
 
 ## Private Decision failure feedback (G5)
 
@@ -2492,5 +2501,6 @@ Changed documentation: `docs/FEATURES.md`, `docs/POSTGAME_IMPLEMENTATION_PLAN.md
 `docs/README.md`, `docs/TESTING.md`, `docs/UX_BACKLOG.md`.
 
 Live Telegram appearance is unverified. No live DB/Telegram/R2/Heroku access,
-issue #223 edit, main change, merge, deployment or activation. Stop after G19 for
-independent review; do not begin G20 or G21.
+issue #223 edit, main change, merge, deployment or activation. That was the G19
+independent review gate; G20 is separately authorized for documentation only.
+Stop after G20 for independent review; do not begin G21 or another phase.

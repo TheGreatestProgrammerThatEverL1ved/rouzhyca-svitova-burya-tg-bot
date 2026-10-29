@@ -3,7 +3,9 @@
 A Telegram bot for the resource accounting of a multiplayer grand-strategy game.
 It tracks countries, players, production, construction, trades and formalized
 campaign effects in human-editable JSON. Commanders run diplomacy, combat and the
-map. The current campaign is **Third Svitova Burya, 1910**.
+map. **Third Svitova Burya, 1910** is the completed campaign preserved here.
+Current development is the generic postgame program on
+`post-2026-1910-refinement`; the next campaign's rules are not yet defined.
 
 All interactive commands, messages and callbacks require a private chat with
 the acting user; group, channel and inline origins are silently ignored.
@@ -14,6 +16,12 @@ manage countries, resources, Spirits, Triggers, schedules, modifiers and world
 state. SysAdmins also manage access, database recovery, isolated Testing/Showcase modes and
 Test Performance. Player and operator interfaces support Ukrainian and English.
 See the [current capability map](docs/FEATURES.md).
+
+Postgame functionality through G19 is implemented on the feature branch. This
+does not establish independent acceptance, inclusion in `main`, deployment or
+production activation. See the [current status and release boundaries](docs/POSTGAME_IMPLEMENTATION_PLAN.md#current-status-and-release-boundaries)
+and [postgame backlog](docs/POSTGAME_BACKLOG.md). G20 updates documentation only
+and stops for independent review; later goals require separate authorization.
 
 ## Local setup
 
@@ -42,7 +50,7 @@ campaign. Use authorized bot workflows for ongoing administration. See
 `example_database.json` is an existing sample campaign for isolated experiments.
 A clean [1910 campaign baseline](docs/Games/Third-Svitova-Burya-1910/database.json)
 is tracked for preparation. A separate [player-populated snapshot](docs/Games/Third-Svitova-Burya-1910/database_with_players.json)
-contains 33 registered IDs in 16 countries. Neither artifact is the active Normal
+contains 35 registered IDs across 18 countries. Neither artifact is the active Normal
 DB or loaded into Normal automatically.
 [Testing’s player-free seed](data/seeds/testing.json) initializes a separate local
 1910 sandbox; verify it with `scripts/build_testing_seed.py`.
@@ -73,7 +81,9 @@ Start with the [documentation index and authority hierarchy](docs/README.md).
 - [Database](docs/DATABASE.md): persisted state, bootstrap, Normal, Testing and Showcase DBs.
 - [Testing](docs/TESTING.md): hermetic checks and Test Performance coverage.
 - [Operations](docs/OPERATIONS.md): hosting, R2, recovery and logs.
-- [UX backlog](docs/UX_BACKLOG.md): remaining usability work.
+- [Postgame plan](docs/POSTGAME_IMPLEMENTATION_PLAN.md): branch status, phase evidence and release boundaries.
+- [Postgame backlog](docs/POSTGAME_BACKLOG.md): generic reports, completed work and separately scoped gaps.
+- [UX status](docs/UX_BACKLOG.md): UX-01–UX-13 implementations through G19.
 - [1910 Ukrainian country rulebook](docs/Games/Third-Svitova-Burya-1910/COUNTRIES_HUMAN.md): complete rules for players and human game administrators.
 - [1910 technical country reference](docs/Games/Third-Svitova-Burya-1910/COUNTRIES.md): full rules and accounting for agents and administrators.
 - [1910 campaign](docs/Games/Third-Svitova-Burya-1910/README.md): rules, countries,

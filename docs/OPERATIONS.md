@@ -1,5 +1,24 @@
 # Running and recovering the bot
 
+## Authorization and release status
+
+This is an operator reference, not authorization to run a procedure. Current
+postgame capabilities through G19 are implemented on `post-2026-1910-refinement`;
+[the program status](POSTGAME_IMPLEMENTATION_PLAN.md#current-status-and-release-boundaries)
+separates branch implementation, independent review, current `main`, deployment
+and live activation. Neither branch commits nor hermetic results prove what is
+running in production. G20 changes documentation only and stops for independent
+review; no merge, deployment, migration, import or activation is included.
+
+Normal, Testing and Showcase use separate mutable databases. Testing/Showcase
+never replace Normal or supply its remote snapshot. Restart selects Normal;
+check the visible mode before every export/import/reset and preserve the active
+DB/runtime-manager serialization and generation fences. The single-writer,
+remote-restore, backup and explicit prospective notification-cutover boundaries
+below still apply. Historical 1910 baseline preparation and player-import steps
+remain available for separately authorized work; the completed campaign and its
+parked Step: Last proposals do not schedule another cutover.
+
 The [player-import readiness audit](PLAYER_IMPORT_READINESS.md) records the offline
 preflight evidence, remaining import decisions and the separately authorized
 Production procedure. Its HOLD does not authorize an import or live replacement.
@@ -223,6 +242,12 @@ sandbox does not extend its deadlines. See `tests/test_trade_startup.py` and
 `tests/test_showcase_trades.py` for hermetic startup/reload/mode coverage.
 
 ## Logs and diagnostics
+
+Use the [canonical sanitized incident intake](POSTGAME_G3_FINDINGS.md#incident-capture-checklist-canonical-sanitized-intake)
+for SHA/mode/timezone, source/cause IDs and requested/applied-fact correlation.
+The [sanitized 1910 evidence](POSTGAME_EVIDENCE.md) preserves snapshot/log timing
+limits; it is not a complete application log or proof of a deployed version.
+Do not commit private runtime exports, raw player payloads or credentials.
 
 Gameplay audit JSON lines rotate in `data/audit.log`; application logs are
 separate. Supported application-log path environment overrides are `APP_LOG_PATH`,

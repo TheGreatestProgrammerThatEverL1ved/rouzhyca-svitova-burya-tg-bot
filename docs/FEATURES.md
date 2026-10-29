@@ -1,11 +1,17 @@
 # Current bot capabilities
 
-This map describes implemented behavior, including the R10 corrections.
+This map describes behavior implemented on `post-2026-1910-refinement`, including
+postgame UX phases through G19 and the historical R10 corrections. It does not
+establish independent review, inclusion in `main`, deployment or activation.
+See [current status and release boundaries](POSTGAME_IMPLEMENTATION_PLAN.md#current-status-and-release-boundaries),
+[UX-01–UX-13 status](UX_BACKLOG.md) and [remaining generic gaps](POSTGAME_BACKLOG.md).
 Production readiness and hands-on Telegram alpha require separate verification.
+G20 changes documentation only and stops for independent review; later goals
+require separate authorization.
 The configured 1910 campaign
 has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 
-| Implemented block | What operators/players can do today |
+| Implemented block | Behavior available in this branch |
 | --- | --- |
 | Registration and ownership | Register with optional password; assign/add/replace/remove multiple countries per player; select the relevant country; multiple controllers per country; Admin Add/Remove Player supports the paginated list and manual Telegram ID entry, with unassignment preserving registration |
 | Admin / SysAdmin | Grouped Admin and SysAdmin menus, selected-country management with controller rosters and reviewed Add/Replace ownership previews; privileged role/settings/announcements/logs and database recovery; private-chat-only interaction and live authorization checks; stale selectors retain definition identity |
@@ -71,7 +77,7 @@ provides durable delivery-state CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.
 implements one runtime-managed private WT sender with EN/UK pagination, automatic
 at-least-once retries/restart recovery, single-process local ownership and runtime
 mode/controller fences on the feature branch. There is no new Telegram action or
-automatic activation. No production delivery cutover or deployment has occurred.
+automatic activation. This implementation does not establish a live production delivery cutover or deployment.
 G11-Pa ordinary production capture is implemented; see the
 [G11-Pa contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md).
 [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) adds EN/UK production delivery through
@@ -86,7 +92,8 @@ Resolution capture under an independent prospective cutover.
 [G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md) adds generic EN/UK messages with
 actual applied deltas/pools/cap adjustments through the existing shared worker,
 CAS and runtime permits. No source names, choices or hidden conditions are inferred.
-Stop after G11-Rb for independent review; G11b remains separate.
+G11b was separately implemented; these notification families still require explicit
+prospective maintenance cutover in each intended database.
 
 G14 adds contextual EN/UK Help for Admin adjustment integers, bulk arithmetic and
 conditions, and single-country cap-exempt exact sets (`=N`). Single-country changes
@@ -224,7 +231,7 @@ consumed identities and accepted pending requests are preserved. No source edit
 replays old evidence or fires a reward. The preview is a snapshot, not a reserved
 save point. Final Save keeps current authorization, references and revision checks.
 See [G17 validation](TESTING.md#guided-trigger-source-and-counter-editor-g17).
-Stop after G17 for independent review; do not begin G17b.
+G17b was separately implemented; see its section below.
 
 G7 adds a live **Resource Limits** section to private My Country, using saved
 global policy, country fixed overrides and effective modifiers. It distinguishes
@@ -305,7 +312,8 @@ happiness, other multipliers and unconditional/Spirit productivity remain distin
 and multiply with the core bonus. Definitions are preserved; no live migration or
 bootstrap is required. E.g. a separate ×1.5 productivity factor yields 150 per
 factory at 100 happiness; the USA's ×2 Spirit yields 200. Resource caps still apply.
-These semantics apply to existing initialized campaigns after code deployment.
+These semantics would apply to existing initialized campaigns after a separately
+authorized code deployment; this description is not evidence of deployment.
 
 My Country → **Pending player choices (count)** retains the selected country
 and country page. The count and filtered inbox include future requests. Inbox
@@ -350,10 +358,13 @@ callbacks; resources, Decisions, trades, controllers and pending work remain pri
 The completed 1910 game no longer requires these proposed Step: Last automations. The next campaign's rules are unknown, so **do not schedule or implement them** without new authorization. Retain these notes only as historical/manual context. The active task list is [POSTGAME_BACKLOG](POSTGAME_BACKLOG.md).
 
 - Russia **Колос на глиняних ногах**: generic max-two construction purchases per
-  move remains manual until **Step: Last**; it is not a Deals limit.
+  move remains a preserved manual rule; the historical **Step: Last** proposal is
+  parked. It is not a Deals limit.
 - Serbia **Сербський націоналізм** and **Порохова бочка**: remain manual until
-  **Step: Last**; reassess detectable accounting parts then, combat remains human.
-- Remaining usability work is in [UX_BACKLOG](UX_BACKLOG.md).
+  a separately authorized reassessment under new scope/rules. Their historical
+  **Step: Last** proposals are parked; combat remains human.
+- Completed UX-01–UX-13 implementations through G19 are indexed in [UX_BACKLOG](UX_BACKLOG.md).
+  Further usability work needs separate scope and authorization.
 - Production cutover/player import and any later final Goal D changes remain separate tasks.
   A clean reproducible 1910 baseline is now tracked for safe preparation; see [DATABASE](DATABASE.md).
 
@@ -400,7 +411,7 @@ name lookup cannot retarget or revive an old confirmation. Ownership mechanics,
 registration semantics, persistence format and gameplay remain unchanged.
 
 See [G18 validation](TESTING.md#operator-menus-and-country-management-g18).
-Stop after G18 for independent review; G18b requires separate authorization.
+G18 ended at its independent review gate; G18b was separately implemented below.
 
 
 ## Guided Deal and Trade authoring (G18b)
@@ -434,5 +445,8 @@ Cancel retains its separate prompt identity and commits nothing. Live affordabil
 regular-only costs, caps, reserved pools and revision checks still belong to the
 existing purchase service. [Acceptance evidence](TESTING.md#guided-deal-and-trade-authoring-g18b)
 uses temporary stores and fake transports. No schema migration, balancing, live
-access, activation, deployment or merge is included. Stop after G18b for independent
-review; G19 is not started.
+access, activation, deployment or merge is included. G19 was separately implemented
+and adds safe synthetic text previews and consistent diagnostic naming as described
+in the EN/UK and Diagnostics entries above. See [G19 validation](TESTING.md#friendly-text-previews-and-diagnostic-naming-g19).
+Stop after G20 documentation reconciliation for independent review; do not begin
+G21 or another phase.

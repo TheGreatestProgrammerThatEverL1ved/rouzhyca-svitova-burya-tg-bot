@@ -1,5 +1,88 @@
 # Postgame implementation plan
 
+## Current status and release boundaries
+
+Updated **2026-10-29 (G20)** from verified starting HEAD
+`947cc2323395819e6fa928eaba77fc3ce87a4d0e` on
+`post-2026-1910-refinement`. This section owns current program status; the dated
+original audit and phase scopes below retain their historical evidence. Backlog
+entries, accepted designs and historical `/goal` examples grant no new authority.
+
+| State | Evidence / meaning |
+| --- | --- |
+| Implemented on feature branch | Git ancestry contains the deliveries through G19 listed below. UX-01–UX-13 are implemented; [UX status](UX_BACKLOG.md) maps every item to acceptance evidence. |
+| Independently reviewed | Goal B's historical acceptance remains `ce0e81203d4f24678bc1dac2e2453c1a15e9e96b`; G4a and G9 are recorded as accepted designs. Phase delivery records otherwise end at independent review gates. Later phase authorization and passing tests do not prove independent acceptance of earlier implementation. No blanket implementation-review claim is made. |
+| Included in current `main` | Read-only `git ls-remote --heads origin main post-2026-1910-refinement` on 2026-10-29 advertised `main` at `18b715ccf1bb934e6285d4133ecb27c96c71a138` and the feature branch at the starting HEAD above. The historical 1910 branch tip `7138575` is included through merge `fb669ac` (#228). Postgame G1–G19 deliveries are outside that advertised `main` ancestry. |
+| Historical merges | Merge commits `5307b05` (#231, G1) and `30856e4` (#232, original postgame plan) exist in feature-branch history, but are outside the currently advertised `main`. Why the remote tip differs from that history is unverified; do not infer a release or change refs to reconcile it. |
+| Deployed or activated | Not established by repository history or hermetic results. The actual deployed SHA, live data and notification cutovers were not inspected. No feature-branch capability is claimed deployed or activated. |
+| Requires separate authorization | Any later phase including optional G21; merge/main changes; deployment; production generation, replacement, migration, import, notification cutover or activation; issue #222/#223 edits or closure; and any revival of parked campaign automation. |
+
+G20 reconciles local documentation only and stops for independent review. It does
+not begin G21, authorize a release or certify live readiness. Normal, Testing and
+Showcase remain isolated under [DATABASE](DATABASE.md), [OPERATIONS](OPERATIONS.md)
+and [SHOWCASE](SHOWCASE.md). Startup selects Normal; starting code is distinct
+from explicit prospective notification maintenance activation.
+
+| Delivered phase | Branch commit(s) | Scope / durable evidence |
+| --- | --- | --- |
+| G1 | `cac0e83` | Global building-cap enforcement; historical merge `5307b05`, [G3 verification](POSTGAME_G3_FINDINGS.md) |
+| G2 | `56df38b` | Sanitized actionable errors and transport classification; [OPERATIONS](OPERATIONS.md#logs-and-diagnostics), [G3 verification](POSTGAME_G3_FINDINGS.md) |
+| G3 / G3b | `42981b6`, `e1b8dfe` | Incident investigation/intake and approved generic price hardening; [findings and validation](POSTGAME_G3_FINDINGS.md). Historical Greece/timeout causes remain unverified. |
+| G4a / G4b | `9ded77c`, `da1a5f3` | Accepted debt design and separately implemented S0 eligibility / immediate financial debt; [contract](POSTGAME_G4A_DEBT_DESIGN.md) |
+| G5 | `4254898` | [Private Decision failure feedback](TESTING.md#private-decision-failure-feedback-g5) |
+| G6a / G6b | `e1eda4d`, `692b21b` | [White peace](TESTING.md#zero-resource-white-peace-g6a) and [terminal Peace offers](TESTING.md#terminal-peace-offers-g6b) |
+| G7 / G8 | `1019263`, `c3f60cd` | [Effective limits](TESTING.md#effective-resource-limits-g7) and [purchase explanations](TESTING.md#building-purchase-availability-g8) |
+| G9 | `d272923` | Accepted [private delivery design](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md) |
+| G10a / G10b1 / G10b2 | `dd1ec19`, `6051282`, `a5a37bf` | WT capture, transport CAS and shared worker; [validation](TESTING.md#private-wt-worker-g10b2) |
+| G11-Pa / G11-Pb | `258a39c`, `d4df6ef` | Production capture/delivery; [validation](TESTING.md#private-production-delivery-g11-pb) |
+| G11-Sa / G11-Sb | `9dadf2e`, `1d43e8f` | Trigger capture/delivery; [validation](TESTING.md#private-trigger-delivery-g11-sb) |
+| G11-Ra / G11-Rb | `3328a15`, `cd12082` | Non-Decision terminal Resolution capture/delivery; [validation](TESTING.md#private-resolution-delivery-g11-rb) |
+| G11b and refresh refinement | `38cb948`, `cd3449c` | [Read-only World Overview](TESTING.md#player-world-overview-g11b) |
+| G12 / G13 / G14 | `f8c3e78`, `6ca49b9`, `a719adc` | [Country context](TESTING.md#country-return-context-for-pending-choices-g12), [Spirit draft state](TESTING.md#national-spirit-saved-and-draft-state-g13), [adjustment previews](TESTING.md#resource-adjustment-guidance-and-preview-g14) |
+| G15a / G15b | `da16dc7`, `4ab4d7c` | [Schedule previews](TESTING.md#schedule-and-conditional-previews-g15a), [modifier explanations](TESTING.md#effective-modifier-breakdown-g15b) |
+| G16a / G16b / G16c | `5116a3e`, `88a8f54`, `15df1f7` | [Conditions](TESTING.md#guided-boolean-condition-authoring-g16a), [effects/options](TESTING.md#guided-typed-effects-and-option-controls-g16b), [Help/validation](TESTING.md#contextual-admin-help-and-validation-g16c) |
+| G17 and activation-offset refinement / G17b | `08ef144`, `a1e2fbc`, `dcee4f3` | [Trigger sources](TESTING.md#guided-trigger-source-and-counter-editor-g17), [offset zero](TESTING.md#spirit-activation-offset-zero-g17-refinement), [target roles](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b) |
+| G18 / G18b / G19 | `4640616`, `fabba0d`, `947cc23` | [Operator/country management](TESTING.md#operator-menus-and-country-management-g18), [Deal/Trade authoring](TESTING.md#guided-deal-and-trade-authoring-g18b), [text previews/diagnostic naming](TESTING.md#friendly-text-previews-and-diagnostic-naming-g19) |
+| G20 | This documentation change, based on `947cc23` | Navigation/process transition only; independent review is the next gate. |
+
+Remaining generic gaps are separately scoped: dedicated scheduled-effect and
+long-war applied-loss notices; further incident evidence/measurements where
+historical causes remain unverified; optional bounded test maintenance (G21).
+DOC-02's sanitized intake workflow was delivered in G3. No backlog entry schedules
+these automatically. The historical callback-expression inventory mismatch is
+still reported in [G19 validation](TESTING.md#friendly-text-previews-and-diagnostic-naming-g19)
+(6,104 passed, one known failure); that is a recorded G19 run, not a G20 test run.
+
+## G20 documentation validation (2026-10-29)
+
+- Repository checker: `.venv/bin/python scripts/check_documentation.py` — PASS,
+  37 Markdown files, 709 internal links/anchors and 227 source references.
+- Independent CommonMark parsing via `markdown_it`: PASS for all 37 tracked
+  Markdown documents, 709 local links/anchors and balanced code fences.
+- Documentation consistency: PASS for all thirteen UX mappings in the index,
+  backlog and plan; 44 documented Git references resolve within starting HEAD.
+  Ancestry checks distinguish the historical 1910 merge from postgame commits
+  outside the advertised `main`.
+- Scope/preservation: only twelve Markdown files changed; the other 388 tracked
+  files are byte-identical to starting HEAD. Architecture/gameplay/UI safeguards,
+  original evidence/prompt bodies, historical test commands and dated result
+  rows are preserved. The complete diff was reviewed for changes in meaning.
+- Working/staged `git diff --check`: PASS. Gameplay suites were not rerun for
+  this documentation-only change; the G19 results above remain historical.
+
+No issue edits (#222/#223 included), live DB/Telegram/R2/Heroku access, main
+changes, merge, deployment, migration, activation or production cutover. The
+untracked `index.html` is outside G20 and remains untouched. The advertised-main
+history discrepancy, deployed SHA, live activation state and historical incident
+causes remain unverified. Stop after G20 for independent review; no G21 or new
+phase is authorized.
+
+## Historical audit and phase delivery context
+
+The following introduction accumulates original delivery notes. Its dates, source
+SHAs, recommendations and review stops describe those deliveries; use the status
+section above for current scheduling and release evidence.
+
 G9 is the accepted [delivery design](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md).
 **G10a durable capture is implemented on branch (2026-10-23), pending independent
 review:** [schema, transaction and compatibility contract](POSTGAME_G10A_NOTIFICATION_CAPTURE.md).
@@ -28,7 +111,7 @@ G15a and G15b are separately authorized and implemented below.
 G16a, G16b and G16c are separately authorized and implemented below.
 G17 and G17b are separately authorized and implemented below.
 G18 and G18b are separately authorized and implemented below.
-Stop after G18b for independent review; do not begin G19.
+G19 is separately authorized and implemented below; G20 is documentation only.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -63,7 +146,7 @@ Inventory: [POSTGAME_BACKLOG](POSTGAME_BACKLOG.md). Historical evidence:
 
 ## Scope, evidence and recommendation
 
-All **27 active items** are assessed below: 10 PG, 13 UX, 2 ENG and 2 DOC.
+The original audit assessed **27 items** below: 10 PG, 13 UX, 2 ENG and 2 DOC.
 The full item remains open unless all its requested behavior exists. `partial`
 identifies existing mechanisms and the remaining work; `confirmed-missing`
 identifies a reproduced absent behavior; `unverified` identifies an unproved
@@ -71,7 +154,7 @@ incident/root cause. A covered subtask is explicitly closed without closing its
 larger item. Test references establish coverage only for what their assertions
 exercise; executed checks are listed separately at the end.
 
-The fetched `main` is **18b715ccf1bb934e6285d4133ecb27c96c71a138**
+At the original audit, the fetched `main` was **18b715ccf1bb934e6285d4133ecb27c96c71a138**
 (2026-10-19). The starting planning branch is
 `1468e5433385ef47ef725fee6e5d40cc766a4f95`; its production code, tests and
 configuration equal this `main`. Only five Markdown documents differ. This audit
@@ -84,8 +167,8 @@ inspection of those attachments. No live application, Telegram, Heroku or R2
 inspection was performed. Synthetic reproductions use temporary JSON files,
 `remote_mirror=None`, fake actors and no developer credentials.
 
-**Recommended first implementation: G1, enforce global building caps at purchase
-time.** A synthetic purchase successfully exceeds a configured global building
+**Historical first recommendation (subsequently implemented as G1): enforce global
+building caps at purchase time.** A synthetic purchase successfully exceeds a configured global building
 maximum when the country has no overrides. This is a confirmed generic accounting
 gap, has a small transaction boundary, and needs no new campaign rule. It is
 separate from Greece's unproved free-purchase report. Q2 now approves financial
@@ -95,7 +178,7 @@ review remains the next gate; existing clamp/WT/cap limitations are documented. 
 error diagnostics are independent of that design review. Each phase requires separate
 authorization and review; this plan authorizes none of them.
 
-## Current-main history and external backlog
+## Original main history and external backlog (2026-10-20 audit)
 
 Read-only GitHub inspection found exactly two open issues on the audit date:
 [#222](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/222)
@@ -128,6 +211,10 @@ deployed during the game, nor when an incident began.
 
 ## Item-by-item assessment: gameplay reports
 
+G1/G2/G3/G3b findings supersede original missing-cap, raw-error and unsafe-price
+observations retained below. See the current status table and [G3 findings](POSTGAME_G3_FINDINGS.md);
+original source line numbers describe the audited SHA, not today's file offsets.
+
 References are repository-relative `file:line` at the audited production SHA.
 Test references identify the relevant existing test or family, not proposed
 coverage that has already passed.
@@ -139,25 +226,24 @@ coverage that has already passed.
 | **PG-03 / P1 — implemented G7** | Private My Country renders saved global/country bounds and inherited ratios via `assess_resource_limits`, sharing calculation/order with enforcement. It shows effective floor/ceiling, current regular headroom, exempt/total strength, sources, disabled resources and Admin editability. EN/UK, overrides, live edits/reload, ownership, pagination and mode isolation are tested. | Stop for independent review. Clearing an override restores the matching global bound. No automatic expiry or player override; G8 separately assesses purchase affordability after payment. See TESTING for executed gates and the unchanged inventory failure. |
 | **PG-04 / G8 — implemented** | G1’s global-only enforcement fix remains. One read-only building assessment now serves private My Country text/buttons and transactional execution. It retains price/funds/cap precedence, free construction, WT-before-modifier pricing and selected-resource caps after payment. Disabled, unpriced, unaffordable and capped types have explanations and no Buy action. | Focused and Core pass; full suite retains only the pre-existing callback inventory mismatch. Live ownership/state/modifier/WT checks, atomic rejection, EN/UK, long pages and three-mode privacy are covered. See G8 validation. G9/G10a status is recorded above; G10b2 implementation now awaits independent review. |
 | **PG-05 / P1** | **partial**: committed Trigger effects/occurrences/facts already exist (`bot/application/triggers.py:145`, `:213`). Pending responder notifications exist (`bot/telegram/resolution_notifications.py:33`). Public terminal outcomes cover direct Decisions **and Decision-sourced Triggers** (`bot/telegram/resolutions.py:404`); ordinary move Decisions also broadcast (`bot/telegram/admin_moves.py:217`). `tests/test_admin_triggers.py:151`, `tests/test_admin_spirits.py:430`, `tests/test_action_delivery.py` protect parts of application/presentation. | G11-Sa now captures direct/delayed/recurring applied Trigger effects and verified own-Spirit attribution. G11-Sb delivers these records through the existing worker; G11-Ra captures non-Decision terminal Resolution effects and G11-Rb delivers them with generic wording through the same worker. Preserve existing public recipients; private notices target only affected controllers. Spirit multipliers alone are not separate grants. |
-| **PG-06 / P1, early security work** | **partial**: formatting/context/suppression already exist at `bot/telegram/error_alerts.py:33`, `:47`, `:120`; `:155` retains the **head** of long alerts. Raw callback data, whole keyboard and exception strings lack redaction (`:99`, `:113`, `:153`); full update is also logged (`:134`). `tests/test_main_helpers.py:81`, `:92`, `:108`, `:156` cover existing formatting/suppression/context and benign-error suppression, not safe tail retention. | G2: retain bounded app frames and exception tail with explicit sanitization; preserve full stack structure in controlled logs without secrets. Use `context.error` explicitly when logging so behavior also works outside an active `except`. Bound context before adding traceback. |
-| **PG-07 / P1; incident cause unverified** | **unverified** timeout cause/frequency; **confirmed-missing** concise transport classification in `bot/telegram/error_alerts.py:129` (only benign `BadRequest` gets special handling). Existing bounded transport retries at `bot/telegram/common.py:660` must be preserved. `tests/test_main_helpers.py` covers error helpers; `tests/test_action_delivery.py` covers delivery failures. Supplied gameplay excerpt has no exceptions. | G2 classifies known Telegram transport exceptions; G3 measures handler/queue/CPU/persistence/network latency before any optimization. Built-in/compute/deadline errors must not all be reclassified as harmless transport failures. Failed business operations remain visible. |
-| **PG-08 / P0 investigation** | **unverified historical exploit**; known-price free purchase **not reproduced**. Service recalculates cost and performs debit/credit/facts in one commit (`bot/application/countries.py:94–160`; `bot/database.py:257`). Paid, race, replay and stale-price probes are detailed below. **Confirmed configurable zero-cost paths** exist (`bot/domain/economy.py:34`, `bot/config.py:45`, `:69`, `bot/domain/campaign_modifiers.py:176`). Existing live-price protection: `tests/test_campaign_modifiers.py:537`, `:638`, `tests/test_wt_rules.py:177`, `:193`; ownership race: `tests/test_admin_multi_country_assignment.py:277`. | G3 can correlate new sanitized incident evidence; G3b hardening needs Q1 about intentional free construction. Do not label the Greece report false, fixed, or a confirmed player exploit. No evidence permits a country-specific patch or refund. |
-| **PG-09 / P1 — implemented G5** | `MoveResult.decision_failures` holds typed private outcomes independently of historical public `failed_decisions`. Selection alerts distinguish requirements/resources/configuration. The Telegram adapter sends localized post-commit feedback to current registered controllers, checking canonical ownership and active DB identity before delivery. S0, strict nonfinancial settlement and pending deferred responses remain distinct. | Q3 Option A approved and implemented. Exact EN/UK public-message/recipient snapshots from `da1a5f3` cover success, local/foreign/payment/branch/approval/target/scheduling failure, unselected countries and pending Resolutions. See TESTING for full validation and transport limitations. G5 review is separate; G6a was subsequently authorized, while G6b remains pending. |
+| **PG-06 / P1 — implemented G2** | **Original audit evidence**: formatting/context/suppression already exist at `bot/telegram/error_alerts.py:33`, `:47`, `:120`; `:155` retains the **head** of long alerts. Raw callback data, whole keyboard and exception strings lack redaction (`:99`, `:113`, `:153`); full update is also logged (`:134`). `tests/test_main_helpers.py:81`, `:92`, `:108`, `:156` cover existing formatting/suppression/context and benign-error suppression, not safe tail retention. | G2 implemented bounded app frames and exception tail with explicit sanitization; preserve full stack structure in controlled logs without secrets. Use `context.error` explicitly when logging so behavior also works outside an active `except`. Bound context before adding traceback. |
+| **PG-07 / P1 — G2 classification implemented; cause unverified** | **Original audit**: unverified timeout cause/frequency; missing concise transport classification in `bot/telegram/error_alerts.py:129` (only benign `BadRequest` gets special handling). Existing bounded transport retries at `bot/telegram/common.py:660` must be preserved. `tests/test_main_helpers.py` covers error helpers; `tests/test_action_delivery.py` covers delivery failures. Supplied gameplay excerpt has no exceptions. | G2 classifies known Telegram transport exceptions; G3 delivered synthetic measurements and an intake workflow before any optimization. Built-in/compute/deadline errors must not all be reclassified as harmless transport failures. Failed business operations remain visible. |
+| **PG-08 / P0 investigation** | **unverified historical exploit**; known-price free purchase **not reproduced**. Service recalculates cost and performs debit/credit/facts in one commit (`bot/application/countries.py:94–160`; `bot/database.py:257`). Paid, race, replay and stale-price probes are detailed below. **Confirmed configurable zero-cost paths** exist (`bot/domain/economy.py:34`, `bot/config.py:45`, `:69`, `bot/domain/campaign_modifiers.py:176`). Existing live-price protection: `tests/test_campaign_modifiers.py:537`, `:638`, `tests/test_wt_rules.py:177`, `:193`; ownership race: `tests/test_admin_multi_country_assignment.py:277`. | G3 can correlate new sanitized incident evidence; G3b implemented approved Q1 Option B hardening; historical root cause remains unverified. Do not label the Greece report false, fixed, or a confirmed player exploit. No evidence permits a country-specific patch or refund. |
+| **PG-09 / P1 — implemented G5** | `MoveResult.decision_failures` holds typed private outcomes independently of historical public `failed_decisions`. Selection alerts distinguish requirements/resources/configuration. The Telegram adapter sends localized post-commit feedback to current registered controllers, checking canonical ownership and active DB identity before delivery. S0, strict nonfinancial settlement and pending deferred responses remain distinct. | Q3 Option A approved and implemented. Exact EN/UK public-message/recipient snapshots from `da1a5f3` cover success, local/foreign/payment/branch/approval/target/scheduling failure, unselected countries and pending Resolutions. See TESTING for full validation and transport limitations. G5 review is separate; G6a and G6b were subsequently separately authorized and implemented. |
 | **PG-10 / P0 correctness — implemented G4b** | `bot/domain/moves.py` plans all ordinary prerequisites from S0 after repair, then settles in existing order. Explicit `bot/domain/effect_policy.py` authorizes only immediate Decision money debt, including selection/status and branch preview. `tests/test_frozen_decision_debt.py` covers the approved matrix, signed facts, downstream strictness and transaction/persistence boundaries. | Independent review required before any further phase. Existing WT/true-clamp/mandatory floors and financial caps/reconciliation are deliberately unchanged compatibility limits; nonfinancial contention retains atomic non-consumption. G5 feedback is implemented separately; possible future Admin diagnostic alerts remain unimplemented. See the [implemented contract](POSTGAME_G4A_DEBT_DESIGN.md). |
 
 ## Item-by-item assessment: older UX and engineering backlog
 
-The [older UX list](UX_BACKLOG.md) describes remaining ideas rather than a second
-implementation queue. Covered portions below should stay closed when scoping
-future goals. P2 work follows the gameplay defects; uncertainty about the next
-game does not prevent generic usability work.
+The [UX status index](UX_BACKLOG.md) now records implementation of all thirteen
+items through G19. These rows retain original evidence where useful and summarize
+completed scope; they do not form a second implementation queue.
 
-| Item / priority | Existing behavior, evidence and coverage | Open part and phase |
+| Item / priority | Implementation, original evidence and coverage | Boundary / separately scoped remainder |
 | --- | --- | --- |
-| **UX-01 / P2 — implemented G18** | Admin and SysAdmin purpose groups preserve direct routes; SysAdmin retains the prominent Awaiting Decisions entry. The selected-country hub shows country information/current controllers and opens existing management forms. Add/Replace has explicit before/after, gained/retained/removed previews and separate confirmation. | Session actor/DB/mode/generation and live record checks reject stale selections. Reviewed assignment and hub controller removal compare ownership and authority inside the local transaction. Existing country-table pagination and ownership semantics remain. [Validation](TESTING.md#operator-menus-and-country-management-g18). Stop before G18b. |
+| **UX-01 / P2 — implemented G18** | Admin and SysAdmin purpose groups preserve direct routes; SysAdmin retains the prominent Awaiting Decisions entry. The selected-country hub shows country information/current controllers and opens existing management forms. Add/Replace has explicit before/after, gained/retained/removed previews and separate confirmation. | Session actor/DB/mode/generation and live record checks reject stale selections. Reviewed assignment and hub controller removal compare ownership and authority inside the local transaction. Existing country-table pagination and ownership semantics remain. [Validation](TESTING.md#operator-menus-and-country-management-g18). G18b was separately implemented below. |
 | **UX-02 / P2 — implemented (G12)** | Country count/link, filtered inbox pagination, detail/Help/target selection and Back preserve the originating country/page with session-only callbacks and live ownership/database checks. `tests/test_pending_country_context.py` covers EN/UK and stale controls. Global/SysAdmin inbox and one-responder versus trade-signature semantics are preserved. | G12 validation is recorded in TESTING. Stop for independent review; no extra responders or recipients. |
 | **UX-03 / P2 — implemented (G16a/G16b)** | Structured parser/renderer exists (`bot/telegram/admin_primitives.py:18`, `:169`); G16a now adds the shared guided all/any/not editor. Optional Decision-field editor already exists (`bot/telegram/admin_decision_editor.py:24`; `tests/test_control_decision_edit_menu.py:62`, `:90`). Bound-effect pickers exist (`bot/telegram/admin_decision_bound_effects.py:36`); branch option editing/conditions already exist (`bot/telegram/admin_decision_branches.py:50`). | G16a and separately authorized G16b implemented: shared guided conditions, ordered typed effects and missing option controls. Preserve advanced parsers; do not redo the optional-field overview. |
-| **UX-04 / P2 — implemented G17** | `bot/telegram/trigger_source_editor.py` adds guided non-Decision source/counter fields, current selectors and read-only counting/eligibility/progress/cutover previews. Advanced JSON and Decision selection remain. | Source changes use existing prospective cutover semantics; unchanged sources retain progress and all accepted occurrences/receipts/history remain immutable. [Validation](TESTING.md#guided-trigger-source-and-counter-editor-g17). Stop before G17b. |
+| **UX-04 / P2 — implemented G17** | `bot/telegram/trigger_source_editor.py` adds guided non-Decision source/counter fields, current selectors and read-only counting/eligibility/progress/cutover previews. Advanced JSON and Decision selection remain. | Source changes use existing prospective cutover semantics; unchanged sources retain progress and all accepted occurrences/receipts/history remain immutable. [Validation](TESTING.md#guided-trigger-source-and-counter-editor-g17). G17b was separately implemented below. |
 | **UX-05 / P2 — implemented G17b** | Shared bilingual role-label forms, localized cardinality/self/distinct examples and read-only bound-effect previews in Decision/Trigger authoring and player target views. Q14 Option B authorizes optional `labels` metadata keyed by unchanged binding IDs. | Legacy slots load unchanged; missing translations have friendly fallbacks. Existing request/occurrence/history snapshots remain immutable. [Validation](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b). G18 is separately authorized below. |
 | **UX-06 / P2 — implemented (G14)** | Distinct adjustment parsers and EN/UK contextual Help retain integer tolerance, delta direction, bulk conditions and exempt exact sets. Single-country results show actual requested/applied changes; bulk previews include affected/skipped countries, pools, bounds and collateral reconciliation. `tests/test_resource_adjustment_preview.py` covers binding, failures and isolation. | G14 validation is recorded in TESTING. Bulk requires explicit token-bound Confirm/Cancel; single-country changes remain immediate (approved Q13 Option B). G15a is separately authorized below. |
 | **UX-07 / P2 — implemented G7 / G15b** | G7 / PG-03 explains effective caps, origins and regular headroom from current state with shared enforcement arithmetic. G15b now explains contributor products and inactive reasons through authoritative resolution. | Private EN/UK views preserve foreign predicate privacy; see G15b below. Current cap headroom remains separate from G8’s purchase assessment after payment. |
@@ -165,14 +251,19 @@ game does not prevent generic usability work.
 | **UX-09 / P2 — implemented in G13** | The Spirit editor labels current saved activation/revision, differing unsaved fields, Save contents and immediate activation. State changes retain draft fields; stale editors retain their revision. | [G13 validation](TESTING.md#national-spirit-saved-and-draft-state-g13); existing service transactions and gameplay are unchanged. |
 | **UX-10 / P2 — implemented (G16c)** | Existing Help routes now open bounded contextual topics; complete text/JSON examples use their actual parsers. Input and guided forms keep their editing context. | G5 covers action failures; G16c adds localized authoring summaries, tokenized Help navigation and exact returns. See [G16c validation](TESTING.md#contextual-admin-help-and-validation-g16c). |
 | **UX-11 / P2 — implemented (G11b)** | Country active opponents and My Wars retain their existing history. Main-menu World Overview combines current definitions, receipt history, ongoing pricing and independent World War (`bot/telegram/world_overview.py`; `tests/test_world_overview.py`). | G10 supplies affected-player WT explanations (PG-02). G11b reuses My Wars/country selection without combat adjudication or player Fire once controls. Independent review next. |
-| **UX-12 / P2 — partial** | Player trade resource picker exists (`bot/keyboards.py:198`); proposal stays visible without recipient stocks (`tests/test_trade_creation.py:121`). Deal bundle summaries exist (`bot/telegram/admin_deals.py:35`); quantity/cancel is implemented (`bot/telegram/country.py:895`, `:1206`; `tests/test_deal_quantity_cancel.py`). | G6 handles white peace alone. G18b handles remaining Deal authoring resource/bundle pickers and optional field edits/remaining-limit previews; never reveal foreign balances. |
-| **UX-13 / P2 — partial** | Locale key/placeholder parity and override precedence are covered (`tests/test_i18n_contract.py:450`, `:466`, `:495`). Text editor shows raw keys/current template (`bot/telegram/admin_localization.py:762`). Diagnostic UI still says self-test (`bot/keyboards.py:563`, `bot/locales/en.json:1180`), whereas operations documentation says Test Performance; detailed timings already exist (`bot/telegram/sysadmin_self_test.py:103`). | G19: friendly placeholder-aware sample preview and consistent visible diagnostic naming, retaining routes, keys/override compatibility and timing detail. Existing contracts stay closed. |
-| **ENG-01 / P2 — unverified cause** | Runtime update lock serializes entire handlers (`bot/runtime_database.py:199–213`); compute/save inside an async handler can delay other updates, but this is a hypothesis, not measured root cause. Remote upload already has a worker (`bot/persistence.py:42`); diagnostic already runs off-thread (`bot/telegram/sysadmin_self_test.py:197`). `tests/test_sysadmin_self_test.py:306`, `:379` protect responsiveness/worker lifetime. | G3 measures before proposing any narrow optimization. Do not move DB work outside serialization, add speculative caching, or confuse a Telegram network timeout with CPU starvation. |
-| **ENG-02 / P3 — partial, historical candidates** | Read the complete historical audit/CSV; static recheck found **343 rows, four nonexistent module paths and one missing function in surviving modules**. Current replacements include `tests/test_action_delivery.py`, `tests/test_country_pagination.py`, `tests/test_database_upload.py`, `tests/test_player_snapshots.py`; current [TEST_SUITE](TEST_SUITE.md) records completed consolidation. | G21, optional: rebase a small candidate group against current tests, prove assertion parity and measure runtime. Old 2,736-case estimates do not describe current 3,144-case collection. No mass deletion or blanket cleanup. |
-| **DOC-01 / P2 — partial** | This branch's FEATURES and UX list already link/park postgame work. `AGENTS.md:18`, `docs/README.md:74` and FEATURES still have historical branch/cutover pointers. Open issues #222/#223 remain unchanged. Production history proves the merge. | G20: update current navigation/process wording; retain historical campaign provenance. Issue closure/editing requires operator-approved housekeeping and is excluded from implementation authorization. |
-| **DOC-02 / P2 — partial** | Sanitized evidence includes attachment digest, snapshot limits and time mismatch. `docs/OPERATIONS.md:183` distinguishes audit/app logs and privileged exports. `bot/telegram/sysadmin_logs.py` already provides operational export; it is not a public incident-sanitization workflow. No canonical incident intake template/correlation checklist exists. | G3: document capture SHA/mode/timezone/source IDs, requested/applied facts, truncation caveats and redacted optional app logs. Never commit raw snapshots, chat/user payloads, passwords or tokens. |
+| **UX-12 / P2 — implemented G18b** | Guided Deal fields/bundles and reviewed Save, Trade draft amount replacement/removal, scaled quantity samples and remaining bundle allowance are implemented. | [G18b validation](TESTING.md#guided-deal-and-trade-authoring-g18b); `tests/test_guided_deal_trade.py`. Foreign balances remain private; sent Trade lifecycle stays unchanged. |
+| **UX-13 / P2 — implemented G19** | Literal default/override templates, placeholder guidance and clearly synthetic safe EN/UK examples are implemented. Visible diagnostic naming consistently uses Test Performance / Перевірка продуктивності. | [G19 validation](TESTING.md#friendly-text-previews-and-diagnostic-naming-g19); `tests/test_text_previews.py`, `tests/test_sysadmin_self_test.py`. Stored keys/overrides, routes, lifecycle and timing detail remain. |
+| **ENG-01 / P2 — unverified cause** | Runtime update lock serializes entire handlers (`bot/runtime_database.py:199–213`); compute/save inside an async handler can delay other updates, but this is a hypothesis, not measured root cause. Remote upload already has a worker (`bot/persistence.py:42`); diagnostic already runs off-thread (`bot/telegram/sysadmin_self_test.py:197`). `tests/test_sysadmin_self_test.py:306`, `:379` protect responsiveness/worker lifetime. | G3 delivered synthetic measurements and the intake workflow; further investigation requires separate scope before any narrow optimization. Do not move DB work outside serialization, add speculative caching, or confuse a Telegram network timeout with CPU starvation. |
+| **ENG-02 / P3 — partial, historical candidates** | Read the complete historical audit/CSV; static recheck found **343 rows, four nonexistent module paths and one missing function in surviving modules**. Current replacements include `tests/test_action_delivery.py`, `tests/test_country_pagination.py`, `tests/test_database_upload.py`, `tests/test_player_snapshots.py`; current [TEST_SUITE](TEST_SUITE.md) records completed consolidation. | G21, optional: rebase a small candidate group against current tests, prove assertion parity and measure runtime. Old 2,736-case estimates and the original audit's 3,144-case collection are historical; re-collect before any separately authorized maintenance. No mass deletion or blanket cleanup. |
+| **DOC-01 / P2 — documentation reconciled G20** | Current branch/status navigation, completed UX phases, historical process labels and operator/release boundaries are reconciled locally. | G20 stops for independent review. Issues #222/#223 remain untouched; closure or supersession requires separate explicit approval. Historical merges do not prove current `main` inclusion or deployment. |
+| **DOC-02 / P2 — delivered G3** | [Canonical sanitized intake](POSTGAME_G3_FINDINGS.md#incident-capture-checklist-canonical-sanitized-intake) supplies capture SHA/mode/timezone/source IDs, fact correlation, truncation caveats and safe optional application logs. | Documented workflow, not runtime instrumentation or recovered incident evidence. Never commit raw snapshots, chat/user payloads, passwords or tokens. |
 
 ## PG-08: purchase investigation and limits of the conclusion
+
+This section preserves the original pre-G1/pre-G3b probes and source descriptions.
+G1 fixed the cap bypass and G3b implemented approved generic price hardening;
+see [G3 findings](POSTGAME_G3_FINDINGS.md). The historical Greece cause remains
+unverified.
 
 ### Path and existing defenses
 
@@ -365,6 +456,11 @@ core tests are guardrails, not evidence that missing behavior is implemented.
 
 ## Bounded `/goal` sequence
 
+These retain original scopes and acceptance contracts; delivered status is in the
+current table above. G1–G19 are delivered on the branch. Imperative examples and
+per-phase review stops below are historical scope records, not instructions to
+repeat a phase or proof of independent review. G21 remains optional and unauthorized.
+
 Priority is a dependency order, not permission to start the next phase. Each
 code phase ends with reviewed diff, focused tests, the appropriate broader
 hermetic suite and a small coherent commit. No phase includes merge, deployment,
@@ -374,7 +470,7 @@ EN/UK, per-player defaults/overrides, Back/Cancel, live authority/stale revision
 private/public recipient checks and 4096/200/64 Telegram limits. These shared
 acceptance requirements apply to every phase below.
 
-### G1 — Building cap enforcement (P0, code; recommended first)
+### G1 — Building cap enforcement (P0, implemented)
 
 `/goal`: Make building purchases honor effective global and country limits in
 the existing atomic CountryService transaction even when country overrides are
@@ -388,7 +484,7 @@ purchases; failed save and reload. Extend
 Risk: globally enforcing unrelated resources could introduce legacy haircuts;
 keep the purchase validation narrow and preserve existing cap reconciliation.
 
-### G2 — Sanitized actionable errors (P1, code; independent of Q1/Q2)
+### G2 — Sanitized actionable errors (P1, implemented)
 
 `/goal`: Refine only error presentation/classification for PG-06/07. Preserve full
 stack structure in controlled logs, with redacted sensitive values; bounded app
@@ -403,7 +499,7 @@ network failures, `RetryAfter`, genuine `ValueError` and benign not-modified.
 Extend `tests/test_main_helpers.py`, delivery and log tests; run Core. Risk:
 overbroad classification hides real failures; do not auto-retry mutations.
 
-### G3 / G3b — Incident evidence, then approved price hardening
+### G3 / G3b — Incident evidence and approved price hardening (delivered)
 
 **G3 (P0 investigation / P2 measurement, read-only)**: Canonical sanitized intake
 for PG-08, PG-07, ENG-01 and DOC-02. Correlate optional supplied source/cause IDs,
@@ -952,7 +1048,7 @@ No balancing, schema migration, historical-data modification, live service acces
 issue #223 or main edit, activation, deployment or merge. **G18b ended at its
 independent review gate; G19 is separately authorized below.**
 
-### G19 — Text previews and diagnostic naming (P2, code)
+### G19 — Text previews and diagnostic naming (P2, implemented)
 
 **G19 — implemented on branch**, separately authorized from
 `fabba0da1e57baabdbac1f82e949a4de148493f3` on `post-2026-1910-refinement`.
@@ -973,16 +1069,19 @@ the existing implementation. [Executed acceptance](TESTING.md#friendly-text-prev
 covers localization/editor/override/diagnostic, mode/authorization, Core and full
 hermetic regressions, including the separately reported historical callback
 inventory mismatch. No gameplay, schema, migration, live data/service, issue
-#223, main, deployment, activation or merge change. **Stop after G19 for
-independent review; do not begin G20 or G21.**
+#223, main, deployment, activation or merge change. **G19 ended at its independent review gate; G20 is separately authorized
+for documentation only. G21 remains unauthorized.**
 
 ### G20 / G21 — Documentation transition, optional test maintenance
 
-**G20 (P2, docs; can be independently authorized early):** Reconcile current
-AGENTS/README/FEATURES/UX navigation and release pointers with postgame work, using
-this plan's closed subparts. Acceptance: link/source checker, no instruction to
-restart 1910 automation/pre-merge audit, historical evidence retained. Q5 issue
-edits remain separate. Risk: erasing source provenance or weakening safety rules.
+**G20 (P2, docs only; documentation reconciled):** Current branch/process guidance,
+README/index/FEATURES/UX navigation, completed phase statuses and release/operator
+boundaries are reconciled. Original campaign rules, evidence and baseline data
+are preserved. Acceptance: documentation source/link validation, Markdown checks,
+phase/status consistency, documentation-only diff and full meaning review. Q5
+issue edits remain separate. Stop after G20 for independent review; do not begin
+G21 or another phase. No merge, deployment, activation, migration or live cutover
+is authorized.
 
 **G21 (P3, optional separate test-only goal):** Refresh one bounded refactor family
 against actual collected nodes, retained functional assertions and measured
@@ -1002,7 +1101,7 @@ Generic G1 infrastructure bounds do not implement the parked per-move constructi
 count. Reading campaign rules to interpret historical evidence does not approve
 another rule import or fidelity-fixture update.
 
-## Validation actually executed
+## Original audit validation actually executed (2026-10-20)
 
 All commands ran in the planning worktree using the installed Python 3.12 venv
 from the original checkout; no packages were installed. The following are audit

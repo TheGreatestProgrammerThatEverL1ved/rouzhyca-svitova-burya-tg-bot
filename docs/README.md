@@ -5,14 +5,19 @@
 [AGENTS.md](../AGENTS.md) defines engineering constraints. The current system is
 explained by [ARCHITECTURE](ARCHITECTURE.md), [FEATURES](FEATURES.md),
 [DATABASE](DATABASE.md) and [TESTING](TESTING.md). [OPERATIONS](OPERATIONS.md)
-covers hosting/recovery; [SHOWCASE](SHOWCASE.md) describes the fictional demo; [UX_BACKLOG](UX_BACKLOG.md) lists remaining usability
-work, not implemented behavior. [The root README](../README.md) is the setup and
+covers hosting/recovery; [SHOWCASE](SHOWCASE.md) describes the fictional demo;
+[UX_BACKLOG](UX_BACKLOG.md) maps the completed UX-01–UX-13 work through G19.
+[POSTGAME_BACKLOG](POSTGAME_BACKLOG.md) is the generic task inventory and
+[POSTGAME_IMPLEMENTATION_PLAN](POSTGAME_IMPLEMENTATION_PLAN.md#current-status-and-release-boundaries)
+owns current branch/phase status and release boundaries. Neither authorizes work.
+[The root README](../README.md) is the setup and
 project overview.
 
-## Campaign
+## Completed 1910 campaign and provenance
 
 [Third Svitova Burya — 1910](Games/Third-Svitova-Burya-1910/README.md) has one
-canonical home:
+canonical home. These remain the accepted historical campaign rules and human
+responsibilities; they are not a task list for the next campaign:
 
 | Document | Authority |
 | --- | --- |
@@ -20,8 +25,9 @@ canonical home:
 | [RULES_EN](Games/Third-Svitova-Burya-1910/RULES_EN.md) | Faithful English equivalent of the same rules |
 | [COUNTRIES_HUMAN](Games/Third-Svitova-Burya-1910/COUNTRIES_HUMAN.md) | Complete Ukrainian country rulebook for players and human game administrators |
 | [COUNTRIES](Games/Third-Svitova-Burya-1910/COUNTRIES.md) | Complete technical country reference for agents and administrators, including accounting and manual boundaries |
-| [MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md) | Current human/operator responsibilities and automation boundary |
+| [MANUAL](Games/Third-Svitova-Burya-1910/MANUAL.md) | Preserved 1910 human/operator responsibilities and automation boundary |
 | [OPEN_QUESTIONS](Games/Third-Svitova-Burya-1910/OPEN_QUESTIONS.md) | Sole list of unresolved campaign-rule meanings; recommendations are not rulings |
+| [RECONCILIATION](Games/Third-Svitova-Burya-1910/RECONCILIATION.md) | Source/correction provenance, accepted accounting notes and unresolved conflicts |
 
 Both country documents describe the same accepted rules. Future accepted campaign-rule
 changes must update **both COUNTRIES_HUMAN.md and COUNTRIES.md** in the same change,
@@ -80,7 +86,11 @@ Live data initialization and any further Goal D work remain separately authorize
 including the separately tracked 35-player snapshot. Runtime definitions may
 have authorized edits and cannot be inferred from source inventories.
 
-## Durable notification boundary
+## Feature-branch implementation and notification boundary
+
+The capabilities below are implemented on `post-2026-1910-refinement`. See the
+plan's status table for review, `main`, deployment and activation evidence; none
+of those states follows from a feature description or a passing test.
 
 [G9](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md) is the accepted design.
 [G10a](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) implements only durable pending WT
@@ -120,7 +130,8 @@ refinement also supports offset 0 on the activation move, matching the existing
 Spirit timer schema. Separately authorized G17b adds persistent optional EN/UK
 binding labels, cardinality/self/distinct examples and read-only bound-effect previews.
 Legacy definitions and existing request/history snapshots remain unchanged.
-G18 and G18b have separate authorization; current G18b behavior is described below.
+G18 adds grouped operator menus, the country/controller hub and reviewed ownership
+assignment. G18b has separate authorization; its behavior is described below.
 There is no startup activation, production cutover or deployment. See
 [WT regression validation](TESTING.md#private-wt-worker-g10b2) and
 [production delivery validation](TESTING.md#private-production-delivery-g11-pb) and
@@ -137,18 +148,29 @@ synthetic placeholder examples, retaining stored overrides and existing language
 fallbacks. The existing isolated diagnostic now consistently displays Test
 Performance / Перевірка продуктивності, with unchanged timing detail and lifecycle.
 See [G19 validation](TESTING.md#friendly-text-previews-and-diagnostic-naming-g19).
-Stop after G19 for independent review; do not begin G20 or G21.
+G20 reconciles navigation and process documentation only. Stop after G20 for
+independent review; do not begin G21 or another phase.
 
 
 ## Work boundaries and history
 
 [Roadmap #223](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/223)
-tracks proposed phases and independent review gates. Its checklist is planning
-state; current implementation and tests establish shipped behavior. It does not
-authorize the next phase. Final production generation (R12 / Goal D), import,
-cutover, deployment and the three Step: Last mechanics require separate tasks.
-See FEATURES and UX_BACKLOG for deferred behavior, MANUAL for human procedures,
-and OPEN_QUESTIONS for unresolved rule meanings.
+and the [pre-merge audit #222](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/222)
+are historical process records. Neither their checklists nor the campaign-specific
+automation wishlist is an active development instruction. Both issues remain
+untouched; closure or supersession requires separate explicit approval. Final
+production generation (R12 / Goal D), import, cutover and deployment remain
+separately authorized operations. Step: Last proposals remain parked until new
+scope and rules are explicitly approved. See FEATURES for manual boundaries and
+POSTGAME_BACKLOG for separately scoped generic gaps.
+
+[POSTGAME_EVIDENCE](POSTGAME_EVIDENCE.md) preserves sanitized game observations;
+[G3 findings](POSTGAME_G3_FINDINGS.md#incident-capture-checklist-canonical-sanitized-intake)
+provide the incident-intake workflow and historical uncertainty. The
+[original audit prompt](CODEX_POSTGAME_AUDIT_PROMPT.md), original plan assessments,
+phase-specific contracts and dated acceptance results in TESTING are evidence of
+their recorded SHAs and scopes. Old branch/stop instructions in those historical
+records do not reopen completed phases or authorize another one.
 
 Git retains superseded phase reports and validation results. RECONCILIATION keeps
 durable source/correction evidence, rather than historical delivery status.
