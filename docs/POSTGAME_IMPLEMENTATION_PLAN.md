@@ -949,17 +949,32 @@ remaining complete-bundle allowance; text still submits the existing purchase.
 cover legacy/bundled/exempt definitions, unchanged fields, reload, atomic failure,
 revision/authority/stale tokens, privacy, drafts, caps, limits, EN/UK and all modes.
 No balancing, schema migration, historical-data modification, live service access,
-issue #223 or main edit, activation, deployment or merge. **Stop after G18b for
-independent review; do not begin G19.**
+issue #223 or main edit, activation, deployment or merge. **G18b ended at its
+independent review gate; G19 is separately authorized below.**
 
 ### G19 — Text previews and diagnostic naming (P2, code)
 
-`/goal`: Friendly template samples with placeholder guidance and one consistent
-visible diagnostic name. Keep callback routes, stored locale overrides and keys
-compatible; preserve timing detail. Acceptance: EN/UK placeholder parity, malformed
-override handling without leaking data, sample versus actual value distinction,
-language defaults and diagnostic mode-switch completion. Run i18n/editor/diagnostic
-tests and Core. Risk: key renaming invalidates stored user/operator preferences.
+**G19 — implemented on branch**, separately authorized from
+`fabba0da1e57baabdbac1f82e949a4de148493f3` on `post-2026-1910-refinement`.
+The existing Admin Edit Texts detail/input pages show language/key, literal
+default and active override, recognized formatting fields and clearly marked
+synthetic examples. Escaped braces and formatting contracts are retained;
+malformed or incompatible templates receive safe EN/UK guidance. Existing
+stored overrides are neither migrated nor rewritten on read. Add/Edit/Remove,
+context resolution and language fallback remain; Help returns to the active
+input, and Back/Cancel explicitly discard unsent text. Short session tokens
+fence stale selections, override changes, authority, language and database
+generation. Atomic save failure retains a safe retry.
+
+SysAdmin diagnostic states consistently use Test Performance /
+Перевірка продуктивності. Internal keys/callbacks, isolated worker, timings,
+remote-storage exclusion, busy/timeout guard and mode-switch completion retain
+the existing implementation. [Executed acceptance](TESTING.md#friendly-text-previews-and-diagnostic-naming-g19)
+covers localization/editor/override/diagnostic, mode/authorization, Core and full
+hermetic regressions, including the separately reported historical callback
+inventory mismatch. No gameplay, schema, migration, live data/service, issue
+#223, main, deployment, activation or merge change. **Stop after G19 for
+independent review; do not begin G20 or G21.**
 
 ### G20 / G21 — Documentation transition, optional test maintenance
 

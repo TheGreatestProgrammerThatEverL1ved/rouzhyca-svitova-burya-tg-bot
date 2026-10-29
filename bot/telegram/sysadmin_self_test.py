@@ -61,7 +61,7 @@ def _confirmation_markup(translate: Translator) -> InlineKeyboardMarkup:
                     text=translate(
                         "sysadmin_panel",
                         "self_test_confirm_action",
-                        default="🧪 Confirm and run",
+                        default="🧪 Confirm Test Performance",
                     ),
                     callback_data="sysadmin:self_test:confirm",
                 )
@@ -86,7 +86,7 @@ async def _confirm_self_test(query, translate: Translator) -> None:
             "sysadmin_panel",
             "self_test_confirmation",
             default=(
-                "⚠️ This diagnostic uses isolated load, modern campaign and WT/war "
+                "⚠️ Test Performance uses isolated load, modern campaign and WT/war "
                 "scenarios. It does not use or modify the active game "
                 "database and does not connect to Cloudflare R2. It may briefly "
                 "use CPU while it runs."
@@ -112,7 +112,7 @@ def _pass_message(report: SimulationReport, translate: Translator) -> str:
         "sysadmin_panel",
         "self_test_pass",
         default=(
-            "✅ PASS — self-test\n\n"
+            "✅ PASS — Test Performance\n\n"
             "Scenario: {countries} countries / {players} players; {moves} moves\n"
             "Timings: total {total_ms} ms; initialization/load {load_ms} ms; "
             "Telegram routing {telegram_ms} ms; admin {admin_ms} ms; purchase "
@@ -217,9 +217,9 @@ async def _run_self_test_lifecycle(
                         "sysadmin_panel",
                         "self_test_timeout",
                         default=(
-                            "⏱️ The self-test did not finish within "
+                            "⏱️ Test Performance did not finish within "
                             "{timeout_seconds} seconds. Its isolated worker may "
-                            "still be finishing; another self-test cannot start "
+                            "still be finishing; another Test Performance run cannot start "
                             "until it stops."
                         ),
                         timeout_seconds=f"{SELF_TEST_TIMEOUT_SECONDS:g}",
@@ -238,7 +238,7 @@ async def _run_self_test_lifecycle(
                     "sysadmin_panel",
                     "self_test_fail",
                     default=(
-                        "❌ FAIL — self-test\n\nThe diagnostic did not complete "
+                        "❌ FAIL — Test Performance\n\nThe diagnostic did not complete "
                         "successfully.\nType: {error_type}\n"
                         "Details: {detail}\n\nThe active game remains unchanged."
                     ),
@@ -276,7 +276,7 @@ async def _start_self_test(
             translate(
                 "sysadmin_panel",
                 "self_test_busy",
-                default="A self-test is already running. Wait for it to finish.",
+                default="Test Performance is already running. Wait for it to finish.",
             ),
             show_alert=True,
         )
@@ -288,7 +288,7 @@ async def _start_self_test(
             translate(
                 "sysadmin_panel",
                 "self_test_running",
-                default="🧪 Self-test is running. The bot remains available.",
+                default="🧪 Test Performance is running. The bot remains available.",
             )
         )
     except BaseException:

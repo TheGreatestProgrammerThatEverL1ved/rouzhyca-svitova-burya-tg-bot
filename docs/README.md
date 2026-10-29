@@ -56,6 +56,7 @@ Live data initialization and any further Goal D work remain separately authorize
 | Transactions, compatibility and recovery | [database.py](../bot/database.py), [database_schema.py](../bot/database_schema.py), [persistence.py](../bot/persistence.py), [R2](../bot/storage/r2.py) | DATABASE, OPERATIONS; `tests/test_r2_recovery.py`, `tests/test_database_delete_backup.py` |
 | Decisions, approvals and moves | [application services](../bot/application), [domain rules](../bot/domain), [Telegram workflows](../bot/telegram) | ARCHITECTURE; `tests/test_decision_selection_privacy.py`, `tests/test_approval_contribution_timing.py`, `tests/test_resolution_foreign_conditions.py` |
 | Trades, signatures and restart expiry | [trade service](../bot/application/trades.py), [trade workflow](../bot/telegram/trades.py) | `tests/test_trade_startup.py`, `tests/test_showcase_trades.py` |
+| Admin text examples and diagnostic naming | [text editor](../bot/telegram/admin_localization.py), [synthetic previews](../bot/telegram/text_preview.py), [diagnostic](../bot/telegram/sysadmin_self_test.py) | [G19 validation](TESTING.md#friendly-text-previews-and-diagnostic-naming-g19); `tests/test_text_previews.py`, `tests/test_sysadmin_self_test.py` |
 | Guided Deal/Trade drafts and quantity samples | [Deal editor](../bot/telegram/deal_editor.py), [definition save service](../bot/application/deals.py), [Trade workflow](../bot/telegram/trades.py) | [G18b validation](TESTING.md#guided-deal-and-trade-authoring-g18b); `tests/test_guided_deal_trade.py` |
 | Guided Boolean condition authoring | [condition_editor.py](../bot/telegram/condition_editor.py), [admin_primitives.py](../bot/telegram/admin_primitives.py) | [G16a validation](TESTING.md#guided-boolean-condition-authoring-g16a); `tests/test_condition_editor.py` |
 | Friendly target roles and binding previews | [role editor](../bot/telegram/target_role_editor.py), [shared presentation](../bot/telegram/target_presentation.py), [slot schema](../bot/domain/target_slots.py) | [G17b validation](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b); `tests/test_target_role_labels.py` |
@@ -129,8 +130,14 @@ G18b now adds guided independent Deal field/bundle edits and reviewed Save, exte
 the existing unsent Trade resource picker with replacement/removal controls, and
 adds read-only scaled Deal quantity samples. Existing parsers, purchase/Trade
 services, accounting and persistence schemas remain authoritative. See
-[G18b validation](TESTING.md#guided-deal-and-trade-authoring-g18b). Stop after G18b
-for independent review; do not begin G19.
+[G18b validation](TESTING.md#guided-deal-and-trade-authoring-g18b).
+
+Separately authorized G19 adds bounded EN/UK Admin text-template guidance and
+synthetic placeholder examples, retaining stored overrides and existing language
+fallbacks. The existing isolated diagnostic now consistently displays Test
+Performance / Перевірка продуктивності, with unchanged timing detail and lifecycle.
+See [G19 validation](TESTING.md#friendly-text-previews-and-diagnostic-naming-g19).
+Stop after G19 for independent review; do not begin G20 or G21.
 
 
 ## Work boundaries and history

@@ -2,7 +2,7 @@
 
 **Postgame scheduling:** These ideas are retained as lower-priority items UX-01–UX-13 in the [current post-game backlog](POSTGAME_BACKLOG.md), alongside player-reported issues. Audit current code before assuming any item still needs implementation. The historic 1910 automatable-feature wishlist is not active.
 
-These are unimplemented usability improvements, to be scoped and authorized as
+Future usability improvements must be scoped and authorized as
 separate work. Evidence is current handlers, keyboards and Help; this is not a
 record of completed tasks. Preserve gameplay, permissions, recipients and schemas.
 Country return context for Pending Choices is implemented in G12; see
@@ -30,9 +30,11 @@ in G18b; see [validation](TESTING.md#guided-deal-and-trade-authoring-g18b).
 Effective cap origins are implemented in G7, and modifier contributor products/safe
 inactive reasons in G15b; see [validation](TESTING.md#effective-modifier-breakdown-g15b).
 
-| Priority | Remaining problem / code | Intended improvement |
-| --- | --- | --- |
-| P2 | Localization keys/placeholders and diagnostic labels need polish | Friendly placeholder-aware text previews and consistent Test Performance naming/details |
+The remaining localization/diagnostic polish (UX-13) is implemented in G19:
+literal default/override templates, safe synthetic placeholder examples and
+consistent Test Performance / Перевірка продуктивності naming. See
+[validation](TESTING.md#friendly-text-previews-and-diagnostic-naming-g19).
+Further UX work requires separate authorization; stop for independent review.
 
 For each scoped change test EN/UK routing, Back/Cancel, authorization, stale
 callbacks/revisions and Telegram limits: 4096 message characters, 200 callback

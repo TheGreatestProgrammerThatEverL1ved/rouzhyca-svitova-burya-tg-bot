@@ -579,7 +579,7 @@ def test_self_test_pass_summary_is_localized_in_ukrainian() -> None:
 
     result = sysadmin_self_test._pass_message(_report(), translate)
 
-    assert "самоперевірка" in result
+    assert "Перевірка продуктивності" in result
     assert "25 країн / 50 гравців" in result
     assert "локальних збережень — 19" in result
     assert "5bdf89ad4da6fd2" in result
@@ -604,8 +604,8 @@ def test_modern_summary_has_all_timings_and_fits_telegram(language):
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("language", ["en", "uk"])
-@pytest.mark.parametrize("testing", [False, True])
-async def test_real_performance_callback_is_isolated_in_both_modes(tmp_path, monkeypatch, language, testing):
+@pytest.mark.parametrize("mode", ["normal", "testing", "showcase"])
+async def test_real_performance_callback_is_isolated_in_both_modes(tmp_path, monkeypatch, language, mode):
     config = BotConfig(bot_token="123:test", sysadmins=[200], enable_i18n=True,
                        default_language=language)
     db = Database(path=tmp_path / "normal.json", remote_mirror=None,
@@ -617,8 +617,8 @@ async def test_real_performance_callback_is_isolated_in_both_modes(tmp_path, mon
     manager = RuntimeDatabaseManager(db, config, runtime)
     context.application.bot_data.update(runtime_config=runtime, database_manager=manager)
     normal_bytes = db.path.read_bytes()
-    if testing:
-        manager.switch(context.application, testing=True, actor_user_id=200)
+    if mode != "normal":
+        manager.switch(context.application, mode=mode, actor_user_id=200)
         manager.active.register_player(200)
         manager.active.set_player_language(200, language)
     active_bytes = manager.active.path.read_bytes()
@@ -633,13 +633,13 @@ async def test_real_performance_callback_is_isolated_in_both_modes(tmp_path, mon
     assert "PASS" in query.edit_message_text.await_args.args[0]
     assert db.path.read_bytes() == normal_bytes
     assert manager.active.path.read_bytes() == active_bytes
-    assert manager.is_testing is testing
+    assert manager.mode == mode
     query.data = "sysadmin:group:diagnostics"
     await _dispatch(context, query)
     labels = [button.text for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
               for button in row]
     translate = context.application.bot_data["i18n"].get_translator(language)
-    assert translate("test_mode", "status_on" if testing else "status_off") in labels
+    assert translate("test_mode", "status_on" if mode == "testing" else "status_off") in labels
 
 
 @pytest.mark.anyio
@@ -676,3 +676,97 @@ async def test_performance_result_refreshes_mode_and_language_after_switch(tmp_p
     mode_button = next(button for row in rows for button in row
                        if button.callback_data == "sysadmin:test_mode")
     assert mode_button.text == translate("test_mode", "status_on")
+
+
+@pytest.mark.core
+@pytest.mark.parametrize("language", ["en", "uk"])
+def test_performance_name_across_all_visible_states_and_fallbacks(language):
+    import ast
+    from bot.keyboards import sysadmin_group_keyboard
+    tr = I18nManager(BotConfig(bot_token="123:test", enable_i18n=True)).get_translator(language)
+    name = "Test Performance" if language == "en" else "Перевірка продуктивності"
+    values = dict(countries=25, players=50, moves=3, total_ms="150.00", load_ms="3.00",
+        telegram_ms="80.00", admin_ms="15.00", purchase_ms="8.00", deal_ms="5.00",
+        trade_ms="20.00", save_ms="10.00", reload_ms="2.00", trigger_ms="6.00",
+        resolution_ms="7.00", move_timings="11.00", local_saves=19, remote_uploads=0,
+        remote_downloads=0, digest="sample", error_type="Error", detail="safe", timeout_seconds=120)
+    for key in ("self_test", "self_test_confirmation", "self_test_running", "self_test_busy",
+                "self_test_pass", "self_test_fail", "self_test_timeout"):
+        text = tr("sysadmin_panel", key, **values)
+        assert name in text
+        assert "self-test" not in text.lower() and "самоперевір" not in text.lower()
+        assert len(text.encode("utf-16-le")) // 2 <= (200 if key == "self_test_busy" else 4096)
+    confirmation = tr("sysadmin_panel", "self_test_confirmation")
+    assert "Cloudflare R2" in confirmation
+    assert ("does not use or modify" if language == "en" else "не використовує й не змінює") in confirmation
+    menu = sysadmin_group_keyboard("diagnostics", tr, registration_password_required=True)
+    button = next(b for row in menu.inline_keyboard for b in row if b.callback_data == "sysadmin:self_test")
+    assert button.text == "🧪 " + name
+    for row in menu.inline_keyboard:
+        for button in row:
+            assert len(button.callback_data.encode()) <= 64
+    # Every hard-coded fallback for a main diagnostic state uses the same name.
+    tree = ast.parse(Path(sysadmin_self_test.__file__).read_text())
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or len(node.args) < 2:
+            continue
+        if not isinstance(node.args[1], ast.Constant) or node.args[1].value not in {
+            "self_test_confirmation", "self_test_running", "self_test_busy", "self_test_pass", "self_test_fail", "self_test_timeout"}:
+            continue
+        fallback = next(kw.value.value for kw in node.keywords if kw.arg == "default")
+        assert "Test Performance" in fallback
+
+
+@pytest.mark.core
+@pytest.mark.anyio
+@pytest.mark.parametrize("language", ["en", "uk"])
+@pytest.mark.parametrize("source,target", [(a,b) for a in ("normal","testing","showcase")
+                                           for b in ("normal","testing","showcase") if a != b])
+async def test_performance_busy_guard_and_completion_survive_all_mode_switches(tmp_path, monkeypatch, language, source, target):
+    config = BotConfig(bot_token="123:test", sysadmins=[200], enable_i18n=True, default_language=language)
+    db = Database(path=tmp_path / "normal.json", remote_mirror=None, enable_i18n=True, default_language=language)
+    db.add_sysadmin(200)
+    context = _context(config, db)
+    runtime = RuntimeConfig(config, db, context.application.bot_data["i18n"])
+    runtime.initialise()
+    manager = RuntimeDatabaseManager(db, config, runtime)
+    context.application.bot_data.update(runtime_config=runtime, database_manager=manager)
+    if source != "normal":
+        manager.switch(context.application, mode=source, actor_user_id=200)
+    entered, release = asyncio.Event(), asyncio.Event()
+    calls = 0
+    async def worker(function, *args, **kwargs):
+        nonlocal calls
+        calls += 1
+        entered.set()
+        await release.wait()
+        return _report()
+    monkeypatch.setattr(sysadmin_self_test.asyncio, "to_thread", worker)
+    query = _query(200, "sysadmin:self_test:confirm")
+    query.message.date = datetime.now(timezone.utc) + timedelta(seconds=1)
+    await _dispatch(context, query)
+    await entered.wait()
+    task = context.application.created_tasks[-1]
+    try:
+        manager.switch(context.application, mode=target, actor_user_id=200)
+        active = manager.active
+        active.register_player(200)
+        active.set_player_language(200, language)
+        before = active.path.read_bytes(), db.path.read_bytes()
+        busy = _query(200, "sysadmin:self_test:confirm")
+        busy.message.date = datetime.now(timezone.utc) + timedelta(seconds=1)
+        await _dispatch(context, busy)
+        tr = context.application.bot_data["i18n"].get_translator(language)
+        assert busy.answer.await_args.args[0] == tr("sysadmin_panel", "self_test_busy")
+        assert context.application.bot_data[sysadmin_self_test._SELF_TEST_TASK_KEY] is task
+        release.set()
+        await _await_controlled_task(task)
+        await asyncio.sleep(0)
+        assert query.edit_message_text.await_args.args[0] == sysadmin_self_test._pass_message(_report(), tr)
+        assert calls == 1
+        assert (active.path.read_bytes(), db.path.read_bytes()) == before
+        assert manager.mode == target
+        assert sysadmin_self_test._SELF_TEST_TASK_KEY not in context.application.bot_data
+    finally:
+        release.set()
+        await _await_controlled_task(task)

@@ -2414,3 +2414,83 @@ Changed documentation: `docs/FEATURES.md`, `docs/POSTGAME_IMPLEMENTATION_PLAN.md
 No live database/Telegram/R2/Heroku access, historical changes, issue #223 edit,
 main change, merge, deployment or activation. Live Telegram appearance remains
 unverified. Stop after G18b for independent review; do not begin G19.
+
+## Friendly text previews and diagnostic naming (G19)
+
+`tests/test_text_previews.py` uses real callback/text routes, temporary local JSON,
+`remote_mirror=None` and fake Telegram transports. EN/UK examples retain escaped
+braces and exact named-field/conversion/format contracts, with clearly synthetic
+text and numeric samples. Literal templates and interpolated examples are HTML
+escaped and shortened without cutting entities or UTF-16 pairs. Preview helpers
+receive templates and a translator, never player records or balances.
+
+Routed cases cover defaults/active overrides, English fallback, configured and
+per-player languages, disabled i18n, existing malformed override preservation and
+repair, Add/Edit/Remove, existing-key context resolution, reload, Help/input return,
+Back/Cancel discard, stale selectors and duplicate removals. Override, language,
+authority, actor, selection and active database changes reject stale mutations.
+All six Normal/Testing/Showcase transitions and switch-back invalidate old input
+and actions. Injected atomic storage failures preserve memory/file bytes and a
+retry, without exposing storage exception details. Reopened editors refresh stale
+non-runtime override caches.
+
+`tests/test_sysadmin_self_test.py` retains its existing worker isolation, timeout,
+failure, responsiveness and timing assertions. Its Ukrainian name assertion now
+expects the accepted label. Real isolated execution also covers Showcase in both
+languages. Additional cases check the Test Performance / Перевірка продуктивності
+label across every primary visible state, unchanged callback tokens and all
+in-progress mode transitions, retaining the single-worker guard and current-mode
+completion. Existing localization, authorization and mode suites remain intact.
+
+Commands executed:
+
+```bash
+.venv/bin/python -m pytest -q -n 4 tests/test_text_previews.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_admin_i18n_default_language.py tests/test_runtime_config.py tests/test_sysadmin_self_test.py tests/test_keyboards.py tests/test_admin_tokens.py tests/test_admin_authorization_boundaries.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_sandbox_role_isolation.py tests/test_showcase_localization.py
+.venv/bin/python -m pytest -q -n 4 -m core
+.venv/bin/python -m pytest -q -n 4
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python -m compileall -q bot scripts tests
+git diff --check
+git diff --cached --check
+```
+
+Executed acceptance (2026-10-29):
+
+| Gate | Result |
+| --- | --- |
+| Focused editor/localization/override/diagnostic/mode/authorization regressions (13 modules) | **343 passed**, 26.17 s |
+| Core (four workers, final code) | **3,763 passed**, 103.37 s |
+| Full hermetic suite (four workers, final code) | **6,104 passed / 1 known callback-inventory failure**, 178.77 s |
+| Added regression cases (included above) | **101 net cases**: 99 Core + 2 Edge |
+| Test-mode classification | **PASS**: 3,763 Core + 2,342 Edge = 6,105; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 614 internal links/anchors, 229 source references |
+| Compilation and whitespace | **PASS** |
+
+The starting HEAD independently reproduced the historical callback-inventory
+failure at **435 actual / 385 expected**. G19 has **436 actual / 385 expected**,
+fingerprint `a2b1909a4ea8d3e58c3cbca11f361d1a056e7dc587cc976b967b69f16419946c`.
+Its architecture test and fingerprint baseline are byte-identical to the starting
+HEAD. One added expression serves text-editor Help/input return; Edit/Remove
+retain their route prefixes with short session tokens. The mismatch remains
+separate from behavioral validation. No valid behavioral assertion was weakened.
+
+Diagnostic code differs only in display strings; after excluding string constants,
+its AST matches the starting HEAD, including timing calculations, timeout and task
+lifecycle. Diagnostic callback literals are unchanged. Domain/application engines,
+database/schema, persistence and runtime-manager files are unchanged. Existing
+stored overrides and locale key names are retained. Complex unsupported template
+formats get safe localized guidance; long previews are explicitly shortened.
+
+Changed production files: `bot/i18n.py`, `bot/keyboards.py`, `bot/locales/en.json`,
+`bot/locales/uk.json`, `bot/telegram/admin_localization.py`,
+`bot/telegram/sysadmin_self_test.py`, `bot/telegram/text_preview.py`.
+
+Changed tests: `tests/test_text_previews.py`, `tests/test_sysadmin_self_test.py`.
+
+Changed documentation: `docs/FEATURES.md`, `docs/POSTGAME_IMPLEMENTATION_PLAN.md`,
+`docs/README.md`, `docs/TESTING.md`, `docs/UX_BACKLOG.md`.
+
+Live Telegram appearance is unverified. No live DB/Telegram/R2/Heroku access,
+issue #223 edit, main change, merge, deployment or activation. Stop after G19 for
+independent review; do not begin G20 or G21.

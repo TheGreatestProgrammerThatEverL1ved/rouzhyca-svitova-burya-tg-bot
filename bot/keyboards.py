@@ -627,7 +627,7 @@ def _sysadmin_action_keyboard(
                         translate,
                         "sysadmin_panel",
                         "self_test",
-                        "🧪 Run self-test",
+                        "🧪 Test Performance",
                     ),
                     callback_data="sysadmin:self_test",
                 ),

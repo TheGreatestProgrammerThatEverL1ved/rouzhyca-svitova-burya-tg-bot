@@ -324,7 +324,7 @@ class I18nManager:
                         if isinstance(override_value, str):
                             try:
                                 return override_value.format(**kwargs)
-                            except (KeyError, IndexError, ValueError):  # pragma: no cover - defensive
+                            except (KeyError, IndexError, ValueError, AttributeError, TypeError, OverflowError):  # pragma: no cover - defensive
                                 return override_value
             contexts = self._translations.get(code)
             if not contexts:
@@ -337,13 +337,13 @@ class I18nManager:
                 continue
             try:
                 return message.format(**kwargs)
-            except (KeyError, IndexError):  # pragma: no cover - defensive
+            except (KeyError, IndexError, ValueError, AttributeError, TypeError, OverflowError):  # pragma: no cover - defensive
                 return message
 
         if default is not None:
             try:
                 return default.format(**kwargs)
-            except (KeyError, IndexError, ValueError):  # pragma: no cover - defensive
+            except (KeyError, IndexError, ValueError, AttributeError, TypeError, OverflowError):  # pragma: no cover - defensive
                 return default
         return key
 

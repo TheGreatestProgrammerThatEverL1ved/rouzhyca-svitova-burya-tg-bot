@@ -261,6 +261,9 @@ from ..i18n import (
 )
 from ..keyboards import admin_edit_texts_keyboard, admin_panel_keyboard
 from ..runtime_config import runtime_config
+from ..runtime_database import database_manager
+from .auth import is_admin, is_sysadmin
+from .text_preview import compatible_template, literal, preview_guidance
 from .admin_common import (
     _admin_state,
     _admin_translator,
@@ -309,6 +312,9 @@ def _edit_texts_translations(context, language: str) -> Dict[str, Dict[str, str]
 
 
 def _edit_texts_overrides(context, db: Database, language: str) -> Dict[str, Dict[str, str]]:
+    # Editing must show the same current values against which its session is fenced.
+    if context is not None:
+        _refresh_locale_overrides_cache(context, db)
     runtime = runtime_config(context)
     if runtime is not None:
         overrides = runtime.locale_overrides.get(language, {})
@@ -365,6 +371,61 @@ def _edit_texts_current_value(
         override_value = overrides.get(resolved_context, {}).get(key)
     current_value = override_value if override_value is not None else base_value
     return base_value, override_value, current_value, resolved_context
+
+
+def _default_text_template(context, language, text_context, key):
+    manager = context.application.bot_data.get("i18n")
+    if not isinstance(manager, I18nManager):
+        return ""
+    candidates = (language, manager.resolve_language(manager.config.default_language), "en")
+    for code in dict.fromkeys(candidates):
+        value = manager.available_translations().get(code, {}).get(text_context, {}).get(key)
+        if value:
+            return value
+    return ""
+
+
+def _capture_text_session(context, state, db, actor, *, for_input=False):
+    manager = database_manager(context)
+    state["text_session"] = {
+        "db": db, "actor": actor,
+        "generation": manager.generation if manager else None,
+        "language": state.get("edit_texts_language"),
+        "overrides": db.get_locale_overrides(),
+        "selection": tuple(state.get(k) for k in
+                           ("edit_texts_category", "edit_texts_context", "edit_texts_key")),
+    }
+    _reset_keyboard_tokens(state, "edit_text_actions")
+    token = _register_keyboard_token(state, "edit_text_actions", state["text_session"])
+    state.pop("input_help_callback", None)
+    if for_input:
+        state["input_help_callback"] = f"admin:edit_texts:help:{token}"
+    return token
+
+
+def _text_session_live(context, state, db, actor):
+    session = state.get("text_session")
+    manager = database_manager(context)
+    config = context.application.bot_data["config"]
+    return (session and session["db"] is db
+            and context.application.bot_data.get("db") is db
+            and session["actor"] == actor
+            and session["generation"] == (manager.generation if manager else None)
+            and session["language"] == _edit_texts_language(context, db, actor)
+            and session["overrides"] == db.get_locale_overrides()
+            and session["selection"] == tuple(state.get(k) for k in
+                ("edit_texts_category", "edit_texts_context", "edit_texts_key"))
+            and (is_admin(actor, config, db) or is_sysadmin(actor, config, db)))
+
+
+async def _reject_text_input(context, state, db, message):
+    actor = getattr(getattr(message, "from_user", None), "id", None)
+    if _text_session_live(context, state, db, actor):
+        return False
+    _clear_awaiting_input(context)
+    if message is not None:
+        await message.reply_text(state["translator"]("edit_texts", "selection_expired"))
+    return True
 
 
 def _format_language_label(code: str, config: BotConfig) -> str:
@@ -633,6 +694,10 @@ async def _render_admin_edit_texts_menu(
     query=None,
     highlight: Optional[str] = None,
 ) -> None:
+    _clear_awaiting_input(context)
+    state.pop("text_session", None)
+    state.pop("input_help_callback", None)
+    _reset_keyboard_tokens(state, "edit_text_actions")
     translate = state.get("translator")
     user_id = getattr(getattr(query, "from_user", None), "id", None)
     if not translate:
@@ -697,6 +762,7 @@ async def _render_admin_edit_texts_menu(
     page = current_page + 1
     state["edit_texts_category"] = selected_category
     state["edit_texts_page"] = page
+    _capture_text_session(context, state, db, user_id or state.get("text_actor"))
     entries: List[Dict[str, Any]] = []
     namespace = f"admin:edit_texts:key:{selected_category}"
     _reset_keyboard_tokens(state, namespace)
@@ -799,44 +865,17 @@ async def _render_admin_edit_texts_detail(
         key,
         context=resolved_context,
     )
+    base_value = _default_text_template(context, language, resolved_context, key)
     state["edit_texts_context"] = resolved_context
     heading = translate(
         "edit_texts",
         "detail_heading",
         default="Edit text entry",
     )
-    lines = [
-        f"<b>{escape(heading)}</b>",
-        translate(
-            "edit_texts",
-            "detail_context",
-            default="Context: <code>{text_context}</code>",
-            text_context=escape(resolved_context),
-        ),
-        translate(
-            "edit_texts",
-            "detail_key",
-            default="Key: <code>{text_key}</code>",
-            text_key=escape(key),
-        ),
-        translate(
-            "edit_texts",
-            "detail_current",
-            default="Current value:",
-        ),
-        f"<pre>{escape(current_value or '')}</pre>",
-    ]
-    if override_value is not None and base_value != override_value:
-        lines.extend(
-            [
-                translate(
-                    "edit_texts",
-                    "detail_default",
-                    default="Default value:",
-                ),
-                f"<pre>{escape(base_value or '')}</pre>",
-            ]
-        )
+    lines = [f"<b>{escape(heading)}</b>",
+             translate("edit_texts", "detail_context", text_context=literal(resolved_context, 180)),
+             preview_guidance(translate, language, key, base_value, override_value)]
+    action_token = _capture_text_session(context, state, db, user_id or state.get("text_actor"))
     if highlight:
         lines.append(highlight)
     text = "\n".join(lines)
@@ -849,7 +888,7 @@ async def _render_admin_edit_texts_detail(
                         "edit",
                         default="✏️ Edit",
                     ),
-                    callback_data="admin:edit_texts:edit",
+                    callback_data=f"admin:edit_texts:edit:{action_token}",
                 )
             ],
             [
@@ -859,7 +898,7 @@ async def _render_admin_edit_texts_detail(
                         "remove_override",
                         default="🗑️ Remove override",
                     ),
-                    callback_data="admin:edit_texts:remove",
+                    callback_data=f"admin:edit_texts:remove:{action_token}",
                 )
             ],
             [
@@ -892,9 +931,25 @@ async def _admin_edit_texts(
 ) -> None:
     state = _admin_state(context)
     translate = _admin_translator(context, query.from_user.id if query else None)
+    command = params[0] if params else ""
+    actor = query.from_user.id if query else None
+    if command in {"text", "edit", "remove", "help", "resume"}:
+        valid = _text_session_live(context, state, db, actor)
+        if command in {"edit", "remove", "help", "resume"}:
+            saved = (_resolve_keyboard_token(context, "edit_text_actions", params[1])
+                     if len(params) == 2 else None)
+            valid = valid and saved is state.get("text_session")
+        if command in {"help", "resume"}:
+            valid = (valid and len(params) == 2 and state.get("input_help_callback") == f"admin:edit_texts:help:{params[1]}"
+                     and context.user_data.get("awaiting_input", {}).get("handler", "").startswith("edit_texts_")
+                     and isinstance(state.get("input_header"), str))
+        if not valid:
+            await query.answer(translate("edit_texts", "selection_expired"), show_alert=True)
+            return
+    state["text_actor"] = actor
     state["translator"] = translate
     state["flow"] = "edit_texts"
-    state["edit_texts_language"] = _edit_texts_language(
+    language = state["edit_texts_language"] = _edit_texts_language(
         context, db, query.from_user.id if query else None
     )
 
@@ -955,6 +1010,17 @@ async def _admin_edit_texts(
         await _render_admin_edit_texts_detail(context, state, db, query=query)
         return
 
+    if command in {"help", "resume"}:
+        if command == "resume":
+            await _display_input_prompt(context, state, state["input_header"], query=query)
+        else:
+            await query.edit_message_text(
+                state["input_header"], parse_mode=ParseMode.HTML,
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                    text=translate("edit_texts", "help_back"),
+                    callback_data=f"admin:edit_texts:resume:{params[1]}")]]))
+        return
+
     if command == "edit":
         category = state.get("edit_texts_category")
         key = state.get("edit_texts_key")
@@ -972,34 +1038,29 @@ async def _admin_edit_texts(
         resolved_context = state.get("edit_texts_context")
         translations = _edit_texts_translations(context, language)
         overrides = _edit_texts_overrides(context, db, language)
-        _, _, current_value, resolved_context = _edit_texts_current_value(
+        base_value, override_value, current_value, resolved_context = _edit_texts_current_value(
             translations,
             overrides,
             category,
             key,
             context=resolved_context,
         )
+        base_value = _default_text_template(context, language, resolved_context, key)
         state["edit_texts_context"] = resolved_context
         header = translate(
             "edit_texts",
             "prompt",
             default="Send the new value for <b>{text_context}.{text_key}</b>:",
-            text_context=escape(resolved_context),
-            text_key=escape(key),
+            text_context=literal(resolved_context, 180),
+            text_key=literal(key, 180),
         )
-        if current_value:
-            preview = translate(
-                "edit_texts",
-                "prompt_preview",
-                default="Current value:\n<pre>{value}</pre>",
-                value=escape(current_value),
-            )
-            header = f"{header}\n\n{preview}"
+        header += "\n\n" + preview_guidance(translate, language, key, base_value, override_value)
+        state["input_help_callback"] = f"admin:edit_texts:help:{params[1]}"
         state.update(
             {
                 "input_header": header,
                 "input_back_callback": "admin:edit_texts",
-                "input_cancel_callback": "admin:edit_texts",
+                "input_cancel_callback": "admin:edit_texts:back",
             }
         )
         _set_awaiting_input(
@@ -1030,9 +1091,10 @@ async def _admin_edit_texts(
                 "edit_texts_add_categories": categories,
                 "input_header": header,
                 "input_back_callback": "admin:edit_texts",
-                "input_cancel_callback": "admin:edit_texts",
+                "input_cancel_callback": "admin:edit_texts:back",
             }
         )
+        _capture_text_session(context, state, db, actor, for_input=True)
         _set_awaiting_input(
             context,
             {
@@ -1078,7 +1140,11 @@ async def _admin_edit_texts(
             )
             await _render_admin_edit_texts_detail(context, state, db, query=query)
             return
-        removed = db.remove_locale_override(language, resolved_context, key)
+        try:
+            removed = db.remove_locale_override(language, resolved_context, key)
+        except OSError:
+            await query.answer(translate("edit_texts", "save_failed"), show_alert=True)
+            return
         _refresh_locale_overrides_cache(context, db)
         highlight = (
             translate(
@@ -1185,6 +1251,8 @@ async def _apply_edit_text_add_category(
     user_id = getattr(getattr(user_message, "from_user", None), "id", None)
     translate = state.get("translator") or _admin_translator(context, user_id)
     state["translator"] = translate
+    if await _reject_text_input(context, state, db, user_message):
+        return
     language = state.get("edit_texts_language") or _edit_texts_language(
         context, db, user_id
     )
@@ -1230,9 +1298,10 @@ async def _apply_edit_text_add_category(
         {
             "input_header": header,
             "input_back_callback": "admin:edit_texts",
-            "input_cancel_callback": "admin:edit_texts",
+            "input_cancel_callback": "admin:edit_texts:back",
         }
     )
+    _capture_text_session(context, state, db, user_id, for_input=True)
     _set_awaiting_input(
         context,
         {
@@ -1250,6 +1319,8 @@ async def _apply_edit_text_add_key(
     user_id = getattr(getattr(user_message, "from_user", None), "id", None)
     translate = state.get("translator") or _admin_translator(context, user_id)
     state["translator"] = translate
+    if await _reject_text_input(context, state, db, user_message):
+        return
     language = state.get("edit_texts_language")
     category = state.get("edit_texts_category")
     if not language or not category:
@@ -1305,16 +1376,18 @@ async def _apply_edit_text_add_key(
         "edit_texts",
         "add_value_prompt",
         default="Send the value for <b>{text_context}.{text_key}</b>:",
-        text_context=escape(state.get("edit_texts_context") or category),
-        text_key=escape(key),
+        text_context=literal(state.get("edit_texts_context") or category, 180),
+        text_key=literal(key, 180),
     )
+    header += "\n\n" + preview_guidance(translate, language, key, "", None)
     state.update(
         {
             "input_header": header,
             "input_back_callback": "admin:edit_texts",
-            "input_cancel_callback": "admin:edit_texts",
+            "input_cancel_callback": "admin:edit_texts:back",
         }
     )
+    _capture_text_session(context, state, db, user_id, for_input=True)
     _set_awaiting_input(
         context,
         {
@@ -1332,6 +1405,8 @@ async def _apply_edit_text_update(
     user_id = getattr(getattr(user_message, "from_user", None), "id", None)
     translate = state.get("translator") or _admin_translator(context, user_id)
     state["translator"] = translate
+    if await _reject_text_input(context, state, db, user_message):
+        return
     language = state.get("edit_texts_language")
     category = state.get("edit_texts_category")
     key = state.get("edit_texts_key")
@@ -1369,7 +1444,18 @@ async def _apply_edit_text_update(
         translations, overrides, category, key
     )
     state["edit_texts_context"] = resolved_context
-    db.set_locale_override(language, resolved_context, key, value)
+    default = _default_text_template(context, language, resolved_context, key)
+    if not compatible_template(value, default, translate):
+        if user_message is not None:
+            await user_message.reply_text(translate("edit_texts", "invalid_template"))
+        await _display_input_prompt(context, state, state["input_header"])
+        return
+    try:
+        db.set_locale_override(language, resolved_context, key, value)
+    except OSError:
+        if user_message is not None:
+            await user_message.reply_text(translate("edit_texts", "save_failed"))
+        return
     _refresh_locale_overrides_cache(context, db)
     _clear_awaiting_input(context)
     highlight = translate(
@@ -1377,8 +1463,8 @@ async def _apply_edit_text_update(
         "updated",
         default="Updated <b>{text_context}.{text_key}</b>.",
         text_context=escape(resolved_context),
-        text_key=escape(key),
-        value=escape(value),
+        text_key=literal(key, 180),
+        value=literal(value),
     )
     state.pop("edit_texts_key", None)
     await _render_admin_edit_texts_menu(
@@ -1393,6 +1479,8 @@ async def _apply_edit_text_add_value(
     user_id = getattr(getattr(user_message, "from_user", None), "id", None)
     translate = state.get("translator") or _admin_translator(context, user_id)
     state["translator"] = translate
+    if await _reject_text_input(context, state, db, user_message):
+        return
     language = state.get("edit_texts_language")
     category = state.get("edit_texts_category")
     key = state.get("edit_texts_key")
@@ -1431,7 +1519,18 @@ async def _apply_edit_text_add_value(
         translations, overrides, category, key
     )
     state["edit_texts_context"] = resolved_context
-    db.set_locale_override(language, resolved_context, key, value)
+    default = _default_text_template(context, language, resolved_context, key)
+    if not compatible_template(value, default, translate):
+        if user_message is not None:
+            await user_message.reply_text(translate("edit_texts", "invalid_template"))
+        await _display_input_prompt(context, state, state["input_header"])
+        return
+    try:
+        db.set_locale_override(language, resolved_context, key, value)
+    except OSError:
+        if user_message is not None:
+            await user_message.reply_text(translate("edit_texts", "save_failed"))
+        return
     _refresh_locale_overrides_cache(context, db)
     _clear_awaiting_input(context)
     highlight = translate(
@@ -1439,8 +1538,8 @@ async def _apply_edit_text_add_value(
         "added",
         default="Added <b>{text_context}.{text_key}</b>.\n\n<pre>{value}</pre>",
         text_context=escape(resolved_context),
-        text_key=escape(key),
-        value=escape(value),
+        text_key=literal(key, 180),
+        value=literal(value),
     )
     state.pop("edit_texts_key", None)
     state.pop("edit_texts_add_categories", None)

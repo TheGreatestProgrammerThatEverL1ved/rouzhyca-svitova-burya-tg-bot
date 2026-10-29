@@ -28,7 +28,7 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Campaign bootstrap | Validated complete fresh-state installation with atomic dataset receipt, existing-campaign refusal and no resurrection of deleted/edited definitions |
 | Diagnostics | Deterministic whole-system CLI and confirmed isolated SysAdmin Test Performance worker, same core/digest, timings/counts and remote activity checks |
 | Campaign presentation | Semantic effects grouped by flagged/localized recipient and localized resources/globals; deferred consumed Decisions publish description and option labels without effects; terminal Decision resolutions (including Decision-sourced Triggers) publish only the chosen path and actual applied receipts to every player; ordinary Decisions retain public semantic effects; private responder detail retains effects and has safe HTML page navigation; Decisions/Spirits mark optional EN/UK manual instructions with 🟡; private country and Admin modifier views explain base × Conditional × Spirit products and safe exclusions |
-| EN/UK | Player, Admin, SysAdmin and Help localization, individual language choice and persisted defaults/overrides; callback/placeholder/size contracts |
+| EN/UK | Player, Admin, SysAdmin and Help localization, individual language choice and persisted defaults/overrides; Admin literal default/override templates, placeholder guidance and clearly synthetic examples with safe validation; callback/placeholder/size contracts |
 
 The Admin National Spirit editor (G13) shows current saved activation and revision
 separately from the editor revision. Name, description, manual action and modifiers
