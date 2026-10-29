@@ -1,6 +1,8 @@
 """Top-level callback routing for sysadmin-only workflows."""
 from __future__ import annotations
 
+from ..keyboards import SYSADMIN_GROUPS, sysadmin_group_keyboard
+from .sysadmin_test_mode import active_mode_text
 from ..config import BotConfig
 from ..database import Database
 from ..runtime_database import database_manager
@@ -48,6 +50,23 @@ async def handle_sysadmin_actions(
         _clear_sysadmin_state(context)
         _sysadmin_state(context)["translator"] = translate
         await _render_sysadmin_panel(query, translate, db)
+        return
+
+    if command == "group":
+        group = parts[1] if len(parts) == 2 else ""
+        if group not in SYSADMIN_GROUPS:
+            await query.answer(translate("admin_panel", "group_expired"), show_alert=True)
+            return
+        _clear_sysadmin_state(context)
+        _sysadmin_state(context)["translator"] = translate
+        await query.edit_message_text(
+            translate("sysadmin_panel", "group_" + group) + "\n\n"
+            + active_mode_text(translate, getattr(db, "database_mode", "normal")),
+            reply_markup=sysadmin_group_keyboard(
+                group, translate, registration_password_required=db.get_registration_password_required(),
+                test_mode=getattr(db, "database_mode", "normal") == "testing",
+                showcase_mode=getattr(db, "database_mode", "normal") == "showcase"),
+        )
         return
 
     if command == "change_password":

@@ -90,6 +90,7 @@ from .common import (
 )
 from .sysadmin_roles import _sync_role_environment
 from .trades import update_trade_notifications
+from . import ownership_preview
 
 
 logger = logging.getLogger(__name__)
@@ -999,14 +1000,6 @@ async def _admin_remove_country(query, params: List[str], context, config: BotCo
     )
 
 
-def _assignment_action_keyboard(translate: Translator, token: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton(translate("admin_assign_player", "add_button", default="➕ Add country"), callback_data=f"admin:add_player:action:add:{token}")],
-        [InlineKeyboardButton(translate("admin_assign_player", "replace_button", default="🔁 Replace all countries"), callback_data=f"admin:add_player:action:replace:{token}")],
-        [InlineKeyboardButton(translate("general", "back", default="⬅️ Back"), callback_data=f"admin:add_player:action:back:{token}")],
-    ])
-
-
 async def _refresh_player_trade_notifications(context, db: Database, user_id: int) -> None:
     for record in db.snapshot().get("trades", {}).values():
         trade = trade_from_record(record)
@@ -1014,8 +1007,12 @@ async def _refresh_player_trade_notifications(context, db: Database, user_id: in
             await update_trade_notifications(context, trade)
 
 
+class _AssignmentSaveFailed(OSError):
+    """The local ownership commit failed before any assignment was saved."""
+
+
 async def _perform_player_assignment(
-    context, config, db, user_id, country, mode, actor_user, *, allow_unknown=False
+    context, config, db, user_id, country, mode, actor_user, *, allow_unknown=False, expected=None, token=None
 ):
     snapshot = db.snapshot()
     player = snapshot.get("players", {}).get(str(user_id))
@@ -1029,11 +1026,24 @@ async def _perform_player_assignment(
         name = chat.full_name
     except Exception:
         name = (player or {}).get("name") or str(user_id)
+    state = _admin_state(context)
+    if expected is not None and (not ownership_preview.session_current(
+            state.get("assignment_binding"), context, db, actor_user.id)
+            or state.get("assignment_expected") is not expected
+            or state.get("assignment_token") != token or state.get("stage") != "confirm"):
+        return None
+    if expected is not None:
+        state["assignment_token"] = None
+    if expected is not None and not ownership_preview.selection_current(state, db):
+        return None
     service = OwnershipService(db, can_manage=lambda candidate: is_admin(candidate, config, db))
-    if mode == "add":
-        result = service.assign_one(actor_id=actor_user.id, user_id=user_id, country=country, name=name)
-    else:
-        result = service.replace_all(actor_id=actor_user.id, user_id=user_id, countries=[country], name=name)
+    try:
+        if mode == "add":
+            result = service.assign_one(actor_id=actor_user.id, user_id=user_id, country=country, name=name, expected=expected)
+        else:
+            result = service.replace_all(actor_id=actor_user.id, user_id=user_id, countries=[country], name=name, expected=expected)
+    except OSError as exc:
+        raise _AssignmentSaveFailed() from exc
     if result.status not in {"assigned", "replaced"}:
         return None
     if set(previous) != set(result.countries):
@@ -1066,7 +1076,9 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
 
     if not params or not params[0]:
         state.clear()
-        state.update({"flow": "add_player", "stage": "country", "country_page": 0})
+        state.update({"flow": "add_player", "stage": "country", "country_page": 0,
+                      "assignment_binding": ownership_preview.bind_session(context, db, query.from_user.id),
+                      "assignment_countries": db.snapshot().get("countries", {})})
         state["translator"] = translate
         await _show_country_list(
             query,
@@ -1081,6 +1093,9 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
         )
         return
 
+    if not ownership_preview.session_current(state.get("assignment_binding"), context, db, query.from_user.id):
+        await query.answer(translate("admin_assign_player", "selection_expired"), show_alert=True)
+        return
     stage = params[0]
     if state.get("flow") != "add_player" and stage != "country":
         await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
@@ -1123,6 +1138,12 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                     show_alert=True,
                 )
                 return
+            snapshot = db.snapshot()
+            if snapshot.get("countries", {}) != state.get("assignment_countries"):
+                await query.answer(translate("admin_assign_player", "selection_expired"), show_alert=True)
+                return
+            state["assignment_country_record"] = snapshot["countries"].get(country)
+            state["assignment_players"] = snapshot.get("players", {})
             state.update(
                 {
                     "flow": "add_player",
@@ -1195,6 +1216,9 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
             return
         country = state.get("country")
+        if db.snapshot().get("countries", {}).get(country) != state.get("assignment_country_record"):
+            await query.answer(translate("admin_assign_player", "selection_expired"), show_alert=True)
+            return
         if not country:
             await query.answer(
                 translate(
@@ -1254,7 +1278,8 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 return
             snapshot = db.snapshot()
             player_info = snapshot.get("players", {}).get(str(user_id))
-            if not player_info or player_info.get("registered") is not True:
+            if (not player_info or player_info.get("registered") is not True
+                    or player_info != state.get("assignment_players", {}).get(str(user_id))):
                 await query.answer(
                     translate(
                         "admin_assign_player",
@@ -1264,13 +1289,8 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                     show_alert=True,
                 )
                 return
-            state.update({"stage": "action", "selected_player": user_id, "manual_entry": False,
-                          "assignment_token": secrets.token_urlsafe(6)})
-            await query.edit_message_text(
-                translate("admin_assign_player", "action_prompt", default="Choose how to assign <b>{player}</b> to <b>{country}</b>.", player=escape(player_info.get("name") or str(user_id)), country=escape(campaign_text(country, translate))),
-                parse_mode=ParseMode.HTML,
-                reply_markup=_assignment_action_keyboard(translate, state["assignment_token"]),
-            )
+            ownership_preview.select_player(state, db, user_id, manual=False)
+            await ownership_preview.render(context, db, query=query)
             return
         if len(params) > 1 and params[1] in {"add", "replace"}:
             await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
@@ -1304,21 +1324,56 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
             return
 
     if stage == "action":
-        if state.get("stage") != "action" or not state.get("country") or not state.get("selected_player") or len(params) < 3 or params[2] != state.get("assignment_token"):
+        if state.get("stage") not in {"action", "confirm"} or not state.get("country") or not state.get("selected_player") or len(params) < 3 or params[2] != state.get("assignment_token"):
             await query.answer(translate("admin_assign_player", "selection_expired", default="Selection expired. Start again."), show_alert=True)
             return
-        if len(params) > 1 and params[1] in {"add", "replace"}:
+        choice = params[1]
+        if choice == "cancel":
+            _clear_admin_state(context)
+            await query.edit_message_text(translate("admin_assign_player", "cancelled"),
+                reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])))
+            return
+        if not ownership_preview.selection_current(state, db):
+            await query.answer(translate("admin_assign_player", "selection_expired"), show_alert=True)
+            return
+        if choice == "help" or choice.startswith("page_"):
+            if choice == "help":
+                state["assignment_help"] = not state.get("assignment_help", False)
+            try:
+                page = int(choice[5:]) if choice.startswith("page_") else 0
+            except ValueError:
+                page = 0
+            await ownership_preview.render(context, db, query=query, page=page)
+            return
+        if choice in {"add", "replace"} and state["stage"] == "action":
+            state.update(stage="confirm", assignment_mode=choice, assignment_token=secrets.token_urlsafe(6))
+            await ownership_preview.render(context, db, query=query)
+            return
+        if choice == "confirm" and state["stage"] == "confirm":
             user_id = state["selected_player"]
-            result = await _perform_player_assignment(
-                context, config, db, user_id, state["country"], params[1],
-                query.from_user, allow_unknown=state.get("manual_entry") is True,
-            )
+            country = state["country"]
+            expected = state["assignment_expected"]
+            try:
+                result = await _perform_player_assignment(
+                    context, config, db, user_id, state["country"], state["assignment_mode"],
+                    query.from_user, allow_unknown=state.get("manual_entry") is True,
+                    expected=state["assignment_expected"], token=state["assignment_token"],
+                )
+            except _AssignmentSaveFailed:
+                if _admin_state(context) is state and state.get("assignment_expected") is expected:
+                    state["assignment_token"] = secrets.token_urlsafe(6)
+                    await ownership_preview.render(context, db, query=query)
+                await query.answer(translate("admin_assign_player", "save_failed"), show_alert=True)
+                return
             if result is None:
                 await query.answer(translate("admin_assign_player", "country_unavailable_alert", default="Country not available"), show_alert=True)
                 return
             name, ownership_result = result
-            country = state["country"]
+            if _admin_state(context) is not state or state.get("assignment_expected") is not expected:
+                return
             _clear_admin_state(context)
+            state = _admin_state(context)
+            state["translator"] = translate
             confirmation = translate(
                     "admin_panel",
                     "player_assigned",
@@ -1331,13 +1386,17 @@ async def _admin_add_player(query, params: List[str], context, config: BotConfig
                 default="Now controls: {countries}",
                 countries=escape(", ".join(campaign_text(c, translate) for c in ownership_result.countries)),
             )
-            await query.edit_message_text(
-                confirmation,
-                parse_mode=ParseMode.HTML,
-                reply_markup=admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])),
-            )
+            from .condition_editor import bounded_page
+            confirmation, markup = bounded_page(context, state, confirmation,
+                admin_panel_keyboard(translate, move_number=int(db.snapshot()["global_variables"]["move_number"])))
+            await query.edit_message_text(confirmation, parse_mode=ParseMode.HTML, reply_markup=markup)
             return
-        if len(params) > 1 and params[1] == "back":
+        if choice == "back":
+            state["assignment_token"] = secrets.token_urlsafe(6)
+            if state["stage"] == "confirm":
+                state["stage"] = "action"
+                await ownership_preview.render(context, db, query=query)
+                return
             state["stage"] = "player"
             await _admin_add_player(
                 query,
@@ -1517,6 +1576,10 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
                 or len(params) != (3 if params[0] == "one" else 2)):
             await query.answer(expired, show_alert=True)
             return
+        if state.get("remove_binding") and not ownership_preview.session_current(
+                state["remove_binding"], context, db, query.from_user.id):
+            await query.answer(expired, show_alert=True)
+            return
         previous = db.get_player_countries(user_id)
         player = db.snapshot().get("players", {}).get(str(user_id))
         if not player or player.get("registered") is not True:
@@ -1537,8 +1600,16 @@ async def _admin_remove_player(query, params: List[str], context, config: BotCon
         else:
             country = None
         ownership = OwnershipService(db, can_manage=lambda actor_id: is_admin(actor_id, config, db))
-        result = (ownership.remove_one(actor_id=query.from_user.id, user_id=user_id, country=country)
-                  if country else ownership.remove_all(actor_id=query.from_user.id, user_id=user_id))
+        try:
+            result = (ownership.remove_one(actor_id=query.from_user.id, user_id=user_id, country=country,
+                                           expected=state.get("remove_expected"))
+                      if country else ownership.remove_all(actor_id=query.from_user.id, user_id=user_id,
+                                                           expected=state.get("remove_expected")))
+        except OSError:
+            if not state.get("remove_binding"):
+                raise
+            await query.answer(translate("admin_assign_player", "save_failed"), show_alert=True)
+            return
         if result.status != "removed":
             await query.answer(expired, show_alert=True)
             return
@@ -4990,7 +5061,8 @@ async def _apply_player_assignment(
     country = state.get("country")
     translate = _admin_translator(context)
     actor_id = getattr(getattr(user_message, "from_user", None), "id", None)
-    if state.get("flow") != "add_player" or state.get("stage") != "manual" or not country or actor_id is None or not is_admin(actor_id, config, db):
+    if state.get("flow") != "add_player" or state.get("stage") != "manual" or not country or actor_id is None or not is_admin(actor_id, config, db) or not ownership_preview.session_current(
+            state.get("assignment_binding"), context, db, actor_id):
         if user_message is not None:
             await user_message.reply_text(
                 translate(
@@ -5000,32 +5072,14 @@ async def _apply_player_assignment(
                 )
             )
         return
-    player = db.snapshot().get("players", {}).get(str(user_id))
-    if country not in db.snapshot().get("countries", {}):
+    if (country not in db.snapshot().get("countries", {})
+            or db.snapshot()["countries"][country] != state.get("assignment_country_record")):
         await user_message.reply_text(
             translate("admin_assign_player", "country_unavailable_alert", default="Country not available")
         )
         return
-    state.update({"stage": "action", "selected_player": user_id,
-                  "manual_entry": True, "assignment_token": secrets.token_urlsafe(6)})
-    _clear_awaiting_input(context)
-    message_context = state.get("message_context")
-    text = translate(
-        "admin_assign_player", "action_prompt",
-        default="Choose how to assign <b>{player}</b> to <b>{country}</b>.",
-        player=escape((player or {}).get("name") or str(user_id)),
-        country=escape(campaign_text(country, translate)),
-    )
-    if message_context:
-        await context.bot.edit_message_text(
-            text,
-            chat_id=message_context["chat_id"],
-            message_id=message_context["message_id"],
-            parse_mode=ParseMode.HTML,
-            reply_markup=_assignment_action_keyboard(translate, state["assignment_token"]),
-        )
-    elif user_message is not None:
-        await user_message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=_assignment_action_keyboard(translate, state["assignment_token"]))
+    ownership_preview.select_player(state, db, user_id, manual=True)
+    await ownership_preview.render(context, db, user_message=user_message)
 
 
 async def _apply_admin_promotion(

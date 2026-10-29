@@ -110,6 +110,7 @@ async def test_populated_artifact_routed_upload_is_complete_isolated_and_durable
     for actor in INITIAL_OPERATORS:
         assert is_admin(actor, config, reloaded) and is_sysadmin(actor, config, reloaded)
         await env.app.process_update(_update(env.app, actor=actor, callback="sysadmin:panel"))
+        await env.app.process_update(_update(env.app, actor=actor, callback="sysadmin:group:database"))
         assert any(button.callback_data == "sysadmin:database_upload"
                    for row in env.transport["edit_message_text"].await_args.kwargs["reply_markup"].inline_keyboard
                    for button in row)

@@ -63,6 +63,7 @@ async def test_routed_import_is_complete_isolated_and_durable(upload_env, mode, 
     for actor in OPERATORS:
         assert is_sysadmin(actor, env.app.bot_data["config"], db)
         await env.app.process_update(_update(env.app, actor=actor, callback="sysadmin:panel"))
+        await env.app.process_update(_update(env.app, actor=actor, callback="sysadmin:group:database"))
         assert "sysadmin:database_upload" in {
             button.callback_data for row in env.transport["edit_message_text"].await_args.kwargs[
                 "reply_markup"].inline_keyboard for button in row}

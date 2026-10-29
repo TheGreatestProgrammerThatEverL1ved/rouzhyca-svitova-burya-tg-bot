@@ -114,6 +114,13 @@ HELP_TOPIC_KEYS = {
 }
 
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/keyboards.py", "sysadmin_panel_keyboard", "sysadmin_panel"): {
+        "group_access", "group_communication", "group_database", "group_diagnostics"},
+    ("bot/telegram/sysadmin_router.py", "handle_sysadmin_actions", "sysadmin_panel"): {
+        "group_access", "group_communication", "group_database", "group_diagnostics"},
+    ("bot/telegram/country_hub.py", "_render", "admin_panel"): {
+        "check_country", "add_player", "national_goal", "country_description",
+        "country_modifiers", "resource_caps", "extra_resources", "disable_resources"},
     ("bot/telegram/target_role_editor.py", "_tr", "target_roles"): {
         "edit", "preview", "heading", "draft", "prompt", "apply", "cancel", "back", "help", "page",
         "help_text", "stale", "invalid", "empty", "invalid_preview",
@@ -277,7 +284,7 @@ DYNAMIC_KEYS_BY_SLOT = {
         "group_countries", "group_economy", "group_mechanics", "group_world", "group_communication",
     },
     ("bot/keyboards.py", "admin_group_keyboard", "admin_panel"): {
-        "create_country", "remove_country", "add_player", "remove_player", "countries_table",
+        "country_hub", "create_country", "remove_country", "add_player", "remove_player", "countries_table",
         "check_country", "national_goal", "country_description", "give_resources", "take_resources",
         "give_all", "take_all", "extra_resources", "disable_resources", "country_modifiers", "resource_caps",
         "country_deals", "tradable_resources", "trade_access", "control_decisions", "spirits", "triggers",
@@ -348,7 +355,7 @@ DYNAMIC_KEYS_BY_SLOT = {
         "status_selected",
         "status_unavailable",
     },
-    ("bot/keyboards.py", "sysadmin_panel_keyboard", "sysadmin_panel"): {
+    ("bot/keyboards.py", "_sysadmin_action_keyboard", "sysadmin_panel"): {
         "password_required_status_off",
         "password_required_status_on",
     },

@@ -66,6 +66,9 @@ async def test_button_add_replace_and_remove_one_or_all_round_trip(tmp_path):
     await handle_admin_actions(query, _player_callback(query, 1), context, config, db)
     action = next(c for c in _callbacks(query) if ":action:add:" in c)
     await handle_admin_actions(query, action.removeprefix("admin:"), context, config, db)
+    assert context.user_data["admin_state"]["stage"] == "confirm"
+    confirm = next(c for c in _callbacks(query) if ":action:confirm:" in c)
+    await handle_admin_actions(query, confirm.removeprefix("admin:"), context, config, db)
     assert db.get_player_countries(1) == ["A", "B"]
     await handle_admin_actions(query, action.removeprefix("admin:"), context, config, db)
     assert db.get_player_countries(1) == ["A", "B"]
@@ -76,6 +79,9 @@ async def test_button_add_replace_and_remove_one_or_all_round_trip(tmp_path):
     await handle_admin_actions(query, _player_callback(query, 1), context, config, db)
     action = next(c for c in _callbacks(query) if ":action:replace:" in c)
     await handle_admin_actions(query, action.removeprefix("admin:"), context, config, db)
+    assert context.user_data["admin_state"]["stage"] == "confirm"
+    confirm = next(c for c in _callbacks(query) if ":action:confirm:" in c)
+    await handle_admin_actions(query, confirm.removeprefix("admin:"), context, config, db)
     assert db.get_player_countries(1) == ["C"]
     assert Database(path=path, remote_mirror=None).get_player_countries(1) == ["C"]
 
@@ -111,6 +117,9 @@ async def test_manual_and_stale_action_or_missing_player(tmp_path):
     assert context.user_data["admin_state"].get("stage") == "action"
     action = next(c for c in [button.callback_data for row in context.bot.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard for button in row] if ":action:add:" in c)
     await handle_admin_actions(query, action.removeprefix("admin:"), context, config, db)
+    assert context.user_data["admin_state"]["stage"] == "confirm"
+    confirm = next(c for c in _callbacks(query) if ":action:confirm:" in c)
+    await handle_admin_actions(query, confirm.removeprefix("admin:"), context, config, db)
     assert db.get_player_countries(1) == ["A", "B"]
     await handle_admin_actions(query, action.removeprefix("admin:"), context, config, db)
     assert db.get_player_countries(1) == ["A", "B"]
@@ -134,6 +143,9 @@ async def test_manual_id_assigns_unknown_user_through_canonical_ownership(tmp_pa
     action = next(button.callback_data for row in action_markup.inline_keyboard
                   for button in row if ":action:add:" in button.callback_data)
     await handle_admin_actions(query, action.removeprefix("admin:"), context, config, db)
+    assert context.user_data["admin_state"]["stage"] == "confirm"
+    confirm = next(c for c in _callbacks(query) if ":action:confirm:" in c)
+    await handle_admin_actions(query, confirm.removeprefix("admin:"), context, config, db)
 
     player = db.snapshot()["players"]["999"]
     assert player["countries"] == ["B"]
@@ -159,6 +171,9 @@ async def test_manual_id_preserves_unregistered_reservation(tmp_path):
     action = next(button.callback_data for row in action_markup.inline_keyboard
                   for button in row if ":action:add:" in button.callback_data)
     await handle_admin_actions(query, action.removeprefix("admin:"), context, config, db)
+    assert context.user_data["admin_state"]["stage"] == "confirm"
+    confirm = next(c for c in _callbacks(query) if ":action:confirm:" in c)
+    await handle_admin_actions(query, confirm.removeprefix("admin:"), context, config, db)
     assert db.get_player_countries(998) == ["B"]
     assert db.is_player_registered(998) is False
     reserved_user = SimpleNamespace(id=998, full_name="Reserved")
@@ -197,6 +212,9 @@ async def test_old_player_screen_cannot_retarget_a_new_country_flow(tmp_path):
     await handle_admin_actions(new_query, current_button, context, config, db)
     action = next(callback for callback in _callbacks(new_query) if ":action:add:" in callback)
     await handle_admin_actions(new_query, action.removeprefix("admin:"), context, config, db)
+    assert context.user_data["admin_state"]["stage"] == "confirm"
+    confirm = next(c for c in _callbacks(new_query) if ":action:confirm:" in c)
+    await handle_admin_actions(new_query, confirm.removeprefix("admin:"), context, config, db)
     assert db.get_player_countries(1) == ["A", "B"]
 
 

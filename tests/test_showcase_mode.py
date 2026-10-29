@@ -43,6 +43,7 @@ async def test_all_six_confirmed_transitions_and_mode_controls(tmp_path, languag
     await _route(context, query, "sysadmin:panel")
     text = query.edit_message_text.await_args.args[0]
     assert origin.capitalize() in text
+    await _route(context, query, "sysadmin:group:diagnostics")
     assert {"sysadmin:test_mode", "sysadmin:showcase_mode"} <= set(_callbacks(query))
     route = "test_mode" if target == "testing" else "showcase_mode"
     await _route(context, query, f"sysadmin:{route}:{target}")

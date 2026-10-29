@@ -27,7 +27,8 @@ G14 adjustment guidance/preview is separately authorized and implemented below.
 G15a and G15b are separately authorized and implemented below.
 G16a, G16b and G16c are separately authorized and implemented below.
 G17 and G17b are separately authorized and implemented below.
-Stop after G17b for independent review; do not begin G18.
+G18 is separately authorized and implemented below.
+Stop after G18 for independent review; do not begin G18b.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -153,11 +154,11 @@ game does not prevent generic usability work.
 
 | Item / priority | Existing behavior, evidence and coverage | Open part and phase |
 | --- | --- | --- |
-| **UX-01 / P2 — partial** | Admin purpose groups/direct routes already exist (`bot/keyboards.py:308`, `:338`; `tests/test_alpha_navigation.py:18`). SysAdmin remains flat (`bot/keyboards.py:497`). Add/Replace is implemented (`bot/telegram/admin_countries.py:999`, `:1264`), and country inspection shows controllers (`:2778`; `tests/test_admin_resource_adjust.py:181`). `tests/test_admin_multi_country_assignment.py:62` covers both assignment modes. | G18: selected-country hub and purpose-based SysAdmin navigation; visible before/after assignment preview. Do not reimplement assignment semantics or country-table pagination. |
+| **UX-01 / P2 — implemented G18** | Admin and SysAdmin purpose groups preserve direct routes; SysAdmin retains the prominent Awaiting Decisions entry. The selected-country hub shows country information/current controllers and opens existing management forms. Add/Replace has explicit before/after, gained/retained/removed previews and separate confirmation. | Session actor/DB/mode/generation and live record checks reject stale selections. Reviewed assignment and hub controller removal compare ownership and authority inside the local transaction. Existing country-table pagination and ownership semantics remain. [Validation](TESTING.md#operator-menus-and-country-management-g18). Stop before G18b. |
 | **UX-02 / P2 — implemented (G12)** | Country count/link, filtered inbox pagination, detail/Help/target selection and Back preserve the originating country/page with session-only callbacks and live ownership/database checks. `tests/test_pending_country_context.py` covers EN/UK and stale controls. Global/SysAdmin inbox and one-responder versus trade-signature semantics are preserved. | G12 validation is recorded in TESTING. Stop for independent review; no extra responders or recipients. |
 | **UX-03 / P2 — implemented (G16a/G16b)** | Structured parser/renderer exists (`bot/telegram/admin_primitives.py:18`, `:169`); G16a now adds the shared guided all/any/not editor. Optional Decision-field editor already exists (`bot/telegram/admin_decision_editor.py:24`; `tests/test_control_decision_edit_menu.py:62`, `:90`). Bound-effect pickers exist (`bot/telegram/admin_decision_bound_effects.py:36`); branch option editing/conditions already exist (`bot/telegram/admin_decision_branches.py:50`). | G16a and separately authorized G16b implemented: shared guided conditions, ordered typed effects and missing option controls. Preserve advanced parsers; do not redo the optional-field overview. |
 | **UX-04 / P2 — implemented G17** | `bot/telegram/trigger_source_editor.py` adds guided non-Decision source/counter fields, current selectors and read-only counting/eligibility/progress/cutover previews. Advanced JSON and Decision selection remain. | Source changes use existing prospective cutover semantics; unchanged sources retain progress and all accepted occurrences/receipts/history remain immutable. [Validation](TESTING.md#guided-trigger-source-and-counter-editor-g17). Stop before G17b. |
-| **UX-05 / P2 — implemented G17b** | Shared bilingual role-label forms, localized cardinality/self/distinct examples and read-only bound-effect previews in Decision/Trigger authoring and player target views. Q14 Option B authorizes optional `labels` metadata keyed by unchanged binding IDs. | Legacy slots load unchanged; missing translations have friendly fallbacks. Existing request/occurrence/history snapshots remain immutable. [Validation](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b). Stop before G18. |
+| **UX-05 / P2 — implemented G17b** | Shared bilingual role-label forms, localized cardinality/self/distinct examples and read-only bound-effect previews in Decision/Trigger authoring and player target views. Q14 Option B authorizes optional `labels` metadata keyed by unchanged binding IDs. | Legacy slots load unchanged; missing translations have friendly fallbacks. Existing request/occurrence/history snapshots remain immutable. [Validation](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b). G18 is separately authorized below. |
 | **UX-06 / P2 — implemented (G14)** | Distinct adjustment parsers and EN/UK contextual Help retain integer tolerance, delta direction, bulk conditions and exempt exact sets. Single-country results show actual requested/applied changes; bulk previews include affected/skipped countries, pools, bounds and collateral reconciliation. `tests/test_resource_adjustment_preview.py` covers binding, failures and isolation. | G14 validation is recorded in TESTING. Bulk requires explicit token-bound Confirm/Cancel; single-country changes remain immediate (approved Q13 Option B). G15a is separately authorized below. |
 | **UX-07 / P2 — implemented G7 / G15b** | G7 / PG-03 explains effective caps, origins and regular headroom from current state with shared enforcement arithmetic. G15b now explains contributor products and inactive reasons through authoritative resolution. | Private EN/UK views preserve foreign predicate privacy; see G15b below. Current cap headroom remains separate from G8’s purchase assessment after payment. |
 | **UX-08 / P2 — implemented (G15a)** | Inclusive bounded schedule samples, current matched targets and direct snapshot outcomes reuse authoritative evaluators and effect calculations. EN/UK previews paginate and Help resumes the named field/draft. | [G15a validation](TESTING.md#schedule-and-conditional-previews-g15a); `tests/test_campaign_previews.py`. No execution, writes, facts, Trigger occurrences, receipt consumption or notifications; no foreign predicate operand values. |
@@ -895,15 +896,39 @@ positions match the authoritative effect selector; unselected ones explicitly sk
 cover old JSON, all modes/languages, stable IDs/reloads, stale/permission checks,
 large Unicode labels and unchanged pending/accepted request/occurrence/history
 snapshots. No migration/backfill, issue #223 edit, live access, activation,
-deployment or merge. **Stop after G17b for independent review; do not begin G18.**
+deployment or merge. **G17b ended at its independent review gate; G18 is separately authorized below.**
 
 ### G18 / G18b — Operator menus and Deal editing (P2, separate code goals)
 
-**G18:** Purpose-based SysAdmin menu and selected-country hub, controller roster
-and Add/Replace before→after preview. Acceptance: direct legacy routes, zero/one/
-many countries/controllers, before/after live authority/stale check, Back, existing
-country-table pages. Run navigation/ownership/admin-selector/role tests and Core.
-Risk: confusing Admin and SysAdmin capabilities or retargeting a stale country.
+**G18 — implemented on branch**, separately authorized from
+`dcee4f35ba81807c7357d4416a9b43c2c7c86f21` on `post-2026-1910-refinement`.
+SysAdmin purpose groups cover access/roles, communication/language, database/
+configuration and modes/diagnostics, preserving every existing direct action and
+the first Awaiting Decisions entry. The Admin country hub shows country information
+and zero/one/many current controllers, with direct access to existing inspection,
+assignment, controller removal, goal, description, modifier, cap and resource forms.
+Existing form Help/Back routes and country-table pagination remain.
+
+Add/Replace now opens a localized before/after preview with explicit gained,
+retained and removed countries and a separate Confirm button. Back preserves the
+selected country/player; Cancel discards the uncommitted assignment. Unknown manual
+IDs and unregistered reservations retain their existing ownership/registration
+semantics. Preview pages and country/roster navigation use bounded HTML and short
+session tokens. Country/player records, current authority, DB object, runtime
+generation and mode fence stale selections; after async name lookup, confirmation
+is revalidated and consumed before the authoritative ownership service commits.
+Reviewed assignments and hub controller removals compare their expected records
+and authority inside the same atomic transaction as the existing canonical
+ownership mutation. Save failure leaves state/file bytes unchanged and retains a
+reviewable retry. Conservative record changes require reopening a selection.
+
+[Acceptance and executed gates](TESTING.md#operator-menus-and-country-management-g18)
+cover EN/UK, zero/one/many countries/controllers, Add/Replace, Help/Back/Cancel,
+stale selectors, authority/mode/ownership changes, concurrent confirmations,
+reload, persistence failure, Unicode pagination and all three independent modes.
+No gameplay/schema/migration or historical-data change, live DB/service access,
+issue #223 edit, main change, merge, deployment, activation or production cutover.
+**Stop after G18 for independent review; do not begin G18b.**
 
 **G18b:** Deal bundle/resource pickers and optional field editing; show scaled
 quantity/remaining usage and regular/exempt output. Acceptance: free transfer

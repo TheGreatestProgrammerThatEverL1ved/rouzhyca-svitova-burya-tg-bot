@@ -634,6 +634,8 @@ async def test_real_performance_callback_is_isolated_in_both_modes(tmp_path, mon
     assert db.path.read_bytes() == normal_bytes
     assert manager.active.path.read_bytes() == active_bytes
     assert manager.is_testing is testing
+    query.data = "sysadmin:group:diagnostics"
+    await _dispatch(context, query)
     labels = [button.text for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
               for button in row]
     translate = context.application.bot_data["i18n"].get_translator(language)
@@ -667,6 +669,9 @@ async def test_performance_result_refreshes_mode_and_language_after_switch(tmp_p
     await _await_controlled_task(context.application.created_tasks[-1])
     translate = context.application.bot_data["i18n"].get_translator("uk")
     assert query.edit_message_text.await_args.args[0] == sysadmin_self_test._pass_message(_report(), translate)
+    query.data = "sysadmin:group:diagnostics"
+    query.message.date = datetime.now(timezone.utc) + timedelta(seconds=1)
+    await _dispatch(context, query)
     rows = query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard
     mode_button = next(button for row in rows for button in row
                        if button.callback_data == "sysadmin:test_mode")

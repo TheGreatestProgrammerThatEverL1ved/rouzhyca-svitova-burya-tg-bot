@@ -8,7 +8,7 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Implemented block | What operators/players can do today |
 | --- | --- |
 | Registration and ownership | Register with optional password; assign/add/replace/remove multiple countries per player; select the relevant country; multiple controllers per country; Admin Add/Remove Player supports the paginated list and manual Telegram ID entry, with unassignment preserving registration |
-| Admin / SysAdmin | Grouped Admin menus for countries, economy, mechanics and world/settings actions; privileged role/settings/announcements/logs and database recovery; private-chat-only interaction and live authorization checks; stale selectors retain definition identity |
+| Admin / SysAdmin | Grouped Admin and SysAdmin menus, selected-country management with controller rosters and reviewed Add/Replace ownership previews; privileged role/settings/announcements/logs and database recovery; private-chat-only interaction and live authorization checks; stale selectors retain definition identity |
 | Runtime modes | SysAdmin-confirmed Normal/Testing/Showcase switches, sandbox role edits isolated from deployment authority, separate persistent local sandboxes, independent pristine reset/backups, session/timer invalidation, EN/UK mode/Help and active-DB export/recovery |
 | Showcase | Six fictional wizarding factions; pristine versioned seed with working Decisions/branches/approvals/targets, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exemptions, trade access and war/WT examples; ordinary registration/assignment |
 | Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps with finite-ratio validation and atomic policy/balance edits; separate untradable cap-exempt military pools; private My Country effective limits, bound origins and current regular headroom; current one-building prices, availability reasons and eligible Buy buttons |
@@ -379,4 +379,25 @@ Existing pending and accepted requests retain their own role/definition snapshot
 including legacy friendly fallbacks. No gameplay, recipients, usage rules, database
 mode behavior or historical records change. See [metadata](DATABASE.md#definitions-identities-and-history)
 and [validation](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b).
-Stop after G17b for independent review; G18 requires separate authorization.
+G17b ended at its independent review gate; G18 is separately authorized below.
+
+
+## Operator menus and country management (G18)
+
+SysAdmin navigation groups access/roles, communication/language, database/
+configuration and modes/diagnostics. Awaiting Decisions stays first; every previous
+direct action route remains available. The Admin Countries group includes a
+selected-country hub with country information, the current controller roster and
+shortcuts into existing country/ownership management forms. Country-table pages
+retain their existing routes and behavior.
+
+Add and Replace show Before → After plus gained, retained and removed countries,
+then require explicit confirmation. Help explains the existing ownership rules;
+Back keeps the selection and Cancel discards it. Country/player identity, current
+authority, database/mode/generation and saved ownership records are revalidated.
+The ownership service atomically rejects a stale preview or hub removal; async
+name lookup cannot retarget or revive an old confirmation. Ownership mechanics,
+registration semantics, persistence format and gameplay remain unchanged.
+
+See [G18 validation](TESTING.md#operator-menus-and-country-management-g18).
+Stop after G18 for independent review; G18b requires separate authorization.

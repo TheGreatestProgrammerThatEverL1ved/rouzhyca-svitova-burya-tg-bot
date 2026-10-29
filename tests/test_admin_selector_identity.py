@@ -248,6 +248,9 @@ async def test_assignment_country_rerender_and_back_remain_functional(tmp_path):
     await _route(context, query, player)
     add = next(button.callback_data for button in _buttons(query) if ":action:add:" in button.callback_data)
     await _route(context, query, add)
+    assert db.get_player_countries(1) == []
+    confirm = next(button.callback_data for button in _buttons(query) if ":action:confirm:" in button.callback_data)
+    await _route(context, query, confirm)
     assert db.get_player_countries(1) == ["K"]
 
 

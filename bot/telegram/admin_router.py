@@ -50,6 +50,10 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
     state["translator"] = translate
     parts = action.split(":")
     command = parts[0]
+    if command == "country_hub":
+        from .country_hub import handle
+        await handle(query, parts[1:], context, config, db)
+        return
     if command == "target_roles":
         from .target_role_editor import handle
         await handle(query, parts[1:], context, db)

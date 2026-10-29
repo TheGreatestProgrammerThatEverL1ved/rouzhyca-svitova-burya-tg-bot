@@ -62,7 +62,18 @@
     "add_button": "➕ Add country",
     "replace_button": "🔁 Replace all countries",
     "current_countries": "Now controls: {countries}",
-    "selection_expired": "Selection expired. Start again."
+    "selection_expired": "Selection expired. Start again.",
+    "preview_before": "Before: {countries}",
+    "preview_after": "After: {countries}",
+    "preview_gained": "Gained: {countries}",
+    "preview_retained": "Retained: {countries}",
+    "preview_removed": "Removed: {countries}",
+    "confirm_button": "✅ Confirm assignment",
+    "cancel_button": "✖️ Cancel",
+    "help_button": "❓ Help",
+    "cancelled": "Assignment cancelled. No changes saved.",
+    "save_failed": "Could not save. No assignment changed. Reopen the preview and try again.",
+    "preview_help": "Add keeps all current countries and adds the selected country. Replace removes every other country from this player. Other controllers keep their countries. Review the before and after lists, then confirm. Back keeps the selection; Cancel discards it."
   },
   "admin_check_country": {
     "country_missing": "Country not found",
@@ -290,7 +301,8 @@
     "group_world": "🌍 World & campaign",
     "group_communication": "📣 Communication & texts",
     "back_to_panel": "⬅️ Back to Admin Panel",
-    "group_expired": "This category is unavailable. Open Admin Panel again."
+    "group_expired": "This category is unavailable. Open Admin Panel again.",
+    "country_hub": "🌍 Country management"
   },
   "admin_primitives": {
     "trade_access": "trade access",
@@ -1259,7 +1271,11 @@
     "self_test_timeout": "⏱️ The self-test did not finish within {timeout_seconds} seconds. Its isolated worker may still be finishing; another self-test cannot start until it stops.",
     "self_test_move_timings": "mean {mean_ms} ms; max {max_ms} ms",
     "self_test_modern": "Modern campaign: {countries} countries / {players} players; {checkpoints} checkpoints. Operations: {triggers} Trigger occurrences, {resolutions} Resolutions, {trades} trades.",
-    "awaiting_decisions": "⏳ Awaiting Decisions"
+    "awaiting_decisions": "⏳ Awaiting Decisions",
+    "group_access": "🔐 Access and roles",
+    "group_communication": "📢 Communication and language",
+    "group_database": "🗄️ Database and configuration",
+    "group_diagnostics": "🧪 Modes and diagnostics"
   },
   "sysadmin_roles": {
     "admin_label": "Admin role",
@@ -2249,5 +2265,13 @@
     "unselected": "required target not selected yet",
     "empty": "No bound effects in this draft.",
     "invalid_preview": "Repair target slots or effects before previewing their bindings."
+  },
+  "country_hub": {
+    "select": "Choose a country to manage:",
+    "heading": "<b>Country management: {country}</b>",
+    "controllers": "<b>Current controllers</b>",
+    "no_controllers": "No controllers assigned.",
+    "help": "❓ Help",
+    "help_text": "These actions open the existing management forms for this country. Remove player lets you choose a current controller, then remove one or all of their countries. Back returns to the country list. Add/Replace ownership changes require a reviewed confirmation."
   }
 }

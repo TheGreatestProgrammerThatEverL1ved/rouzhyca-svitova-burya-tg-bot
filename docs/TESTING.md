@@ -2257,5 +2257,74 @@ callback routes remain accepted; selector text pagination adds an optional page
 suffix to the read-only selector route, retaining its live revision checks.
 
 No live DB access, historical backfill, issue #223 edit, production activation,
-deployment or merge. Live Telegram appearance is not verified. Stop after G17b
-for independent review; do not begin G18.
+deployment or merge. Live Telegram appearance is not verified. G17b ended at its
+independent review gate; G18 is separately authorized below.
+
+
+## Operator menus and country management (G18)
+
+`tests/test_operator_country_hub.py` exercises purpose-based SysAdmin navigation
+and the Admin country hub through composed callbacks. All prior direct routes
+remain inventoried; existing role, operator-operation and country-table suites
+retain their functional assertions. Updated layout/mode tests enter the new
+purpose groups before asserting the same action/status labels.
+
+EN/UK tests cover zero/one/many countries/controllers, direct selected-country
+forms, roster removal, Add versus Replace for empty/single/multiple ownership,
+already-controlled targets, before/after/gained/retained/removed content,
+draft-preserving Help/Back, explicit Cancel and duplicate confirmations. Stale
+country/player/controller state, authority loss, DB object/mode changes and all
+six runtime transitions invalidate old selectors, confirmations and manual input.
+Async name-lookup races and threaded service commits verify live revalidation;
+expected records and permission are compared inside the mutation transaction.
+Atomic save failure preserves memory/file bytes and provides a reviewed retry;
+reload confirms persisted canonical ownership and reverse rosters. Unicode/HTML
+rosters and assignment previews paginate within Telegram limits. All three
+independent local runtime stores are compared for mode isolation, using temporary paths,
+`remote_mirror=None` and fake transports. No live service or runtime data is used.
+
+Commands executed:
+
+```bash
+.venv/bin/python -m pytest -q -n 4 tests/test_operator_country_hub.py tests/test_alpha_navigation.py tests/test_admin_multi_country_assignment.py tests/test_admin_manual_unassignment.py tests/test_admin_selector_identity.py tests/test_ownership.py tests/test_admin_tokens.py tests/test_main_roles_rules.py tests/test_sandbox_role_isolation.py tests/test_sysadmin_operations.py tests/test_sysadmin_self_test.py tests/test_admin_authorization_boundaries.py tests/test_admin_countries_table_pagination.py tests/test_country_pagination.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_keyboards.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_database_upload.py tests/test_artifact_schema.py
+.venv/bin/python -m pytest -q -n 4 tests/test_showcase_localization.py
+.venv/bin/python -m pytest -q -n 4 -m core
+.venv/bin/python -m pytest -q -n 4
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python -m compileall -q bot scripts tests
+git diff --check
+```
+
+Executed acceptance (2026-10-29):
+
+| Gate | Result |
+| --- | --- |
+| Focused navigation/ownership/selector/role/localization/mode/upload regressions (21 modules) | **474 passed**, 20.92 s |
+| Showcase localization follow-up | **81 passed**, 5.59 s |
+| Core (four workers, final production code) | **3,593 passed**, 97.94 s |
+| Full hermetic suite (four workers) | **5,932 passed / 1 known callback-inventory failure**, 194.91 s |
+| New G18 cases (included above) | **113 Core cases** |
+| Test-mode classification | **PASS**: 3,593 Core + 2,340 Edge = 5,933; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 599 internal links/anchors, 212 source references |
+| Compilation and whitespace | **PASS** |
+
+Existing layout/assignment tests retain their functional assertions, navigating
+through the purpose group or the explicit new Confirm step where required.
+
+Before G18 edits, starting HEAD independently reproduced the historical
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`
+failure: **422 actual / 385 expected**, fingerprint
+`e8b82d765307e4bd2388048e651aa673906f89dfcf4de2190fe9d26f9136335b`.
+G18 has **424 actual / 385 expected**, fingerprint
+`b9f7b3c14dbadbc67bedd2f5b1535262c5b5c4100632eea5f1c2cabe4cebf217`.
+Two net added expressions serve tokenized hub/preview and grouped navigation;
+existing direct routes remain accepted. The inventory test function, including
+its historical assertion and fingerprint fixture, is AST-identical to starting
+HEAD. Finite command and localization inventories include the new routes/keys;
+no valid behavioral assertion is weakened. Domain ownership functions, database/compatibility,
+persistence and runtime-manager files are unchanged.
+
+Live Telegram appearance remains unverified. Stop after G18 for independent
+review; do not begin G18b. No issue #223 edit, main change, merge, deployment,
+activation or production cutover is performed.

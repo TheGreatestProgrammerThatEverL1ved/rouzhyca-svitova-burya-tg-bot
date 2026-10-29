@@ -145,7 +145,7 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
         "add_admin", "add_player", "announcement", "change_password",
         "campaign_effects", "campaign_modifiers", "check_country",
         "conditions", "conditions_page", "control_decisions", "countries_table", "help_topic", "field_help",
-        "country_description", "create_country", "deals", "disabled_resources",
+        "country_description", "country_hub", "create_country", "deals", "disabled_resources",
         "edit_texts", "extra_resources", "give_all", "give_resources", "globals", "group",
         "i18n", "modifiers", "national_goal", "next_move", "noop", "panel", "effects", "option_fields", "target_roles",
         "remove_country", "remove_player", "resource_adjust", "resource_caps",
@@ -159,5 +159,5 @@ def test_complete_admin_and_sysadmin_command_inventory_remains_routed():
     assert sysadmin_commands == {
         "", "announcement", "app_logs", "assign_roles", "change_password",
         "database", "database_delete", "database_upload", "env", "i18n",
-        "logs", "panel", "password_required", "self_test", "test_mode", "showcase_mode",
+        "logs", "panel", "group", "password_required", "self_test", "test_mode", "showcase_mode",
     }

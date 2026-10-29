@@ -326,6 +326,7 @@ ADMIN_GROUPS = {
     "countries": (
         ("create_country", "create_country"), ("remove_country", "remove_country"),
         ("add_player", "add_player"), ("remove_player", "remove_player"),
+        ("country_hub", "country_hub"),
         ("countries_table", "countries_table"), ("check_country", "check_country"),
         ("national_goal", "national_goal"), ("country_description", "country_description"),
     ),
@@ -511,7 +512,45 @@ def wars_admin_keyboard(translate: Optional[Translator] = None) -> InlineKeyboar
     )
 
 
+SYSADMIN_GROUPS = {
+    "access": ("change_password", "password_required:toggle", "assign_roles"),
+    "communication": ("announcement", "i18n"),
+    "database": ("database", "database_upload", "database_delete", "env"),
+    "diagnostics": ("test_mode", "showcase_mode", "self_test", "logs", "app_logs"),
+}
+SYSADMIN_GROUP_LABELS = {
+    "access": "🔐 Access and roles", "communication": "📢 Communication and language",
+    "database": "🗄️ Database and configuration", "diagnostics": "🧪 Modes and diagnostics",
+}
+
+
 def sysadmin_panel_keyboard(
+    translate: Optional[Translator] = None, *, registration_password_required: bool = True,
+    test_mode: bool = False, showcase_mode: bool = False,
+) -> InlineKeyboardMarkup:
+    actions = _sysadmin_action_keyboard(translate,
+        registration_password_required=registration_password_required,
+        test_mode=test_mode, showcase_mode=showcase_mode).inline_keyboard
+    rows = [list(actions[0])]
+    rows.extend([InlineKeyboardButton(
+        _resolve_text(translate, "sysadmin_panel", "group_" + group, label),
+        callback_data=f"sysadmin:group:{group}",
+    )] for group, label in SYSADMIN_GROUP_LABELS.items())
+    rows.append(list(actions[-1]))
+    return InlineKeyboardMarkup(rows)
+
+
+def sysadmin_group_keyboard(group, translate=None, **options) -> InlineKeyboardMarkup:
+    actions = {button.callback_data: button
+               for row in _sysadmin_action_keyboard(translate, **options).inline_keyboard
+               for button in row}
+    rows = [[actions["sysadmin:" + action]] for action in SYSADMIN_GROUPS[group]]
+    rows.append([InlineKeyboardButton(
+        _resolve_text(translate, "general", "back", "⬅️ Back"), callback_data="sysadmin:panel")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _sysadmin_action_keyboard(
     translate: Optional[Translator] = None,
     *,
     registration_password_required: bool = True,
