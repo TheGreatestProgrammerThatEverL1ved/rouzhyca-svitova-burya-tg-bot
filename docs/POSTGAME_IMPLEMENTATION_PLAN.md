@@ -27,8 +27,8 @@ G14 adjustment guidance/preview is separately authorized and implemented below.
 G15a and G15b are separately authorized and implemented below.
 G16a, G16b and G16c are separately authorized and implemented below.
 G17 and G17b are separately authorized and implemented below.
-G18 is separately authorized and implemented below.
-Stop after G18 for independent review; do not begin G18b.
+G18 and G18b are separately authorized and implemented below.
+Stop after G18b for independent review; do not begin G19.
 No startup activation, deployment or live cutover is enabled.
 
 G8 / PG-04 purchase explanations are implemented on **2026-10-22**, separately
@@ -928,14 +928,29 @@ stale selectors, authority/mode/ownership changes, concurrent confirmations,
 reload, persistence failure, Unicode pagination and all three independent modes.
 No gameplay/schema/migration or historical-data change, live DB/service access,
 issue #223 edit, main change, merge, deployment, activation or production cutover.
-**Stop after G18 for independent review; do not begin G18b.**
+**G18 ended at its independent review gate; G18b is separately authorized below.**
 
-**G18b:** Deal bundle/resource pickers and optional field editing; show scaled
-quantity/remaining usage and regular/exempt output. Acceptance: free transfer
-versus empty white peace remains distinct, per-move limits, reload/revision change,
-quantity cancel, recipient privacy and atomic capped rejection. Run fixed/exempt
-Deal/trade-creation/player-flow tests and Core. Risk: changing usage units or
-allowing exempt inputs to fund regular costs.
+**G18b — implemented on branch**, separately authorized from
+`464061618f1840ba8080e047425ed02ef1b7fb4a` on `post-2026-1910-refinement`.
+Admin Deal fields and bundles now edit independently through localized resource
+selectors or the existing advanced grammar, followed by a read-only current/
+proposed preview and explicit Save. Stable identities/revisions and the exact
+reviewed source are checked within the existing atomic persistence boundary.
+Current authority and database/mode/generation fence mutations and stale inputs.
+
+The existing player Trade picker now displays draft amounts and supports positive
+replacement or explicit removal from either side. Summaries retain both countries,
+type and offers; recipient balances are never read. Type switching and all sent
+Trade/signature/terminal/expiry/execution contracts remain. Existing Deal quantity
+prompts provide read-only scaled samples, separate regular/exempt totals and
+remaining complete-bundle allowance; text still submits the existing purchase.
+
+[Acceptance and executed gates](TESTING.md#guided-deal-and-trade-authoring-g18b)
+cover legacy/bundled/exempt definitions, unchanged fields, reload, atomic failure,
+revision/authority/stale tokens, privacy, drafts, caps, limits, EN/UK and all modes.
+No balancing, schema migration, historical-data modification, live service access,
+issue #223 or main edit, activation, deployment or merge. **Stop after G18b for
+independent review; do not begin G19.**
 
 ### G19 — Text previews and diagnostic naming (P2, code)
 

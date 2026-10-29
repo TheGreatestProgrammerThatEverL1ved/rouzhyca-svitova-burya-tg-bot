@@ -2328,3 +2328,89 @@ persistence and runtime-manager files are unchanged.
 Live Telegram appearance remains unverified. Stop after G18 for independent
 review; do not begin G18b. No issue #223 edit, main change, merge, deployment,
 activation or production cutover is performed.
+
+## Guided Deal and Trade authoring (G18b)
+
+`tests/test_guided_deal_trade.py` exercises real composed callbacks and text routes
+with temporary local JSON, `remote_mirror=None` and fake Telegram transports.
+EN/UK × Normal/Testing/Showcase cases cover legacy and bundled/exempt Deal edits,
+individual fields versus unchanged fields, regular/exempt separation, unlimited
+limits, read-only current/proposed previews, Save/reload, stale revisions/source
+content/authority/country/database/generation/message/actor, duplicate saves,
+atomic failure with retained retry and competing service commits. Help and Back
+retain draft fields; Cancel discards only unsaved work. Long Unicode previews,
+menus and summary pages enforce Telegram limits and bounded callback answers.
+
+The existing Trade resource picker is exercised through add/edit/remove on both
+sides, current-amount labels, type switching, send, explicit white peace and stale
+sent-draft callbacks. Existing creation/access/multi-country suites retain their
+functional assertions, including invalid/missing offers, private recipient stocks,
+regular-only own military balances, blocked-state explanations, signatures and
+restart/terminal semantics. Amount input rechecks ownership, registration, access,
+resource availability and draft content. All six mode transitions and switch-back
+invalidate old authoring callbacks. Quantity samples prove scaled regular/exempt
+bundles, remaining allowance, unchanged state/file bytes, stale prompt/revision
+rejection and atomic regular-cost/cap failures. Existing quantity Cancel and
+accounting tests retain their assertions.
+
+Commands executed (all local and hermetic):
+
+```bash
+.venv/bin/python -m pytest -q -n 4 tests/test_guided_deal_trade.py tests/test_fixed_deals.py tests/test_cap_exempt_deals.py tests/test_deal_quantity_cancel.py tests/test_trade_creation.py tests/test_trade_multi_country.py tests/test_trade_access.py tests/test_trade_startup.py tests/test_showcase_trades.py tests/test_trade_notifications.py tests/test_trade_logging.py tests/test_completed_trades.py tests/test_country_resource_caps.py tests/test_resource_cap_safety.py tests/test_ownership.py tests/test_admin_authorization_boundaries.py tests/test_admin_tokens.py tests/test_admin_selector_identity.py tests/test_i18n.py tests/test_i18n_contract.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_capability_e2e.py tests/test_player_adapters.py
+.venv/bin/python -m pytest -q -n 4 tests/test_guided_deal_trade.py tests/test_deal_quantity_cancel.py tests/test_fixed_deals.py tests/test_cap_exempt_deals.py tests/test_i18n_contract.py
+.venv/bin/python -m pytest -q -n 4 -m core
+.venv/bin/python -m pytest -q -n 4
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python -m compileall -q bot scripts tests
+git diff --check
+git diff --cached --check
+```
+
+Executed acceptance (2026-10-29):
+
+| Gate | Result |
+| --- | --- |
+| Focused Deal/Trade/quantity/cap/ownership/localization/mode and end-to-end regressions (24 modules) | **937 passed**, 44.89 s |
+| Final quantity/override/editor/localization follow-up (5 modules; overlaps focused run) | **223 passed**, 24.59 s |
+| Core (four workers, final code) | **3,664 passed**, 111.75 s |
+| Full hermetic suite (four workers, final code) | **6,003 passed / 1 known callback-inventory failure**, 178.69 s |
+| New G18b cases (included above) | **71 Core cases** |
+| Test-mode classification | **PASS**: 3,664 Core + 2,340 Edge = 6,004; no overlap/stale entries |
+| Documentation | **PASS**: 37 Markdown files, 607 internal links/anchors, 224 source references |
+| Compilation and working/staged whitespace | **PASS** |
+
+The starting HEAD independently reproduced the historical callback inventory
+failure at **424 actual / 385 expected**. G18b has **435 actual / 385 expected**,
+fingerprint `8fb40e556cd51c7ab05565148aef35d746b30cadcb9d03ca18227e014a1a4a3c`.
+The architecture test (including its assertion and fingerprint fixture) is
+AST-identical to the starting HEAD. The eleven added expressions serve guided
+Deal actions, quantity samples/pages, Trade draft controls and bounded navigation.
+The mismatch is reported separately from behavioral validation.
+
+Deal/Trade domain rules, purchase and Trade application services, database/schema,
+persistence and runtime-manager files are byte-identical to the starting HEAD.
+The advanced bundle parser is AST-identical. Existing behavioral assertions remain;
+updated UI tests use reviewed Save and the actual tokenized Send/type controls.
+The existing quantity prompt key and placeholder contract remain in use alongside
+new guidance, including stored EN/UK overrides. Long Trade overviews paginate;
+the existing conservative rejection of an oversized amount prompt remains, now
+counting UTF-16 units. Live Telegram rendering is not verified.
+
+Changed production files: `bot/application/deals.py`, `bot/keyboards.py`,
+`bot/locales/en.json`, `bot/locales/uk.json`, `bot/telegram/admin_deals.py`,
+`bot/telegram/country.py`, `bot/telegram/deal_editor.py`,
+`bot/telegram/deal_presentation.py`, `bot/telegram/text_router.py`,
+`bot/telegram/trades.py`.
+
+Changed tests: `tests/test_cap_exempt_deals.py`, `tests/test_capability_e2e.py`,
+`tests/test_fixed_deals.py`, `tests/test_guided_deal_trade.py`,
+`tests/test_i18n_contract.py`, `tests/test_player_adapters.py`,
+`tests/test_trade_creation.py`, `tests/test_trade_multi_country.py`.
+
+Changed documentation: `docs/FEATURES.md`, `docs/POSTGAME_IMPLEMENTATION_PLAN.md`,
+`docs/README.md`, `docs/TESTING.md`, `docs/UX_BACKLOG.md`.
+
+No live database/Telegram/R2/Heroku access, historical changes, issue #223 edit,
+main change, merge, deployment or activation. Live Telegram appearance remains
+unverified. Stop after G18b for independent review; do not begin G19.

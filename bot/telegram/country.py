@@ -585,6 +585,9 @@ async def handle_country_actions(
 ) -> None:
     if not parts:
         return
+    if parts[0] == "deal_preview":
+        await _preview_deal_quantity(query, parts[1:], context, db)
+        return
     if parts[0] == "deal_cancel":
         await _cancel_deal_purchase(query, parts[1:], context, db)
         return
@@ -965,21 +968,7 @@ async def _handle_country_deal_purchase(
             )
             await show_country_view(query, context, config, db, country_name=country_name)
             return
-        input_display = format_deal_bundle(deal["inputs"], _resource_emojis(context), translator=translate)
-        output_display = format_deal_bundle(
-            deal["outputs"], _resource_emojis(context), translator=translate,
-            cap_exempt=deal.get("cap_exempt_outputs"),
-        )
-        prompt = translate(
-            "country_deals",
-            "bundle_quantity_prompt",
-            default="Enter quantity for {label}: {inputs} → {outputs} per unit. Max per move: {max_per_move}.",
-            label=escape(campaign_text(deal["label"], translate)),
-            inputs=escape(input_display),
-            outputs=escape(output_display),
-            max_per_move=max_per_move,
-            remaining=remaining,
-        )
+        prompt = _deal_quantity_text(context, snapshot, country_name, deal, translate, quantity=1)
         cancel_token = token_urlsafe(9)
         purchase_state = {
             "country": country_name,
@@ -998,11 +987,8 @@ async def _handle_country_deal_purchase(
         )
         if query.message:
             sent = await query.message.reply_text(
-                prompt, parse_mode=ParseMode.HTML,
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
-                    translate("country_deals", "cancel_button"),
-                    callback_data=f"country:deal_cancel:{cancel_token}",
-                )]]),
+                prompt[0], parse_mode=ParseMode.HTML,
+                reply_markup=_deal_quantity_keyboard(translate, cancel_token, quantity=1, pages=len(prompt)),
             )
             purchase_state["prompt_message_id"] = sent.message_id
         await query.answer()
@@ -1206,20 +1192,84 @@ def _deal_database_session(context, db):
     return (id(db), getattr(manager, "generation", None))
 
 
-async def _cancel_deal_purchase(query, args, context, db):
+def _deal_prompt_current(query, token, context, db):
     pending = context.user_data.get("deal_purchase", {})
     awaiting = context.user_data.get("awaiting_input", {})
-    # This callback belongs to the separate quantity prompt, not its country screen.
-    if (len(args) != 1 or not pending or args[0] != pending.get("cancel_token")
-            or awaiting.get("flow") != "country_deal_purchase"
-            or pending.get("user_id") != query.from_user.id
-            or pending.get("database_session") != _deal_database_session(context, db)
-            or pending.get("chat_id") != country_context._chat_id(query)
-            or not isinstance(pending.get("prompt_message_id"), int)
-            or pending["prompt_message_id"] != country_context._message_id(query)
-            or not country_context.resolve_text(
-                context, query.from_user.id, db,
-                pending.get("flow_token"), pending.get("country"))):
+    return bool(pending and token == pending.get("cancel_token")
+                and awaiting.get("flow") == "country_deal_purchase"
+                and pending.get("user_id") == query.from_user.id
+                and pending.get("database_session") == _deal_database_session(context, db)
+                and pending.get("chat_id") == country_context._chat_id(query)
+                and isinstance(pending.get("prompt_message_id"), int)
+                and pending["prompt_message_id"] == country_context._message_id(query)
+                and country_context.resolve_text(context, query.from_user.id, db,
+                                                 pending.get("flow_token"), pending.get("country")))
+
+
+def _deal_quantity_keyboard(translate, token, *, quantity, pages=1, page=0):
+    rows = [
+        [InlineKeyboardButton(translate("country_deals", "cancel_button"),
+                              callback_data=f"country:deal_cancel:{token}")],
+        [InlineKeyboardButton(translate("country_deals", "quantity_sample", quantity=q),
+                              callback_data=f"country:deal_preview:{token}:{q}")
+         for q in sorted({1, max(1, quantity - 1), quantity + 1, quantity + 5})],
+    ]
+    if pages > 1:
+        rows.append([InlineKeyboardButton(str(p + 1), callback_data=f"country:deal_preview:{token}:{quantity}:{p}")
+                     for p in range(max(0, page - 1), min(pages, page + 2))])
+    return InlineKeyboardMarkup(rows)
+
+
+def _deal_quantity_text(context, snapshot, country, deal, translate, *, quantity):
+    from .deal_presentation import definition_text
+    used = _deal_purchase_count(snapshot, country, deal["id"])
+    limit = deal.get("max_per_move", 0)
+    allowance = (str(max(0, limit - used)) if limit else translate("deal_editor", "unlimited"))
+    emojis = _resource_emojis(context)
+    per_unit = translate(
+        "country_deals", "bundle_quantity_prompt",
+        label=escape(campaign_text(deal["label"], translate)),
+        inputs=escape(format_deal_bundle(deal["inputs"], emojis, translator=translate)),
+        outputs=escape(format_deal_bundle(deal["outputs"], emojis, translator=translate,
+                                        cap_exempt=deal.get("cap_exempt_outputs"))),
+        max_per_move=limit, remaining=max(0, limit - used),
+    )
+    text = (translate("country_deals", "quantity_guidance", quantity=quantity, remaining=allowance)
+            + "\n\n" + per_unit
+            + "\n\n" + definition_text(deal, translate, emojis, quantity=quantity))
+    # A Deal may contain many custom resources. Use the existing bounded HTML paginator.
+    from ..presentation import paginate_html
+    return paginate_html(text, limit=3000)
+
+
+async def _preview_deal_quantity(query, args, context, db):
+    if len(args) not in {2, 3} or (len(args) == 3 and not args[2].isdecimal()) or not args[1].isascii() or not args[1].isdecimal() or not _deal_prompt_current(query, args[0], context, db):
+        await _stale_country(query, context)
+        return
+    quantity = int(args[1])
+    if quantity <= 0:
+        await _stale_country(query, context)
+        return
+    pending = context.user_data["deal_purchase"]
+    snapshot = db.snapshot()
+    record = snapshot["countries"][pending["country"]]
+    deal = next((_normalise_deal_entry(entry) for entry in record.get("deals", [])
+                 if isinstance(entry, dict) and entry.get("id") == pending["deal_id"]), None)
+    if not deal or deal["revision"] != pending["revision"]:
+        await _stale_country(query, context)
+        return
+    pages = _deal_quantity_text(context, snapshot, pending["country"], deal,
+                                _get_translator(context, query.from_user.id), quantity=quantity)
+    page = max(0, min(int(args[2]) if len(args) == 3 else 0, len(pages) - 1))
+    await query.edit_message_text(pages[page], parse_mode=ParseMode.HTML,
+                                 reply_markup=_deal_quantity_keyboard(_get_translator(context, query.from_user.id),
+                                                                      args[0], quantity=quantity, pages=len(pages), page=page))
+    await query.answer()
+
+
+async def _cancel_deal_purchase(query, args, context, db):
+    pending = context.user_data.get("deal_purchase", {})
+    if len(args) != 1 or not _deal_prompt_current(query, args[0], context, db):
         await _stale_country(query, context)
         return
     context.user_data.pop("awaiting_input", None)

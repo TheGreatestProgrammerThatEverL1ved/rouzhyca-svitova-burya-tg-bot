@@ -24,12 +24,14 @@ bound-effect previews are implemented in G17b; see [validation](TESTING.md#frien
 Operator menu purpose groups, the selected-country hub/controller roster and
 reviewed Add/Replace ownership previews are implemented in G18; see
 [validation](TESTING.md#operator-menus-and-country-management-g18).
+Guided Deal field/bundle editing and reviewed Save, existing Trade-picker amount
+replacement/removal and scaled quantity/remaining-limit summaries are implemented
+in G18b; see [validation](TESTING.md#guided-deal-and-trade-authoring-g18b).
 Effective cap origins are implemented in G7, and modifier contributor products/safe
 inactive reasons in G15b; see [validation](TESTING.md#effective-modifier-breakdown-g15b).
 
 | Priority | Remaining problem / code | Intended improvement |
 | --- | --- | --- |
-| P2 | Deal/trade editing takes several text steps | Resource/bundle pickers, optional offer-field editing, quantity/remaining-limit and regular/exempt summaries |
 | P2 | Localization keys/placeholders and diagnostic labels need polish | Friendly placeholder-aware text previews and consistent Test Performance naming/details |
 
 For each scoped change test EN/UK routing, Back/Cancel, authorization, stale

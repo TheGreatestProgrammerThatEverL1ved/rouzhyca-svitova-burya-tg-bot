@@ -480,6 +480,11 @@ DYNAMIC_KEYS_BY_SLOT = {
         "sends_label",
     },
 }
+DYNAMIC_KEYS_BY_SLOT.update({
+    ("bot/telegram/deal_presentation.py", "definition_text", "deal_editor"): {"inputs", "outputs", "cap_exempt_outputs"},
+    ("bot/telegram/deal_editor.py", "render", "deal_editor"): {
+        "label", "inputs", "outputs", "cap_exempt_outputs", "max_per_move", "advanced", "amount_help"},
+})
 OPEN_ENDED_DYNAMIC_SLOTS = {
     ("bot/player_presentation.py", "global_label", "global_variables"),
     ("bot/player_presentation.py", "country_label", "countries"),

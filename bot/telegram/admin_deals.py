@@ -152,11 +152,21 @@ async def _render_deals_menu(
     *,
     country: str,
     translate: Translator,
+    page: int = 0,
 ) -> None:
     emoji_map = _resource_emojis(context)
     snapshot = db.snapshot()
     header, has_deals = _deal_menu_text(country, snapshot, emoji_map, translate)
     keyboard = _deals_menu_keyboard(translate, has_deals=has_deals)
+    from ..presentation import paginate_html
+    pages = paginate_html(header, limit=1800)
+    page = max(0, min(page, len(pages) - 1))
+    header = pages[page]
+    if len(pages) > 1:
+        rows = list(keyboard.inline_keyboard)
+        rows.append([InlineKeyboardButton(str(p + 1), callback_data=f"admin:deals:menu:{p}")
+                     for p in range(max(0, page - 1), min(len(pages), page + 2))])
+        keyboard = InlineKeyboardMarkup(rows)
     if query is not None:
         _store_message_context(_admin_state(context), query)
         await query.edit_message_text(
@@ -252,6 +262,10 @@ async def _admin_deals(query, params: List[str], context, config: BotConfig, db:
         return
 
     stage = params[0]
+    if stage == "guided":
+        from . import deal_editor
+        await deal_editor.handle(query, params[1:], context, config, db)
+        return
     if stage == "help":
         await render_admin_help(query, translate, "deals", back_callback="admin:deals:menu", context=context)
         return
@@ -348,7 +362,8 @@ async def _admin_deals(query, params: List[str], context, config: BotConfig, db:
             )
             return
         await _render_deals_menu(
-            query, context, db, country=country, translate=translate
+            query, context, db, country=country, translate=translate,
+            page=int(params[1]) if len(params) == 2 and params[1].isascii() and params[1].isdecimal() else 0
         )
         return
 
@@ -373,6 +388,8 @@ async def _admin_deals(query, params: List[str], context, config: BotConfig, db:
                     "deal_pending": {"id": deal_id},
                 }
             )
+            from . import deal_editor
+            deal_editor.begin(context, db, query.from_user.id)
             header = translate(
                 "admin_deals",
                 "label_prompt",
@@ -507,29 +524,12 @@ async def _admin_deals(query, params: List[str], context, config: BotConfig, db:
                     "deal_expected_revision": selected["revision"],
                 }
             )
-            header = translate(
-                "admin_deals",
-                "label_prompt_edit",
-                default="Update the label (current: {current}).",
-                current=escape(campaign_text(selected["label"], translate)),
-            )
-            state.update(
-                {
-                    "stage": "input",
-                    "input_header": header,
-                    "input_back_callback": "admin:deals:menu",
-                    "input_cancel_callback": "admin:panel:back",
-                }
-            )
-            _set_awaiting_input(
-                context,
-                {
-                    "flow": "admin",
-                    "handler": "deal_label",
-                    "input_type": "string",
-                },
-            )
-            await _display_input_prompt(context, state, header, query=query)
+            from . import deal_editor
+            original = next(entry for entry in raw_deals
+                            if isinstance(entry, dict) and str(entry.get("id", "")).strip() == deal_id)
+            deal_editor.begin(context, db, query.from_user.id, expected=original)
+            _clear_awaiting_input(context)
+            await deal_editor.render(context, db, query=query)
             return
         return
 
@@ -578,30 +578,18 @@ async def _apply_deal_label(context, db: Database, text_value: str, user_message
         return
     pending = state.setdefault("deal_pending", {})
     pending["label"] = label
-    bundle = state.get("deal_action") == "add_bundle" or "inputs" in pending
-    header = (translate("admin_deals", "bundle_prompt",
-                        default="Enter a fixed exchange: money:75, steel:2 -> influence:1. "
-                                "For cap-exempt units: money:100, happiness:20 -> cap-exempt: divisions:20. "
-                                "Combine outputs: oil:1 ; cap-exempt: ships:5. Each amount must be positive.")
-              if bundle else translate("admin_deals", "resource_prompt",
-                                       default="Enter the resource name for this deal."))
-    state.update(
-        {
-            "stage": "input",
-            "input_header": header,
-            "input_back_callback": "admin:deals:menu",
-            "input_cancel_callback": "admin:panel:back",
-        }
-    )
-    _set_awaiting_input(
-        context,
-        {
-            "flow": "admin",
-            "handler": "deal_bundle" if bundle else "deal_resource",
-            "input_type": "string",
-        },
-    )
-    await _display_input_prompt(context, state, header)
+    from . import deal_editor
+    editor = state.get("deal_editor")
+    actor_id = user_message.from_user.id if user_message is not None else None
+    if not deal_editor.current(context, db, actor_id):
+        _clear_awaiting_input(context)
+        if user_message:
+            await user_message.reply_text(translate("admin_deals", "edit_stale"))
+        return
+    editor["draft"]["label"] = label
+    editor["view"] = "fields"
+    _clear_awaiting_input(context)
+    await deal_editor.render(context, db, user_message=user_message)
 
 
 def _parse_bundle_text(text: str) -> tuple[dict[str, int], dict[str, int], dict[str, int]]:
@@ -828,58 +816,13 @@ async def _apply_deal_max(context, db: Database, value: int, user_message=None) 
             await user_message.reply_text(translate("admin_deals", "bundle_invalid",
                                                     default="Invalid Deal definition. Reopen the editor."))
         return
-    action = state.get("deal_action", "add")
-    outcome = "saved"
-
-    def mutator(data: Dict[str, Dict]) -> None:
-        nonlocal outcome
-        country_data = data.get("countries", {}).get(country)
-        if not country_data:
-            outcome = "missing"
-            return
-        deals_list = country_data.get("deals", [])
-        if not isinstance(deals_list, list):
-            deals_list = []
-        updated = False
-        if action == "edit":
-            for index, entry in enumerate(deals_list):
-                if isinstance(entry, dict) and str(entry.get("id", "")).strip() == deal_id:
-                    try:
-                        live = normalize_deal(entry)
-                    except ValueError:
-                        outcome = "stale"
-                        return
-                    if live["revision"] != state.get("deal_expected_revision"):
-                        outcome = "stale"
-                        return
-                    deal_data["revision"] = live["revision"] + 1
-                    deals_list[index] = dict(deal_data)
-                    updated = True
-                    break
-            if not updated:
-                outcome = "stale"
-                return
-        if not updated:
-            deals_list.append(dict(deal_data))
-        country_data["deals"] = deals_list
-
-    db.update(mutator)
-    if outcome != "saved":
-        if user_message is not None:
-            await user_message.reply_text(translate("admin_deals", "edit_stale",
-                                                    default="Deal changed or disappeared. Reopen the editor."))
+    from . import deal_editor
+    editor = state.get("deal_editor")
+    actor_id = user_message.from_user.id if user_message is not None else None
+    if not editor or not deal_editor.current(context, db, actor_id):
+        if user_message:
+            await user_message.reply_text(translate("admin_deals", "edit_stale"))
         return
-    state.update({"deal_pending": {}, "deal_id": None})
-    if user_message is not None:
-        await user_message.reply_text(
-            translate(
-                "admin_deals",
-                "saved",
-                default="Deal saved for <b>{country}</b>.",
-                country=escape(campaign_text(country, translate)),
-            ),
-            parse_mode=ParseMode.HTML,
-        )
-    await _render_deals_menu(
-        None, context, db, country=country, translate=translate
-    )
+    editor.update(draft=deal_data, view="preview")
+    _clear_awaiting_input(context)
+    await deal_editor.render(context, db, user_message=user_message)

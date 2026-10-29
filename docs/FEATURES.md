@@ -12,8 +12,8 @@ has 18 countries/factions, 202 Decisions, 38 Spirits, 17 Triggers and 10 Deals.
 | Runtime modes | SysAdmin-confirmed Normal/Testing/Showcase switches, sandbox role edits isolated from deployment authority, separate persistent local sandboxes, independent pristine reset/backups, session/timer invalidation, EN/UK mode/Help and active-DB export/recovery |
 | Showcase | Six fictional wizarding factions; pristine versioned seed with working Decisions/branches/approvals/targets, Spirits, Triggers/counters, schedules/modifiers, Deals/caps/exemptions, trade access and war/WT examples; ordinary registration/assignment |
 | Economy | View/adjust resources and extras, disable resources, purchase buildings, confirm move N → N+1 with informational pending-work counts and expected-move safety; base/effective multipliers; fixed country and global fixed/ratio caps with finite-ratio validation and atomic policy/balance edits; separate untradable cap-exempt military pools; private My Country effective limits, bound origins and current regular headroom; current one-building prices, availability reasons and eligible Buy buttons |
-| Trades and access | Standard/silent/peace offers, including zero-resource peace; current ownership and all required controller signatures, retraction, unsent draft cancellation, terminal Peace rejection/withdrawal, expiry and committed history; pending expiry restored at restart from original deadlines; Admin `can_trade` blocks both sending and signing; explanatory blocked-state UI |
-| Deals | Fixed positive input/output bundles, quantity scaling and per-move limits (0 unlimited); regular and cap-exempt military outputs; atomic affordability/cap checks; EN/UK quantity Cancel bound to the pending player/country, prompt and database session, with a return to the country menu |
+| Trades and access | Standard/silent/peace offers, including zero-resource peace; current ownership and all required controller signatures, retraction, unsent draft add/edit/remove through the existing resource picker and cancellation, terminal Peace rejection/withdrawal, expiry and committed history; pending expiry restored at restart from original deadlines; Admin `can_trade` blocks both sending and signing; explanatory blocked-state UI |
+| Deals | Fixed positive input/output bundles, quantity scaling and per-move limits (0 unlimited); regular and cap-exempt military outputs; guided independent Admin field edits and reviewed Save with advanced text fallback; atomic affordability/cap checks; read-only scaled quantity samples and remaining bundle allowance; EN/UK quantity Cancel bound to the pending player/country, prompt and database session, with a return to the country menu |
 | Control Decisions | Current-country selection/replacement, one normal slot per move, finite/unlimited lifetime uses, full descriptions/history; localized selection rejection reasons and private post-move failures for current registered controllers, preserving public summaries and foreign privacy; optional-field atomic Edit overview with explicit Save/discard; deletion confirmation bound to stable ID/revision and the exact reviewed definition |
 | Conditions and effects | Simple comparisons/foreign war/resource checks and structured AND/OR/NOT, history, Spirit, trade-count and war-duration predicates; ordinary/global/foreign deltas, exact assignments, exemptions, Spirit/flag effects |
 | Branches and approvals | Persistent next-move choices, Country Approval by one current controller, Admin Approval by one SysAdmin; zero-controller fallback; explicit decline bundles, atomic terminal effects with foreign source-prerequisite revalidation and reload-safe pending retries |
@@ -401,3 +401,38 @@ registration semantics, persistence format and gameplay remain unchanged.
 
 See [G18 validation](TESTING.md#operator-menus-and-country-management-g18).
 Stop after G18 for independent review; G18b requires separate authorization.
+
+
+## Guided Deal and Trade authoring (G18b)
+
+Admin Deal creation and editing use a session-only field workspace. Labels, input
+bundles, regular outputs, cap-exempt outputs and max-per-move can change separately.
+The paginated resource selector replaces one amount; 0 removes that draft entry.
+Advanced fixed-exchange text keeps its existing grammar. A valid complete definition
+must pass the existing normalizer before the localized current/proposed preview
+opens. Only **Save reviewed Deal** commits; Back and Help retain the workspace and
+Cancel discards it. Stable IDs, optimistic revisions and unrelated live metadata
+remain. The save service checks current Admin authority and the exact reviewed
+source within the existing atomic transaction; UI sessions also fence database,
+mode, generation, country, actor, message and short action tokens.
+
+Player Trade drafting extends the existing resource picker with current amounts,
+positive replacement input and an explicit Remove button on either side. Back
+returns to the unsent summary; Cancel discards the whole draft. Summaries retain
+origin, recipient, type and both offers, with bounded pages for long drafts.
+Recipient prompts explicitly state that private balances are unchecked. Only the
+sender's own regular balance is read. Amount submission rechecks ownership,
+registration, trade access, draft identity/content, resource availability and the
+database session. Type switching, explicit empty Peace, invalid empty Standard/
+Silent, signatures, Reject/Withdraw, expiry and execution remain unchanged.
+
+The existing Deal quantity prompt now labels regular inputs/outputs and exempt
+outputs separately, shows the current remaining allowance in complete bundle
+units, and offers read-only quantity samples. Sample buttons never buy anything;
+entering a positive quantity as text still submits the existing purchase. Quantity
+Cancel retains its separate prompt identity and commits nothing. Live affordability,
+regular-only costs, caps, reserved pools and revision checks still belong to the
+existing purchase service. [Acceptance evidence](TESTING.md#guided-deal-and-trade-authoring-g18b)
+uses temporary stores and fake transports. No schema migration, balancing, live
+access, activation, deployment or merge is included. Stop after G18b for independent
+review; G19 is not started.

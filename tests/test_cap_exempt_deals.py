@@ -333,8 +333,11 @@ def test_admin_authoring_saves_and_edits_output_pools(tmp_path, monkeypatch, tex
     monkeypatch.setattr(admin_deals, "_display_input_prompt", AsyncMock())
     monkeypatch.setattr(admin_deals, "_render_deals_menu", AsyncMock())
     message = SimpleNamespace(from_user=SimpleNamespace(id=10), reply_text=AsyncMock())
+    from test_fixed_deals import _prepare_editor, _editor_action
+    _prepare_editor(context, db, edit=True, actor_id=10)
     asyncio.run(admin_deals._apply_deal_bundle(context, db, text, message))
     asyncio.run(admin_deals._apply_deal_max(context, db, 0, message))
+    asyncio.run(_editor_action(context, db, ("save",)))
     saved = db.snapshot()["countries"]["Alpha"]["deals"][0]
     assert saved["outputs"] == outputs
     assert saved.get("cap_exempt_outputs", {}) == exempt

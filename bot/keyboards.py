@@ -205,13 +205,18 @@ def tradable_resource_keyboard(
     *,
     resources: Optional[Iterable[str]] = None,
     translate: Optional[Translator] = None,
+    offers: Optional[Dict[str, int]] = None,
+    page: int = 0,
 ) -> InlineKeyboardMarkup:
     emoji_map = dict(resource_emojis or {})
     resource_list = list(resources) if resources is not None else list(DEFAULT_TRADABLE_RESOURCES)
     rows: List[List[InlineKeyboardButton]] = []
     current_row: List[InlineKeyboardButton] = []
-    for resource in resource_list:
+    page = max(0, min(page, max(0, (len(resource_list) - 1) // 10)))
+    for resource in resource_list[page * 10:(page + 1) * 10]:
         text = format_resource_label(resource, emoji_map, translator=translate)
+        if offers and resource in offers:
+            text += f": {offers[resource]}"
         button = InlineKeyboardButton(text=text, callback_data=f"trade:resource:{side}:{resource}")
         if len(text) > 16:
             if current_row:
@@ -225,6 +230,11 @@ def tradable_resource_keyboard(
             current_row = []
     if current_row:
         rows.append(current_row)
+    if len(resource_list) > 10:
+        rows.append([
+            InlineKeyboardButton(text="‹", callback_data=f"trade:add:{side}:{max(0, page - 1)}"),
+            InlineKeyboardButton(text="›", callback_data=f"trade:add:{side}:{page + 1}"),
+        ])
     rows.append(
         [
             InlineKeyboardButton(

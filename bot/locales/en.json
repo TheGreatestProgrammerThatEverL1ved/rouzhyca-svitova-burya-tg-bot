@@ -946,7 +946,9 @@
     "quantity_prompt": "Enter amount to purchase for {label} ({resource}). Max per move: {max_per_move}.",
     "resource_disabled_alert": "That resource is currently disabled.",
     "cancel_button": "❌ Cancel",
-    "purchase_cancelled": "Deal purchase cancelled."
+    "purchase_cancelled": "Deal purchase cancelled.",
+    "quantity_guidance": "Read-only sample for quantity {quantity}. Remaining bundle units this move: {remaining}.\nUse the sample buttons to inspect totals. Enter the quantity as text to purchase; Cancel commits nothing.",
+    "quantity_sample": "Preview ×{quantity}"
   },
   "country_view": {
     "admin_button": "🏠 Admin",
@@ -1319,7 +1321,10 @@
     "type_peace": "🕊️ Peace deal",
     "type_silent": "🤫 Silent trade",
     "type_standard": "🤝 Standard trade",
-    "unable_to_start": "Unable to start trade. Try again from the trades menu."
+    "unable_to_start": "Unable to start trade. Try again from the trades menu.",
+    "edit_amount": "Current draft amount: {amount}. Enter a positive replacement or use Remove.",
+    "recipient_unverified": "Recipient balances are private and have not been checked.",
+    "remove_amount": "🗑 Remove this offer amount"
   },
   "trade_draft": {
     "blocked_notice": "❌ Trade access for {countries} is blocked. An Admin must restore it before this trade can be created, signed or completed.",
@@ -2273,5 +2278,28 @@
     "no_controllers": "No controllers assigned.",
     "help": "❓ Help",
     "help_text": "These actions open the existing management forms for this country. Remove player lets you choose a current controller, then remove one or all of their countries. Back returns to the country list. Add/Replace ownership changes require a reviewed confirmation."
+  },
+  "deal_editor": {
+    "heading": "<b>Deal draft — per-unit amounts</b>",
+    "label": "Label",
+    "inputs": "Inputs (regular resources only)",
+    "outputs": "Regular outputs",
+    "cap_exempt_outputs": "Outputs (cap-exempt)",
+    "max_per_move": "Max per move (0 = unlimited)",
+    "limit": "Max per move: {value}",
+    "unlimited": "unlimited (0)",
+    "new": "New definition",
+    "preview": "Review before saving",
+    "current": "Current definition",
+    "proposed": "Proposed definition — per-unit amounts",
+    "save": "Save reviewed Deal",
+    "advanced": "Advanced exchange text",
+    "amount_help": "Select a resource to set its amount. Positive integers replace the amount; 0 removes it. Inputs and at least one output are required. Exempt outputs support divisions and ships only.",
+    "help_button": "❓ Help",
+    "help": "Each quantity buys one complete bundle. Edit fields independently, then review and Save. 0 max per move means unlimited. Advanced input: money:75, steel:2 -> oil:1 ; cap-exempt: ships:5. Back keeps the draft; Cancel discards it without saving.",
+    "cancelled": "Deal draft cancelled; nothing saved.",
+    "save_failed": "Save failed; nothing committed. Review and retry.",
+    "invalid": "Use a nonempty label, a nonnegative integer, or a valid fixed exchange.",
+    "saved": "Deal saved."
   }
 }

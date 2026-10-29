@@ -8,6 +8,7 @@ import time
 from html import escape
 from secrets import token_urlsafe
 from collections import defaultdict
+from copy import deepcopy
 from datetime import datetime, timedelta
 from math import isfinite
 from typing import Any, Dict, List, Optional, Tuple
@@ -30,7 +31,7 @@ from ..keyboards import (
 )
 from ..logging_utils import get_game_logger, log_game_event, system_actor
 from ..models import Trade
-from ..presentation import format_trade_summary
+from ..presentation import format_trade_summary, paginate_html
 from ..utils import (
     format_resource_label,
     format_trade_offer,
@@ -93,6 +94,9 @@ def ensure_trade_draft(context, user_id: int, origin_country: Optional[str]) -> 
             "type": "silent",
         }
         context.user_data["trade_draft"] = draft
+        db = context.application.bot_data.get("db")
+        if db is not None:
+            context.user_data["trade_binding"] = _trade_session(context, db)
     draft.setdefault("type", "silent")
     return draft
 
@@ -104,6 +108,7 @@ def _selector(context, query, countries: List[str], kind: str, translate, *, sna
         "message": query.message.message_id, "chat": query.message.chat_id,
         "countries": tuple(countries),
         "draft_id": context.user_data.get("trade_draft", {}).get("id"),
+        "binding": _trade_session(context, context.application.bot_data["db"]),
     }
     rows = [[InlineKeyboardButton(
         text=f"{'✅' if trade_access(snapshot['countries'][name]) else '❌'} {campaign_text(name, translate)}",
@@ -131,6 +136,9 @@ def _resolve_selector(context, query, parts, kind: str) -> str | None:
         kind, parts[1], query.from_user.id, query.message.message_id, query.message.chat_id
     ):
         return None
+    db = context.application.bot_data["db"]
+    if selector.get("binding") != _trade_session(context, db):
+        return None
     draft = context.user_data.get("trade_draft")
     if kind == "target" and (not draft or selector.get("draft_id") != draft.get("id")):
         return None
@@ -143,6 +151,40 @@ def _resolve_selector(context, query, parts, kind: str) -> str | None:
         return None
 
 
+def _trade_session(context, db):
+    manager = database_manager(context)
+    return (id(db), getattr(manager, "generation", None), getattr(db, "database_mode", "normal"))
+
+
+def _draft_current(context, db, draft, actor_id, *, require_access=True):
+    snapshot = db.snapshot()
+    binding = context.user_data.get("trade_binding")
+    return bool(draft and draft.get("actor") == actor_id
+                and (binding is None or binding == _trade_session(context, db))
+                and is_registered_player(snapshot, actor_id)
+                and player_controls_country(snapshot, actor_id, draft.get("origin"))
+                and draft.get("target") in snapshot.get("countries", {})
+                and (not require_access or all(trade_access(snapshot["countries"][name])
+                        for name in (draft["origin"], draft["target"]))))
+
+
+def _draft_markup(context, draft, markup, *, page=0):
+    """Keep the existing picker/routes, issuing short view-bound action tokens."""
+    token = token_urlsafe(8)
+    ui = {"token": token, "draft": deepcopy(draft), "actions": {}, "page": page,
+          "message": deepcopy(context.user_data.get("trade_message"))}
+    rows = []
+    for row in markup.inline_keyboard:
+        buttons = []
+        for button in row:
+            index = str(len(ui["actions"]))
+            ui["actions"][index] = button.callback_data.split(":", 3)[1:]
+            buttons.append(InlineKeyboardButton(button.text[:100], callback_data=f"trade:draft:{token}:{index}"))
+        rows.append(buttons)
+    context.user_data["trade_ui"] = ui
+    return InlineKeyboardMarkup(rows)
+
+
 async def handle_trade_actions(query, parts: List[str], context, config: BotConfig, db: Database) -> None:
     action = parts[0]
     snapshot = db.snapshot()
@@ -152,8 +194,46 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
     draft = context.user_data.get("trade_draft")
     translate = _get_translator(context, user_id)
 
+    if action == "draft":
+        ui = context.user_data.get("trade_ui", {})
+        if (len(parts) != 3 or parts[1] != ui.get("token")
+                or parts[2] not in ui.get("actions", {}) or ui.get("draft") != draft
+                or ui.get("message") != {"chat_id": query.message.chat_id, "message_id": query.message.message_id}
+                or not draft or draft.get("actor") != user_id
+                or context.user_data.get("trade_binding") not in (None, _trade_session(context, db))):
+            await query.answer(_bounded_plain_text(translate("trade_errors", "stale_selection"), 200), show_alert=True)
+            return
+        parts = ui["actions"][parts[2]]
+        action = parts[0]
+    elif action in {"type", "remove", "send", "cancel", "page"} and context.user_data.get("trade_ui"):
+        await query.answer(_bounded_plain_text(translate("trade_errors", "stale_selection"), 200), show_alert=True)
+        return
+
+    if action in {"type", "add", "resource", "remove", "send", "creation", "page"}:
+        if not _draft_current(context, db, draft, user_id, require_access=action not in {"send", "creation", "page"}):
+            context.user_data.pop("awaiting_amount", None)
+            await query.answer(_bounded_plain_text(translate("trade_errors", "draft_invalid"), 200), show_alert=True)
+            return
+        context.user_data.pop("awaiting_amount", None)
+
+    if action == "page":
+        if len(parts) != 2 or not parts[1].isascii() or not parts[1].isdecimal():
+            await query.answer(_bounded_plain_text(translate("trade_errors", "stale_selection"), 200), show_alert=True)
+            return
+        await show_trade_creation(query, context, draft, translate, page=int(parts[1]))
+        return
+
+    if action == "remove" and len(parts) == 3:
+        side, resource = parts[1:]
+        if side in {"from", "to"}:
+            draft["offer_from" if side == "from" else "offer_to"].pop(resource, None)
+        await show_trade_creation(query, context, draft, translate)
+        return
+
     if action == "start":
         context.user_data.pop("trade_draft", None)
+        context.user_data.pop("trade_ui", None)
+        context.user_data.pop("trade_binding", None)
         context.user_data.pop("awaiting_amount", None)
         if not owned:
             await query.edit_message_text(
@@ -226,7 +306,9 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             )
             return
         target_country = _resolve_selector(context, query, parts, "target")
-        if target_country is None or target_country not in snapshot.get("countries", {}) or target_country == draft.get("origin"):
+        if (target_country is None or target_country not in snapshot.get("countries", {})
+                or target_country == draft.get("origin") or draft.get("actor") != user_id
+                or draft.get("origin") not in owned):
             await query.answer(translate("trade_errors", "stale_selection", default="This selection has expired. Start again."), show_alert=True)
             return
         if not trade_access(snapshot["countries"][target_country]):
@@ -329,6 +411,9 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         return
 
     if action == "add" and len(parts) > 1:
+        if len(parts) not in {2, 3} or (len(parts) == 3 and (not parts[2].isascii() or not parts[2].isdecimal())):
+            await query.answer(_bounded_plain_text(translate("trade_errors", "stale_selection"), 200), show_alert=True)
+            return
         side = parts[1]
         if side not in {"from", "to"}:
             await query.answer(translate("trade_errors", "invalid_resource", default="Invalid resource"), show_alert=True)
@@ -353,12 +438,14 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
                 default=f"📦 Select Resource for Side {'1' if side == 'from' else '2'}:",
                 side=1 if side == "from" else 2,
             ),
-            reply_markup=tradable_resource_keyboard(
+            reply_markup=_draft_markup(context, draft, tradable_resource_keyboard(
                 side,
                 resource_emojis=_resource_emojis(context),
                 resources=_tradable_resources(context),
                 translate=translate,
-            ),
+                offers=draft.get("offer_from" if side == "from" else "offer_to"),
+                page=int(parts[2]) if len(parts) > 2 else 0,
+            )),
         )
         return
 
@@ -376,7 +463,7 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
             return
         if draft.get("actor") != user_id or draft.get("origin") not in owned:
             context.user_data.pop("awaiting_amount", None)
-            await query.answer(translate("trade_errors", "draft_invalid"), show_alert=True)
+            await query.answer(_bounded_plain_text(translate("trade_errors", "draft_invalid"), 200), show_alert=True)
             return
         country_name = draft["origin"] if side == "from" else draft["target"]
         resource_label = escape(format_resource_label(resource, _resource_emojis(context), translator=translate))
@@ -390,12 +477,15 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
                 "trade", "input_amount_regular",
                 country=escape(campaign_text(country_name, translate)), available=available, resource=resource_label,
             )
+        prompt += "\n" + translate("trade", "edit_amount", amount=draft["offer_from" if side == "from" else "offer_to"].get(resource, 0))
+        if side == "to":
+            prompt += "\n" + translate("trade", "recipient_unverified")
         text = _trade_draft_description(context, draft, translate) + "\n\n━━━━━━━━━━\n" + prompt
-        if len(text) > 4096:
+        if len(text.encode("utf-16-le")) // 2 > 4096:
             context.user_data.pop("awaiting_amount", None)
-            await query.answer(translate("trade_errors", "draft_invalid"), show_alert=True)
+            await query.answer(_bounded_plain_text(translate("trade_errors", "draft_invalid"), 200), show_alert=True)
             return
-        context.user_data["awaiting_amount"] = {"side": side, "resource": resource, "draft_id": draft.get("id") if draft else None, "actor": user_id}
+        context.user_data["awaiting_amount"] = {"side": side, "resource": resource, "draft_id": draft.get("id") if draft else None, "actor": user_id, "expected": deepcopy(draft), "binding": _trade_session(context, db)}
         context.user_data["trade_message"] = {
             "chat_id": query.message.chat_id,
             "message_id": query.message.message_id,
@@ -403,7 +493,11 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         await query.edit_message_text(
             text,
             parse_mode=ParseMode.HTML,
-            reply_markup=None,
+            reply_markup=_draft_markup(context, draft, InlineKeyboardMarkup([
+                [InlineKeyboardButton(translate("trade", "remove_amount"), callback_data=f"trade:remove:{side}:{resource}")],
+                [InlineKeyboardButton(translate("general", "back"), callback_data="trade:creation")],
+                [InlineKeyboardButton(translate("general", "cancel"), callback_data="trade:cancel")],
+            ])),
         )
         return
 
@@ -415,6 +509,8 @@ async def handle_trade_actions(query, parts: List[str], context, config: BotConf
         context.user_data.pop("trade_draft", None)
         context.user_data.pop("awaiting_amount", None)
         context.user_data.pop("trade_message", None)
+        context.user_data.pop("trade_ui", None)
+        context.user_data.pop("trade_binding", None)
         await query.edit_message_text(
             translate("trade", "cancelled", default="❌ Trade creation cancelled."),
             reply_markup=trades_menu(translate),
@@ -517,25 +613,30 @@ def _trade_draft_description(
 
 
 async def show_trade_creation(
-    query, context, draft: Dict, translate: Optional[Translator] = None
+    query, context, draft: Dict, translate: Optional[Translator] = None, *, page=0
 ) -> None:
     translator = translate or _get_translator(
         context, query.from_user.id if query and query.from_user else None
     )
-    description = _trade_draft_description(context, draft, translator)
-    await query.edit_message_text(
-        description,
-        parse_mode=ParseMode.HTML,
-        reply_markup=trade_creation_keyboard(
-            send_enabled=_trade_send_enabled(draft),
-            translate=translator,
-            trade_type=draft.get("type", "standard"),
-        ),
-    )
+    context.user_data.pop("awaiting_amount", None)
     context.user_data["trade_message"] = {
-        "chat_id": query.message.chat_id,
-        "message_id": query.message.message_id,
+        "chat_id": query.message.chat_id, "message_id": query.message.message_id,
     }
+    description, markup = _creation_view(context, draft, translator, page=page)
+    await query.edit_message_text(description, parse_mode=ParseMode.HTML, reply_markup=markup)
+
+
+def _creation_view(context, draft, translate, *, page=0):
+    pages = paginate_html(_trade_draft_description(context, draft, translate), limit=1800)
+    page = max(0, min(page, len(pages) - 1))
+    rows = list(trade_creation_keyboard(
+        send_enabled=_trade_send_enabled(draft), translate=translate,
+        trade_type=draft.get("type", "silent")).inline_keyboard)
+    if len(pages) > 1:
+        rows.append([InlineKeyboardButton(str(p + 1), callback_data=f"trade:page:{p}")
+                     for p in range(max(0, page - 1), min(len(pages), page + 2))])
+    return pages[page], _draft_markup(context, draft, InlineKeyboardMarkup(rows), page=page)
+
 
 
 async def finalize_trade(
@@ -575,7 +676,7 @@ async def finalize_trade(
         return
 
     try:
-        if draft.get("actor") != user_id:
+        if not _draft_current(context, db, draft, user_id, require_access=False):
             raise ValueError("invalid_actor")
         trade = TradeService(db).create(
             from_country=origin_country,
@@ -607,6 +708,8 @@ async def finalize_trade(
     context.user_data.pop("trade_draft", None)
     context.user_data.pop("awaiting_amount", None)
     context.user_data.pop("trade_message", None)
+    context.user_data.pop("trade_ui", None)
+    context.user_data.pop("trade_binding", None)
 
     await query.edit_message_text(
         translator(
@@ -1258,6 +1361,17 @@ async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAUL
         context.user_data.pop("awaiting_amount", None)
         return
     translate = _get_translator(context, user_id)
+    db = context.application.bot_data["db"]
+    if (not _draft_current(context, db, draft, user_id)
+            or (awaiting.get("expected") is not None and awaiting["expected"] != draft)
+            or (awaiting.get("binding") is not None and awaiting["binding"] != _trade_session(context, db))
+            or awaiting.get("side") not in {"from", "to"}
+            or (getattr(update.message, "chat_id", None) is not None
+                and context.user_data.get("trade_message", {}).get("chat_id") != update.message.chat_id)
+            or awaiting.get("resource") not in set(_tradable_resources(context))):
+        context.user_data.pop("awaiting_amount", None)
+        await update.message.reply_text(translate("trade_errors", "draft_invalid"))
+        return
     try:
         amount = int(update.message.text.strip())
     except (TypeError, ValueError):
@@ -1285,6 +1399,7 @@ async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAUL
     offer_key = "offer_from" if side == "from" else "offer_to"
     draft[offer_key][resource] = amount
     context.user_data.pop("awaiting_amount", None)
+    context.user_data.pop("trade_ui", None)
     side_label = "1" if side == "from" else "2"
     resource_label = format_resource_label(
         resource,
@@ -1292,7 +1407,7 @@ async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAUL
         translator=translate,
     )
     await update.message.reply_text(
-        translate(
+        _bounded_plain_text(translate(
             "trade_flow",
             "resource_added",
             default=f"Added {amount} {resource_label} to side {side_label}.",
@@ -1300,23 +1415,19 @@ async def handle_trade_amount_input(update: Update, context: ContextTypes.DEFAUL
             resource=resource,
             resource_label=resource_label,
             side=side_label,
-        )
+        ), 3500)
     )
 
     message_info = context.user_data.get("trade_message")
     if message_info:
-        description = _trade_draft_description(context, draft, translate)
+        description, markup = _creation_view(context, draft, translate)
         try:
             await context.bot.edit_message_text(
                 chat_id=message_info["chat_id"],
                 message_id=message_info["message_id"],
                 text=description,
                 parse_mode=ParseMode.HTML,
-                reply_markup=trade_creation_keyboard(
-                    send_enabled=_trade_send_enabled(draft),
-                    translate=translate,
-                    trade_type=draft.get("type", "standard"),
-                ),
+                reply_markup=markup,
             )
         except Exception as exc:  # pragma: no cover
             logger.warning("Failed to refresh trade draft message: %s", exc)

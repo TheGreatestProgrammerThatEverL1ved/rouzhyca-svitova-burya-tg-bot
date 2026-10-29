@@ -150,12 +150,19 @@ async def resolution_button(env, actor, pending, option):
     return button(env, ':' + option + ':')
 
 
+def draft_button(env, actor, action):
+    ui = env.app.user_data[actor]['trade_ui']
+    index = next(key for key, value in ui['actions'].items() if value == action)
+    return button(env, f"trade:draft:{ui['token']}:{index}")
+
+
 async def trade_and_sign(env):
     await route(env, 11, callback='trade:start')
     await route(env, 11, callback=button(env, 'trade:target:'))
-    await route(env, 11, callback='trade:resource:from:money')
+    await route(env, 11, callback=draft_button(env, 11, ['add', 'from']))
+    await route(env, 11, callback=draft_button(env, 11, ['resource', 'from', 'money']))
     await route(env, 11, text='9')
-    await route(env, 11, callback='trade:send')
+    await route(env, 11, callback=draft_button(env, 11, ['send']))
     trade_id, = env.db.snapshot()['trades']
     assert any(job.data.get('trade_id') == trade_id for job in env.app.job_queue.jobs())
     await route(env, 11, callback='trade:sign:' + trade_id)

@@ -66,7 +66,11 @@ def test_trade_draft_description_localized():
 def test_handle_trade_amount_input_refreshes_localized_keyboard(tmp_path):
     config = _config()
     manager = i18n_module.I18nManager(config)
-    db = database_module.Database(path=tmp_path / "db.json", default_language="uk")
+    db = database_module.Database(path=tmp_path / "db.json", default_language="uk", remote_mirror=None)
+    db.create_country("Alpha", {"name": "Alpha", "resources": {"steel": 10}})
+    db.create_country("Bravo", {"name": "Bravo"})
+    db.register_player(42, name="Player")
+    db.assign_player(42, "Alpha")
     user_id = 42
 
     draft = {
@@ -147,7 +151,8 @@ async def test_amount_prompt_keeps_proposal_and_hides_recipient_stocks(tmp_path,
         assert translator("resources", "money") in prompt
         assert "987654321" not in text
         assert ("20" in prompt) == (side == "from")
-        assert query.edit_message_text.await_args.kwargs["reply_markup"] is None
+        assert {tuple(action) for action in context.user_data["trade_ui"]["actions"].values()} == {
+            ("remove", side, "money"), ("creation",), ("cancel",)}
         assert len(text) <= 4096
         awaiting = deepcopy(context.user_data["awaiting_amount"])
         for invalid in ["abc", "0", "-4"]:
@@ -320,13 +325,14 @@ async def test_empty_draft_send_and_localized_lifecycle(tmp_path, language, trad
     assert translator("trade_draft", "type_" + trade_type) in text
     assert text.count(translator("trade_templates", "nothing")) == 2
     buttons = [button for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard for button in row]
-    send = next(button for button in buttons if button.callback_data == "trade:send")
+    ui = context.user_data["trade_ui"]
+    send = next(button for button in buttons if ui["actions"][button.callback_data.split(":")[-1]] == ["send"])
     assert send.text == translator("trade", "send_trade" if trade_type == "peace" else "send_trade_disabled")
-    assert {b.callback_data for b in buttons} == {
+    assert {"trade:" + ":".join(ui["actions"][b.callback_data.split(":")[-1]]) for b in buttons} == {
         "trade:add:from", "trade:add:to", "trade:type", "trade:send", "trade:cancel"}
     assert len(text) <= 4096 and all(len(b.callback_data.encode()) <= 64 for b in buttons)
     before = db.snapshot()
-    await trade_workflow.handle_trade_actions(query, ["send"], context, config, db)
+    await trade_workflow.handle_trade_actions(query, send.callback_data.split(":")[1:], context, config, db)
     if trade_type != "peace":
         assert db.snapshot() == before
         assert context.bot.send_message.await_count == 0
