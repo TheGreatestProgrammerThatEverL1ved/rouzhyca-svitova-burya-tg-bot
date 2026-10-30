@@ -1,0 +1,209 @@
+• 2026-10-18T14:46:40.075760Z – trade_execution
+  Учасник: system
+  Країна: Російська імперія
+  До: <code>{&quot;money&quot;: -50}</code>
+  Після: <code>{&quot;money&quot;: 250}</code>
+  Метадані: <code>{&quot;counterparty&quot;: &quot;Австро-Угорщина&quot;, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;execute_trade&quot;, &quot;offer_from&quot;: {}, &quot;offer_to&quot;: {&quot;money&quot;: 300}, &quot;role&quot;: &quot;from_country&quot;, &quot;trade_id&quot;: &quot;219&quot;}</code>
+
+• 2026-10-18T14:46:40.075760Z – trade_execution
+  Учасник: system
+  Країна: Австро-Угорщина
+  До: <code>{&quot;money&quot;: 600}</code>
+  Після: <code>{&quot;money&quot;: 300}</code>
+  Метадані: <code>{&quot;counterparty&quot;: &quot;Російська імперія&quot;, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;execute_trade&quot;, &quot;offer_from&quot;: {}, &quot;offer_to&quot;: {&quot;money&quot;: 300}, &quot;role&quot;: &quot;to_country&quot;, &quot;trade_id&quot;: &quot;219&quot;}</code>
+
+• 2026-10-18T14:46:47.420490Z – country_purchase
+  Учасник: player, 1406737309, Squze17, 𝒮𝓆𝓊𝓏𝑒
+  Країна: Російська імперія
+  До: <code>{&quot;military_factories&quot;: 7, &quot;money&quot;: 250}</code>
+  Після: <code>{&quot;military_factories&quot;: 7, &quot;money&quot;: 250}</code>
+  Метадані: <code>{&quot;cost&quot;: 300, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;_handle_country_purchase&quot;, &quot;resource&quot;: &quot;military_factories&quot;, &quot;status&quot;: &quot;insufficient&quot;}</code>
+
+• 2026-10-18T14:47:02.657909Z – admin_resource_adjustment
+  Учасник: admin, 6636306898, Arm1126, Stremmiy
+  Країна: Польща
+  До: <code>{&quot;divisions&quot;: 93}</code>
+  Після: <code>{&quot;divisions&quot;: 0}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;delta&quot;: -93, &quot;handler&quot;: &quot;_apply_resource_adjustment&quot;, &quot;mode&quot;: &quot;take&quot;, &quot;pool&quot;: &quot;regular&quot;, &quot;resource&quot;: &quot;divisions&quot;, &quot;scope&quot;: &quot;single&quot;, &quot;skip_disabled&quot;: false}</code>
+
+• 2026-10-18T14:48:09.724676Z – trade_execution
+  Учасник: system
+  Країна: Болгарія
+  До: <code>{&quot;money&quot;: 100}</code>
+  Після: <code>{&quot;money&quot;: 50}</code>
+  Метадані: <code>{&quot;counterparty&quot;: &quot;Російська імперія&quot;, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;execute_trade&quot;, &quot;offer_from&quot;: {&quot;money&quot;: 50}, &quot;offer_to&quot;: {}, &quot;role&quot;: &quot;from_country&quot;, &quot;trade_id&quot;: &quot;220&quot;}</code>
+
+• 2026-10-18T14:48:09.724676Z – trade_execution
+  Учасник: system
+  Країна: Російська імперія
+  До: <code>{&quot;money&quot;: 250}</code>
+  Після: <code>{&quot;money&quot;: 300}</code>
+  Метадані: <code>{&quot;counterparty&quot;: &quot;Болгарія&quot;, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;execute_trade&quot;, &quot;offer_from&quot;: {&quot;money&quot;: 50}, &quot;offer_to&quot;: {}, &quot;role&quot;: &quot;to_country&quot;, &quot;trade_id&quot;: &quot;220&quot;}</code>
+
+• 2026-10-18T14:48:14.737840Z – admin_resource_adjustment
+  Учасник: admin, 6636306898, Arm1126, Stremmiy
+  Країна: Російська імперія
+  До: <code>{&quot;divisions&quot;: 349}</code>
+  Після: <code>{&quot;divisions&quot;: 296}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;delta&quot;: -53, &quot;handler&quot;: &quot;_apply_resource_adjustment&quot;, &quot;mode&quot;: &quot;take&quot;, &quot;pool&quot;: &quot;regular&quot;, &quot;resource&quot;: &quot;divisions&quot;, &quot;scope&quot;: &quot;single&quot;, &quot;skip_disabled&quot;: false}</code>
+
+• 2026-10-18T14:48:18.040728Z – country_purchase
+  Учасник: player, 1406737309, Squze17, 𝒮𝓆𝓊𝓏𝑒
+  Країна: Російська імперія
+  До: <code>{&quot;military_factories&quot;: 7, &quot;money&quot;: 300}</code>
+  Після: <code>{&quot;military_factories&quot;: 8, &quot;money&quot;: 0}</code>
+  Метадані: <code>{&quot;cost&quot;: 300, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;_handle_country_purchase&quot;, &quot;resource&quot;: &quot;military_factories&quot;, &quot;status&quot;: &quot;success&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Німецька імперія
+  До: <code>{&quot;divisions&quot;: 0, &quot;money&quot;: 850, &quot;ships&quot;: 0}</code>
+  Після: <code>{&quot;divisions&quot;: 0, &quot;money&quot;: 1150, &quot;ships&quot;: 0}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Австро-Угорщина
+  До: <code>{&quot;divisions&quot;: 290, &quot;money&quot;: 300, &quot;ships&quot;: 20}</code>
+  Після: <code>{&quot;divisions&quot;: 290, &quot;money&quot;: 800, &quot;ships&quot;: 20}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Російська імперія
+  До: <code>{&quot;divisions&quot;: 296, &quot;money&quot;: 0, &quot;ships&quot;: 30}</code>
+  Після: <code>{&quot;divisions&quot;: 361, &quot;money&quot;: 150, &quot;ships&quot;: 30}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Османська імперія
+  До: <code>{&quot;divisions&quot;: 215, &quot;money&quot;: 225, &quot;ships&quot;: 32}</code>
+  Після: <code>{&quot;divisions&quot;: 215, &quot;money&quot;: 325, &quot;ships&quot;: 42}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Франція
+  До: <code>{&quot;divisions&quot;: 230, &quot;money&quot;: 45, &quot;ships&quot;: 96}</code>
+  Після: <code>{&quot;divisions&quot;: 230, &quot;money&quot;: 545, &quot;ships&quot;: 106}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Великобританія
+  До: <code>{&quot;divisions&quot;: 195, &quot;money&quot;: 0, &quot;ships&quot;: 195}</code>
+  Після: <code>{&quot;divisions&quot;: 195, &quot;money&quot;: 250, &quot;ships&quot;: 195}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: США
+  До: <code>{&quot;divisions&quot;: 110, &quot;money&quot;: 1890, &quot;ships&quot;: 280}</code>
+  Після: <code>{&quot;divisions&quot;: 140, &quot;money&quot;: 2590, &quot;ships&quot;: 310}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Болгарія
+  До: <code>{&quot;divisions&quot;: 120, &quot;money&quot;: 50, &quot;ships&quot;: 10}</code>
+  Після: <code>{&quot;divisions&quot;: 120, &quot;money&quot;: 100, &quot;ships&quot;: 10}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Румунія
+  До: <code>{&quot;divisions&quot;: 125, &quot;money&quot;: 1100, &quot;ships&quot;: 10}</code>
+  Після: <code>{&quot;divisions&quot;: 125, &quot;money&quot;: 1800, &quot;ships&quot;: 10}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Греція
+  До: <code>{&quot;divisions&quot;: 245, &quot;money&quot;: 0, &quot;ships&quot;: 125}</code>
+  Після: <code>{&quot;divisions&quot;: 245, &quot;money&quot;: 350, &quot;ships&quot;: 130}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Бельгія
+  До: <code>{&quot;divisions&quot;: 50, &quot;money&quot;: 200, &quot;ships&quot;: 20}</code>
+  Після: <code>{&quot;divisions&quot;: 50, &quot;money&quot;: 350, &quot;ships&quot;: 20}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Угорщина
+  До: <code>{&quot;divisions&quot;: 0, &quot;money&quot;: 150, &quot;ships&quot;: 0}</code>
+  Після: <code>{&quot;divisions&quot;: 0, &quot;money&quot;: 200, &quot;ships&quot;: 0}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Польща
+  До: <code>{&quot;divisions&quot;: 0, &quot;money&quot;: 150, &quot;ships&quot;: 0}</code>
+  Після: <code>{&quot;divisions&quot;: 20, &quot;money&quot;: 250, &quot;ships&quot;: 0}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Італія
+  До: <code>{&quot;divisions&quot;: 290, &quot;money&quot;: 0, &quot;ships&quot;: 200}</code>
+  Після: <code>{&quot;divisions&quot;: 325, &quot;money&quot;: 0, &quot;ships&quot;: 200}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T15:08:11.441785Z – next_move_production
+  Учасник: system
+  Країна: Повстанці
+  До: <code>{&quot;divisions&quot;: 130, &quot;money&quot;: 400, &quot;ships&quot;: 10}</code>
+  Після: <code>{&quot;divisions&quot;: 140, &quot;money&quot;: 400, &quot;ships&quot;: 10}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;perform_next_move&quot;}</code>
+
+• 2026-10-18T16:15:37.305541Z – country_purchase
+  Учасник: player, 373676428, lekha_khan, Oleksii
+  Країна: Греція
+  До: <code>{&quot;military_factories&quot;: 7, &quot;money&quot;: 350}</code>
+  Після: <code>{&quot;military_factories&quot;: 8, &quot;money&quot;: 50}</code>
+  Метадані: <code>{&quot;cost&quot;: 300, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;_handle_country_purchase&quot;, &quot;resource&quot;: &quot;military_factories&quot;, &quot;status&quot;: &quot;success&quot;}</code>
+
+• 2026-10-18T16:15:40.144761Z – country_purchase
+  Учасник: player, 373676428, lekha_khan, Oleksii
+  Країна: Греція
+  До: <code>{&quot;military_factories&quot;: 8, &quot;money&quot;: 50}</code>
+  Після: <code>{&quot;military_factories&quot;: 8, &quot;money&quot;: 50}</code>
+  Метадані: <code>{&quot;cost&quot;: 300, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;_handle_country_purchase&quot;, &quot;resource&quot;: &quot;military_factories&quot;, &quot;status&quot;: &quot;insufficient&quot;}</code>
+
+• 2026-10-18T16:47:36.584476Z – admin_resource_adjustment
+  Учасник: admin, 934702427, Sysanyaa, Сусаня
+  Країна: Греція
+  До: <code>{&quot;money&quot;: 50}</code>
+  Після: <code>{&quot;money&quot;: 0}</code>
+  Метадані: <code>{&quot;database_mode&quot;: &quot;normal&quot;, &quot;delta&quot;: -50, &quot;handler&quot;: &quot;_apply_resource_adjustment&quot;, &quot;mode&quot;: &quot;take&quot;, &quot;pool&quot;: &quot;regular&quot;, &quot;resource&quot;: &quot;money&quot;, &quot;scope&quot;: &quot;single&quot;, &quot;skip_disabled&quot;: false}</code>
+
+• 2026-10-18T16:47:47.341216Z – country_purchase
+  Учасник: player, 373676428, lekha_khan, Oleksii
+  Країна: Греція
+  До: <code>{&quot;military_factories&quot;: 8, &quot;money&quot;: 0}</code>
+  Після: <code>{&quot;military_factories&quot;: 8, &quot;money&quot;: 0}</code>
+  Метадані: <code>{&quot;cost&quot;: 300, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;_handle_country_purchase&quot;, &quot;resource&quot;: &quot;military_factories&quot;, &quot;status&quot;: &quot;insufficient&quot;}</code>
+
+• 2026-10-18T16:47:49.745077Z – country_purchase
+  Учасник: player, 373676428, lekha_khan, Oleksii
+  Країна: Греція
+  До: <code>{&quot;military_factories&quot;: 8, &quot;money&quot;: 0}</code>
+  Після: <code>{&quot;military_factories&quot;: 8, &quot;money&quot;: 0}</code>
+  Метадані: <code>{&quot;cost&quot;: 300, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;_handle_country_purchase&quot;, &quot;resource&quot;: &quot;military_factories&quot;, &quot;status&quot;: &quot;insufficient&quot;}</code>
+
+• 2026-10-18T16:47:51.953430Z – country_purchase
+  Учасник: player, 373676428, lekha_khan, Oleksii
+  Країна: Греція
+  До: <code>{&quot;factories&quot;: 7, &quot;money&quot;: 0}</code>
+  Після: <code>{&quot;factories&quot;: 7, &quot;money&quot;: 0}</code>
+  Метадані: <code>{&quot;cost&quot;: 250, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;_handle_country_purchase&quot;, &quot;resource&quot;: &quot;factories&quot;, &quot;status&quot;: &quot;insufficient&quot;}</code>
+
+• 2026-10-18T16:47:54.329702Z – country_purchase
+  Учасник: player, 373676428, lekha_khan, Oleksii
+  Країна: Греція
+  До: <code>{&quot;money&quot;: 0, &quot;shipyards&quot;: 2}</code>
+  Після: <code>{&quot;money&quot;: 0, &quot;shipyards&quot;: 2}</code>
+  Метадані: <code>{&quot;cost&quot;: 300, &quot;database_mode&quot;: &quot;normal&quot;, &quot;handler&quot;: &quot;_handle_country_purchase&quot;, &quot;resource&quot;: &quot;shipyards&quot;, &quot;status&quot;: &quot;insufficient&quot;}</code>
