@@ -127,6 +127,30 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         text_value = (raw_text if awaiting.get("handler") == "spirit_input"
                       and panel_state.get("spirit_input") in {"description", "append"}
                       else raw_text.strip())
+        if awaiting.get("handler") == "deal_guided":
+            from .deal_editor import apply_input
+            await apply_input(context, db, text_value, message)
+            return
+        if awaiting.get("handler") == "target_role_label":
+            from .target_role_editor import apply_input
+            await apply_input(context, db, text_value, message)
+            return
+        if awaiting.get("handler") == "guided_condition":
+            from .condition_editor import apply_input
+            await apply_input(context, db, text_value, message)
+            return
+        if awaiting.get("handler") == "guided_effect":
+            from .effect_editor import apply_input
+            await apply_input(context, db, text_value, message)
+            return
+        if awaiting.get("handler") == "trigger_source_field":
+            from .trigger_source_editor import apply_input
+            await apply_input(context, db, text_value, message)
+            return
+        if awaiting.get("handler") == "control_decision_branch_label":
+            from .admin_decision_branches import _apply_control_decision_branch_label
+            await _apply_control_decision_branch_label(context, db, text_value, message)
+            return
         input_type = awaiting.get("input_type", "string")
         parsed_value = text_value
         error_prompt = awaiting.get("error_message")

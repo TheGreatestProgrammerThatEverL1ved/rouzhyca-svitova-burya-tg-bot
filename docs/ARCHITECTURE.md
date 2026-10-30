@@ -24,6 +24,47 @@ preserves the previous local file. Local serialization is synchronous; remote
 network work is outside gameplay handlers. Do not remove rollback/history copies
 or move commits to workers without an ordering/concurrency design.
 
+G10a adds [durable WT capture](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) at the
+outer local persistence boundary, after existing WT/Trigger/cap finalization.
+`bot/application/private_notifications.py` projects final source-owned facts;
+`bot/domain/private_notifications.py` validates immutable content separately from
+validated transport state. The aggregate retains a baseline across batches
+and deferred writes, and explicit compatibility flushes finalize that same boundary.
+Raw `_write` refuses unfinalized gameplay; it never projects notifications.
+`NotificationMaintenanceService` alone establishes an explicit prospective family
+cutover under current SysAdmin/target/expected-state checks; load never activates
+capture. [G10b1](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md) adds the pure
+`bot/domain/notification_delivery.py` finite state reducer and internal
+`NotificationDeliveryService`: exact identity/state/attempt/token CAS under the
+aggregate RLock, detached candidate validation/save before publication, no gameplay
+pipeline. Active commits (including mutators), batches and deferred gameplay reject
+transport writes. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) supplies the
+manager-owned worker, private Telegram adapter, lifetime local process ownership,
+live-task permits and two-stage runtime drain. Whole-snapshot delivery operations
+run off the event loop; their actual thread termination precedes lock release.
+The worker never activates capture, dispatches gameplay or scans inactive modes.
+
+[G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) captures ordinary production at that
+same outer boundary. [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) adds its formatter
+to the existing adapter and admits WT/production into one chronological due queue.
+The delivery-family allowlist is distinct from capture support; runtime send permits
+require each group's own explicit family cutover. CAS, current authority checks,
+Q11 defaults, process ownership and lifecycle/drain mechanics remain shared.
+[G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md) projects final applied Trigger facts
+through that same atomic boundary, with exact accepted occurrence provenance and
+conservative Spirit attribution. [G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md)
+projects non-Decision terminal Resolution facts under an independent prospective
+cutover, verifies exact accepted paths and shares the existing public Decision
+classification to avoid duplicates.
+[G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md) adds a generic EN/UK Resolution
+formatter and admits the family through the shared allowlist used by the worker,
+CAS and runtime permits. Chronological scheduling, acknowledgement, retry/recovery
+and per-page current ownership checks remain shared across all four families.
+[G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) admits
+`trigger` into the shared worker and renders EN/UK actual effects. Frozen Spirit
+names require valid retained evidence and current own-source visibility, rechecked
+before every page. Each family retains its independent explicit cutover.
+
 Telegram operation is exclusively private-chat-only. `build_application` registers
 the blocking `require_private_user_chat` update handler in group `-1`, before all
 interactive handlers in group `0`. The originating message (or callback message)
@@ -58,7 +99,12 @@ mutation-time authority and definition checks remain required.
 
 `RuntimeDatabaseManager` owns Normal, lazily loaded Testing/Showcase and the active DB.
 Registered updates and trade timers serialize with switches, including awaited
-notifications. Services are built per request. Publishing a DB also updates
+notifications. Private worker requests run outside that lock. Potential identity/
+replacement controls close worker admission, release the lock, cancel-and-await sends,
+then reacquire it for existing authorization/token/generation checks. Synchronous
+identity mutations reject live sends; finalization atomically revokes lost historical
+electorates, including remove/re-add within a batch. Services are built per request.
+Publishing a DB also updates
 `RuntimeConfig.database`, refreshes i18n, clears derived caches/sessions and
 increments a generation. Old callbacks and generation-bound timers fail safely;
 active pending trades are rescheduled. Every restart selects Normal. The shared
@@ -194,7 +240,17 @@ increment is applied before configured multipliers with the shared rounding.
 Simple numeric/global/foreign-resource/war predicates coexist with structured
 all/any/not trees, Decision history, completed trades, Spirit state and war age.
 Resource-adjustment arithmetic has a separate parser; it is not arbitrary
-arithmetic in Decision conditions.
+arithmetic in Decision conditions. G14 bulk previews run the existing two-pass
+Admin resource calculation on a detached snapshot, without facts or persistence.
+Confirmation checks database identity, a conservative full-snapshot comparison,
+effective caps and live Admin authority inside `Database.commit`, then uses the
+same calculation and checks it against the reviewed country balances. Telegram
+also binds the session token to the actor, inputs and runtime generation. Single
+adjustments capture their direct before/after balances and limit assessment within
+the mutation, before downstream Trigger rewards. The service preserves gameplay
+facts versus explicit recovery cutovers; preview is neither gameplay nor recovery.
+No preview or new receipt is persisted, and the existing runtime switch lock and
+session invalidation continue to fence Normal/Testing/Showcase.
 
 The shared effect engine handles ordinary add/set, foreign or runtime-bound
 country/resource references, exempt add/set, global deltas, Spirit activation and
@@ -342,6 +398,17 @@ Trigger/Occurrence and Resolution details reuse `paginate_html` within one
 navigable message; page callbacks recheck authorization and definition evidence
 or Resolution revision. Back keeps the existing destination.
 
+Country-origin Resolution screens use `bot/telegram/resolution_context.py` to
+bind existing callback actions to short opaque session tokens. They retain the
+originating `player_country_context` token, inbox page and detail page, including
+Help/target selectors and post-response rendering. Country context supplies
+actor/message/chat and live registration/ownership checks; G12 additionally checks
+the stored database identity/generation without changing other country workflows. The shared detail paginator transforms markup only after adding its page
+buttons. Resolution mutations keep their existing service authorization and CAS;
+tokens never enter persisted requests, proposals or IDs. A later responding
+country cannot replace the original country return destination. Global/SysAdmin
+callbacks and private notification entry points remain independent.
+
 ## Spirits, Triggers and recurring definitions
 
 National Spirits have stable IDs, revisions, full text, active state and supported
@@ -362,6 +429,24 @@ pools; resource remainders reset per move. Construction counts only actual build
 purchases; Deals/grants/assignments/bootstrap do not count. Committed trades,
 including zero-resource peace agreements, count once; drafts/signatures/broadcasts
 and human political treaties outside the trade workflow do not.
+
+`bot/telegram/trigger_source_editor.py` adds a session-only source form to the
+existing Trigger editor. It uses `normalize_source`, current selector membership
+and the unchanged `TriggerService.save` reference/revision/transaction boundary.
+Country/Spirit/resource/WT identities remain stored values in token payloads;
+optional fields remain absent unless explicitly selected. Parent identity/content,
+saved record/revision, active input and Database identity guard the form. Mode
+publication clears sessions. Back retains the form; Cancel discards it. Apply
+changes only the parent draft; advanced JSON keeps its existing continuation.
+
+The preview reads a snapshot, reuses source eligibility and existing counter
+explanations, and never dispatches evidence. It shows current timing/active state,
+coverage, progress, prospective sequences and retained occurrence/once identities.
+Changing a counter source uses the service's existing fresh-progress cutover;
+unchanged sources retain cursors and remainders. History and accepted occurrences/
+requests are never edited. No schema, gameplay or runtime switching change is
+introduced; [G17 validation](TESTING.md#guided-trigger-source-and-counter-editor-g17)
+covers the routed forms and immutable-history boundary.
 
 Scheduled Effects use inclusive start/end and intervals anchored at start;
 country one/selected/all targets or global numeric effects. Conditional Modifiers
@@ -441,3 +526,34 @@ are bounded too. Delivery remains best effort, with no durable retries or startu
 replay. Runtime generation checks, private ingress and the shared mode-switch lock
 are unchanged. Standard/Silent have no terminal actions. See
 [validation](TESTING.md#terminal-peace-offers-g6b).
+
+
+## Guided condition authoring
+
+`bot/telegram/condition_editor.py` extends the shared Admin condition text prompt
+with a session-only workspace. The legacy outer list remains a conjunction;
+`all`, `any` and `not` nodes retain their exact order and structure. Guided forms
+edit the existing predicate schema, including fixed and bound references, without
+reading resource values or evaluating predicates. `normalize_conditions` remains
+the authoritative validator, including global-only contexts and depth/node limits.
+Transient empty groups never reach the parent draft until valid.
+
+Current render tokens, parent object/content, committed definition revision and
+active Database identity guard callbacks and text submissions. Runtime publication
+still clears all sessions. Apply calls the original Decision/branch/Trigger/option/
+Campaign Effect/Modifier field handler; final saves keep their existing CAS,
+permissions and transactions. No gameplay or persisted format is introduced.
+Large condition prompts and continuations use bounded read-only pages; the guided
+inspector exposes complete authored JSON without substituting evaluated values.
+
+`bot/telegram/effect_editor.py` uses the same session-only authoring pattern for
+ordered typed operations. No operation is converted to a legacy delta, sorted or
+coalesced. Form validation retains the distinction between absent, false and true
+`clamp_at_zero`, with existing scope and delayed-binding restrictions. Apply calls
+the original typed-field continuation; final saves remain unchanged. Pending
+operation forms survive Back/Help and list reorder with their index adjusted;
+Apply requires keeping or explicitly discarding the form. `option_editor.py`
+adds tokenized reorder/condition-omission and independent branch label/effect
+entry controls against the current parent draft and saved definition. Neither
+workspace holds or edits accepted gameplay records. All reference lists display
+identities, without reading foreign balances or Spirit state into presentation.

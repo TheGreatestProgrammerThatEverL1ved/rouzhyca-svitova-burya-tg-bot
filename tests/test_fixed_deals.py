@@ -12,7 +12,7 @@ from bot.database import Database, country_record_from_template
 from bot.domain.campaign_modifiers import resolve_effective_modifiers
 from bot.domain.deals import normalize_deal
 from bot.i18n import I18nManager
-from bot.telegram import admin_deals, country as country_ui, text_router
+from bot.telegram import admin_deals, deal_editor, country as country_ui, text_router
 from bot.telegram.admin_help import admin_help_text
 from bot.utils import build_country
 from bot.config import BotConfig
@@ -293,6 +293,28 @@ def test_competing_purchases_cannot_overspend_or_exceed_move_limit(tmp_path):
     assert db.snapshot()["deal_purchases"]["A"]["1"]["expensive"] == 1
 
 
+def _prepare_editor(context, db, *, edit=False, actor_id=9):
+    config = BotConfig(bot_token="123:test", admins=[actor_id], enable_i18n=True)
+    context.application = SimpleNamespace(bot_data={"config": config, "db": db, "i18n": I18nManager(config)})
+    context.bot = SimpleNamespace(edit_message_text=AsyncMock())
+    context.user_data["admin_state"].update(
+        translator=I18nManager(config).get_translator("en"),
+        message_context={"chat_id": actor_id, "message_id": 10})
+    deal_editor.begin(context, db, actor_id, expected=db.snapshot()["countries"][context.user_data["admin_state"]["country"]]["deals"][0] if edit else None)
+    return config
+
+
+async def _editor_action(context, db, action):
+    editor = context.user_data["admin_state"]["deal_editor"]
+    index = next(key for key, value in editor["actions"].items() if value == action)
+    query = SimpleNamespace(from_user=SimpleNamespace(id=editor["binding"]["actor"]),
+                            message=SimpleNamespace(chat_id=editor["binding"]["actor"], message_id=10),
+                            edit_message_text=AsyncMock(), answer=AsyncMock())
+    await admin_deals._admin_deals(query, ["guided", editor["token"], index], context,
+                                    context.application.bot_data["config"], db)
+    return query
+
+
 def test_admin_bundle_editor_and_accounting(tmp_path, monkeypatch):
     db = _db(tmp_path)
     translate = lambda context, key, default="", **values: default.format(**values)
@@ -304,9 +326,11 @@ def test_admin_bundle_editor_and_accounting(tmp_path, monkeypatch):
     monkeypatch.setattr(admin_deals, "_render_deals_menu", AsyncMock())
     message = SimpleNamespace(from_user=SimpleNamespace(id=9), reply_text=AsyncMock())
     import asyncio
+    _prepare_editor(context, db)
     asyncio.run(admin_deals._apply_deal_bundle(
         context, db, "money:75, steel:2 -> elite_support:1", message))
     asyncio.run(admin_deals._apply_deal_max(context, db, 2, message))
+    asyncio.run(_editor_action(context, db, ("save",)))
     saved = db.snapshot()["countries"]["A"]["deals"][-1]
     assert saved["inputs"] == {"money": 75, "steel": 2}
     assert saved["outputs"] == {"elite_support": 1}
@@ -331,9 +355,11 @@ def test_admin_edit_increments_revision_and_stales_player_purchase(tmp_path, mon
     monkeypatch.setattr(admin_deals, "_render_deals_menu", AsyncMock())
     message = SimpleNamespace(from_user=SimpleNamespace(id=9), reply_text=AsyncMock())
     import asyncio
+    _prepare_editor(context, db, edit=True)
     asyncio.run(admin_deals._apply_deal_bundle(
         context, db, "money:100 -> influence:2", message))
     asyncio.run(admin_deals._apply_deal_max(context, db, 3, message))
+    asyncio.run(_editor_action(context, db, ("save",)))
     live = db.snapshot()["countries"]["A"]["deals"][0]
     assert live["revision"] == 2
     assert live["inputs"] == {"money": 100}
@@ -445,10 +471,15 @@ async def test_admin_bundle_callback_and_text_route_save_definition(tmp_path, mo
             SimpleNamespace(effective_user=actor, message=message), context)
 
     await send("Church approval")
-    assert context.user_data["awaiting_input"]["handler"] == "deal_bundle"
+    await _editor_action(context, db, ("field", "advanced"))
+    assert context.user_data["awaiting_input"]["handler"] == "deal_guided"
     await send("money:40, steel:1 -> church_approval:2")
-    assert context.user_data["awaiting_input"]["handler"] == "deal_max"
+    await _editor_action(context, db, ("field", "max_per_move"))
     await send("2")
+    await _editor_action(context, db, ("preview",))
+    before = db.snapshot()
+    assert len(before["countries"]["A"]["deals"]) == 1
+    await _editor_action(context, db, ("save",))
     saved = db.snapshot()["countries"]["A"]["deals"][-1]
     assert saved["inputs"] == {"money": 40, "steel": 1}
     assert saved["outputs"] == {"church_approval": 2}

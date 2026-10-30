@@ -13,6 +13,7 @@ from telegram.constants import ParseMode
 from ..domain.decision_approvals import normalize_approval_stages
 from .admin_common import (_clear_awaiting_input, _display_input_prompt,
                            _store_message_context)
+from .admin_help import validation_text
 from .admin_primitives import parse_branch_effects, spirit_names
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 from .approval_presentation import approval_summary
@@ -227,8 +228,8 @@ async def apply_effects(context, db, value, user_message):
         stage[f"{target[1]}_effects"] = parse_branch_effects(
             value, allow_country_bindings=allow_bindings)
         normalize_approval_stages(candidate, allow_country_bindings=allow_bindings)
-    except ValueError as exc:
-        await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+    except ValueError:
+        await user_message.reply_text(escape(validation_text(state["translator"], "effects")), parse_mode=ParseMode.HTML)
         return
     state["pending_decision"]["approval_stages"] = candidate
     state.pop("approval_effect_target", None)

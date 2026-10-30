@@ -207,7 +207,7 @@ def resolve_purchase_modifier(
         try:
             # Resolve targeting/conditions before inspecting the actual factor.
             scope = CampaignModifier.from_mapping({**raw, "multiplier": 1.0})
-            if not _targets_country(scope, state, country):
+            if not modifier_targets_country(scope, state, country):
                 continue
             if not conditions_pass(scope.to_dict(), state, resolved):
                 continue
@@ -237,7 +237,7 @@ def resolve_purchase_modifier(
     return pricing_product(factors)
 
 
-def _targets_country(
+def modifier_targets_country(
     modifier: CampaignModifier, state: Mapping[str, Any], country: str
 ) -> bool:
     resolved_country = match_country(state, country)
@@ -359,7 +359,7 @@ def _resolve_effective_modifiers_from_models(
         if not modifier.enabled:
             continue
         if prepared_targets is None:
-            targets_country = _targets_country(modifier, state, resolved_country)
+            targets_country = modifier_targets_country(modifier, state, resolved_country)
         else:
             targets = prepared_targets[modifier.id]
             targets_country = targets is None or resolved_country in targets

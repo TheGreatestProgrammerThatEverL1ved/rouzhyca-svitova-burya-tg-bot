@@ -102,6 +102,7 @@ async def test_mode_root_confirmations_switch_both_ways_and_no_normal_writes(tmp
     context, query = contexts[91], _query()
     original, disk = manager.normal.snapshot(), manager.normal.path.read_bytes()
     await _route(context, query, "menu:sysadmin")
+    await _route(context, query, "sysadmin:group:diagnostics")
     labels = [button.text for row in query.edit_message_text.await_args.kwargs["reply_markup"].inline_keyboard for button in row]
     assert I18nManager(app.bot_data["config"]).translate("test_mode", "status_off", language=language) in labels
     await _route(context, query, "sysadmin:test_mode:testing")

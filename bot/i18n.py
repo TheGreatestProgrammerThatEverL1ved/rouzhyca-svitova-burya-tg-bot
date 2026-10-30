@@ -148,6 +148,8 @@ EDIT_TEXTS_CATEGORIES: Dict[str, Dict[str, Any]] = {
             "admin_disabled_resources",
             "admin_extra_resources",
             "admin_flow",
+            "admin_help_topics",
+            "admin_validation",
             "admin_globals",
             "admin_i18n",
             "admin_list_navigation",
@@ -322,7 +324,7 @@ class I18nManager:
                         if isinstance(override_value, str):
                             try:
                                 return override_value.format(**kwargs)
-                            except (KeyError, IndexError, ValueError):  # pragma: no cover - defensive
+                            except (KeyError, IndexError, ValueError, AttributeError, TypeError, OverflowError):  # pragma: no cover - defensive
                                 return override_value
             contexts = self._translations.get(code)
             if not contexts:
@@ -335,13 +337,13 @@ class I18nManager:
                 continue
             try:
                 return message.format(**kwargs)
-            except (KeyError, IndexError):  # pragma: no cover - defensive
+            except (KeyError, IndexError, ValueError, AttributeError, TypeError, OverflowError):  # pragma: no cover - defensive
                 return message
 
         if default is not None:
             try:
                 return default.format(**kwargs)
-            except (KeyError, IndexError, ValueError):  # pragma: no cover - defensive
+            except (KeyError, IndexError, ValueError, AttributeError, TypeError, OverflowError):  # pragma: no cover - defensive
                 return default
         return key
 
@@ -353,6 +355,7 @@ class I18nManager:
         def _translator(context: str, key: str, **kwargs: Any) -> str:
             return self.translate(context, key, language=language, **kwargs)
 
+        _translator.language = language
         return _translator
 
 

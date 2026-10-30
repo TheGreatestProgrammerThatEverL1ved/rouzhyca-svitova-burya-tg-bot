@@ -28,6 +28,8 @@ from .keyboards import admin_panel_keyboard, main_menu, trades_menu
 from .logging_utils import configure_game_logger, shutdown_game_logger
 from .persistence import DEFAULT_REMOTE_DRAIN_TIMEOUT_SECONDS
 from .runtime_config import RuntimeConfig
+from .application.notification_worker import NotificationWorker
+from .telegram.private_wt_notifications import PrivateWtTelegramAdapter
 from .runtime_database import (
     RuntimeDatabaseManager, database_manager, serialized_database_update,
 )
@@ -35,6 +37,7 @@ from .telegram import country as country_workflow
 from .telegram import resolutions as resolution_workflow
 from .telegram import registration as registration_workflow
 from .telegram import trades as trade_workflow
+from .telegram import public_countries, world_overview
 from .telegram.admin_router import handle_admin_actions
 from .telegram.auth import (
     bootstrap_roles as _bootstrap_roles_from_env,
@@ -56,59 +59,74 @@ from .telegram.text_router import handle_text_message
 
 logger = logging.getLogger(__name__)
 
-
 def build_application(
     config: BotConfig,
 ) -> Tuple[Database, Application]:
-    _ensure_app_log_handler()
-    game_logger = configure_game_logger()
     i18n_manager = I18nManager(config)
     bootstrap_config = config.copy(deep=True)
-    database = Database(default_language=config.default_language, enable_i18n=config.enable_i18n)
-    runtime = RuntimeConfig(config, database, i18n_manager)
-    if database.recovered_from_local:
-        # A verified local recovery source must not be rewritten by bootstrap.
-        runtime.refresh_i18n()
-    else:
-        runtime.initialise()
-        initialise_from_config(config, database)
-        _bootstrap_roles_from_env(config, database)
-    application = (
-        ApplicationBuilder()
-        .token(config.bot_token)
-        .rate_limiter(AIORateLimiter())
-        .post_init(post_init)
-        .post_shutdown(post_shutdown)
-        .build()
-    )
-    application.bot_data["config"] = config
-    application.bot_data["db"] = database
-    application.bot_data["i18n"] = i18n_manager
-    application.bot_data["runtime_config"] = runtime
-    application.bot_data["database_manager"] = RuntimeDatabaseManager(database, bootstrap_config, runtime)
-    application.bot_data["game_logger"] = game_logger
-    application.add_handler(TypeHandler(Update, require_private_user_chat), group=-1)
-    application.add_handler(CommandHandler("start", start))
-    application.add_handler(CommandHandler("language", language))
-    application.add_handler(CommandHandler("password", password))
-    application.add_handler(CallbackQueryHandler(handle_callback))
-    application.add_handler(
-        MessageHandler(filters.Document.ALL, handle_document_message)
-    )
-    application.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message)
-    )
-    application.add_error_handler(handle_application_error)
-    return database, application
-
+    database = Database(default_language=config.default_language, enable_i18n=config.enable_i18n,
+                        process_owned=True)
+    try:
+        _ensure_app_log_handler()
+        game_logger = configure_game_logger()
+        runtime = RuntimeConfig(config, database, i18n_manager)
+        if database.recovered_from_local:
+            # A verified local recovery source must not be rewritten by bootstrap.
+            runtime.refresh_i18n()
+        else:
+            runtime.initialise()
+            initialise_from_config(config, database)
+            _bootstrap_roles_from_env(config, database)
+        application = (
+            ApplicationBuilder()
+            .token(config.bot_token)
+            .rate_limiter(AIORateLimiter())
+            .post_init(post_init)
+            .post_stop(post_stop)
+            .post_shutdown(post_shutdown)
+            .build()
+        )
+        application.bot_data["config"] = config
+        application.bot_data["db"] = database
+        application.bot_data["i18n"] = i18n_manager
+        application.bot_data["runtime_config"] = runtime
+        application.bot_data["database_manager"] = RuntimeDatabaseManager(database, bootstrap_config, runtime)
+        application.bot_data["game_logger"] = game_logger
+        application.add_handler(TypeHandler(Update, require_private_user_chat), group=-1)
+        application.add_handler(CommandHandler("start", start))
+        application.add_handler(CommandHandler("language", language))
+        application.add_handler(CommandHandler("password", password))
+        application.add_handler(CallbackQueryHandler(handle_callback))
+        application.add_handler(
+            MessageHandler(filters.Document.ALL, handle_document_message)
+        )
+        application.add_handler(
+            MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message)
+        )
+        application.add_error_handler(handle_application_error)
+        return database, application
+    except BaseException:
+        if database._process_ownership is not None:
+            database._process_ownership.close()
+        raise
 
 async def post_init(application) -> None:
     logger.info("Bot initialised with username %s", (await application.bot.get_me()).username)
     # Both PTB runners invoke this hook before starting the JobQueue.
     trade_workflow.reschedule_trade_timeouts(application.context_types.context(application))
+    manager = application.bot_data.get("database_manager")
+    if isinstance(manager, RuntimeDatabaseManager) and manager.notifications.worker is None:
+        adapter = PrivateWtTelegramAdapter(application, manager.bootstrap_config)
+        worker = NotificationWorker(manager, send=adapter.send, render=adapter.render)
+        worker.start()
 
+async def post_stop(application) -> None:
+    manager = application.bot_data.get("database_manager")
+    if isinstance(manager, RuntimeDatabaseManager) and manager.notifications.worker is not None:
+        await manager.notifications.worker.stop()
 
 async def post_shutdown(application) -> None:
+    await post_stop(application)
     database = application.bot_data.get("db")
     game_logger = application.bot_data.get("game_logger")
     drains = []
@@ -128,22 +146,20 @@ async def post_shutdown(application) -> None:
         logger.error(
             "Normal shutdown completed before all remote mirrors were fully drained"
         )
-
+    if isinstance(manager, RuntimeDatabaseManager) and manager.notifications.ownership is not None:
+        manager.notifications.ownership.close()
 
 @serialized_database_update
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await registration_workflow.start(update, context)
 
-
 @serialized_database_update
 async def language(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await registration_workflow.language_command(update, context)
 
-
 @serialized_database_update
 async def password(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await registration_workflow.password(update, context)
-
 
 @serialized_database_update
 async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -168,8 +184,11 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         await handle_menu_actions(query, data.split(":", 1)[1], context, config, db)
         return
 
+    if data.startswith("world:"):
+        await world_overview.handle(query, data.split(":")[1:], context, config, db)
+        return
+
     if data.startswith("countries:"):
-        from .telegram import public_countries
         await public_countries.handle(query, data.split(":")[1:], context, db)
         return
 
@@ -240,8 +259,11 @@ async def handle_menu_actions(
             history.append("main")
         _record_menu_action(context, action)
 
+    if action == "world":
+        await world_overview.show(query, context, db)
+        return
+
     if action == "view_countries":
-        from .telegram import public_countries
         await public_countries.show(query, context, db)
         return
 
@@ -323,47 +345,54 @@ def main(config_path: Optional[Path] = None) -> None:
     config = load_config(config_path)
     _, application = build_application(config)
 
-    def _truthy_env(value: Optional[str]) -> bool:
-        if value is None:
-            return False
-        return value.strip().lower() in {"1", "true", "yes", "on"}
+    try:
+        def _truthy_env(value: Optional[str]) -> bool:
+            if value is None:
+                return False
+            return value.strip().lower() in {"1", "true", "yes", "on"}
 
-    pc_mode = _truthy_env(os.getenv("PC_MODE"))
-    webhook_url = os.getenv("WEBHOOK_URL")
-    use_webhook = (not pc_mode) and (
-        _truthy_env(os.getenv("USE_WEBHOOK")) or bool(webhook_url)
-    )
+        pc_mode = _truthy_env(os.getenv("PC_MODE"))
+        webhook_url = os.getenv("WEBHOOK_URL")
+        use_webhook = (not pc_mode) and (
+            _truthy_env(os.getenv("USE_WEBHOOK")) or bool(webhook_url)
+        )
 
-    if use_webhook:
-        if not webhook_url:
-            raise RuntimeError(
-                "WEBHOOK_URL environment variable is required for webhook mode"
+        if use_webhook:
+            if not webhook_url:
+                raise RuntimeError(
+                    "WEBHOOK_URL environment variable is required for webhook mode"
+                )
+
+            port = int(os.getenv("PORT", "8443"))
+            webhook_url = webhook_url.rstrip("/")
+            webhook_path = config.bot_token
+            full_webhook_url = f"{webhook_url}/{webhook_path}"
+
+            logger.info("Starting webhook listener on port %s", port)
+            application.run_webhook(
+                listen="0.0.0.0",
+                port=port,
+                url_path=webhook_path,
+                webhook_url=full_webhook_url,
+                stop_signals=(signal.SIGINT, signal.SIGTERM),
+                drop_pending_updates=True,
             )
-
-        port = int(os.getenv("PORT", "8443"))
-        webhook_url = webhook_url.rstrip("/")
-        webhook_path = config.bot_token
-        full_webhook_url = f"{webhook_url}/{webhook_path}"
-
-        logger.info("Starting webhook listener on port %s", port)
-        application.run_webhook(
-            listen="0.0.0.0",
-            port=port,
-            url_path=webhook_path,
-            webhook_url=full_webhook_url,
-            stop_signals=(signal.SIGINT, signal.SIGTERM),
-            drop_pending_updates=True,
-        )
-    else:
-        mode_message = "Starting bot in polling mode"
-        if pc_mode:
-            mode_message += " (PC_MODE enabled; webhook settings ignored)"
-        logger.info(mode_message)
-        application.run_polling(
-            stop_signals=(signal.SIGINT, signal.SIGTERM),
-            drop_pending_updates=True,
-        )
-
+        else:
+            mode_message = "Starting bot in polling mode"
+            if pc_mode:
+                mode_message += " (PC_MODE enabled; webhook settings ignored)"
+            logger.info(mode_message)
+            application.run_polling(
+                stop_signals=(signal.SIGINT, signal.SIGTERM),
+                drop_pending_updates=True,
+            )
+    finally:
+        manager = getattr(application, "bot_data", {}).get("database_manager")
+        if isinstance(manager, RuntimeDatabaseManager) and not manager.notifications.tasks:
+            worker = manager.notifications.worker
+            stopped = worker is None or worker.runner is None or worker.runner.done()
+            if stopped and manager.notifications.ownership is not None:
+                manager.notifications.ownership.close()
 
 if __name__ == "__main__":
     main()

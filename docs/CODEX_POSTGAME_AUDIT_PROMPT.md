@@ -1,5 +1,11 @@
 # Codex /goal — post-game backlog audit and implementation plan
 
+**Historical prompt (2026-10-19/20), retained for provenance.** The original audit
+was delivered at `59de0bc`. The branch and imperative instructions below describe
+that task only; they are not current operational guidance or a new authorization.
+Use [current postgame status](POSTGAME_IMPLEMENTATION_PLAN.md#current-status-and-release-boundaries)
+and [AGENTS](../AGENTS.md). G20 stops for independent review; no G21 is authorized.
+
 /goal
 
 You are performing a **READ-ONLY TECHNICAL AUDIT AND PLANNING PHASE**, not implementation, for `TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot`.

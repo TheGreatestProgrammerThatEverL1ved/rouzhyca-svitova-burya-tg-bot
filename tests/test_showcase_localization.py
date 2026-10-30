@@ -485,6 +485,8 @@ async def test_trade_signatures_wars_globals_and_admin_assignment(tmp_path, lang
     await _route(context, query, callback)
     await _route(context, query, next(c for c in _callbacks(query) if c.endswith(':select:11')))
     await _route(context, query, next(c for c in _callbacks(query) if ':add:' in c))
+    assert db.get_player_countries(11) == []
+    await _route(context, query, next(c for c in _callbacks(query) if ':action:confirm:' in c))
     assert db.get_player_countries(11) == ['Hufflepuff']
     _assert_language(rendered, language, load_showcase_seed())
     db.add_player_country(91, 'Ministry of Magic')

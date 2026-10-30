@@ -19,7 +19,7 @@ from bot.domain.deals import normalize_deal
 from bot.domain.resources import total_military_strength
 from bot.i18n import I18nManager
 from bot.telegram import admin_deals, country as country_ui
-from bot.telegram.admin_help import admin_help_text
+from bot.telegram.admin_help import admin_help_text, topic_text
 from bot.utils import build_country
 
 
@@ -333,8 +333,11 @@ def test_admin_authoring_saves_and_edits_output_pools(tmp_path, monkeypatch, tex
     monkeypatch.setattr(admin_deals, "_display_input_prompt", AsyncMock())
     monkeypatch.setattr(admin_deals, "_render_deals_menu", AsyncMock())
     message = SimpleNamespace(from_user=SimpleNamespace(id=10), reply_text=AsyncMock())
+    from test_fixed_deals import _prepare_editor, _editor_action
+    _prepare_editor(context, db, edit=True, actor_id=10)
     asyncio.run(admin_deals._apply_deal_bundle(context, db, text, message))
     asyncio.run(admin_deals._apply_deal_max(context, db, 0, message))
+    asyncio.run(_editor_action(context, db, ("save",)))
     saved = db.snapshot()["countries"]["Alpha"]["deals"][0]
     assert saved["outputs"] == outputs
     assert saved.get("cap_exempt_outputs", {}) == exempt
@@ -363,7 +366,7 @@ async def test_localized_deal_button_prompt_and_confirmation(tmp_path, language,
     config = BotConfig(bot_token="test", enable_i18n=True, default_language=language)
     db.set_player_language(1, language)
     translate = I18nManager(config).get_translator(language)
-    assert label in admin_help_text(translate, "deals")
+    assert label in topic_text(translate, "deal_pools")
     assert label in admin_deals._deal_menu_text("Alpha", db.snapshot(), translate=translate)[0]
     actor = SimpleNamespace(id=1, full_name="Player", username=None)
     context = SimpleNamespace(application=SimpleNamespace(bot_data={

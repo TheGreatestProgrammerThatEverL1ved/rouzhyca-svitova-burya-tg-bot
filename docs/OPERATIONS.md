@@ -1,5 +1,24 @@
 # Running and recovering the bot
 
+## Authorization and release status
+
+This is an operator reference, not authorization to run a procedure. Current
+postgame capabilities through G19 are implemented on `post-2026-1910-refinement`;
+[the program status](POSTGAME_IMPLEMENTATION_PLAN.md#current-status-and-release-boundaries)
+separates branch implementation, independent review, current `main`, deployment
+and live activation. Neither branch commits nor hermetic results prove what is
+running in production. G20 changes documentation only and stops for independent
+review; no merge, deployment, migration, import or activation is included.
+
+Normal, Testing and Showcase use separate mutable databases. Testing/Showcase
+never replace Normal or supply its remote snapshot. Restart selects Normal;
+check the visible mode before every export/import/reset and preserve the active
+DB/runtime-manager serialization and generation fences. The single-writer,
+remote-restore, backup and explicit prospective notification-cutover boundaries
+below still apply. Historical 1910 baseline preparation and player-import steps
+remain available for separately authorized work; the completed campaign and its
+parked Step: Last proposals do not schedule another cutover.
+
 The [player-import readiness audit](PLAYER_IMPORT_READINESS.md) records the offline
 preflight evidence, remaining import decisions and the separately authorized
 Production procedure. Its HOLD does not authorize an import or live replacement.
@@ -25,6 +44,48 @@ configure remote mirroring before relying on it for a running game.
 registration settings are persisted. `REGISTRATION_PASSWORD` bootstraps a mutable
 password; SysAdmin can toggle its requirement. Gameplay defaults/bundle are in
 `config.json`; changing them does not overwrite installed campaign definitions.
+
+## Private notification worker operating boundary
+
+[G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements WT delivery and
+[G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) adds production to the same worker.
+[G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md) adds Resolution capture
+with a separate explicit prospective maintenance cutover.
+[G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md) admits this family to the same
+worker with generic EN/UK wording. Existing captured pending records use their
+established marker without a new activation/migration side effect. No live cutover
+is performed by implementation/testing.
+[G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) also admits captured Trigger effects,
+with verified/currently visible own-Spirit attribution or generic wording.
+No deployment or production cutover is implied. Startup does not activate
+notifications. Existing Normal/Testing/Showcase databases require explicit supported
+SysAdmin maintenance cutover; ordinary imports archive and disable delivery.
+
+Production startup exclusively locks `.bot-instance.lock` in the database storage
+directory before loading/restoring state or configuring the audit writer. Never
+unlink or replace this file while an owner may exist. A competing local process
+fails closed. The lock covers every mode and related storage, and is released after
+orderly send termination/remote drains or OS process termination. Other operational
+writers must obtain the same ownership; standalone unowned Database usage is for
+isolated callers/tests, not concurrent production access.
+
+Run only one bot/writer instance. **Independent simultaneous Heroku dynos/hosts or
+containers with separate filesystems are unsupported**, even if they share a remote
+snapshot or bot token. A local lock cannot coordinate those hosts. Do not use an
+overlapping multi-instance rollout; stop the old writer before a future separately
+authorized startup. No distributed locking is implemented.
+
+The worker logs fixed incident codes, throttled per code for five minutes; internal
+`inspect()` reports safe backlog/state/age/attempt/ownership counters. Invalid bot
+credentials suspend admission until configuration is corrected and the process is
+restarted. Rendering/permanent recipient holds require separately authorized
+maintenance recovery; there is no new Telegram menu. If a request cannot be proved
+terminated within a drain observation, conflicting publication is refused and
+admission stays closed. Investigate rather than forcing a mode/import/identity
+change through the barrier. Accepted Telegram messages cannot be retracted and may
+arrive after cancellation. Unconfirmed/ambiguous retries may duplicate messages;
+confirmed groups never automatically resend. Whole-JSON growth and remote snapshot
+lag remain operating limits; see the G10b2 measurements and recovery contract.
 
 ## R2 restore and convergence
 
@@ -181,6 +242,12 @@ sandbox does not extend its deadlines. See `tests/test_trade_startup.py` and
 `tests/test_showcase_trades.py` for hermetic startup/reload/mode coverage.
 
 ## Logs and diagnostics
+
+Use the [canonical sanitized incident intake](POSTGAME_G3_FINDINGS.md#incident-capture-checklist-canonical-sanitized-intake)
+for SHA/mode/timezone, source/cause IDs and requested/applied-fact correlation.
+The [sanitized 1910 evidence](POSTGAME_EVIDENCE.md) preserves snapshot/log timing
+limits; it is not a complete application log or proof of a deployed version.
+Do not commit private runtime exports, raw player payloads or credentials.
 
 Gameplay audit JSON lines rotate in `data/audit.log`; application logs are
 separate. Supported application-log path environment overrides are `APP_LOG_PATH`,

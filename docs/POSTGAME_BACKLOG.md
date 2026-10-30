@@ -1,18 +1,51 @@
-# Current bot backlog — post-game triage (2026-10-19)
+# Bot backlog — postgame status through G20
 
-**Status: PG-04 / G8, PG-03 / G7 and PG-01 / G6a + G6b IMPLEMENTED ON BRANCH; INDEPENDENT REVIEW PENDING.** Other items retain their separate authorization gates. See the [2026-10-20 implementation plan](POSTGAME_IMPLEMENTATION_PLAN.md) for current-main status, reproductions, closed subparts, priorities and bounded phases. This is the consolidated active task inventory for the generic bot after the successful 1910 game. It replaces the assumption that the remaining job is an exhaustive audit of `features-for-1910`. No item authorizes implementation, branch merge, deployment, production data edits, or raw-data upload. See the [sanitized game evidence](POSTGAME_EVIDENCE.md).
+Updated **2026-10-29**. This is the consolidated generic bot inventory after the
+completed 1910 campaign. [The implementation plan](POSTGAME_IMPLEMENTATION_PLAN.md#current-status-and-release-boundaries)
+owns branch/phase status, commit evidence and release boundaries; [FEATURES](FEATURES.md)
+describes implemented behavior and [UX status](UX_BACKLOG.md) maps UX-01–UX-13.
+Original reports and acceptance criteria below remain traceable to the
+[sanitized game evidence](POSTGAME_EVIDENCE.md); they are not all open tasks.
 
-**G9 design complete (2026-10-23):** [Durable private delivery contract](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md). Q4 **Option B** is approved: automatic retries of unacknowledged/ambiguous sends, possible duplicates, intent atomic with gameplay, and prospective cutover without historical backfill. Delivery retries never reapply effects. Documentation only; stop for independent review. G10/G11 remain unimplemented and separately gated.
+**Implemented on `post-2026-1910-refinement` through G19:** G1 cap enforcement,
+G2 error diagnostics, G3 incident workflow/measurements, G3b price hardening,
+G4b frozen eligibility/debt, G5 private failure feedback, G6a/G6b Peace lifecycle,
+G7/G8 limits/purchase explanations, G10 WT and G11 production/Trigger/Resolution
+capture/delivery, and all UX-01–UX-13. G4a/G9 are accepted designs. Independent
+implementation acceptance is not established merely by subsequent work; historical
+review gates remain distinct from implementation and release. G20 reconciles
+repository documentation only and stops for independent review.
+
+**Separately scoped gaps/uncertainty:** dedicated scheduled-effect and long-war
+applied-loss notices, missing historical incident evidence and further measured
+performance investigation, plus optional bounded test maintenance (G21). No
+entry authorizes a next phase. No `main` change, merge, deployment, activation,
+production data edit, migration, import, raw-data upload or issue edit is included.
+See the plan for the advertised `main` tip and historical-merge discrepancy.
+
+Durable notification contracts remain authoritative: accepted
+[G9 design](POSTGAME_G9_NOTIFICATION_DELIVERY_DESIGN.md),
+[G10a capture](POSTGAME_G10A_NOTIFICATION_CAPTURE.md),
+[G10b1 CAS](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md),
+[G10b2 worker](POSTGAME_G10B2_NOTIFICATION_WORKER.md),
+[G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md)/[G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md)
+production, [G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md)/[G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md)
+Triggers and [G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md)/[G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md)
+non-Decision terminal Resolutions. Approved Q4 B accepts ambiguous-send retries
+and possible duplicates; Q7 A freezes registered recipients, Q8 A requires explicit
+SysAdmin maintenance activation, Q9 A allows one writer, Q10 A archives/disables
+ordinary imported delivery state, and Q11 defines worker defaults. Capture is
+prospective with no historical backfill. Startup never activates delivery.
 
 ## Operating priorities and definitions
 
-- **P0 = safety/correctness investigation** (must understand before next game); **P1 = concrete player/operator problem**; **P2 = remaining documented UX improvements**; **P3 = optional engineering cleanup**.
+- **P0 = safety/correctness investigation** (must understand before next game); **P1 = concrete player/operator problem**; **P2 = scoped UX/documentation work**; **P3 = optional engineering cleanup**.
 - **Evidence labels:** `confirmed-in-code`, `supported-by-snapshot`, `reported`, `unverified-root-cause`. A report is not a proven bug, and a test existing is not proof it passed.
 - Prefer generally applicable game-bot behavior over special-case 1910 hard-coding. Maintain EN/UK, existing permissions, per-country visibility and non-leakage, callback/session validity, idempotency, event fact/reload safety, and Telegram limits.
-- **Critical database rule:** original uploaded Normal DB is evidence only. No writes to current/live database, server/R2, production or Test Mode. Use hermetic fixtures with `remote_mirror=None` for all reproductions.
-- **Delivery model:** first Codex phase is **READ-ONLY investigation and planning**. Propose bounded, independently testable `/goal` phases; do not implement the items merely because this backlog lists them. Mark an item `covered`, `partial`, `missing`, `cannot verify` with file:line evidence in the plan.
+- **Critical database rule:** original uploaded Normal DB is evidence only. No writes to existing Normal/Testing/Showcase databases, server/R2 or production. Use hermetic fixtures with `remote_mirror=None` for all reproductions.
+- **Delivery model:** the original read-only audit/plan is complete. Each subsequent bounded goal requires separate authorization and ends at its independent review gate. Do not implement items merely because this backlog lists them; revalidate scope and evidence against the authorized branch.
 
-## A. Post-game reports — active highest priority
+## A. Postgame reports — implementation and remaining evidence
 
 ### PG-01 — Zero-resource white peace (P1; implemented, independent review pending)
 **Report:** Peace trade could not be sent when both sides offered zero resources; allow a pure white peace.
@@ -22,13 +55,20 @@
 including replacement and dual-country controllers. Terminal receipt and pending
 removal commit atomically; no exchange, war ending or completion fact/source follows.
 Deadlines, competing outcomes, reload, failed persistence, private delivery and all
-three modes are covered. PG-01 implementation is complete; stop for independent
-review. See [G6b validation](TESTING.md#terminal-peace-offers-g6b).
+three modes are covered. PG-01 implementation is complete; independent review status is tracked separately
+in the plan. See [G6b validation](TESTING.md#terminal-peace-offers-g6b).
 
 ### PG-02 — Explain World Tension threshold effects (P1; supported-by-snapshot)
 **Report:** Players lost money and other resources at WT thresholds without knowing why.  
 **Evidence:** `wt_threshold_receipts` in uploaded snapshot: WT 25 at move 6, WT 50/75/100 at move 7. `event_facts` carries actual requested/applied changes. See evidence report.  
 **Acceptance:** Notify each affected country's legitimate controllers when a threshold actually fires, with threshold, move, understandable source, exact **applied** resource deltas and relevant ongoing price rule; do not claim a full −100 if a floor applied only −30. Distinguish one-shot changes from continuous WT price inflation, and WT from World War. Only authorized recipients; no duplicate intent capture or automatic resend of durably confirmed delivery. Approved Q4 Option B retries unacknowledged/ambiguous sends after restart and accepts possible message duplicates. Respect Telegram length/rate limits and localize EN/UK. Do not reapply any effect.
+
+**Implemented G10b2:** Private WT delivery now uses G10a capture and G10b1 CAS,
+with automatic at-least-once retries, local process ownership, controller/mode
+fences, restart recovery and EN/UK actual-delta/current-price messages. See the
+[G10b2 contract](POSTGAME_G10B2_NOTIFICATION_WORKER.md) and
+[validation](TESTING.md#private-wt-worker-g10b2). Independent review remains;
+production cutover/deployment are excluded. G11 source capture/delivery is separately implemented below.
 
 ### PG-03 — Show effective resource limits and editability clearly (P1; G7 implemented)
 **Report:** Resource caps were hidden/unclear; include them in the player Country overview/description, explain whether and when they can be disabled.  
@@ -42,32 +82,84 @@ review. See [G6b validation](TESTING.md#terminal-peace-offers-g6b).
 **Authority:** Only available types have Buy buttons. Ownership is checked first in the transaction, then quantity/country, disabled, price, funds and selected output caps. The cap projection deducts money before adding/checking the building, without reconciling unrelated balances. A display reserves no price/capacity and does not enumerate all simultaneous restrictions or adjudicate manual construction rules. Live callback rejection preserves balances, facts, receipts and file bytes and refreshes the private screen where authorized.
 **Validation:** [G8 tests and outcomes](TESTING.md#building-purchase-availability-g8) cover all three types, WT/modifiers/free/invalid prices, affordability, fixed/ratio caps, state/file parity, concurrency, EN/UK, overrides, long pages, ownership and all three modes. Focused and Core pass; the full suite retains only the pre-existing 391-versus-385 callback inventory failure, with every callback expression unchanged. Independent review remains; the separately authorized G9 design is linked above.
 
+### G11-Pa / G11-Pb — Ordinary production notifications (P1; capture/delivery implemented)
+
+Factory money income notifications were missing, as were Military Factory division
+and Shipyard ship production notifications. Move audit logging was not player delivery.
+**G11-Pa implemented:** one durable country/move summary from final committed
+`production` facts, actual cap-adjusted amounts, frozen registered controllers,
+independent explicit prospective SysAdmin cutover, atomic persistence, reload/import
+and mode isolation. No historical backfill or gameplay replay. At the Pa gate WT delivery filtered out production; Pb now admits both families
+through the shared worker.
+[Contract](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) and
+[validation](TESTING.md#durable-production-capture-g11-pa). The Pa-only gate is historical.
+
+**G11-Pb implemented; independent review next:**
+EN/UK applied production with explicit limit adjustments, safe pagination and the
+existing single sender/CAS/retries/recovery/acknowledgements. Both families share
+chronological scheduling and server cooldowns with unchanged Q11 defaults and
+ownership/mode/drain fences. [Contract and workload evidence](POSTGAME_G11PB_PRODUCTION_DELIVERY.md),
+[validation](TESTING.md#private-production-delivery-g11-pb). No live activation or
+deployment is established by this branch work. Trigger/Resolution capture and
+delivery were separately implemented below.
+
+**Other source audit:** WT already has G10 durable delivery. Public Decision and
+Decision-sourced terminal outcomes, purchase replies, trade broadcasts and direct
+Admin adjustment notices already cover their parent actions. G11-Sa captures direct Trigger grants
+(including verified Spirit/counter/delayed/recurring effects); G11-Sb implements
+delivery. G11-Ra/Rb implement non-Decision terminal Resolution capture/delivery.
+Dedicated scheduled-effect notices remain a separately tracked gap. Long-war
+status is broadcast but its actual happiness loss has no dedicated delta notice.
+Spirit production modifiers alone are not new grants. Cap repairs/recovery lack
+complete gameplay facts and must not generate inferred notices. These gaps remain
+outside G11-Pa/Pb; see the
+[detailed source audit](POSTGAME_IMPLEMENTATION_PLAN.md#resource-change-source-coverage-audit).
+
 ### PG-05 — Attribute applied Spirit/Trigger changes to players (P1; supported-by-snapshot)
 **Report:** The bot silently changed balances through Triggers/National Spirits; players want messages such as “Нараховано 50 фінансів завдяки національному духу «Назва».”  
 **Evidence:** Snapshot: 38 Spirits, 55 Trigger occurrences (17 applied, 35 skipped, 2 dispatched, 1 pending), 18 direct resource-change facts from Trigger occurrences; existing recipient/notification paths may already cover some Decision/resolution effects.  
+**G11-Sa capture implemented:** [contract](POSTGAME_G11SA_TRIGGER_CAPTURE.md).
+Independent `trigger` cutover, final applied occurrence facts and frozen controllers
+are persisted atomically. Verified own-Spirit revision evidence permits a frozen
+name; uncertain/foreign sources remain generic.
+**G11-Sb delivery implemented:** [contract](POSTGAME_G11SB_TRIGGER_DELIVERY.md).
+The existing worker now admits Trigger effects and renders EN/UK actual amounts,
+with current source visibility checked before each named page.
+**G11-Ra capture implemented:** [contract](POSTGAME_G11RA_RESOLUTION_CAPTURE.md).
+Non-Decision terminal Resolution resource effects have an independent prospective
+`resolution` cutover and atomic frozen pending groups; existing public Decision
+outcomes are excluded, while independent child Trigger grants remain eligible.
+**G11-Rb delivery implemented:** [contract](POSTGAME_G11RB_RESOLUTION_DELIVERY.md).
+Generic EN/UK Resolution messages use the same worker/CAS/runtime fences with
+actual deltas/pools/cap adjustments and per-page current ownership checks.
+G11b was separately implemented. No live activation, merge or deployment follows
+from notification implementation; see the plan for review status.
+
 **Acceptance:** After durable success, notify **only affected controllers** of actual granted/lost amounts, move, localized resources, and appropriate visible originating Spirit/Trigger/Decision label. Clearly distinguish instant, recurring and delayed resolution sources; aggregate or group messages to avoid spam. Do not report an unapplied/skipped requested delta, misattribute a trigger to an unrelated Spirit or automatically resend a durably confirmed notice. Q4 Option B accepts possible duplicates when retrying unacknowledged/ambiguous delivery, including after restart. No leaks from secret foreign conditions; preserve manual yellow markers separately. Audit current notification coverage before adding messages.
 
-### PG-06 — Actionable error alerts: relevant traceback tail (P1; confirmed-in-code)
+### PG-06 — Actionable error alerts: relevant traceback tail (P1; implemented G2)
 **Report:** Long framework and Python/Heroku stack heads obscure bot frames.  
-**Evidence:** `bot/telegram/error_alerts.py` uses complete `traceback.format_exception` and sends text capped by retaining the **head**, not necessarily the actionable tail.  
+**Original audit evidence:** Before G2, `bot/telegram/error_alerts.py` retained the **head**, which could hide the actionable tail.
+**Implemented G2:** sanitized complete server stacks/chains, bounded bot frames and exception tail, private safe context and duplicate suppression/recovery; see [operator diagnostics](OPERATIONS.md#logs-and-diagnostics) and [G3 verification](POSTGAME_G3_FINDINGS.md).
 **Acceptance:** SysAdmin-facing alerts retain exception type/message, relevant app-owned frames and a bounded traceback **tail**; retain full traceback in controlled server logs. Preserve safe update context, suppress repeated errors sensibly, redact passwords/tokens and potentially sensitive callback/user content, and keep messages valid HTML/text within limits. Show both deep and short traceback cases. Do not silently ignore genuine exceptions.
 
-### PG-07 — Clean timeout/transport error classification (P1; reported, not in supplied audit log)
+### PG-07 — Clean timeout/transport error classification (P1; G2 implemented, historical cause unverified)
 **Report:** Sometimes “Request timed out” appears while calculating; timeout alerts should contain just error type/message + chat/user/menu/button context, **no code traceback**.  
+**Implemented G2:** Recognized Telegram network/rate-limit failures use concise sanitized alerts without traceback; computation/business errors retain ordinary diagnostics. G3 delivered a [sanitized intake and synthetic measurements](POSTGAME_G3_FINDINGS.md), without a speculative performance rewrite.
 **Evidence limitation:** Uploaded 30-event gameplay audit log contains **no application exceptions**, so cause and frequency are unverified. Investigate actual Telegram `TimedOut`/network exceptions, update-handler latency and slow compute separately.  
 **Acceptance:** Classify recognizable transient transport/timeouts; send concise sanitized context and useful error message to SysAdmins, suppress noisy stack for this class **only** (full details still in server logs), and do not swallow failed business operations or confuse remote network timeout with event-loop starvation. Bound callback/button payload summaries. Regression tests with injected transport failures and fake Telegram objects. Recommend measurement/profiling, not blind performance rewrites.
 
 ### PG-08 — Greece alleged free military-factory exploit (P0 investigation; NOT PROVEN)
 **Report:** Greece players suspected that military factories could be bought for free.  
 **Evidence:** Persisted snapshot holds 97 successful construction groups, all with corresponding negative money; Greece's move-7 factory purchase (events `1003`–`1005`) charged 250. Later audit log 2026-10-18 16:15:37 Greece paid 300 (7→8 military factories; money 350→50); further attempts at 50 or 0 funds failed. DB snapshot appears earlier than those log actions. **No observed free success**, but records may be incomplete.  
-**Audit clarification:** The current paid service path passed synthetic race, replay, live-price and rollback probes. Configurable zero/negative price factors and positive float underflow can produce zero-cost construction; none is linked to Greece by the available evidence. Intentional zero-cost policy needs operator input before hardening. See the plan for reproduction setup and evidence limits.
+**Audit clarification:** The current paid service path passed synthetic race, replay, live-price and rollback probes. The original probes found zero/negative factors and positive float underflow could produce zero-cost construction; none was linked to Greece. G3b implemented approved Q1 Option B: explicit zero remains valid, negative/malformed/nonfinite inputs reject and positive underflow cannot authorize free construction. This generic hardening does not prove or fix the historical Greece incident. See the plan for reproduction setup and evidence limits.
 **Acceptance:** Trace purchase handler → service → atomic debit/credit, UI cost versus executed cost, modifiers/WT, callback replay, races/concurrent purchases, stale pricing, cross-DB mode and abnormal zero/negative costs. Test exploit hypotheses with temporary DB and reproducible concurrency/stale-flow cases. Establish whether a valid bug exists; **do not patch a guessed cause**. If not reproducible, document evidence gaps and request precise affected callback/app-error log.
 
 ### PG-09 — Explain failed Control Decision prerequisites (P1; G5 implemented)
 **Report:** In-game Decisions often failed without a useful instruction. Desired: “The conditions for this Control Decision are not met at this point. Satisfy the requirements or change the decision.”  
 **Implemented under approved Q3 Option A:** selection callbacks distinguish local requirements, local resource shortage, disabled/exhausted uses and invalid negative assignments. A foreign predicate unknown at selection stays selectable. After durable move commit, compact typed diagnostics privately explain local S0 requirements, foreign/mixed requirements, strict nonfinancial settlement payments, disabled/exhausted/unavailable definitions, invalid choice/approval/target configuration and unavailable Trigger/follow-up scheduling. Current registered controllers receive their country's localized message, with the processed move and next available move. Ownership is rechecked before each page; no foreign predicate, balance or internal error detail is disclosed.
 **Public compatibility:** historical silent local skips and all existing public failure wording/audiences remain unchanged. Twenty EN/UK cases compare exact public messages and recipient sets with starting HEAD `da1a5f3`. Pending or retryable deferred approvals remain separate and never become immediate consumption failures. Number-based selections still execute the current definition after edits/replacement; deletion workflows that clear a selection create no failure alert.
-**Validation and limits:** see [TESTING](TESTING.md#private-decision-failure-feedback-g5) for current commands/results. Delivery is best effort after commit, deduplicated within one country/move delivery operation; no persistent receipt, startup replay, retries or exactly-once transport/crash guarantee. No gameplay rules or campaign definitions changed. Stop for independent G5 review; no G6 authorization follows.
+**Validation and limits:** see [TESTING](TESTING.md#private-decision-failure-feedback-g5) for current commands/results. Delivery is best effort after commit, deduplicated within one country/move delivery operation; no persistent receipt, startup replay, retries or exactly-once transport/crash guarantee. No gameplay rules or campaign definitions changed. G5 ended at its independent review gate; G6a/G6b were subsequently separately implemented.
 
 ### PG-10 — Freeze same-move Decision eligibility against cross-country effects (P0; G4b implemented)
 **Report:** A country had enough of a resource for its own Decision when selections were processed, but an earlier country's Decision subtracted it first and the later country's Decision then failed. Requested policy: eligibility must use the amount held **at the common processing boundary**, not be invalidated by earlier same-phase changes.  
@@ -78,32 +170,34 @@ review. See [G6b validation](TESTING.md#terminal-peace-offers-g6b).
 
 **Historical rationale:** The previous plan proposed no-negative-money and rejecting an entire move when simultaneous payments could not settle, to avoid an unpaid/partial payment after a predicate-only snapshot fix. The operator explicitly rejected that financial conflict hold in favor of full signed debt settlement. It is retained as explanation, not approved policy.
 
-## B. Existing `docs/UX_BACKLOG.md` — retained and open; lower priority
+## B. Original UX backlog — implemented through G19
 
-These 13 items are carried forward, not silently deleted. Codex must revalidate each against **current main** and mark already-completed portions closed rather than duplicating work:
+All thirteen original items are implemented on the feature branch; independent
+review, `main` inclusion, deployment and activation are separate states. The
+[UX index](UX_BACKLOG.md) owns this mapping and future UX validation constraints.
 
-| ID | Priority | Open improvement | Grounding |
-| --- | --- | --- | --- |
-| UX-01 | P2 | Group SysAdmin operations and selected-country hub; show controller Add/Replace before/after; preserve direct routes | `docs/UX_BACKLOG.md` row 1 |
-| UX-02 | P2 | Pending response inbox Back retains originating country, pending count and one-responder vs trade-signature explanation | row 2 |
-| UX-03 | P2 | Guided `all/any/not` conditions, typed effects and option-field editing, keeping advanced grammar | row 3 |
-| UX-04 | P2 | Human-friendly non-Decision Trigger source, counter, country, Spirit selectors and previews | row 4 |
-| UX-05 | P2 | Friendly target-slot roles, cardinality and bound-effect previews | row 5 |
-| UX-06 | P2 | Resource adjustment formula Help with exact/delta/exempt requested→applied previews | row 6 |
-| UX-07 | P2 | Effective caps and bound origins implemented in G7 / PG-03; composed modifier sources/haircuts/inactive reasons remain open | row 7; remaining modifier explanation belongs to G15b |
-| UX-08 | P2 | Scheduled/conditional timing and eligibility previews with retained drafts across Help | row 8 |
-| UX-09 | P2 | Distinguish immediate Spirit activation from unsaved draft controls | row 9 |
-| UX-10 | P2 | Break dense Help/errors into contextual localized copyable examples with return destinations | row 10; overlaps PG-09 |
-| UX-11 | P2 | Unified WT/World War/war overview, one-shot consequence previews and pricing | row 11; overlaps PG-02 |
-| UX-12 | P2 | Friendlier Deal/trade authoring, resource pickers and remaining-usage/regular-exempt previews | row 12; coordinate with PG-01 |
-| UX-13 | P2 | Locale key/placeholder consistency and consistent diagnostic naming/details | row 13 |
+| Original item | Implemented scope | Phase / acceptance evidence |
+| --- | --- | --- |
+| UX-01 | Operator purpose groups, country/controller hub and reviewed Add/Replace ownership | [G18](TESTING.md#operator-menus-and-country-management-g18) |
+| UX-02 | Pending-choice count, country/page return context and one-responder guidance | [G12](TESTING.md#country-return-context-for-pending-choices-g12) |
+| UX-03 | Guided Boolean conditions, ordered typed effects and optional option fields | [G16a](TESTING.md#guided-boolean-condition-authoring-g16a), [G16b](TESTING.md#guided-typed-effects-and-option-controls-g16b) |
+| UX-04 | Guided non-Decision Trigger sources/counters and eligibility/progress/cutover previews | [G17](TESTING.md#guided-trigger-source-and-counter-editor-g17), [activation-offset refinement](TESTING.md#spirit-activation-offset-zero-g17-refinement) |
+| UX-05 | Persistent bilingual target roles, selection examples and bound-effect previews | [G17b](TESTING.md#friendly-target-roles-and-bound-effect-previews-g17b) |
+| UX-06 | Actual-grammar adjustment Help, immediate single-country results and reviewed bulk confirmation | [G14](TESTING.md#resource-adjustment-guidance-and-preview-g14) |
+| UX-07 | Effective cap origins/headroom and modifier contributor products/safe inactive reasons | [G7](TESTING.md#effective-resource-limits-g7), [G15b](TESTING.md#effective-modifier-breakdown-g15b) |
+| UX-08 | Inclusive schedule samples, current matching/direct estimates and draft-preserving Help | [G15a](TESTING.md#schedule-and-conditional-previews-g15a) |
+| UX-09 | Saved activation/revision, unsaved Spirit fields and immediate-control guidance | [G13](TESTING.md#national-spirit-saved-and-draft-state-g13) |
+| UX-10 | Bounded contextual Help, sendable examples, safe validation and exact returns | [G16c](TESTING.md#contextual-admin-help-and-validation-g16c); action failures also covered by [G5](TESTING.md#private-decision-failure-feedback-g5) |
+| UX-11 | Public global WT/World War overview and existing private My Wars navigation | [G11b](TESTING.md#player-world-overview-g11b); applied WT notices are separately [G10](TESTING.md#private-wt-worker-g10b2) |
+| UX-12 | Reviewed Deal field/bundle authoring, Trade amount replacement/removal and scaled Deal quantity/allowance samples | [G18b](TESTING.md#guided-deal-and-trade-authoring-g18b); Peace lifecycle is [G6a](TESTING.md#zero-resource-white-peace-g6a)/[G6b](TESTING.md#terminal-peace-offers-g6b) |
+| UX-13 | Literal default/override templates, safe synthetic examples and consistent Test Performance / Перевірка продуктивності naming | [G19](TESTING.md#friendly-text-previews-and-diagnostic-naming-g19) |
 
 ## C. Maintenance and repository hygiene — backlog, not release blockers by default
 
-- **ENG-01 (P2):** Determine cause of long Telegram handlers and timeouts *with measurements* (relevant to PG-07), isolate CPU-bound calculation from HTTP/network timeout errors, and propose minimal performance fixes. No speculative caching or event-loop changes.
-- **ENG-02 (P3):** Review the documented test cleanup inventory `docs/TEST_REFACTOR_AUDIT.md` and `docs/test_refactor_candidates.csv` for worthwhile bounded generalization/merge; no blanket test deletion or broad cleanup. Preserve valuable campaign/test-mode regressions. These are historical candidates: current main already consolidated delivery/pagination and upload/player-snapshot families; the audit found four obsolete module paths and one missing function in surviving modules. Revalidate current coverage before scheduling any candidate.
-- **DOC-01 (P2):** Repair historical process pointers after transition to postgame work: `AGENTS.md` references the now-merged `features-for-1910` branch, and open GitHub issues [#222](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/222) and [#223](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/223) still describe an exhaustive pre-merge audit and old pre-production sequence. Mark them superseded/close only with operator-approved housekeeping; preserve useful history rather than letting their instructions govern new work. Align `docs/README.md`, `docs/FEATURES.md` and `docs/UX_BACKLOG.md` navigation with this active backlog.
-- **DOC-02 (P2):** Establish a canonical postgame incident-triage path for sanitized evidence, source-linked event facts, truncated audit-log caveats, and optional Heroku/application logs. Raw private snapshots/credentials should never enter Git history.
+- **ENG-01 (P2; G3 measurements delivered, historical cause unverified):** Determine cause of long Telegram handlers and timeouts *with measurements* (relevant to PG-07), isolate CPU-bound calculation from HTTP/network timeout errors, and propose minimal performance fixes. No speculative caching or event-loop changes.
+- **ENG-02 (P3):** Review the documented test cleanup inventory `docs/TEST_REFACTOR_AUDIT.md` and `docs/test_refactor_candidates.csv` for worthwhile bounded generalization/merge; no blanket test deletion or broad cleanup. Preserve valuable campaign/test-mode regressions. These are historical candidates: the audited main already consolidated delivery/pagination and upload/player-snapshot families; the audit found four obsolete module paths and one missing function in surviving modules. Revalidate current coverage before scheduling any candidate.
+- **DOC-01 (P2; reconciled locally in G20, independent review next):** Current postgame branch/process pointers, completed-phase navigation, historical labels and release/operator boundaries are reconciled. Issues [#222](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/222) and [#223](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/223) remain untouched. Their closure or supersession requires separate explicit approval.
+- **DOC-02 (P2; delivered G3):** The [canonical sanitized intake](POSTGAME_G3_FINDINGS.md#incident-capture-checklist-canonical-sanitized-intake) covers source-linked facts, SHA/mode/timezone, truncated-log caveats and optional redacted application logs. This is a documentation workflow; it does not recover missing incident evidence. Raw private snapshots/credentials must never enter Git history.
 
 ## D. Explicitly PARKED — not active implementation work
 
@@ -113,7 +207,12 @@ These 13 items are carried forward, not silently deleted. Codex must revalidate 
 4. Do not initiate new campaign bootstrap, database reset, seed regeneration, mass test refactor, platform migration, game-mode overhaul or deployments from this backlog.
 5. Any future-game-specific automation is **TBD after new rules**; the operator will define it later.
 
-## E. First authorized next step — Codex read-only audit/plan
+## E. Historical first task — original read-only audit/plan
+
+The following records the original 2026-10-19/20 task. Its plan was delivered at
+`59de0bc`; it is not an instruction to rerun the audit or return to the former
+planning branch. Later G1–G19 work has separate delivery evidence in the current
+plan. The current stop is G20 independent review, with no G21 or new phase authorized.
 
 1. Read `AGENTS.md`, this backlog, `docs/POSTGAME_EVIDENCE.md`, current code/tests and current GitHub issues. Treat **this user's latest postgame scope** as overriding obsolete 1910 branch/roadmap instructions; keep all safety/architecture rules.
 2. For every PG/UX/ENG/DOC item, produce an evidence table: status `covered | partial | confirmed-missing | unverified`; source file:line and tests; user impact; dependency/risk; reproducibility; concrete acceptance cases; whether a product decision is needed.

@@ -142,7 +142,7 @@ def test_admin_expression_variables_are_per_country_totals():
 
 
 def _admin_adjust(db, resource, mode, amount):
-    config = BotConfig(bot_token="token", enable_i18n=True)
+    config = BotConfig(bot_token="token", admins=[99], enable_i18n=True)
     translator = I18nManager(config).get_translator("en")
     context = SimpleNamespace(user_data={"admin_state": {
         "resource": resource, "scope": "global", "mode": mode,
@@ -150,6 +150,11 @@ def _admin_adjust(db, resource, mode, amount):
     }}, application=None, bot=None)
     message = SimpleNamespace(reply_text=AsyncMock(), from_user=SimpleNamespace(id=99))
     asyncio.run(_apply_resource_adjustment(context, config, db, amount, message))
+    pending = context.user_data.get("admin_state", {}).get("resource_preview")
+    if pending and pending["calculation"].applied:
+        from bot.telegram.admin_router import handle_admin_actions
+        query = SimpleNamespace(from_user=message.from_user, edit_message_text=AsyncMock(), answer=AsyncMock())
+        asyncio.run(handle_admin_actions(query, f"resource_adjust:confirm:{pending['token']}", context, config, db))
     return message
 
 

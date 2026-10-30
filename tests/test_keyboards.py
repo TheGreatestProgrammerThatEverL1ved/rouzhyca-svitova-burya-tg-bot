@@ -32,11 +32,14 @@ def test_main_menu_structure_translated_labels():
 
     keyboard = keyboards.main_menu(True, translator, is_sysadmin=True)
 
-    assert len(keyboard.inline_keyboard) == 5
-    assert [len(row) for row in keyboard.inline_keyboard] == [2, 1, 1, 1, 1]
+    assert len(keyboard.inline_keyboard) == 6
+    assert [len(row) for row in keyboard.inline_keyboard] == [2, 1, 1, 1, 1, 1]
 
-    assert keyboard.inline_keyboard[1][0].text == "menu:view_countries"
-    assert keyboard.inline_keyboard[1][0].callback_data == "menu:view_countries"
+    assert keyboard.inline_keyboard[2][0].text == "menu:view_countries"
+    assert keyboard.inline_keyboard[2][0].callback_data == "menu:view_countries"
+
+    assert keyboard.inline_keyboard[1][0].text == "menu:world_overview"
+    assert keyboard.inline_keyboard[1][0].callback_data == "menu:world"
 
     first_row = keyboard.inline_keyboard[0]
     assert first_row[0].text == "menu:my_country"
@@ -44,14 +47,14 @@ def test_main_menu_structure_translated_labels():
     assert first_row[1].text == "menu:trades"
     assert first_row[1].callback_data == "menu:trades"
 
-    assert keyboard.inline_keyboard[2][0].text == "menu:language_settings"
-    assert keyboard.inline_keyboard[2][0].callback_data == "menu:language"
+    assert keyboard.inline_keyboard[3][0].text == "menu:language_settings"
+    assert keyboard.inline_keyboard[3][0].callback_data == "menu:language"
 
-    assert keyboard.inline_keyboard[3][0].text == "menu:admin_panel"
-    assert keyboard.inline_keyboard[3][0].callback_data == "menu:admin"
+    assert keyboard.inline_keyboard[4][0].text == "menu:admin_panel"
+    assert keyboard.inline_keyboard[4][0].callback_data == "menu:admin"
 
-    assert keyboard.inline_keyboard[4][0].text == "menu:sysadmin_panel"
-    assert keyboard.inline_keyboard[4][0].callback_data == "menu:sysadmin"
+    assert keyboard.inline_keyboard[5][0].text == "menu:sysadmin_panel"
+    assert keyboard.inline_keyboard[5][0].callback_data == "menu:sysadmin"
 
 
 def test_trades_menu_structure_callbacks_and_labels():
@@ -206,7 +209,7 @@ def test_admin_panel_keyboard_layout_and_callbacks():
                    for row in grouped.inline_keyboard for button in row)
         reachable.update(button.callback_data for row in grouped.inline_keyboard[:-1] for button in row)
     assert reachable == {
-        "admin:create_country", "admin:remove_country", "admin:add_player", "admin:remove_player",
+        "admin:country_hub", "admin:create_country", "admin:remove_country", "admin:add_player", "admin:remove_player",
         "admin:give_resources", "admin:take_resources", "admin:give_all", "admin:take_all",
         "admin:extra_resources", "admin:disabled_resources", "admin:countries_table", "admin:check_country",
         "admin:modifiers", "admin:resource_caps", "admin:national_goal", "admin:country_description",
@@ -238,37 +241,29 @@ def test_sysadmin_panel_keyboard_layout_and_text():
 
     keyboard = keyboards.sysadmin_panel_keyboard(translator)
 
-    assert [len(row) for row in keyboard.inline_keyboard] == [1, 2, 2, 2, 2, 2, 2, 2, 1]
-
+    assert [len(row) for row in keyboard.inline_keyboard] == [1, 1, 1, 1, 1, 1]
     assert keyboard.inline_keyboard[0][0].text == "sysadmin_panel:awaiting_decisions"
     assert keyboard.inline_keyboard[0][0].callback_data == "r:i"
-    assert keyboard.inline_keyboard[1][0].text == "test_mode:status_off"
-    assert keyboard.inline_keyboard[1][0].callback_data == "sysadmin:test_mode"
-    assert keyboard.inline_keyboard[1][1].text == "showcase_mode:status_off"
-    first_row = keyboard.inline_keyboard[2]
-    assert first_row[0].text == "sysadmin_panel:change_password"
-    assert first_row[0].callback_data == "sysadmin:change_password"
-
-    callbacks = [
-        [button.callback_data for button in row]
-        for row in keyboard.inline_keyboard
-    ]
-    assert callbacks == [
-        ["r:i"],
-        ["sysadmin:test_mode", "sysadmin:showcase_mode"],
-        ["sysadmin:change_password", "sysadmin:i18n"],
-        ["sysadmin:password_required:toggle", "sysadmin:self_test"],
-        ["sysadmin:announcement", "sysadmin:database"],
-        ["sysadmin:database_delete", "sysadmin:database_upload"],
-        ["sysadmin:assign_roles", "sysadmin:env"],
-        ["sysadmin:logs", "sysadmin:app_logs"],
-        ["menu:main"],
-    ]
-    assert keyboard.inline_keyboard[3][1].text == "sysadmin_panel:self_test"
-
-    back_row = keyboard.inline_keyboard[-1]
-    assert back_row[0].text == "general:back"
-    assert back_row[0].callback_data == "menu:main"
+    assert [row[0].callback_data for row in keyboard.inline_keyboard[1:-1]] == [
+        "sysadmin:group:" + group for group in keyboards.SYSADMIN_GROUPS]
+    reachable = set()
+    for group, actions in keyboards.SYSADMIN_GROUPS.items():
+        grouped = keyboards.sysadmin_group_keyboard(group, translator)
+        assert grouped.inline_keyboard[-1][0].callback_data == "sysadmin:panel"
+        assert [row[0].callback_data for row in grouped.inline_keyboard[:-1]] == [
+            "sysadmin:" + action for action in actions]
+        reachable.update(row[0].callback_data for row in grouped.inline_keyboard[:-1])
+    assert reachable == {
+        "sysadmin:test_mode", "sysadmin:showcase_mode", "sysadmin:change_password", "sysadmin:i18n",
+        "sysadmin:password_required:toggle", "sysadmin:self_test", "sysadmin:announcement",
+        "sysadmin:database", "sysadmin:database_delete", "sysadmin:database_upload",
+        "sysadmin:assign_roles", "sysadmin:env", "sysadmin:logs", "sysadmin:app_logs"}
+    diagnostics = keyboards.sysadmin_group_keyboard("diagnostics", translator)
+    assert diagnostics.inline_keyboard[0][0].text == "test_mode:status_off"
+    assert diagnostics.inline_keyboard[1][0].text == "showcase_mode:status_off"
+    assert diagnostics.inline_keyboard[2][0].text == "sysadmin_panel:self_test"
+    assert keyboard.inline_keyboard[-1][0].text == "general:back"
+    assert keyboard.inline_keyboard[-1][0].callback_data == "menu:main"
 
 
 def test_control_decision_admin_keyboard_rows_and_callbacks():

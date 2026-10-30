@@ -195,7 +195,7 @@ async def test_player_decision_selection_and_clearing_through_adapter(tmp_path):
 @pytest.mark.anyio
 async def test_trade_draft_signing_execution_expiry_and_navigation(tmp_path, monkeypatch):
     config = _config()
-    db = Database(path=tmp_path / "database.json")
+    db = Database(path=tmp_path / "database.json", remote_mirror=None)
     for name, player_id, money in (("Alpha", 1, 10), ("Bravo", 2, 0)):
         db.create_country(
             name,
@@ -224,6 +224,11 @@ async def test_trade_draft_signing_execution_expiry_and_navigation(tmp_path, mon
             edit_message_text=AsyncMock(),
         )
 
+    def draft_parts(action):
+        ui = context.user_data["trade_ui"]
+        index = next(key for key, value in ui["actions"].items() if value == action)
+        return ["draft", ui["token"], index]
+
     origin_query = query()
     await trades.handle_trade_actions(
         origin_query, ["start"], context, config, db
@@ -243,12 +248,12 @@ async def test_trade_draft_signing_execution_expiry_and_navigation(tmp_path, mon
         context,
     )
     await trades.handle_trade_actions(
-        origin_query, ["type"], context, config, db
+        origin_query, draft_parts(["type"]), context, config, db
     )
     assert context.user_data["trade_draft"]["type"] == "standard"
 
     await trades.handle_trade_actions(
-        origin_query, ["send"], context, config, db
+        origin_query, draft_parts(["send"]), context, config, db
     )
     snapshot = db.snapshot()
     trade_id = next(iter(snapshot["trades"]))

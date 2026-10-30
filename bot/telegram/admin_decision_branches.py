@@ -10,6 +10,7 @@ from telegram.constants import ParseMode
 
 from .admin_common import (_admin_state, _clear_awaiting_input,
                            _display_input_prompt, _store_message_context)
+from .admin_help import validation_text
 from .admin_primitives import parse_branch_effects, parse_conditions, spirit_names
 from .branch_presentation import branch_summary
 from .common import _set_awaiting_input
@@ -87,19 +88,24 @@ async def _render_control_decision_branch(context, state, db, *, query=None, use
         callback_data="admin:control_decisions:help:branch"),
         InlineKeyboardButton(text=translate("general", "back", default="⬅️ Back"),
                              callback_data=editor_back(state))])
+    from .option_editor import controls
+    if editable_options and options:
+        rows.extend(controls(context, db, pending, pending["player_branch"]["options"], "branch"))
     markup = InlineKeyboardMarkup(rows)
+    from .condition_editor import bounded_page
+    text, markup = bounded_page(context, state, "\n".join(lines), markup)
     if query is not None:
         _store_message_context(state, query)
-        await query.edit_message_text("\n".join(lines), parse_mode=ParseMode.HTML,
+        await query.edit_message_text(text, parse_mode=ParseMode.HTML,
                                       reply_markup=markup)
     elif state.get("message_context"):
         destination = state["message_context"]
         await context.bot.edit_message_text(chat_id=destination["chat_id"],
                                             message_id=destination["message_id"],
-                                            text="\n".join(lines), parse_mode=ParseMode.HTML,
+                                            text=text, parse_mode=ParseMode.HTML,
                                             reply_markup=markup)
     elif user_message is not None:
-        message = await user_message.reply_text("\n".join(lines),
+        message = await user_message.reply_text(text,
                                                 parse_mode=ParseMode.HTML, reply_markup=markup)
         state["message_context"] = {"chat_id": message.chat_id,
                                     "message_id": message.message_id}
@@ -154,12 +160,26 @@ async def _handle_control_decision_branch(query, params, context, db, state) -> 
                                       "input_type": "string"})
         await _display_input_prompt(context, state, header, query=query)
         return
-    elif action in {"edit", "remove", "conditions"} and len(params) > 1:
+    elif action in {"edit", "remove", "conditions", "label", "effects"} and len(params) > 1:
         option_id = params[1]
         option = next((item for item in options if item["id"] == option_id), None)
         if option is None:
             await query.answer(translate("resolution", "stale_option",
                                          default="Option no longer exists."), show_alert=True)
+            return
+        if action == "effects":
+            state["branch_option_id"] = option_id
+            await _prompt_effects(context, state, query=query)
+            return
+        if action == "label":
+            from .option_editor import capture
+            capture(context, db, pending, pending["player_branch"]["options"], "branch")
+            state["branch_option_id"] = option_id
+            header = translate("resolution", "name_prompt")
+            state.update(input_header=header, input_back_callback="admin:control_decisions:branch:list",
+                         input_cancel_callback=editor_cancel(state))
+            _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_branch_label", "input_type": "string"})
+            await _display_input_prompt(context, state, header, query=query)
             return
         if action == "conditions":
             state["branch_option_id"] = option_id
@@ -200,7 +220,7 @@ async def _handle_control_decision_branch(query, params, context, db, state) -> 
     await _render_control_decision_branch(context, state, db, query=query)
 
 
-async def _apply_control_decision_branch_name(context, db, value, user_message=None) -> None:
+async def _apply_control_decision_branch_name(context, db, value, user_message=None, *, label_only=False) -> None:
     state = _admin_state(context)
     translate = state["translator"]
     parts = [part.strip() for part in value.split("|", 1)]
@@ -209,6 +229,9 @@ async def _apply_control_decision_branch_name(context, db, value, user_message=N
                                                 default="Enter both EN and UK names as EN | UK (up to 120 characters each)."))
         return
     pending = state["pending_decision"]
+    if label_only and not any(o["id"] == state.get("branch_option_id") for o in _draft_options(pending)):
+        _clear_awaiting_input(context)
+        return
     if pending.get("player_branch") is None:
         pending["player_branch"] = {"options": []}
     options = pending["player_branch"]["options"]
@@ -218,12 +241,33 @@ async def _apply_control_decision_branch_name(context, db, value, user_message=N
         option = {"id": option_id, "label": {}, "effects": []}
         options.append(option)
     option["label"] = {"en": parts[0], "uk": parts[1]}
+    if label_only:
+        state.pop("branch_option_id", None)
+        _clear_awaiting_input(context)
+        await _render_control_decision_branch(context, state, db, user_message=user_message)
+        return
+    await _prompt_effects(context, state)
+
+
+async def _apply_control_decision_branch_label(context, db, value, user_message=None):
+    from .option_editor import live
+    state = _admin_state(context)
+    if not live(context, db):
+        _clear_awaiting_input(context)
+        await user_message.reply_text(state["translator"]("effect_editor", "stale"))
+        return
+    await _apply_control_decision_branch_name(context, db, value, user_message, label_only=True)
+
+
+async def _prompt_effects(context, state, query=None):
+    pending, translate = state["pending_decision"], state["translator"]
     header = translate("resolution", "effects_prompt_bindings" if pending.get("target_slots") else "effects_prompt",
                        default="Enter delayed typed effects, one per line, or effects: JSON. Declared country target bindings are available when slots exist; runtime resource selection is unavailable.")
-    state.update(input_header=header, input_back_callback="admin:control_decisions:branch:list")
+    state.update(input_header=header, input_back_callback="admin:control_decisions:branch:list",
+                 input_cancel_callback=editor_cancel(state))
     _set_awaiting_input(context, {"flow": "admin", "handler": "control_decision_branch_effects",
                                   "input_type": "string"})
-    await _display_input_prompt(context, state, header)
+    await _display_input_prompt(context, state, header, query=query)
 
 
 async def _apply_control_decision_branch_effects(context, db, value, user_message=None) -> None:
@@ -231,8 +275,8 @@ async def _apply_control_decision_branch_effects(context, db, value, user_messag
     try:
         effects = parse_branch_effects(value, allow_country_bindings=bool(
             state["pending_decision"].get("target_slots")))
-    except ValueError as exc:
-        await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+    except ValueError:
+        await user_message.reply_text(escape(validation_text(state["translator"], "effects")), parse_mode=ParseMode.HTML)
         return
     options = state["pending_decision"]["player_branch"]["options"]
     option = next((item for item in options if item["id"] == state["branch_option_id"]), None)
@@ -249,8 +293,8 @@ async def _apply_control_decision_branch_conditions(context, db, value, user_mes
     state = _admin_state(context)
     try:
         conditions = parse_conditions(value)
-    except ValueError as exc:
-        await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+    except ValueError:
+        await user_message.reply_text(escape(validation_text(state["translator"], "conditions")), parse_mode=ParseMode.HTML)
         return
     option = next((item for item in _draft_options(state["pending_decision"])
                    if item["id"] == state.get("branch_option_id")), None)

@@ -23,7 +23,7 @@ from bot.telegram.admin_decision_branches import (_apply_control_decision_branch
                                                   _apply_control_decision_branch_name)
 from bot.telegram.admin_decisions import _apply_control_decision_uses
 from bot.telegram.admin_primitives import parse_branch_effects
-from bot.telegram.admin_help import admin_help_text
+from bot.telegram.admin_help import admin_help_text, validation_text
 from bot.telegram.branch_presentation import branch_summary
 from bot.telegram.resolutions import show_detail
 
@@ -725,7 +725,7 @@ async def test_admin_effects_json_rejects_bindings_and_keeps_draft(tmp_path, kin
         context, db, "effects: " + json.dumps(effect), message)
     assert context.user_data["admin_state"]["pending_decision"] == before
     assert context.user_data["awaiting_input"]["handler"] == "control_decision_branch_effects"
-    assert "bindings require runtime" in message.reply_text.await_args.args[0]
+    assert message.reply_text.await_args.args[0] == validation_text(context.user_data["admin_state"]["translator"], "effects")
     assert "fixed-country" in admin_help_text(translate, "decision_branches")
     await _route(context, 90, "admin:control_decisions:help:branch")
     await _route(context, 90, "admin:control_decisions:branch:list")

@@ -130,8 +130,11 @@ async def test_create_reload_edit_state_help_stale_and_delete(tmp_path, language
     assert context.user_data["admin_state"]["spirit_draft"]["description"] == description
     help_text = query.edit_message_text.await_args.args[0]
     assert ("транзакційним" if language == "uk" else "transactional") in help_text
-    assert _callbacks(query) == [
-        "admin:spirits:editor:" + context.user_data["admin_state"]["spirit_editor_nonce"]]
+    state = context.user_data["admin_state"]
+    assert state["help_session"]["back"] == "admin:spirits:editor:" + state["spirit_editor_nonce"]
+    token = next(token for token, value in state["keyboard_tokens"]["help_topics"]["values"].items() if value == "back")
+    assert f"admin:help_topic:{token}" in _callbacks(query)
+    await _route(env, f"help_topic:{token}")
     await _route(env, "spirits:editor")
     await _route(env, "spirits:modifiers")
     await _route(env, "spirits:modifier:0")

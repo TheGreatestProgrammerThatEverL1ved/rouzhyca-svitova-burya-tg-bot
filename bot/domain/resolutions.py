@@ -275,5 +275,13 @@ def normalize_resolutions(raw: Any) -> Any:
     return result
 
 
+def has_public_decision_outcome(record: Mapping[str, Any]) -> bool:
+    """The existing public audience covers these exact accepted source kinds."""
+    source = record["source"]
+    return (source["kind"] == "control_decision" or
+            (source["kind"] == "trigger"
+             and source["definition"].get("source", {}).get("kind") == "decision_used"))
+
+
 def localized(value: Mapping[str, str], language: str) -> str:
     return value.get(language) or value.get("en") or next(iter(value.values()))

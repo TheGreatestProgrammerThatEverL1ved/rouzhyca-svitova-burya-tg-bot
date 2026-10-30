@@ -16,7 +16,7 @@ from ..domain.spirits import SpiritError, normalize_spirit
 from ..presentation import modifier_label, paginate_markdown_html
 from .admin_common import (_admin_state, _build_list_keyboard, _clear_awaiting_input,
                            _display_input_prompt, _resolve_keyboard_token)
-from .admin_help import render_admin_help
+from .admin_help import render_admin_help, validation_text
 from .common import _set_awaiting_input
 
 
@@ -130,7 +130,13 @@ async def _editor(query, context, db, state, message=""):
         return
     original = draft.get("id")
     revision = draft.get("revision", 0)
-    active = _tr(state, "active") if draft["active"] else _tr(state, "inactive")
+    saved, _ = _lookup(db, original) if original else (None, "")
+    fields = ("name", "description", "modifiers", "manual_action")
+    changed = {field for field in fields if saved is None or draft.get(field) != saved.get(field)}
+
+    def field_label(key):
+        return _tr(state, key) + (_tr(state, "unsaved_marker") if key in changed else "")
+
     description = campaign_text(draft["description"], state["translator"])
     preview = escape(description[:50]) + ("…" if len(description) > 50 else "")
     mods = "\n".join(f"{escape(modifier_label(key, state['translator']))}: ×{value}"
@@ -138,14 +144,27 @@ async def _editor(query, context, db, state, message=""):
     lines = [_tr(state, "editor_heading"),
              f"ID: <code>{escape(original or _tr(state, 'new_id'))}</code>",
              f"{_tr(state, 'revision')}: {revision}",
-             f"{_tr(state, 'country')}: {escape(campaign_text(draft['country'], state['translator']))}",
-             f"{_tr(state, 'state')}: {active}",
-             f"{_tr(state, 'name')}: {escape(campaign_text(draft['name'], state['translator']))}",
-             f"{_tr(state, 'description')}: {preview}",
-             f"{_tr(state, 'modifiers')}:\n{mods or _tr(state, 'none')}"]
+             f"{_tr(state, 'country')}: {escape(campaign_text(draft['country'], state['translator']))}"]
+    if saved:
+        active = _tr(state, "active") if saved["active"] else _tr(state, "inactive")
+        lines.append(_tr(state, "saved_state", active=active, revision=saved["revision"]))
+        if saved["revision"] != revision:
+            lines.append(_tr(state, "stale_revision"))
+    elif original:
+        lines.append(_tr(state, "saved_unavailable"))
+    else:
+        active = _tr(state, "active") if draft["active"] else _tr(state, "inactive")
+        lines.append(_tr(state, "new_state", active=active))
+    lines.extend([_tr(state, "activation_hint") if original else _tr(state, "create_hint"),
+                  _tr(state, "draft_heading"),
+                  _tr(state, "draft_dirty") if changed else _tr(state, "draft_clean"),
+                  f"{field_label('name')}: {escape(campaign_text(draft['name'], state['translator']))}",
+                  f"{field_label('description')}: {preview}",
+                  f"{field_label('modifiers')}:\n{mods or _tr(state, 'none')}",
+                  f"{field_label('manual_action')}:" + ("" if draft.get("manual_action") else f" {_tr(state, 'none')}")])
     if draft.get("manual_action"):
-        lines.append(escape(state["translator"]("campaign_display", "manual_heading")))
         lines.extend(f"{lang.upper()}: {escape(draft['manual_action'][lang][:300])}" for lang in ("uk", "en"))
+    lines.extend([_tr(state, "save_hint"), _tr(state, "back_hint")])
     if original:
         reference = SpiritService(db, config=context.application.bot_data["config"]).reference(
             actor_user_id=query.from_user.id, spirit_id=original)
@@ -153,7 +172,7 @@ async def _editor(query, context, db, state, message=""):
         lines.append(f"{_tr(state, 'reference')}: "
                      f"{escape(reference_text[:100])}{'…' if len(reference_text) > 100 else ''}")
     if message:
-        lines.insert(1, escape(message[:50]) + ("…" if len(message) > 50 else ""))
+        lines.insert(1, escape(message[:200]) + ("…" if len(message) > 200 else ""))
     rows = [[_edit_button(state, "edit_name", "input:name"),
              _edit_button(state, "edit_description", "input:description")],
             [_edit_button(state, "append_description", "input:append"),
@@ -163,8 +182,9 @@ async def _editor(query, context, db, state, message=""):
             [_edit_button(state, "edit_modifiers", "modifiers")],
             [_edit_button(state, "save", "save")]]
     if original:
-        rows.append([_edit_button(state, "activate" if not draft["active"] else "deactivate",
-                             "state:1" if not draft["active"] else "state:0")])
+        if saved:
+            rows.append([_edit_button(state, "activate" if not saved["active"] else "deactivate",
+                                 "state:1" if not saved["active"] else "state:0")])
         if reference:
             rows.append([_edit_button(state, "view_reference", "reference:0")])
         rows.append([_edit_button(state, "delete", "delete")])
@@ -272,7 +292,7 @@ async def handle_admin_spirits(query, params, context, config, db):
         return
     if action == "help":
         back = f"{ROOT}:editor:{state['spirit_editor_nonce']}" if params[1:] == ["editor"] else ROOT
-        await render_admin_help(query, state["translator"], "spirits", back_callback=back)
+        await render_admin_help(query, state["translator"], "spirits", back_callback=back, context=context)
         return
     if action == "countries":
         if len(params) == 3 and params[1] == "page" and params[2].isdigit():
@@ -351,7 +371,7 @@ async def handle_admin_spirits(query, params, context, config, db):
             result = service.save(actor_user_id=query.from_user.id, candidate=draft,
                                   expected_revision=draft.get("revision", 0))
         except (ValueError, TypeError) as exc:
-            await _editor(query, context, db, state, str(exc))
+            await _editor(query, context, db, state, validation_text(state["translator"], error=exc))
             return
         if result.spirit and result.status in {"created", "updated"}:
             state["spirit_draft"] = result.spirit
@@ -367,7 +387,7 @@ async def handle_admin_spirits(query, params, context, config, db):
                                         spirit_id=draft["id"], active=params[1] == "1",
                                         expected_revision=draft["revision"])
         except (ValueError, TypeError) as exc:
-            await _editor(query, context, db, state, str(exc))
+            await _editor(query, context, db, state, validation_text(state["translator"], error=exc))
             return
         if result.spirit and result.status in {"updated", "unchanged"}:
             state["spirit_draft"] = {
@@ -375,7 +395,10 @@ async def handle_admin_spirits(query, params, context, config, db):
                 "revision": result.spirit["revision"],
             }
             state["spirit_editor_nonce"] = token_urlsafe(5)
-        await _editor(query, context, db, state, _tr(state, result.status))
+            message = _tr(state, "activation_applied") if result.status == "updated" else _tr(state, "activation_unchanged")
+        else:
+            message = _tr(state, result.status)
+        await _editor(query, context, db, state, message)
         return
     if action == "delete":
         if not draft.get("id"):
@@ -390,7 +413,7 @@ async def handle_admin_spirits(query, params, context, config, db):
             result = service.delete(actor_user_id=query.from_user.id,
                                     spirit_id=draft["id"], expected_revision=draft["revision"])
         except (ValueError, TypeError) as exc:
-            await _editor(query, context, db, state, str(exc))
+            await _editor(query, context, db, state, validation_text(state["translator"], error=exc))
             return
         if result.status == "deleted":
             state.pop("spirit_draft", None)

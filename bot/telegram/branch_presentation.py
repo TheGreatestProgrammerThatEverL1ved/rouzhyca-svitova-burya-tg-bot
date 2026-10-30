@@ -8,6 +8,7 @@ from ..domain.decision_branches import normalize_player_branch
 from ..domain.resolutions import localized
 from .admin_primitives import render_effects_html, render_conditions_html
 from ..player_presentation import player_effects_html, player_conditions_html
+from .target_presentation import guidance, role_title, bound_preview
 
 
 def branch_summary(branch: Any, language: str, translate, *, allow_country_bindings: bool = False,
@@ -40,11 +41,14 @@ def target_summary(definition, acting, state, translate, resource_emojis=None):
         return ""
     lines = [escape(translate("campaign_display", "target_heading", default="Choose countries next move:"))]
     for slot in slots:
-        lines.append(escape(translate("campaign_display", "target_count", default="Countries: {minimum}–{maximum}",
-                                      minimum=slot["min"], maximum=slot["max"])))
-        if not slot["allow_self"]:
-            lines.append(escape(translate("campaign_display", "target_no_self", default="Choose other countries.")))
+        lines.append(f"<b>{escape(role_title(slots, slot, translate))}</b>\n" + escape(guidance(slot, translate)))
     effects = definition.get("resolution_effects")
     if effects:
         lines.append(player_effects_html(effects, acting, state, translate, resource_emojis))
+    bundles = [("", effects or [])] + [(localized(option["label"], getattr(translate, "language", "en")), option["effects"])
+        for option in (definition.get("player_branch") or {}).get("options", [])]
+    for title, bundle in bundles:
+        preview = bound_preview(bundle, slots, translate)
+        if preview:
+            lines.append((f"<b>{escape(title)}</b>\n" if title else "") + preview)
     return "\n\n".join(lines)

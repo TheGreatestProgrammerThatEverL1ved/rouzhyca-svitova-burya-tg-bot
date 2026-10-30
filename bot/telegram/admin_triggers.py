@@ -20,7 +20,7 @@ from ..domain.triggers import (COUNTER_KINDS, TriggerError, normalize_definition
                                normalize_occurrence, normalize_source)
 from .admin_common import (_admin_state, _build_list_keyboard, _clear_awaiting_input,
                            _display_input_prompt, _resolve_keyboard_token, _store_message_context)
-from .admin_help import render_admin_help
+from .admin_help import render_admin_help, validation_text
 from .admin_primitives import (parse_branch_effects, parse_conditions,
                                render_conditions_html, render_effects_html, spirit_names)
 from .admin_decision_bound_effects import _resources as _bound_resources
@@ -30,6 +30,7 @@ from .auth import is_admin, is_sysadmin
 from ..domain.resolutions import localized
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
 from .spirit_authoring import begin as begin_spirit_authoring
+from .target_presentation import binding_labels, guidance, role_title, bound_preview
 
 
 ROOT = "admin:triggers"
@@ -172,7 +173,9 @@ def _action_details(action, state, db):
                 lines.append(render_conditions_html(option["conditions"], state["translator"],
                                                     spirit_names(db.snapshot())))
     if action.get("target_slots"):
-        lines.append(_tr(state, "source_detail", source=_safe(json.dumps(action["target_slots"], ensure_ascii=False))))
+        for slot in action["target_slots"]:
+            lines.append(f"<b>{escape(role_title(action['target_slots'], slot, state['translator']))}</b>\n" +
+                         escape(guidance(slot, state["translator"])))
     return lines
 
 
@@ -400,6 +403,7 @@ async def _editor(query, context, db, state, *, message=None):
         lines.append(_tr(state, "editor_stages", count=len(action.get("stages", []))))
         lines.append(_tr(state, "editor_slots", count=len(action.get("target_slots", []))))
     rows = [[(_tr(state, "edit_name"), "input:name"), (_tr(state, "select_source"), "source")],
+            [(state["translator"]("trigger_source_editor", "open"), "guided_begin")],
             [(_tr(state, "source_json"), "input:source")],
             [(_tr(state, "edit_conditions"), "input:conditions")],
             [(state["translator"]("spirits", "require_active"), "sp:c:active"),
@@ -422,6 +426,8 @@ async def _editor(query, context, db, state, *, message=None):
         await _show(query, context, state, text, markup)
     else:
         _clear_awaiting_input(context)
+        from .condition_editor import bounded_page
+        text, markup = bounded_page(context, state, text, markup)
         dest = state.get("message_context")
         if dest:
             await context.bot.edit_message_text(chat_id=dest["chat_id"], message_id=dest["message_id"],
@@ -514,12 +520,22 @@ async def _option(query, context, db, state, index, option_id):
     rows.append([(state["translator"]("spirits", "effect_activate"), "sp:o:activate"),
                  (state["translator"]("spirits", "effect_deactivate"), "sp:o:deactivate")])
     if state["trigger_draft"]["action"].get("target_slots"):
+        try:
+            lines.append(bound_preview(option["effects"], state["trigger_draft"]["action"]["target_slots"],
+                                       state["translator"]))
+        except (TypeError, ValueError):
+            lines.append(state["translator"]("target_roles", "invalid_preview"))
         rows.append([(_tr(state, "add_bound_effect"), "bound:start")])
     rows.extend([[(_tr(state, "success"), "result:success"),
                   (_tr(state, "continue"), "result:continue"),
                   (_tr(state, "failure"), "result:failure")],
                  [(_tr(state, "back"), "stages")]])
-    await _show(query, context, state, "\n".join(lines), _markup(*rows))
+    from .option_editor import controls
+    markup = _markup(*rows)
+    extra = controls(context, db, state["trigger_draft"], stages[index]["options"], "trigger", index=index, option_id=option_id)
+    from .condition_editor import bounded_page
+    text, markup = bounded_page(context, state, "\n".join(lines), Markup([*markup.inline_keyboard, *extra]))
+    await _show(query, context, state, text, markup)
 
 
 async def _slots(query, context, state):
@@ -528,6 +544,8 @@ async def _slots(query, context, state):
     lines = [_tr(state, "slots_heading"), _tr(state, "slots_description")]
     rows = []
     for index, slot in enumerate(slots):
+        lines.append(f"<b>{escape(role_title(slots, slot, state['translator']))}</b>\n" +
+                     escape(guidance(slot, state["translator"])))
         lines.append(_tr(state, "slot_line", number=index + 1, bindings=_safe(', '.join(slot['bindings'])),
                          minimum=slot['min'], maximum=slot['max'],
                          self_status=_tr(state, "self_allowed" if slot['allow_self'] else "self_excluded")))
@@ -538,7 +556,10 @@ async def _slots(query, context, state):
         for first in range(1, 9, 2):
             rows.append([(_tr(state, "slot_count", count=count), f"slots:add:{count}") for count in (first, first + 1)])
     rows.append([(_tr(state, "clear_slots"), "slots:clear"), (_tr(state, "back"), "editor")])
-    await _show(query, context, state, "\n".join(lines), _markup(*rows))
+    from .target_role_editor import controls
+    markup = _markup(*rows)
+    extra = controls(context, context.application.bot_data["db"], state["trigger_draft"], "trigger")
+    await _show(query, context, state, "\n".join(lines), Markup([*extra, *markup.inline_keyboard]))
 
 
 async def _bound_selector(query, context, db, state, kind, page=0):
@@ -546,6 +567,8 @@ async def _bound_selector(query, context, db, state, kind, page=0):
     values = ([name for slot in action.get("target_slots", []) for name in slot["bindings"]]
               if kind == "binding" else _bound_resources(db))
     markup = selector_keyboard(values, page=page, prefix=f"{ROOT}:bound:{kind}",
+                               labels={name: f"{label} [{name}]" for name, label in binding_labels(
+                                   action.get("target_slots", []), state["translator"]).items()} if kind == "binding" else None,
                                back=f"{ROOT}:stages", back_label=_tr(state, "back"))
     title = _tr(state, "choose_binding" if kind == "binding" else "choose_resource")
     await _show(query, context, state, title, markup)
@@ -657,8 +680,8 @@ async def apply_trigger_input(context, db, value, message):
             validate_slot_effects(slots, [candidate])
             option["effects"] = candidate
             state.pop("trigger_bound", None)
-    except (ValueError, KeyError, IndexError, StopIteration) as exc:
-        error = _tr(state, "invalid_field", issue=exc)
+    except (ValueError, KeyError, IndexError, StopIteration):
+        error = validation_text(state["translator"], field)
         await message.reply_text(error)
         return
     _clear_awaiting_input(context)
@@ -671,6 +694,13 @@ async def handle_admin_triggers(query, params, context, config, db):
         await _alert(query, state["translator"]("admin_panel", "not_admin"))
         return
     state["detail_actor"] = query.from_user.id
+    if params and params[0] in {"guided_begin", "guided"}:
+        from .trigger_source_editor import begin, handle
+        if params[0] == "guided_begin":
+            await begin(query, context, db)
+        else:
+            await handle(query, params[1:], context, db)
+        return
     service = TriggerService(db, config=config)
     action = params[0] if params else "home"
     if action == "home":
@@ -781,7 +811,7 @@ async def handle_admin_triggers(query, params, context, config, db):
                 actor_user_id=query.from_user.id, candidate={**definition, "enabled": not definition["enabled"]},
                 expected_revision=definition["revision"])
         except TriggerError as exc:
-            await _alert(query, _tr(state, "operation_error", issue=exc))
+            await _alert(query, validation_text(state["translator"], error=exc))
             return
         if result.status == "deleted":
             await _list(query, context, db, state, "definitions")
@@ -831,7 +861,7 @@ async def handle_admin_triggers(query, params, context, config, db):
             result = service.save(actor_user_id=query.from_user.id, candidate=draft,
                                   expected_revision=state.get("trigger_expected_revision", 0))
         except (TriggerError, ValueError, TypeError, KeyError, AttributeError) as exc:
-            await _alert(query, _tr(state, "operation_error", issue=str(exc)[:150]))
+            await _alert(query, validation_text(state["translator"], error=exc))
             return
         if result.status not in {"created", "updated"}:
             await _alert(query, _operation_status(state, result.status))
@@ -1060,7 +1090,16 @@ async def handle_admin_triggers(query, params, context, config, db):
         await _alert(query, _tr(state, "option_unavailable"))
         return
     if action == "help":
-        await render_admin_help(query, state["translator"], "triggers",
-                                back_callback=f"{ROOT}:{'editor' if len(params) > 1 and params[1] == 'editor' else 'home'}")
+        editor = len(params) > 1 and params[1] == "editor"
+        draft = state.get("trigger_draft")
+        if editor and not isinstance(draft, dict):
+            await _alert(query, _tr(state, "draft_expired"))
+            return
+        source_kind = draft.get("source", {}).get("kind") if editor else None
+        field = {"resource_gain": "source_gain", "spirit_tick": "source_tick",
+                 "construction_count": "source_counters", "completed_trade_count": "source_counters",
+                 "world_war_changed": "source_war", "world_war_war_active": "source_war"}.get(source_kind, "")
+        await render_admin_help(query, state["translator"], "triggers", field=field,
+                                back_callback=f"{ROOT}:{'editor' if editor else 'home'}", context=context)
         return
     await _alert(query, _tr(state, "action_unavailable"))

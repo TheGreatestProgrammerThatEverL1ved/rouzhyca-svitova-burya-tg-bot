@@ -24,7 +24,8 @@ from ..domain.campaign_modifiers import (
 )
 from ..i18n import Translator
 from ..keyboards import admin_panel_keyboard
-from ..presentation import modifier_label
+from ..presentation import modifier_label, paginate_html
+from ..modifier_presentation import describe_modifier_breakdown
 from ..utils import format_resource_label
 from .admin_common import (
     _admin_state,
@@ -780,8 +781,38 @@ def _build_modifier_keyboard(
             )
     else:
         rows.append([InlineKeyboardButton(text=empty_label, callback_data="admin:noop")])
+    if supported_names and state.get("flow") == "modifiers" and state.get("country"):
+        rows.append([InlineKeyboardButton(
+            text=translator("modifier_breakdown", "button"),
+            callback_data="admin:modifiers:breakdown:0")])
     rows.append([InlineKeyboardButton(text=back_text, callback_data=back_callback)])
     return InlineKeyboardMarkup(rows)
+
+
+async def _admin_modifier_breakdown(query, context, db, state, translate, page):
+    snapshot = db.snapshot()
+    country = state.get("country")
+    if state.get("flow") != "modifiers" or country not in snapshot.get("countries", {}):
+        await query.answer(translate("admin_modifiers", "country_unavailable"), show_alert=True)
+        return
+    heading = translate("admin_modifiers", "prompt_modifier",
+                        country=escape(campaign_text(country, translate)))
+    pages = paginate_html(heading + "\n\n" + describe_modifier_breakdown(
+        snapshot, country, translate, include_neutral=True))
+    page = max(0, min(page, len(pages) - 1))
+    rows = []
+    navigation = []
+    for target, label in ((page - 1, translate("admin_list_navigation", "prev")),
+                          (page + 1, translate("admin_list_navigation", "next"))):
+        if 0 <= target < len(pages):
+            navigation.append(InlineKeyboardButton(
+                label, callback_data=f"admin:modifiers:breakdown:{target}"))
+    if navigation:
+        rows.append(navigation)
+    rows.append([InlineKeyboardButton(translate("general", "back"),
+                                     callback_data="admin:modifiers:modifier:back")])
+    await query.edit_message_text(pages[page], parse_mode=ParseMode.HTML,
+                                  reply_markup=InlineKeyboardMarkup(rows))
 
 
 async def _admin_modifiers(query, params: List[str], context, config: BotConfig, db: Database) -> None:
@@ -808,6 +839,13 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
         return
 
     stage = params[0]
+    if stage == "breakdown":
+        try:
+            page = int(params[1]) if len(params) > 1 else 0
+        except ValueError:
+            page = 0
+        await _admin_modifier_breakdown(query, context, db, state, translate, page)
+        return
     if stage == "country":
         if len(params) > 1 and params[1] == "page" and len(params) > 2:
             try:
@@ -903,8 +941,9 @@ async def _admin_modifiers(query, params: List[str], context, config: BotConfig,
 
     if stage == "modifier":
         modifiers = state.get("modifiers", [])
-        values = state.get("modifier_values", {})
         country = state.get("country")
+        values = db.snapshot().get("countries", {}).get(country, {}).get("modifiers", {})
+        state["modifier_values"] = values
         if len(params) > 1 and params[1] == "page" and len(params) > 2:
             try:
                 page = int(params[2])
@@ -1062,6 +1101,7 @@ async def _admin_resource_caps(
                 if destination == "detail"
                 else "admin:resource_caps"
             ),
+            context=context,
         )
         return
 

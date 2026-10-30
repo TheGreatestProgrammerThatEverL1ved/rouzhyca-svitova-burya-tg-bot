@@ -42,7 +42,9 @@ def normalize_target_slots(raw: Any) -> list[dict[str, Any]]:
     result = []
     names: set[str] = set()
     for slot in raw:
-        if not isinstance(slot, Mapping) or set(slot) != {"kind", "bindings", "min", "max", "allow_self"}:
+        required = {"kind", "bindings", "min", "max", "allow_self"}
+        if (not isinstance(slot, Mapping) or not required <= set(slot)
+                or set(slot) - required - {"labels"}):
             raise ValueError("invalid target slot fields")
         kind, bindings = slot["kind"], slot["bindings"]
         minimum, maximum = slot["min"], slot["max"]
@@ -62,6 +64,19 @@ def normalize_target_slots(raw: Any) -> list[dict[str, Any]]:
             names.add(name)
         result.append({"kind": kind, "bindings": list(bindings), "min": minimum,
                        "max": maximum, "allow_self": slot["allow_self"]})
+        if "labels" in slot:
+            labels = slot["labels"]
+            if not isinstance(labels, Mapping) or set(labels) - set(bindings):
+                raise ValueError("labels must reference declared target bindings")
+            normalized = {}
+            for binding, texts in labels.items():
+                if (not isinstance(texts, Mapping) or set(texts) - {"en", "uk"}
+                        or any(not isinstance(text, str) or not text.strip()
+                               or len(text) > 80 or any(ord(c) < 32 for c in text)
+                               for text in texts.values())):
+                    raise ValueError("target labels require optional EN/UK text of 1–80 characters")
+                normalized[binding] = dict(texts)
+            result[-1]["labels"] = normalized
     return result
 
 

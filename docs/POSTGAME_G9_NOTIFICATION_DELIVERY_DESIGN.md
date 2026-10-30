@@ -1,10 +1,35 @@
 # G9 — Durable private notification delivery design
 
-Status: **design complete; independent review required** (2026-10-23).
+Current delivery: [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) now admits captured
+Trigger effects through the shared worker, with live own-Spirit visibility checks.
+Capture-only/delivery-exclusion statements below describe the original phase gate.
+
+Status: **accepted G9 design** (2026-10-23). The separately authorized
+[G10a implementation](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) supplies durable WT
+capture only. The later [G10b1 foundation](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)
+implements transport-state persistence/CAS. [G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md)
+now implements WT worker/delivery and runtime/process fencing on the feature branch;
+[G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) now adds ordinary production capture
+only. [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) now implements production
+delivery through that same worker. [G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md)
+adds Trigger/verified Spirit effect capture; [G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md)
+now delivers those records. [G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md) adds
+non-Decision terminal Resolution capture.
+[G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md) now delivers these records with
+generic wording through the same shared worker and runtime fences.
+The design and historical
+G9 validation below retain their original scope; current behavior is in those
+implementation contracts.
+Approved follow-up decisions: Q7 A frozen registered electorate, Q8 A explicit
+SysAdmin maintenance activation, Q9 A single writer, Q10 A archive/disable ordinary
+imports. Those decisions supersede the corresponding review questions below;
+Q11 approves the initial numeric defaults in section 7.1. These decisions are
+settled. The original review questions below are historical design context, not
+requests to reopen the approved choices. Current implementation is linked above.
 This is a documentation-only specification against branch
 `post-2026-1910-refinement`, starting at
 `c3f60cd088c196f75dca83fe87b98ac3cf30e9f0`. Nothing here implements an outbox,
-worker, migration, callback or message. G10 and G11 require separate authorization;
+worker, migration, callback or message. Implementation parts require separate authorization;
 merge, deployment and production cutover are excluded.
 
 Engineering authority: [AGENTS](../AGENTS.md), [documentation hierarchy](README.md),
@@ -566,7 +591,7 @@ with its claim audit marked `not_sent`; it still retains its reserved attempt co
 
 ### 7.1 Concrete retry defaults
 
-These are technical recommendations for review, not approved runtime settings:
+These initial settings were subsequently approved by Q11 for G10b2:
 
 - One sender, due scan every 2 seconds plus post-commit wakeup, at most 50 due
   candidates per scan. Recheck eligibility before claiming each; do not lease a
@@ -844,4 +869,4 @@ G9 and are excluded from its commit. No application code, database schema, tests
 locales, fixtures, configuration or production data are changed by G9. No new
 implementation tests or full suite are run. The final delivery reports the actual
 check outputs and pushed documentation commit. Stop after G9 independent review;
-G10/G11 remain unimplemented.
+At that G9 gate, G10/G11 remained unimplemented; current G10a status is linked above.

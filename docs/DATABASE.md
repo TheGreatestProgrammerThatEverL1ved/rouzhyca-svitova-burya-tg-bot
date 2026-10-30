@@ -202,6 +202,8 @@ use Unix seconds. Base resource amounts and formal effect values are integers.
 | `resolutions` | Accepted requests, stages, available move, target proposals/bindings, responses/outcomes and revisions |
 | `scheduled_campaign_effects`, `campaign_modifiers` | Scheduled changes and live conditional multipliers, separately managed from static modifiers |
 | `wars`, `long_war_penalty_receipts` | Stable war occurrences/start/end moves and country/move penalty idempotency |
+| `private_notifications` (optional) | Version 1 instance/mode, explicit prospective WT/production/Trigger cutovers, immutable applied-content groups and validated recipient transport; absent means disabled |
+| `private_notification_archives` (optional) | Inert original delivery extensions retained by ordinary import/replacement, including unknown versions |
 | `event_facts`, `event_fact_coverage` | Typed source/cause facts, requested/applied deltas, pools and explicit historical coverage/cutover |
 | `sequence` | Monotonic allocation of trade, war, completion and event-fact identities |
 | `admins`, `sysadmins`, `settings` | Persisted roles, registration password/requirement, i18n/default language and pending broadcasts |
@@ -329,6 +331,30 @@ player branches, approval stages and terminal resolution effects. Normal capacit
 is one selected Decision per country per move. Consumption history stores the
 accepted definition/use identity; later edits or deletion do not erase that use.
 
+Decision `target_slots` and Trigger Resolution-action `target_slots` accept optional
+`labels` presentation metadata, keyed by an existing binding ID:
+
+```json
+{"kind":"countries","bindings":["t1","t2"],"min":1,"max":2,"allow_self":false,
+ "labels":{"t1":{"en":"Recipient","uk":"Отримувач"},"t2":{"en":"Optional ally"}}}
+```
+
+Each EN/UK translation is independently optional, nonempty, one line and at most
+80 characters. Other languages and undeclared binding keys are rejected. Labels
+may repeat; they never identify countries, effects or selections. A missing
+translation uses a localized numbered country-role fallback. Legacy slots without
+`labels` normalize and reload without added metadata. Removing the final label
+through the editor omits the metadata again. There is no migration or backfill.
+
+G17b Admin forms edit EN/UK independently, Apply into the unsaved parent draft,
+then use the existing definition Save/revision checks. Back retains the form;
+Discard resets only unapplied label edits. Labels are copied through the existing
+source/slot snapshots for new occurrences and requests. Editing a definition does
+not change existing pending/accepted Resolutions, occurrences or historical choices.
+Cardinality remains 1–8, with distinct countries within each slot group; positions
+above its minimum are optional. Read-only binding previews use the authoritative
+slot/effect validators and optional-effect selector, without executing gameplay.
+
 Spirits are keyed by stable ID and carry country, text, revision, active state and
 supported modifiers. Decisions and Spirits may also carry optional `manual_action`: an
 object with nonempty `uk` and `en` instructions (up to 2000 characters each).
@@ -349,6 +375,12 @@ source/conditions and either an effect or Resolution action. Occurrences retain
 accepted source/action evidence and pending/terminal status; counter progress
 retains source cutover/cursor/remainder. Changing an unrelated display field must
 not reset counters. Reactivation must not replay once-only consumed transitions.
+The guided G17 source form is session-only and adds no persisted fields. Final
+Save uses the same source normalization and service as advanced JSON. An actual
+counter source change replaces current progress with a prospective cutover at
+the then-current fact/trade sequences; unchanged sources preserve progress with
+the new definition revision. Earlier facts/trades, occurrence receipts and
+accepted pending requests are never rewritten or backfilled by editing.
 
 Resolutions persist source snapshots, availability, staged choices/approvals,
 bindings/proposals, responses, status/outcome and stage/record revisions. Old
@@ -568,6 +600,73 @@ failure preserves the old state. Load normalization preserves supported legacy
 formats/defaults, ownership and unknown extensions, validates invariants, and
 performs no gameplay dispatch. Local state is authoritative; optional R2 restore
 and background latest-snapshot convergence are detailed in OPERATIONS.
+
+G10a [durable WT capture](POSTGAME_G10A_NOTIFICATION_CAPTURE.md) saves eligible
+new WT facts and pending notification intents in the same local replacement as
+gameplay. Nested batches and `defer_sync=True` retain an unsaved baseline: only the
+outer flush projects final reconciled facts. A later ordinary or compatibility
+finalizer includes pending gameplay; a failure at that boundary rolls back unsaved
+state. Raw `_write` rejects unfinalized gameplay without losing it. Passive/load
+writes without pending gameplay never create notices. Unflushed state
+cannot be overwritten by replacement or activation.
+
+Each notification capture family requires explicit internal SysAdmin maintenance activation,
+bound to the target path/mode and expected instance/cutover. Legacy absence stays disabled;
+load creates no cutover/backlog. Supported identities survive restart/export.
+Malformed/unsupported extensions are preserved inert with diagnostics and block
+eligible capture until explicit resolution, without changing event-fact/receipt schemas.
+Normal/Testing/Showcase modes are bound before load. Ordinary replacements archive
+both incoming and existing notification state, allocate a fresh disabled target
+instance and require new activation, even with `event_mode="preserve"`. Existing
+archives and unknown imported root fields survive. This is not an exact-instance
+disaster-restore API; that remains future explicit maintenance. Existing Normal R2
+snapshot restore/mirroring semantics are unchanged and provide no acknowledgement
+ledger. [G10b1 transport persistence](POSTGAME_G10B1_NOTIFICATION_TRANSPORT.md)
+accepts pending/claimed/retry_wait/confirmed/permanent_failed/suspended/revoked/
+quarantined with strict lease/attempt/evidence/audit validation. Internal finite
+CAS operations modify only the addressed transport row, under the aggregate lock,
+validate and atomically save before publishing. They reject active/unflushed
+gameplay and never call the gameplay pipeline. Reload and ordinary import/archive
+preserve all supported delivery states and compatible unknown fields.
+[G10b2](POSTGAME_G10B2_NOTIFICATION_WORKER.md) implements the private sender,
+scheduler and runtime/process fences. Production composition acquires a local
+`flock` on `.bot-instance.lock` in the storage directory before database load or
+remote restore, covering all modes/backups as one ownership domain. Never unlink
+this file while a process may own it. OS descriptor closure releases ownership;
+independent hosts/Heroku instances remain unsupported. Standalone hermetic
+Database usage remains available; operational writers must use exclusive ownership.
+Runtime-bound controller/registration/country identity losses revoke historical
+recipient rows in the same atomic save, including deletion/recreation or removal/
+re-addition inside a batch. Synchronous conflicting mutations fail before saving
+when a request is live. Imports still archive and disable; retries never backfill
+or reapply gameplay. No database has been activated by this implementation.
+
+[G11-Pa](POSTGAME_G11PA_PRODUCTION_CAPTURE.md) extends the same compatible version 1
+extension with an independent `production` cutover and country/move groups of final
+production facts. [G11-Pb](POSTGAME_G11PB_PRODUCTION_DELIVERY.md) adds delivery through
+the existing worker; it changes no schema, capture or migration behavior. Pending Pa
+records can use their explicit production marker, without a WT cutover or new
+activation side effect. Transport transitions preserve content/facts/recipients;
+confirmed records remain terminal, and inactive/imported queues remain dormant.
+[G11-Sa](POSTGAME_G11SA_TRIGGER_CAPTURE.md) adds optional `cutovers.trigger` and
+`family = trigger` under the same version 1 extension. Groups retain exact applied
+occurrence facts and minimal verified source metadata. Explicit activation remains
+prospective and per family/mode; import archives/disables Trigger state too.
+[G11-Sb](POSTGAME_G11SB_TRIGGER_DELIVERY.md) admits Trigger records to the shared
+worker without a schema change or new marker. Content remains immutable; current
+source visibility can reduce Spirit attribution at delivery time.
+[G11-Ra](POSTGAME_G11RA_RESOLUTION_CAPTURE.md) adds optional `cutovers.resolution`
+and `family = resolution`, capturing only final non-Decision terminal resource
+facts after exact accepted-path verification. Public Decision-classified outcomes
+are excluded. Resolution source ID/revision identify the terminal Resolution itself;
+metadata contains only generic attribution, origin kind and null label/Spirit.
+Independent child Trigger effects keep their own family. The delivery allowlist
+now includes WT/production/Trigger/Resolution through
+[G11-Rb](POSTGAME_G11RB_RESOLUTION_DELIVERY.md). This delivery upgrade adds no
+schema/marker or capture change: existing pending Resolution content uses its
+established cutover, current ownership and shared transport/runtime fences.
+The same prospective activation, atomic rollback, frozen recipients and import/mode
+isolation apply without a load migration or historical backfill.
 
 `RuntimeDatabaseManager` always starts with Normal. Confirmed SysAdmin switch
 publishes one active DB to all handlers, RuntimeConfig and i18n; clears sessions

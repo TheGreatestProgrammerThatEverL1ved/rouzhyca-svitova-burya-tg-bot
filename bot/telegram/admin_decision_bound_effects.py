@@ -11,10 +11,12 @@ from telegram.constants import ParseMode
 from ..domain.decision_branches import normalize_player_branch_effects
 from ..domain.resources import BASE_RESOURCES
 from ..domain.target_slots import normalize_target_slots, validate_slot_effects
+from .admin_help import validation_text
 from .admin_common import _clear_awaiting_input, _display_input_prompt
 from .common import _set_awaiting_input
 from .admin_decision_editor import editor_cancel
 from .target_selectors import keyboard as selector_keyboard, resolve as resolve_selector
+from .target_presentation import binding_labels
 
 
 def _bindings(state):
@@ -54,6 +56,8 @@ async def show_targets(query, state, *, page):
     names = _bindings(state)
     markup = selector_keyboard(names, page=page,
         prefix="admin:control_decisions:binding:target", back=_back(state),
+        labels={name: f"{label} [{name}]" for name, label in binding_labels(
+            state["pending_decision"]["target_slots"], translate).items()},
         back_label=translate("general", "back", default="⬅️ Back"))
     await query.edit_message_text(translate("resolution", "bound_target_prompt",
                                             default="Choose a declared country binding:"),
@@ -166,8 +170,8 @@ async def apply_value(context, db, value, user_message):
                           "resource": draft["resource"], "value": int(value)})
         normalized = normalize_player_branch_effects(candidate, allow_country_bindings=True)
         validate_slot_effects(slots, [normalized])
-    except (ValueError, TypeError) as exc:
-        await user_message.reply_text(escape(str(exc)), parse_mode=ParseMode.HTML)
+    except (ValueError, TypeError):
+        await user_message.reply_text(escape(validation_text(state["translator"], "binding")), parse_mode=ParseMode.HTML)
         return
     effects[:] = normalized
     kind = draft["kind"]

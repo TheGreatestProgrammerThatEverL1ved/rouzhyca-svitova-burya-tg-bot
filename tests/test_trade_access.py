@@ -317,7 +317,11 @@ async def test_admin_control_uses_live_expected_value_and_role_gate(tmp_path):
     assert query.answer.await_args.kwargs["show_alert"] is True
     await handle_admin_actions(query, "trade_access:help", context, config, db)
     assert "complete from campaign start" in query.edit_message_text.await_args.args[0]
-    assert "completed_trade_count" in query.edit_message_text.await_args.args[0]
+    state = context.user_data["admin_state"]
+    assert "trade_history" in state["help_session"]["topics"]
+    while "completed_trade_count" not in query.edit_message_text.await_args.args[0]:
+        token = next(k for k, v in state["keyboard_tokens"]["help_topics"]["values"].items() if type(v) is int and v > 0)
+        await handle_admin_actions(query, f"help_topic:{token}", context, config, db)
     db.commit(lambda state: state["completed_trade_coverage"].update(
         status="incomplete_before_cutover", cutover_at=1.0))
     await handle_admin_actions(query, "trade_access:help", context, config, db)

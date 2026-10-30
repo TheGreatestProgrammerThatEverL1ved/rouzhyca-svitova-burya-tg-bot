@@ -14,11 +14,21 @@ ask only for genuine product ambiguity, a hard-constraint violation, removal of 
 core feature or a destructive production action. Absence of a reply is not approval.
 Change narrowly; do not add unrelated cleanup, upgrades or future planned work.
 
-1910 work stays on `features-for-1910` unless the user requests another branch.
-Use a small number of coherent, validated commits. Independent review gates do
-not authorize the next goal, a merge or deployment. Goal B is independently
-accepted at `ce0e81203d4f24678bc1dac2e2453c1a15e9e96b`. Goal D production database
-generation and the three **Step: Last** mechanics require separate tasks.
+The completed 1910 campaign used `features-for-1910`, merged historically into
+`main`; that branch rule is historical. Authorized postgame goals use
+`post-2026-1910-refinement` unless the user explicitly requests another branch.
+Use a small number of coherent, validated commits and push only to the authorized
+branch. Independent review gates do not authorize the next goal, a merge,
+deployment or activation. Stop after G20 for independent review; do not begin G21
+or another phase. See the [postgame status and release boundaries](docs/POSTGAME_IMPLEMENTATION_PLAN.md#current-status-and-release-boundaries).
+
+Goal B remains independently accepted at
+`ce0e81203d4f24678bc1dac2e2453c1a15e9e96b`. The old 1910 pre-merge audit (#222),
+roadmap sequence (#223), campaign automation wishlist and three **Step: Last**
+proposals are historical, parked material, not active instructions. Tracked
+offline baselines do not authorize production generation/replacement, player
+import or later Goal D work; each needs a separate task. Do not edit or close
+#222/#223 without separate explicit approval.
 
 For long work, keep a compact temporary plan/handoff with the goal, constraints,
 acceptance checks, current evidence and remaining work. Reconstruct state from the
@@ -87,9 +97,9 @@ occurrences, receipts and fact/history coverage. Display numbers/names are not I
 Loading or bootstrap must not create gameplay rewards or replay events.
 
 Local atomic commit is authoritative; remote mirroring is asynchronous and
-best-effort. Never write Testing/simulation data into Normal files or R2 keys.
+best-effort. Never write Testing/Showcase/simulation data into Normal files or R2 keys.
 Use the active DB through the runtime manager; preserve switch serialization,
-session/generation invalidation and independent Normal/Testing preferences.
+session/generation invalidation and independent Normal/Testing/Showcase preferences.
 Never touch live production data or services destructively without explicit
 current authorization. Tests use temporary paths, `remote_mirror=None` and fake
 transports, never developer credentials, live Telegram, R2 or Heroku.
@@ -110,6 +120,8 @@ Do not weaken valid tests to pass a change. Inspect the final diff for drift and
 report only validation actually run; name anything unverified.
 Use [the documentation index](docs/README.md) to locate implementation and
 fidelity tests; [roadmap #223](https://github.com/TheGreatestProgrammerThatEverL1ved/rouzhyca-svitova-burya-tg-bot/issues/223)
-tracks separately authorized phases, not permission to begin them. See
+is historical planning evidence, not a current task queue or permission to begin
+phases. Use the [postgame backlog](docs/POSTGAME_BACKLOG.md) and its linked plan
+for current status; a backlog entry also grants no authorization. See
 [TESTING](docs/TESTING.md) for entrypoints. Stop when the authorized goal and its
 acceptance evidence are satisfied.

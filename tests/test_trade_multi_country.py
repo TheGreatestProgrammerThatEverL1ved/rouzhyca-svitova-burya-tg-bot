@@ -253,7 +253,7 @@ def test_long_name_selector_and_origin_fixed(tmp_path):
     db = _database(tmp_path)
     db.create_country(name, _country(name))
     db.commit(lambda state: state["players"]["1"]["countries"].append(name))
-    context = SimpleNamespace(user_data={})
+    _, context = _telegram_context(db)
     query = SimpleNamespace(from_user=SimpleNamespace(id=1), message=SimpleNamespace(chat_id=8, message_id=9))
     translate = lambda _context, _key, default=None, **kwargs: default
     keyboard = telegram_trades._selector(context, query, ["A", name], "origin", translate,
@@ -302,7 +302,10 @@ async def test_origin_workflow_and_same_controller_target(tmp_path):
     await telegram_trades.handle_trade_actions(query, target_button.callback_data.split(":")[1:], context, config, db)
     assert draft["target"] == "B"
     draft["offer_from"]["money"] = 1
-    await telegram_trades.handle_trade_actions(query, ["send"], context, config, db)
+    await telegram_trades.show_trade_creation(query, context, draft)
+    ui = context.user_data["trade_ui"]
+    index = next(k for k, v in ui["actions"].items() if v == ["send"])
+    await telegram_trades.handle_trade_actions(query, ["draft", ui["token"], index], context, config, db)
     record = next(iter(db.snapshot()["trades"].values()))
     assert record["from_country"] == "A" and record["to_country"] == "B"
     assert record["signatures"]["A"]["1"] is False

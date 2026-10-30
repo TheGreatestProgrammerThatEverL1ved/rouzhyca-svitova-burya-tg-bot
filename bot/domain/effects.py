@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import dataclass
 from typing import Any, Mapping
 
 from .effect_policy import EffectExecutionPolicy
@@ -114,6 +115,35 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                   source_id: str | None = None, cause_id: str | None = None,
                   caps: Mapping[str, Any] | None = None,
                   policy: EffectExecutionPolicy = EffectExecutionPolicy.STRICT) -> list[dict[str, Any]]:
+    """Validate and publish the complete bundle only on success."""
+    return _apply_effects(state, definition, context, source_kind=source_kind,
+                          source_id=source_id, cause_id=cause_id, caps=caps, policy=policy)
+
+
+@dataclass(frozen=True)
+class DirectEffectsProjection:
+    state: dict[str, Any]
+    outcomes: list[dict[str, Any]]
+
+
+def project_direct_effects(state: Mapping[str, Any], definition: Mapping[str, Any],
+                           context: EvaluationContext) -> DirectEffectsProjection:
+    """Calculate direct outcomes on an isolated copy, without facts or WT cascades.
+
+    This is a snapshot estimate before move-boundary caps, production and other
+    definitions. Never call the scheduled/move/Trigger execution paths for a preview.
+    """
+    isolated = deepcopy({key: value for key, value in state.items() if key != "event_facts"})
+    outcomes = _apply_effects(isolated, definition, context, direct_only=True)
+    return DirectEffectsProjection(isolated, outcomes)
+
+
+def _apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
+                   context: EvaluationContext, *, source_kind: str | None = None,
+                   source_id: str | None = None, cause_id: str | None = None,
+                   caps: Mapping[str, Any] | None = None,
+                   policy: EffectExecutionPolicy = EffectExecutionPolicy.STRICT,
+                   direct_only: bool = False) -> list[dict[str, Any]]:
     """Validate against current state and publish the complete bundle only on success.
 
     Legacy deltas precede typed operations. Typed operations then run in list order;
@@ -200,7 +230,7 @@ def apply_effects(state: dict[str, Any], definition: Mapping[str, Any],
                     raise EffectError(f"invalid global value: {name}")
             after = before + value
             globals_map[name] = after
-            if name == "tension" and after > before:
+            if not direct_only and name == "tension" and after > before:
                 # A WT crossing can mutate every country, even foreign ones.
                 for country in staged["countries"]:
                     stage_country(country)

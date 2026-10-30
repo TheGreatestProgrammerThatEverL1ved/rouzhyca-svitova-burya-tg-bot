@@ -6,9 +6,10 @@ rules, correction provenance and old commits are reviewed separately. The
 source/correction CSV ledgers remain available as evidence; no pytest test reads
 those ledgers or requires a documentation paragraph/hash/deletion probe.
 
-The C2 section below records the current suite; B1/C1 measurements remain historical
-evidence. `pytest.ini` selects Core; the root `conftest.py` assigns every other discovered
-case to Edge. Core and Edge are disjoint and together form the complete functional
+The G21 section below records the current bounded deletion-family measurements;
+B1/C1/C2 measurements remain historical evidence. `pytest.ini` selects Core; the
+root `conftest.py` assigns every other discovered case to Edge. Core and Edge are
+disjoint and together form the complete functional
 suite. Explicit markers override the manifest. New unlisted tests default to
 Edge, and `scripts/check_test_modes.py` rejects missing, duplicate or stale
 selection entries. Test dependencies live in `requirements-dev.txt`; runtime
@@ -522,3 +523,134 @@ localization require their own coverage review. No C3 or R12 work began.
 No production code, campaign/seed JSON, player assignments, builders, dependency
 manifests or live data/services changed; no merge, deployment or Production import
 was performed. Stop for independent review after this bounded batch.
+
+## G21: bounded database-deletion test maintenance
+
+Separately authorized on `post-2026-1910-refinement` from verified HEAD
+`d4721dcfb237d64b3d139345209ae6d8d9fe826e`, on 2026-10-29. This test-only task
+supersedes the prior G20 stop only for this family; it authorizes no further
+phase, merge, deployment, production access or activation. Stop after G21 for
+independent review. The historical discovery audit and candidate CSV are unchanged.
+
+### Behavioral coverage ledger
+
+[The exact-node ledger](test_database_delete_coverage.csv) records all **84 old
+and new node IDs**, their marker sets and paired serial phase durations. Every
+old node maps to the identical new node and markers: **8 Core + 76 Edge**,
+all with `anyio`, `parametrize` and `usefixtures`. There are still four test
+functions; no parameter instance, assertion or failure injection was removed.
+AST comparison of all eight original helpers/tests, including decorators, matches
+after normalizing only the three fixture argument aliases. The shared `routed`
+fixture and its helper functions are byte-identical to the starting HEAD.
+
+| Original → retained family | Cases before → after | Assertions retained at the same real boundary |
+| --- | ---: | --- |
+| `test_backup_failure_preserves_everything_and_requires_fresh_confirmation` → same | 24 → 24 | TelegramError, unexpected transport error, snapshot preparation and JSON serialization × EN/UK × all three modes. No replacement/save/publication/cache/timer-refresh calls; exact snapshots/JSON bytes and reload; runtime/database/i18n/config/session/cache/job identity and content; private localized sanitized feedback; backup contents where preparation succeeds; consumed confirmation, expired replay, fresh token and successful isolated retry. |
+| `test_success_delivers_full_backup_before_recovery_reset_and_invalidation` → same | 6 → 6 | Original full sandbox seeds in EN/UK × all three modes. Complete byte-exact backup, filename/caption/recipient and unchanged state during awaited delivery, before the real replacement. Exact preserved settings/roles/overrides/tradable resources; `event_mode="recovery"`, complete normalized reset/reload and incomplete-before-cutover coverage; generation/time/publication, cleared sessions/caches, real scheduled-job cancellation, inactive snapshots/bytes, localized success and duplicate suppression. |
+| `test_persistence_failure_after_backup_keeps_state_and_allows_fresh_retry` → same | 6 → 6 | EN/UK × all modes; backup delivered before injected real `Path.replace` failure; exact memory/runtime/file/reload rollback and temporary-file cleanup; localized failure; consumed confirmation, rejected replay and fresh successful retry. |
+| `test_confirmation_and_current_authority_reject_before_backup` → same | 48 → 48 | Malformed callback, forged token, wrong actor binding, wrong database binding, stale generation, cancelled prompt, ordinary Admin and revoked persistent/bootstrap SysAdmin authority × EN/UK × all modes. No backup, unchanged three snapshots/JSON bytes, active identity/mode/generation/time and scheduled jobs. |
+
+The old failure/authority cross-products repeat the same handler branches across
+mode and language. They were investigated and **retained in full**: fixture-only
+savings are sufficient, and retaining every conjunction avoids inferring security
+or localization equivalence from a smaller matrix.
+
+Only `tests/test_database_delete_backup.py` gains a local `compact_routed` fixture.
+For the 78 failure/authority cases it writes three small distinct existing JSON
+stores through public Database APIs, using `remote_mirror=None`, independent paths,
+a country/balance sentinel, bilingual overrides, tradable resources and a nondefault
+cap. It then resolves the unchanged function-scoped `routed` fixture. The real
+runtime manager opens those files, adds the same roles/players/ownership, and
+composes the same application with fake Telegram transports. `_prepare` still
+creates the selected Decision, pending trade, real timeout job, draft and caches.
+No mutable application, database, lock or session is shared between tests.
+
+All six success cases retain the **original unmodified fixture and full seeds**,
+including their broader definitions and persisted fields. Thus the smaller
+failure worlds do not remove complete seeded reset coverage. Existing private-chat,
+upload/recovery, authorization, seed/reset and mode suites remain unchanged.
+No handler, authorization, normalization, transaction, atomic write, runtime
+publication or scheduler boundary is mocked away by the new fixture.
+
+### Same-environment measurements
+
+Original and final commands ran sequentially in fresh processes in the same
+checkout, using the same installed Python 3.12.3, pytest 9.0.2 and xdist on Linux
+x86_64 (24 logical CPUs). There were no overlapping benchmark runs, dependency
+changes or worker-setting changes. A temporary external pytest hook recorded
+actual collected IDs/markers, setup/call/teardown reports and inclusive fixture
+setup times; it is not a repository dependency or test oracle. Pytest elapsed
+time includes collection/worker overhead. Worker phase totals sum across workers
+and are not wall time. The CSV contains the serial per-node measurements.
+
+| Focused family run | Before | Final |
+| --- | ---: | ---: |
+| Executed cases / serial | 84 passed | 84 passed |
+| Pytest elapsed / serial | 67.80 s | 15.64 s |
+| Setup / serial | 51.726482 s | 12.249505 s |
+| Call / serial | 15.557124 s | 2.854496 s |
+| Teardown / serial | 0.057159 s | 0.056097 s |
+| Executed cases / four workers | 84 passed | 84 passed |
+| Pytest elapsed / four workers | 19.59 s | 5.42 s |
+| Setup / four workers, summed | 55.416897 s | 13.297066 s |
+| Call / four workers, summed | 16.237926 s | 3.126252 s |
+| Teardown / four workers, summed | 0.065838 s | 0.060383 s |
+
+Serial `routed` setup executes 84 times in both versions: **51.645841 →
+11.577014 seconds** inclusive. The final 78 `compact_routed` setups cost
+**8.401312 seconds** inclusive, including their dynamically requested `routed`
+setup; do not add these overlapping fixture costs to one another or to setup
+reports. Smaller failure snapshots also reduce call-time serialization, comparison
+and reload work. Six full-seed success cases remain in the final timings.
+
+Observed focused elapsed reductions are **52.16 seconds (76.9%) serial** and
+**14.17 seconds (72.3%) with four workers**. One pair per execution mode is local
+evidence, not a stable speed guarantee or a whole-suite speedup claim. Both worker
+runs execute exactly the serial 84-node set once, with identical collected markers.
+An earlier exploratory all-small fixture passed but was superseded to retain the
+six full-seed success cases; its timings and related run are excluded above.
+
+### Executed validation
+
+| Final gate | Observed result |
+| --- | --- |
+| Focused family, serial / four workers | **84 passed / 84 passed**, 15.64 s / 5.42 s |
+| Related deletion/upload/recovery/authorization/persistence/seed/mode/timer/private-chat checks, 14 modules / four workers | **536 passed**, 46.54 s |
+| Core / four workers | **3,763 passed**, 118.14 s |
+| Full hermetic suite / four workers | **6,104 passed, 1 known failure**, 181.33 s |
+| Test-mode classification | **PASS**: 3,763 Core + 2,342 Edge = 6,105; no overlap or stale entries |
+| Documentation checker | **PASS**: 37 Markdown files, 710 internal links/anchors, 227 source references |
+| Compilation, exact-node/marker/phase ledger reconciliation, original assertion/helper AST comparison and working/staged whitespace | **PASS** |
+
+The full suite remains **failing** solely on the unchanged historical
+`tests/test_phase6_architecture.py::test_callback_data_expression_inventory`:
+**436 actual / 385 expected**. The same failure was reproduced before editing
+at the starting HEAD (1 failed, 1.10 s). Its source and fingerprint fixture are
+unchanged, as is every production file. The callback-expression fingerprint
+remains `a2b1909a4ea8d3e58c3cbca11f361d1a056e7dc587cc976b967b69f16419946c`.
+No unrelated assertion was weakened. Full/Core execution reports prove each
+selected node ran once, with no skipped cases; the full 6,105-node set and its
+Core subset match actual worker collection.
+
+These broader durations are validation observations, not paired whole-suite
+benchmarks. Changes are limited to the deletion test module, this report and the
+exact-node CSV ledger. No production code, schema, configuration, seed, gameplay,
+live state/service, shared fixture, test selection, main or issue #222/#223 was
+changed. The untracked `index.html` remains untouched. Live operation is outside
+scope; timing variability and the pre-existing callback-inventory failure remain
+the reported limitations. Stop after G21 for independent review.
+
+Reproduce the functional gates from the repository root (the paired measurements
+also used the same external `-p g21_measure` hook on each side):
+
+```bash
+.venv/bin/python -m pytest -q tests/test_database_delete_backup.py --durations=15
+.venv/bin/python -m pytest -q tests/test_database_delete_backup.py -n 4 --dist=load --durations=15
+.venv/bin/python -m pytest -q -n 4 --dist=load tests/test_database_delete_backup.py tests/test_database_upload.py tests/test_admin_authorization_boundaries.py tests/test_sysadmin_operations.py tests/test_persistence_boundary.py tests/test_phase1_persistence.py tests/test_r2_recovery.py tests/test_remote_mirroring.py tests/test_test_mode.py tests/test_showcase_mode.py tests/test_testing_seed.py tests/test_sandbox_role_isolation.py tests/test_trade_startup.py tests/test_private_chat_boundary.py
+.venv/bin/python -m pytest -q -m core -n 4 --dist=load
+.venv/bin/python -m pytest -q -n 4 --dist=load
+.venv/bin/python scripts/check_test_modes.py
+.venv/bin/python scripts/check_documentation.py
+.venv/bin/python -m compileall -q bot scripts tests
+git diff --check
+```

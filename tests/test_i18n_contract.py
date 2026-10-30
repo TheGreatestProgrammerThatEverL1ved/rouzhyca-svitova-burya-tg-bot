@@ -18,6 +18,7 @@ PRODUCTION_PATHS = (
     PROJECT_ROOT / "bot" / "keyboards.py",
     PROJECT_ROOT / "bot" / "presentation.py",
     PROJECT_ROOT / "bot" / "player_presentation.py",
+    PROJECT_ROOT / "bot" / "modifier_presentation.py",
     PROJECT_ROOT / "bot" / "utils.py",
     *sorted((PROJECT_ROOT / "bot" / "telegram").glob("*.py")),
 )
@@ -55,7 +56,189 @@ IGNORED_DYNAMIC_WRAPPERS = {
 
 # These call sites choose from a finite runtime key set. Keeping the inventory
 # explicit gives dynamic calls the same missing-key protection as literal calls.
+HELP_TOPIC_KEYS = {
+    'approvals',
+    'bilingual',
+    'bindings',
+    'bounds',
+    'branch_effects',
+    'bulk',
+    'bulk_conditions',
+    'bulk_review',
+    'campaign',
+    'campaign_changes',
+    'conditions',
+    'deal_pools',
+    'deals',
+    'decision_changes',
+    'decisions',
+    'delay',
+    'exact',
+    'global_changes',
+    'global_conditions',
+    'global_typed',
+    'modifier',
+    'modifiers',
+    'multiplier',
+    'name',
+    'options',
+    'pools',
+    'ratios',
+    'resource_adjust_exempt',
+    'resource_adjust_single',
+    'schedule_end',
+    'schedule_every',
+    'schedule_start',
+    'scope',
+    'source',
+    'source_counters',
+    'source_gain',
+    'source_tick',
+    'source_war',
+    'spirit_references',
+    'spirit_state',
+    'spirits',
+    'target_mode',
+    'targets',
+    'trade',
+    'trade_effect',
+    'trade_history',
+    'tree_history',
+    'tree_or',
+    'trees',
+    'trigger_example',
+    'triggers',
+    'typed',
+    'wars',
+    'wt_rules',
+}
+
 DYNAMIC_KEYS_BY_SLOT = {
+    ("bot/keyboards.py", "sysadmin_panel_keyboard", "sysadmin_panel"): {
+        "group_access", "group_communication", "group_database", "group_diagnostics"},
+    ("bot/telegram/sysadmin_router.py", "handle_sysadmin_actions", "sysadmin_panel"): {
+        "group_access", "group_communication", "group_database", "group_diagnostics"},
+    ("bot/telegram/country_hub.py", "_render", "admin_panel"): {
+        "check_country", "add_player", "national_goal", "country_description",
+        "country_modifiers", "resource_caps", "extra_resources", "disable_resources"},
+    ("bot/telegram/target_role_editor.py", "_tr", "target_roles"): {
+        "edit", "preview", "heading", "draft", "prompt", "apply", "cancel", "back", "help", "page",
+        "help_text", "stale", "invalid", "empty", "invalid_preview",
+    },
+    ("bot/telegram/target_presentation.py", "bound_preview", "effect_editor"): {
+        "add_resource", "set_resource", "add_cap_exempt", "set_cap_exempt", "set_country_flag", "true", "false",
+    },
+    ("bot/telegram/trigger_source_editor.py", "_tr", "trigger_source_editor"): {
+        "non_player_country", "timing_matches", "activation_offset_prompt", "invalid_activation_offset",
+        'accumulation', 'activation', 'active', 'active_no', 'active_yes',
+        'admin_extra_resource', 'admin_resource', 'aggregate', 'anchor', 'apply',
+        'back', 'building_purchase', 'campaign', 'cancel', 'cap_exempt',
+        'choose', 'completed_trade', 'completed_trade_count', 'conditions_note', 'construction_count',
+        'counterparty', 'country', 'deal_purchase', 'decision_used', 'done',
+        'draft_only', 'each_move', 'each_threshold', 'factories', 'first_move',
+        'heading', 'help', 'help_text', 'interval_moves', 'invalid',
+        'invalid_number', 'kind', 'long_war_penalty', 'matching_wars', 'military_factories',
+        'minimum_moves', 'move', 'multi_hint', 'no', 'number_prompt',
+        'omit', 'omitted', 'once', 'once_per_war', 'open',
+        'opening_move', 'peace', 'pool', 'positive_applied_per_move', 'positive_requested_per_move',
+        'preview', 'preview_heading', 'prior_progress', 'production', 'prospective',
+        'prospective_cursor', 'receipts', 'references_missing', 'references_ok', 'regular',
+        'repeat', 'resolution', 'resource', 'resource_gain', 'rule_completed_trade_count',
+        'rule_construction_count', 'rule_opening_move', 'rule_resource_gain', 'rule_spirit_changed', 'rule_spirit_tick',
+        'rule_war_duration', 'rule_war_ended', 'rule_war_started', 'rule_world_war_changed', 'rule_world_war_war_active',
+        'rule_wt_threshold_fired', 'scheduled_effect', 'shipyards', 'silent', 'snapshot',
+        'source_kinds', 'spirit_changed', 'spirit_id', 'spirit_state', 'spirit_tick',
+        'stale', 'standard', 'threshold', 'to', 'trigger_occurrence',
+        'types', 'war_duration', 'war_ended', 'war_started', 'with',
+        'world_off', 'world_on', 'world_war_changed', 'world_war_war_active', 'wt_consumed',
+        'wt_threshold', 'wt_threshold_fired', 'yes',
+    },
+    ("bot/telegram/effect_editor.py", "_tr", "effect_editor"): {
+        'open', 'heading', 'add', 'inspect', 'resume', 'discard_form',
+        'apply', 'back', 'cancel', 'help', 'choose', 'operation',
+        'save_operation', 'edit', 'up', 'down', 'remove', 'add_resource',
+        'set_resource', 'add_cap_exempt', 'set_cap_exempt', 'add_global', 'set_country_flag', 'activate_spirit',
+        'deactivate_spirit', 'target', 'resource', 'value', 'name', 'flag',
+        'spirit_id', 'clamp_at_zero', 'default', 'acting', 'binding', 'can_trade',
+        'true', 'false', 'value_prompt', 'binding_prompt', 'stale', 'invalid',
+        'label', 'omit_conditions', 'help_text', 'clamp_true', 'clamp_false', 'unfinished',
+    },
+    ("bot/telegram/option_editor.py", "controls", "effect_editor"): {"up", "down", "label", "open", "omit_conditions"},
+    ("bot/telegram/condition_editor.py", "_tr", "condition_editor"): {
+        'open', 'heading', 'draft', 'root', 'add', 'edit',
+        'wrap', 'remove', 'inspect', 'advanced', 'help', 'back',
+        'apply', 'cancel', 'apply_predicate', 'predicate', 'choose', 'acting',
+        'binding', 'enter', 'omit', 'advanced_prompt', 'value_prompt', 'stale',
+        'invalid', 'help_text', 'all', 'any', 'not', 'compare',
+        'war', 'war_duration', 'spirit', 'decision', 'completed_trade_count', 'left',
+        'right', 'op', 'country', 'with', 'moves', 'id',
+        'state', 'test', 'number', 'definition_id', 'value', 'move',
+        'type', 'counterparty', 'global', 'resource', 'name', 'current',
+        'source', 'since_source', 'active', 'inactive', 'used', 'not_used',
+        'count', 'total_count', 'used_in_move', 'trade_standard', 'trade_silent', 'trade_peace', 'resume_predicate', 'discard_predicate',
+    },
+    ("bot/modifier_presentation.py", "tr", "modifier_breakdown"): {
+        "heading", "note", "base", "base_alias", "base_canonical", "campaign", "spirit",
+        "active", "disabled", "wrong_target", "conditions", "invalid", "core_duplicate",
+        "product", "production", "happiness_note", "unavailable",
+    },
+    ("bot/telegram/admin_help.py", "topic_text", "admin_help_topics"): HELP_TOPIC_KEYS,
+    ("bot/telegram/admin_help.py", "body", "admin_help"): {
+        "control_decisions", "branch_choices", "decision_approvals", "target_slots",
+        "campaign_effects", "campaign_modifiers", "resource_caps", "resource_pools",
+        "resource_adjust_bulk", "trade_access", "condition_syntax", "global_condition_syntax",
+        "phase2_conditions", "phase2_exact", "completed_trade_conditions",
+        "deals", "triggers", "spirits", "wt_rules", "wars",
+        "resource_adjust_single", "resource_adjust_exempt",
+    },
+    **{("bot/telegram/admin_help.py", function, "admin_help_topics"):
+       {"title_" + key for key in HELP_TOPIC_KEYS}
+       for function in ("_render", "render_admin_help", "handle_field_help")},
+    ("bot/telegram/admin_help.py", "validation_text", "admin_validation"): {
+        'bilingual',
+        'binding',
+        'changes',
+        'conditions',
+        'definition',
+        'effects',
+        'exact',
+        'name',
+        'positive',
+        'source',
+        'source_reference',
+        'stale',
+    },
+    ("bot/telegram/admin_countries.py", "_render_resource_preview", "admin_resource_adjust"): {
+        "skip_disabled", "skip_condition_zero",
+    },
+    ("bot/telegram/world_overview.py", "text", "world_overview"): {
+        "heading", "tension", "war_on", "war_off", "independent", "pricing",
+        "pricing_explanation", "thresholds", "preview", "empty", "threshold",
+        "receipt", "no_once", "upcoming", "reached_unfired", "once", "threshold_pricing",
+    },
+    ("bot/telegram/private_wt_notifications.py", "text", "private_resolution"): {
+        "heading", "context", "generic", "applied", "adjusted", "reference", "part",
+    },
+    ("bot/telegram/private_wt_notifications.py", "resolution_notification_pages", "private_wt"): {
+        "pool_regular", "pool_cap_exempt", "pool_aggregate",
+    },
+    ("bot/telegram/private_wt_notifications.py", "text", "private_trigger"): {
+        "heading", "context", "generic", "spirit", "timing_direct", "timing_delayed",
+        "timing_recurring", "applied", "adjusted", "reference", "part",
+    },
+    ("bot/telegram/private_wt_notifications.py", "trigger_notification_pages", "private_wt"): {
+        "pool_regular", "pool_cap_exempt", "pool_aggregate",
+    },
+    ("bot/telegram/private_wt_notifications.py", "text", "private_production"): {
+        "heading", "context", "applied", "row", "adjusted", "reference", "part",
+    },
+    ("bot/telegram/private_wt_notifications.py", "text", "private_wt"): {
+        "heading", "context", "manual", "automatic", "applied", "adjusted",
+        "pricing", "pricing_modifiers", "world_war", "reference", "part",
+    },
+    ("bot/telegram/private_wt_notifications.py", "notification_pages", "private_wt"): {
+        "pool_regular", "pool_cap_exempt", "pool_aggregate",
+    },
     ("bot/presentation.py", "message", "country"): {
         "limits_infrastructure", "limits_heading", "limits_balance", "limits_regular", "limits_pools",
         "limits_disabled", "limits_min", "limits_max", "limits_override",
@@ -101,7 +284,7 @@ DYNAMIC_KEYS_BY_SLOT = {
         "group_countries", "group_economy", "group_mechanics", "group_world", "group_communication",
     },
     ("bot/keyboards.py", "admin_group_keyboard", "admin_panel"): {
-        "create_country", "remove_country", "add_player", "remove_player", "countries_table",
+        "country_hub", "create_country", "remove_country", "add_player", "remove_player", "countries_table",
         "check_country", "national_goal", "country_description", "give_resources", "take_resources",
         "give_all", "take_all", "extra_resources", "disable_resources", "country_modifiers", "resource_caps",
         "country_deals", "tradable_resources", "trade_access", "control_decisions", "spirits", "triggers",
@@ -138,6 +321,9 @@ DYNAMIC_KEYS_BY_SLOT = {
     ("bot/telegram/admin_spirits.py", "_prompt", "spirits"): {
         "prompt_name", "prompt_description", "prompt_append", "prompt_modifier",
     },
+    ("bot/telegram/admin_spirits.py", "field_label", "spirits"): {
+        "name", "description", "modifiers", "manual_action",
+    },
     ("bot/telegram/admin_spirits.py", "handle_admin_spirits", "spirits"): {
         "created", "updated", "unchanged", "stale_revision", "referenced",
         "id_reserved", "not_found", "unauthorized",
@@ -169,7 +355,7 @@ DYNAMIC_KEYS_BY_SLOT = {
         "status_selected",
         "status_unavailable",
     },
-    ("bot/keyboards.py", "sysadmin_panel_keyboard", "sysadmin_panel"): {
+    ("bot/keyboards.py", "_sysadmin_action_keyboard", "sysadmin_panel"): {
         "password_required_status_off",
         "password_required_status_on",
     },
@@ -184,11 +370,6 @@ DYNAMIC_KEYS_BY_SLOT = {
         "_admin_resource_adjust",
         "admin_resource_adjust",
     ): {"verb_give", "verb_take"},
-    (
-        "bot/telegram/admin_countries.py",
-        "_apply_resource_adjustment",
-        "admin_resource_adjust",
-    ): {"action_added", "action_removed", "noun_countries", "noun_country"},
     (
         "bot/telegram/admin_deals.py",
         "_show_deal_list",
@@ -299,6 +480,11 @@ DYNAMIC_KEYS_BY_SLOT = {
         "sends_label",
     },
 }
+DYNAMIC_KEYS_BY_SLOT.update({
+    ("bot/telegram/deal_presentation.py", "definition_text", "deal_editor"): {"inputs", "outputs", "cap_exempt_outputs"},
+    ("bot/telegram/deal_editor.py", "render", "deal_editor"): {
+        "label", "inputs", "outputs", "cap_exempt_outputs", "max_per_move", "advanced", "amount_help"},
+})
 OPEN_ENDED_DYNAMIC_SLOTS = {
     ("bot/player_presentation.py", "global_label", "global_variables"),
     ("bot/player_presentation.py", "country_label", "countries"),

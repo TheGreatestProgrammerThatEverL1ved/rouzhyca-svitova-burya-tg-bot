@@ -1,5 +1,11 @@
 # Post-game evidence — 1910 session (2026-10-18)
 
+**Historical evidence.** Code descriptions below refer to the original postgame
+capture/audit, not the later G1–G19 implementation. Observations, source provenance
+and uncertainty remain preserved. See [current status](POSTGAME_IMPLEMENTATION_PLAN.md#current-status-and-release-boundaries)
+for completed work; this evidence is neither a development instruction nor a
+production recovery source.
+
 **Purpose:** minimal, sanitized source evidence for the [post-game backlog](POSTGAME_BACKLOG.md) and read-only Codex planning. No live data, player IDs, usernames, credentials, secrets, session payloads or raw JSON uploaded. This document is **not** a database replacement or replay input. Original operator-supplied attachments remain in the operator's conversation: `database (50).json` and `audit-log (2).txt`; the GitHub agent cannot assume it can access their raw bytes.
 
 ## Input scope and provenance

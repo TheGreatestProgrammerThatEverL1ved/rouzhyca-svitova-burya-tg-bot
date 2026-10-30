@@ -6,7 +6,7 @@ from telegram.constants import ParseMode
 from ..config import BotConfig
 from ..database import Database
 from ..keyboards import ADMIN_GROUPS, admin_group_keyboard, admin_panel_keyboard
-from .admin_common import _admin_state, _admin_translator, _clear_admin_state
+from .admin_common import _admin_state, _admin_translator, _clear_admin_state, _reset_keyboard_tokens
 from .admin_countries import (
     _admin_add_admin, _admin_add_player, _admin_check_country,
     _admin_countries_table, _admin_country_description, _admin_create_country,
@@ -39,6 +39,8 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
     user_id = query.from_user.id
     translate = _get_translator(context, user_id)
     if not (is_admin(user_id, config, db) or is_sysadmin(user_id, config, db)):
+        if action.startswith("resource_adjust:"):
+            _clear_admin_state(context)
         await query.edit_message_text(
             translate("admin_panel", "not_admin", default="You are not an administrator.")
         )
@@ -48,6 +50,48 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
     state["translator"] = translate
     parts = action.split(":")
     command = parts[0]
+    if command == "country_hub":
+        from .country_hub import handle
+        await handle(query, parts[1:], context, config, db)
+        return
+    if command == "target_roles":
+        from .target_role_editor import handle
+        await handle(query, parts[1:], context, db)
+        return
+    if command != "conditions_page" and parts[:2] != ["triggers", "read"]:
+        _reset_keyboard_tokens(state, "target_roles")
+    if parts[:2] not in (["triggers", "guided"], ["triggers", "guided_begin"]):
+        _reset_keyboard_tokens(state, "trigger_source_editor")
+    if command == "help_topic":
+        from .admin_help import handle_help_topic
+        await handle_help_topic(query, parts[1:], context, db)
+        return
+    if command == "field_help":
+        from .admin_help import handle_field_help
+        await handle_field_help(query, parts[1:], context, db)
+        return
+    _reset_keyboard_tokens(state, "help_topics")
+    state.pop("help_session", None)
+    if command == "conditions_page":
+        from .condition_editor import handle_page
+        await handle_page(query, parts[1:], context, db)
+        return
+    _reset_keyboard_tokens(state, "condition_pages")
+    if command == "conditions":
+        from .condition_editor import handle
+        await handle(query, parts[1:], context, db)
+        return
+    _reset_keyboard_tokens(state, "guided_conditions")
+    if command == "effects":
+        from .effect_editor import handle
+        await handle(query, parts[1:], context, db)
+        return
+    _reset_keyboard_tokens(state, "guided_effects")
+    if command == "option_fields":
+        from .option_editor import handle
+        await handle(query, parts[1:], context, db)
+        return
+    _reset_keyboard_tokens(state, "option_fields")
     if command == "noop":
         return
 
@@ -210,8 +254,12 @@ async def handle_admin_actions(query, action: str, context, config: BotConfig, d
             )
             return
         if len(parts) > 1 and parts[1] == "help":
-            await render_admin_help(query, translate, "resource_pools",
-                                    back_callback="admin:resource_adjust:resource:page:0")
+            topic = ("resource_adjust_bulk" if scope != "single" else
+                     "resource_adjust_exempt" if state.get("pool") == "cap_exempt" else
+                     "resource_adjust_single" if state.get("stage") == "amount" else "resource_pools")
+            await render_admin_help(query, translate, topic,
+                                    back_callback=("admin:resource_adjust:amount" if state.get("stage") == "amount"
+                                                   else "admin:resource_adjust:resource:page:0"), context=context)
             return
         await _admin_resource_adjust(query, parts[1:], context, config, db, mode=mode, scope=scope)
         return

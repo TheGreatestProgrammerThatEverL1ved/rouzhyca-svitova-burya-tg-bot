@@ -17,6 +17,24 @@ from test_private_chat_boundary import (
 )
 
 
+@pytest.fixture
+def compact_routed(tmp_path, request):
+    # Failure/authority checks need populated, independent stores. The success
+    # family keeps routed's full seeds to verify their complete recovery reset.
+    for index, mode in enumerate(MODES):
+        filename = "database.json" if mode == "normal" else f"{mode}_database.json"
+        db = Database(path=tmp_path / filename, remote_mirror=None, enable_i18n=True)
+        with db.batch_update():
+            db.create_country(f"Existing {mode}", {"resources": {"money": 20 + index}})
+            for language in ("en", "uk"):
+                db.set_locale_override(language, "welcome", "intro", f"{mode}-{language}")
+            db.set_tradable_resources(["money", "steel", "oil"])
+            db.set_resource_cap("steel", {"max": 100 + index})
+    # Resolve only after writing the files, so the unchanged composed fixture
+    # opens existing sandboxes through the real manager instead of seeding them.
+    return request.getfixturevalue("routed")
+
+
 async def _prepare(env, mode, language):
     manager, app = env.manager, env.app
     if manager.mode != mode:
@@ -94,9 +112,9 @@ def _assert_unchanged(env, stored, runtime):
 @pytest.mark.parametrize("language", ["en", "uk"])
 @pytest.mark.parametrize("failure", ["telegram", "unexpected", "preparation", "serialization"])
 async def test_backup_failure_preserves_everything_and_requires_fresh_confirmation(
-    routed, monkeypatch, mode, language, failure
+    compact_routed, monkeypatch, mode, language, failure
 ):
-    env, app = routed, routed.app
+    env, app = compact_routed, compact_routed.app
     callback = await _prepare(env, mode, language)
     stored, runtime = _stored(env), _runtime(env)
     translate = env.manager.runtime.i18n.get_translator(language)
@@ -225,9 +243,9 @@ async def test_success_delivers_full_backup_before_recovery_reset_and_invalidati
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("language", ["en", "uk"])
 async def test_persistence_failure_after_backup_keeps_state_and_allows_fresh_retry(
-    routed, monkeypatch, mode, language
+    compact_routed, monkeypatch, mode, language
 ):
-    env, app = routed, routed.app
+    env, app = compact_routed, compact_routed.app
     callback = await _prepare(env, mode, language)
     db = env.manager.active
     stored, runtime = _stored(env), _runtime(env)
@@ -265,9 +283,9 @@ async def test_persistence_failure_after_backup_keeps_state_and_allows_fresh_ret
 @pytest.mark.parametrize("invalid", ["malformed", "token", "actor", "database", "generation",
                                      "cancelled", "unauthorized", "revoked"])
 async def test_confirmation_and_current_authority_reject_before_backup(
-    routed, mode, language, invalid
+    compact_routed, mode, language, invalid
 ):
-    env, app = routed, routed.app
+    env, app = compact_routed, compact_routed.app
     callback = await _prepare(env, mode, language)
     db = env.manager.active
     confirmation = app.user_data[200]["sysadmin_state"]["database_delete_confirmation"]
